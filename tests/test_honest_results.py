@@ -250,6 +250,27 @@ def test_damaged_settings_without_backup_are_reported_not_silently_reset():
     assert kept, os.listdir(d)  # зіпсований файл не перезаписано типовими значеннями
 
 
+def test_wrong_types_in_settings_fall_back_to_defaults():
+    """7.2.2: значення не того типу в settings.json ("play": [1], "overlay": {"hotkey": [1]}) валили OptimaX ще
+    до появи вікна. Тепер — типове значення; правильні значення поруч зберігаються."""
+    import features as F
+    d, p, json = _cfg_dir()
+    bad = {"play": [1], "games": {"a": 1}, "theme": 5, "simple_ui": "yes", "crash_seen": True,
+           "overlay": {"hotkey": [1], "enabled": "x"}, "fps_tests": {"cs2.exe": [1], "a.exe": {"before": 3}},
+           "game_fps": {"cs2.exe": [1, {"avg": 60}]}, "bench": [1, {"x": 1}], "motion": False, 7: 1}
+    bad["games"] = [1, {"path": 5}, {"path": "C:\\G\\a.exe"}]
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(bad, f)
+    c = F.Config(p)
+    assert c["play"] == F.DEFAULTS["play"] and c["theme"] == F.DEFAULTS["theme"]
+    assert c["simple_ui"] == F.DEFAULTS["simple_ui"] and c["crash_seen"] == F.DEFAULTS["crash_seen"]
+    assert c["overlay"]["hotkey"] == F.DEFAULTS["overlay"]["hotkey"]
+    assert c["overlay"]["enabled"] == F.DEFAULTS["overlay"]["enabled"]
+    assert c["fps_tests"] == {"a.exe": {}} and c["game_fps"] == {"cs2.exe": [{"avg": 60}]}
+    assert c["bench"] == [{"x": 1}] and c["games"] == [{"path": "C:\\G\\a.exe"}]
+    assert c["motion"] is False  # правильне значення лишилося
+
+
 def test_crash_between_write_steps_uses_the_newer_tmp():
     import features as F
     d, p, json = _cfg_dir()

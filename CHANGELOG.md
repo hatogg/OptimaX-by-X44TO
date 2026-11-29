@@ -2,6 +2,40 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.2.2] — 2026-11-29
+
+Виправлення за аудитом 7.2.x.
+
+### Виправлено
+
+- **Портативні консолі:** Legion Go S (тип машини 83L3, 83N6) і Legion Go 2 (83N0, 83N1) не розпізнавалися — Lenovo
+  пише в модель лише тип машини, а відомим був тільки перший Legion Go (83E1). Тепер — усі п'ять, і з повним номером
+  моделі (`83L3001VUS`) теж; інший код Lenovo чи той самий код в іншого виробника консоллю не вважається.
+- **Профіль гри:** пріоритет, змінений у профілі під час гри, діяв лише після перезапуску гри, а поставлений раніше не
+  повертався. Тепер OptimaX одразу повертає свій пріоритет і застосовує новий (або лишає початковий для «Не змінювати»).
+- **Пошкоджені налаштування:** значення не того типу в settings.json (наприклад, `"play": [1]` чи
+  `"overlay": {"hotkey": [1]}`) валили OptimaX ще до появи вікна. Тепер такі значення (і відомі поля всередині них, і
+  записи замірів FPS, історії FPS, бенчмарків, списку ігор) замінюються типовими під час завантаження; правильні
+  значення поруч зберігаються. Пороги сповіщень «Датчиків» — так само.
+
+<details>
+<summary>English</summary>
+
+**Fixed — Handhelds:** Legion Go S (machine types 83L3, 83N6) and Legion Go 2 (83N0, 83N1) weren't detected, because
+Lenovo reports only the machine type as the model and only the first Legion Go (83E1) was known. All five are now
+recognized, including the full model number (`83L3001VUS`); other Lenovo codes, or the same code from another vendor,
+are not.
+
+**Fixed — Game profile:** a priority changed while the game was running only took effect after the game restarted,
+and the one set earlier wasn't reverted. OptimaX now reverts its priority and applies the new one right away.
+
+**Fixed — Damaged settings:** a value of the wrong type in settings.json (e.g. `"play": [1]` or
+`"overlay": {"hotkey": [1]}`) crashed OptimaX before the window appeared. Such values — including known fields inside
+them and malformed FPS test, FPS history, benchmark and game list entries — now fall back to defaults on load, while
+valid values next to them are kept. Sensor alert thresholds too.
+
+</details>
+
 ## [7.2.1] — 2026-11-27
 
 Підтримка портативних консолей на Windows і виправлення простого вигляду — обидва за відгуками користувачів.

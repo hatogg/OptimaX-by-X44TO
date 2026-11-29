@@ -24,13 +24,17 @@ LAPTOP_CHASSIS = {8, 9, 10, 14, 30, 31, 32}
 # здогадок: якщо модель не впізнано, користувач сам вибере «Портативна консоль» у майстрі.
 HANDHELD_MODEL = re.compile(r"ROG (?:Xbox )?Ally|\bRC7[123][A-Z]*\b|Legion Go|\bClaw\b|ONEXPLAYER|ONEXFLY|AOKZOE|"
                             r"AYANEO|AYADEVICE|ZOTAC GAMING ZONE|GPD WIN", re.I)
-HANDHELD_EXACT = {("valve", "jupiter"), ("valve", "galileo"),  # Steam Deck LCD / OLED з Windows
-                  ("lenovo", "83e1")}  # Legion Go: Lenovo пише в модель лише код машини
+HANDHELD_EXACT = {("valve", "jupiter"), ("valve", "galileo")}  # Steam Deck LCD / OLED з Windows
+# Lenovo пише в модель лише тип машини (інколи з повним номером моделі: 83L3001VUS). 7.2.2: крім Legion Go (83E1) —
+# Legion Go S (83L3 — 8ARP1, 83N6 — 8APU1) і Legion Go 2 (83N0 — 8ASP2, 83N1 — 8AHP2), за документами Lenovo PSREF
+LENOVO_HANDHELD = re.compile(r"(?:83E1|83L3|83N6|83N0|83N1)(?:[A-Z0-9]{6})?", re.I)
 
 
 def is_handheld(vendor, model) -> bool:
     vendor, model = str(vendor or "").strip(), str(model or "").strip()
     first = (vendor.split() or [""])[0].lower()
+    if first == "lenovo" and LENOVO_HANDHELD.fullmatch(model):
+        return True
     return bool(HANDHELD_MODEL.search(f"{vendor} {model}")) or (first, model.lower()) in HANDHELD_EXACT
 VIRTUAL_GPU = r"Parsec|Virtual|Remote|Indirect|Microsoft Basic|RDP|SpaceDesk|Moonlight|Sunshine|AnyDesk|TeamViewer|VNC|Citrix|Meta"
 

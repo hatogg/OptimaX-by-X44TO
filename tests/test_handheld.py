@@ -16,7 +16,10 @@ R["detect"] = {f"{v}|{m}": H.is_handheld(v, m) for v, m in [
     ("ASUSTeK COMPUTER INC.", "ROG Xbox Ally X RC73XA"), ("LENOVO", "83E1"), ("Valve", "Jupiter"),
     ("Valve", "Galileo"), ("Micro-Star International Co., Ltd.", "Claw A1M"),
     ("ASUSTeK COMPUTER INC.", "ROG Strix G614JV_G614JV"), ("LENOVO", "82JW"), ("HP", "Victus by HP Laptop"),
-    ("", ""), (None, None)]}
+    ("", ""), (None, None),
+    # 7.2.2: Legion Go S і Legion Go 2 — тип машини, інколи з повним номером моделі
+    ("LENOVO", "83L3"), ("LENOVO", "83N6"), ("LENOVO", "83N0"), ("LENOVO", "83N1"), ("LENOVO", "83L3001VUS"),
+    ("LENOVO", "83E1000XUS"), ("LENOVO", "83L3X"), ("LENOVO", "82JW83L3"), ("HP", "83L3")]}
 base = H._from_demo("laptop")
 ally = H._finish(dict(base, vendor="ASUSTeK COMPUTER INC.", model="ROG Ally RC71L_RC71L"))
 nobat = H._finish(dict(base, vendor="ASUSTeK COMPUTER INC.", model="ROG Ally RC71L_RC71L", battery=False,
@@ -56,7 +59,8 @@ def result() -> dict:
 def test_known_handhelds_are_detected_and_laptops_are_not():
     d = result()["detect"]
     for key, want in d.items():
-        expect = not any(x in key for x in ("Strix", "82JW", "Victus")) and key != "|" and key != "None|None"
+        expect = (not any(x in key for x in ("Strix", "82JW", "Victus", "83L3X", "HP|83L3"))
+                  and key != "|" and key != "None|None")
         assert want is expect, key
 
 

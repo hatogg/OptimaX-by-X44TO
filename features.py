@@ -91,6 +91,40 @@ DEFAULTS = {
 }
 
 
+# 7.2.2: форма записів словників і списків, які читають у багатьох місцях (сторінки, звіт, картка результату) без
+# власної перевірки: запис не тієї форми відкидається під час завантаження
+_ENTRY = {"fps_tests": dict, "tweak_evidence": dict, "hwc_last": dict, "game_profiles": dict,
+          "game_fps": list, "game_profile_hist": list}
+_ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_sessions", "diag_hist")
+
+
+def _shape(k: str, v):
+    if k in _ENTRY and isinstance(v, dict):
+        v = {ek: ev for ek, ev in v.items() if isinstance(ev, _ENTRY[k])}
+        if k == "fps_tests":  # {exe: {before, after}} — заміри лише словниками
+            v = {ek: {rk: rv for rk, rv in ev.items() if rk not in ("before", "after") or isinstance(rv, dict)}
+                 for ek, ev in v.items()}
+        if k == "game_fps":
+            v = {ek: [r for r in ev if isinstance(r, dict)] for ek, ev in v.items()}
+    elif k in _ITEMS and isinstance(v, list):
+        v = [x for x in v if isinstance(x, dict)]
+        if k == "games":
+            v = [x for x in v if isinstance(x.get("path"), str)]
+    return v
+
+
+def _same_type(default, v) -> bool:
+    """Чи можна взяти збережене значення замість типового. Типове None — будь-що (ці значення перевіряє той, хто
+    читає); інакше — той самий тип (bool не плутаємо з int, int і float — взаємозамінні числа)."""
+    if default is None:
+        return True
+    if isinstance(default, bool) or isinstance(v, bool):
+        return isinstance(default, bool) and isinstance(v, bool)
+    if isinstance(default, (int, float)):
+        return isinstance(v, (int, float))
+    return isinstance(v, type(default))
+
+
 class Config:
     """settings.json. 6.14: запис — через .tmp із fsync, попередня версія лишається в .bak; пошкоджений файл
     (обірваний запис, вимкнення живлення) не скидає мовчки всі налаштування — беремо .tmp або .bak, а сам файл
@@ -106,8 +140,17 @@ class Config:
         self._lock = threading.RLock()  # 6.15: записують і фонові потоки — один .tmp, тож по черзі
         saved = self._load()
         for k, v in (saved or {}).items():
-            if isinstance(v, dict) and isinstance(self.data.get(k), dict):
-                self.data[k].update(v)
+            if not isinstance(k, str):
+                continue
+            v = _shape(k, v)
+            d = self.data.get(k)
+            if isinstance(v, dict) and isinstance(d, dict):
+                # те саме для відомих полів усередині (overlay.hotkey: [1] валив OptimaX під час запуску)
+                d.update({sk: sv for sk, sv in v.items() if sk not in d or _same_type(d[sk], sv)})
+            elif not _same_type(d, v):
+                # 7.2.2: значення не того типу (settings.json пише будь-яка програма користувача, або файл зіпсовано) —
+                # лишаємо типове. Раніше, наприклад, "play": [1] валив OptimaX ще до появи вікна
+                continue
             else:
                 self.data[k] = v
 

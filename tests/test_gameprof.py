@@ -62,6 +62,15 @@ R["needs"] = GP.MANAGER.needs_sync()
 r = GP.MANAGER.sync(print)
 R["on"] = {"started": r["started"], "power": E.JOURNAL.has(GP.POWER_ID), "boost": F.BOOSTER.active,
            "keys": sorted(GP.MANAGER.active_keys()), "busy": GP.MANAGER.busy(), "holds": GP.MANAGER.holds_booster()}
+# 7.2.2: пріоритет змінили в профілі під час гри — діє одразу; «не змінювати» — повертає початковий
+prio = [GP._get_prio(4242)]
+GP.save(cs, {"power": "high", "prio": "above", "boost": True}, print)
+GP.MANAGER.sync(print)
+prio.append(GP._get_prio(4242))
+GP.save(cs, {"power": "high", "prio": "keep", "boost": True}, print)
+GP.MANAGER.sync(print)
+prio.append(GP._get_prio(4242))
+R["prio_change"] = prio
 # FPS: тест «до/після» з «Діагностики» і фоновий запис під час профілю
 F.CFG["fps_tests"] = {cs["main"].lower(): {"before": {"avg": 200.0, "low1": 150.0, "ts": 100},
                                            "after": {"avg": 230.0, "low1": 170.0, "ts": 200}},
@@ -153,6 +162,7 @@ def test_demo_session_and_fps_history():
     assert r["on"] == {"started": ["Counter-Strike 2"], "power": True, "boost": True,
                        "keys": [r["on"]["keys"][0]], "busy": True, "holds": True}
     assert r["off"] == {"ended": ["Counter-Strike 2"], "power": False, "boost": False, "state": None, "busy": False}
+    assert r["prio_change"] == [0x80, 0x8000, 0x20], "priority edited mid-game applies (and reverts) right away"
     assert r["fps"]["before"] == 200.0 and r["fps"]["after"] == 230.0
     assert r["fps"]["verdict"] in ("better", "same")
     assert r["fps"]["rows"] == [[240.0, True]], "a capture made while the profile was active is marked"

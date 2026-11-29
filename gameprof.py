@@ -437,6 +437,11 @@ class Manager:
                     started.append(key)
                     res["started"].append(g["name"])
                     log(tr("gprof.log_on", game=g["name"]))
+                if "want_prio" in a and a["want_prio"] != p["prio"]:
+                    # 7.2.2: пріоритет у профілі змінили під час гри — повертаємо поставлений нами й застосовуємо
+                    # новий до всіх процесів гри (раніше новий діяв лише після перезапуску гри)
+                    self._restore_prio(a, log, res)
+                    a["done"] = set()
                 a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"])
                 new = {pid: n for pid, n in pids.items() if pid not in a["done"]}
                 a["done"] = set(pids)

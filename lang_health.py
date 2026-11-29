@@ -39,6 +39,23 @@ STRINGS = {
                        "функции раньше.",
                        "Update channel in Settings: Stable gets tested versions only, Beta gets new features "
                        "earlier."),
+    # ── «Що нового» 7.2.2 ──
+    "wn.722.legion": ("Legion Go S і Legion Go 2 тепер розпізнаються як портативні консолі (раніше — лише перший "
+                      "Legion Go).",
+                      "Legion Go S и Legion Go 2 теперь распознаются как портативные консоли (раньше — только первый "
+                      "Legion Go).",
+                      "Legion Go S and Legion Go 2 are now detected as handheld consoles (previously only the first "
+                      "Legion Go)."),
+    "wn.722.prio": ("Профіль гри: змінений під час гри пріоритет діє одразу, а не після перезапуску гри.",
+                    "Профиль игры: изменённый во время игры приоритет действует сразу, а не после перезапуска игры.",
+                    "Game profile: a priority changed while the game is running applies right away, not after the "
+                    "game restarts."),
+    "wn.722.cfg": ("Пошкоджений файл налаштувань більше не заважає OptimaX запуститися: значення не того типу "
+                   "замінюються типовими.",
+                   "Повреждённый файл настроек больше не мешает OptimaX запуститься: значения не того типа "
+                   "заменяются стандартными.",
+                   "A damaged settings file no longer stops OptimaX from starting: values of the wrong type fall back "
+                   "to defaults."),
     # ── «Що нового» 7.2.1 ──
     "wn.721.handheld": ("Портативні консолі: ROG Ally, Legion Go, MSI Claw і Steam Deck з Windows розпізнаються "
                         "самі (або виберіть «Портативна консоль» у майстрі). План — для ігор, без розгону процесора, що "

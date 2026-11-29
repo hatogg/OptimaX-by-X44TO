@@ -134,7 +134,8 @@ def limit_kind(r: dict):
 
 def load_limits(cfg) -> dict:
     """settings.json пише будь-яка програма користувача — беремо лише числа в розумних межах."""
-    raw = (cfg["sensor_alerts"] if cfg is not None else None) or {}
+    raw = cfg["sensor_alerts"] if cfg is not None else None
+    raw = raw if isinstance(raw, dict) else {}  # 7.2.2: не словник (зіпсований файл) — типові пороги, а не виняток
     out = {"on": raw.get("on", True) is not False}
     for k, dflt in DEFAULT_LIMITS.items():
         v = raw.get(k)
