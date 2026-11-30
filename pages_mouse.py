@@ -7,9 +7,10 @@ from __future__ import annotations
 
 import time
 
-from PyQt6.QtCore import Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF
+from PyQt6.QtCore import Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF
 from PyQt6.QtGui import QDoubleValidator, QPainter, QPen, QColor, QPainterPath
-from PyQt6.QtWidgets import QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame
+from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame,
+                             QStackedWidget)
 
 import engine as E
 import mousetools as MT
@@ -302,7 +303,7 @@ class MouseGlyph(QWidget):
         body = QRectF(w * 0.22, h * 0.08, w * 0.56, h * 0.84)
         path = QPainterPath()
         path.addRoundedRect(body, body.width() / 2, body.width() / 2)
-        p.fillPath(path, QColor(T["surf2"]))
+        p.fillPath(path, QColor("#0E0E10"))
         p.setPen(QPen(QColor(T["line3"]), 1.5))
         p.drawPath(path)
         cx, split = int(body.center().x()), int(body.top() + body.height() * .38)
@@ -335,37 +336,186 @@ def device_lines(m: dict, measured=None) -> tuple:
     return dpi, hz, tip
 
 
-def _mouse_card(m: dict, measured=None) -> QFrame:
-    c = QFrame()
-    c.setObjectName("card")
-    c.setFixedWidth(260)
-    v = vbox(c, (14, 14, 14, 12), 6)
-    pic = QFrame()
-    pic.setObjectName("row")
-    ph = hbox(pic, (0, 10, 0, 10), 0)
-    ph.addStretch()
-    ph.addWidget(MouseGlyph(84))
-    ph.addStretch()
-    v.addWidget(pic)
-    name = label(m["name"], "h3")
-    name.setToolTip(m["name"])
-    name.setMaximumWidth(232)
-    fm = name.fontMetrics()
-    name.setText(fm.elidedText(m["name"], Qt.TextElideMode.ElideRight, 232))
-    v.addWidget(name)
-    st = hbox(spacing=6)
-    st.addWidget(dot(T["ok"], 8))
-    st.addWidget(label(tr("mouse.dev.connected", vendor=m["vendor"]), "desc"))
-    st.addStretch()
-    v.addLayout(st)
-    dpi, hz, tip = device_lines(m, measured)
-    row = hbox(spacing=14)
-    for t in (dpi, hz):
-        row.addWidget(label(t, "mono"))
-    row.addStretch()
-    v.addLayout(row)
-    c.setToolTip(tip)
-    return c
+def _elide(lb, text: str, width: int) -> None:
+    lb.setToolTip(text)
+    lb.setText(lb.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, width))
+
+
+class MouseCard(QFrame):
+    """Велика картка миші в переліку: малюнок, назва, «під'єднано · виробник», DPI і частота. Клік — налаштування."""
+
+    def __init__(self, m: dict, measured, on_open):
+        super().__init__()
+        self.setObjectName("card")
+        self.setFixedWidth(300)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.on_open = lambda: on_open(m)
+        v = vbox(self, (14, 14, 14, 14), 8)
+        pic = QFrame()
+        pic.setObjectName("row")
+        pic.setFixedHeight(220)
+        ph = hbox(pic, (0, 0, 0, 0), 0)
+        ph.addStretch()
+        ph.addWidget(MouseGlyph(130), 0, Qt.AlignmentFlag.AlignVCenter)
+        ph.addStretch()
+        v.addWidget(pic)
+        name = label("", "h2")
+        v.addWidget(name)
+        _elide(name, m["name"], 270)
+        st = hbox(spacing=6)
+        st.addWidget(dot(T["ok"], 8))
+        st.addWidget(label(tr("mouse.dev.connected", vendor=m["vendor"]), "desc"))
+        st.addStretch()
+        v.addLayout(st)
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet(f"background:{T['line2']};")
+        v.addWidget(line)
+        dpi, hz, tip = device_lines(m, measured)
+        row = hbox(spacing=18)
+        for t in (dpi, hz):
+            row.addWidget(label(t, "h3"))
+        row.addStretch()
+        v.addLayout(row)
+        self.setToolTip(tip)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.on_open()
+        super().mouseReleaseEvent(e)
+
+
+class TrailPad(QFrame):
+    """«Рухайте мишею тут»: слід із точок — кожна точка — один звіт миші (Raw Input), тож на 1000 Гц слід густий, на
+    125 Гц — рідкий. Звичайні події вікна Qt приходять з частотою екрана, тому вони — лише запасний шлях (демо)."""
+    KEEP = 0.7  # с сліду
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("row")
+        self.setMinimumSize(420, 380)
+        self.setMouseTracking(True)
+        self.pts = []  # (x, y, t)
+        self.pos = None
+        self.raw = None
+        self.flt = None
+        self.timer = QTimer(self)
+        self.timer.setInterval(16)
+        self.timer.timeout.connect(self._tick)
+
+    # Raw Input — лише поки курсор над полем: рух в інших програмах не записуємо
+    def enterEvent(self, e):
+        self.pos = e.position()
+        if E.IS_WIN and self.raw is None:
+            self.raw = MT.RawMouse()
+            if self.raw.start(int(self.window().winId())):
+                self.raw.on_move = self._raw_move
+                self.flt = _RawFilter(self.raw)
+                QCoreApplication.instance().installNativeEventFilter(self.flt)
+            else:
+                self.raw = None
+        self.timer.start()
+        super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self._stop_raw()
+        super().leaveEvent(e)
+
+    def hideEvent(self, e):
+        self._stop_raw()
+        super().hideEvent(e)
+
+    def _stop_raw(self):
+        if self.flt is not None:
+            QCoreApplication.instance().removeNativeEventFilter(self.flt)
+            self.flt = None
+        if self.raw is not None:
+            self.raw.stop()
+            self.raw = None
+
+    def _raw_move(self, dx, dy, t):
+        if self.pos is None:
+            return
+        x = min(max(self.pos.x() + dx, 0), self.width())
+        y = min(max(self.pos.y() + dy, 0), self.height())
+        self.pos = QPointF(x, y)
+        self.pts.append((x, y, t))
+
+    def mouseMoveEvent(self, e):
+        if self.raw is None:  # демо / Raw Input недоступний
+            self.pos = e.position()
+            self.pts.append((self.pos.x(), self.pos.y(), time.perf_counter()))
+            self.timer.start()
+        super().mouseMoveEvent(e)
+
+    def _tick(self):
+        cut = time.perf_counter() - self.KEEP
+        self.pts = [p for p in self.pts if p[2] >= cut]
+        if not self.pts and self.raw is None:
+            self.timer.stop()
+        self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QColor(T["sub"]))
+        p.drawText(QRectF(18, 14, self.width() - 36, 24), Qt.AlignmentFlag.AlignLeft, tr("mouse.pad.hint"))
+        now = time.perf_counter()
+        p.setPen(Qt.PenStyle.NoPen)
+        for x, y, t in self.pts:
+            a = max(0.0, 1.0 - (now - t) / self.KEEP)
+            c = QColor(T["acc"])
+            c.setAlphaF(0.15 + 0.85 * a)
+            p.setBrush(c)
+            r = 1.6 + 1.6 * a
+            p.drawEllipse(QPointF(x, y), r, r)
+        p.end()
+
+
+class DpiRuler(QWidget):
+    """Шкала DPI 50…8000 (логарифмічна, як у програмах мишей) з позначкою поточного значення."""
+    MARKS = (50, 400, 800, 1600, 3200, 8000)  # 6400 і 8000 на логарифмічній шкалі злипаються
+
+    def __init__(self, dpi=None):
+        super().__init__()
+        self.dpi = dpi
+        self.setFixedHeight(56)
+        self.setMinimumWidth(320)
+
+    def _x(self, v: float) -> float:
+        import math
+        lo, hi = math.log(50), math.log(8000)
+        return 10 + (self.width() - 20) * (math.log(min(max(v, 50), 8000)) - lo) / (hi - lo)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(QPen(QColor(T["line3"]), 1))
+        v = 50
+        while v <= 8000:
+            x = self._x(v)
+            tall = v in self.MARKS
+            p.drawLine(QPointF(x, 22 - (8 if tall else 4)), QPointF(x, 22))
+            v = v + 50 if v < 1000 else v + 200
+        p.setPen(QColor(T["sub"]))
+        for m in self.MARKS:
+            x = self._x(m)
+            p.drawText(QRectF(x - 24, 28, 48, 18), Qt.AlignmentFlag.AlignCenter, str(m))
+        if self.dpi:
+            x = self._x(self.dpi)
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(T["acc"]))
+            p.drawRoundedRect(QRectF(x - 2, 2, 4, 22), 2, 2)
+        p.end()
+
+
+def _measured(page):
+    ms = page.ms
+    mice = ms.get("devices") or []
+    poll = ms.get("poll") or {}
+    # виміряна частота — лише коли миша одна: тест не знає, якою з кількох мишей рухали
+    return poll.get("nearest") if poll.get("ok") and len(mice) == 1 else None
 
 
 def refresh_devices(page) -> None:
@@ -392,27 +542,94 @@ def show_devices(page) -> None:
     mice = ms.get("devices") or []
     if not mice:
         ms["dev_box"].addWidget(label(tr("mouse.dev.none"), "desc", wrap=True))
-        return
-    no_hz = [m for m in mice if not m.get("hz")]
-    poll = ms.get("poll") or {}
-    # виміряна частота — лише коли миша без даних від пристрою одна: тест не знає, якою з них рухали
-    measured = poll.get("nearest") if poll.get("ok") and len(no_hz) == 1 and len(mice) == 1 else None
     for m in mice:
-        ms["dev_box"].addWidget(_mouse_card(m, measured if m in no_hz else None))
+        ms["dev_box"].addWidget(MouseCard(m, None if m.get("hz") else _measured(page), lambda d: open_device(page, d)))
+    if ms.get("open_key"):
+        cur = next((m for m in mice if m["key"] == ms["open_key"]), None)
+        if cur:
+            open_device(page, cur)
+        else:
+            close_device(page)
+
+
+def open_device(page, m: dict) -> None:
+    ms = page.ms
+    ms["open_key"] = m["key"]
+    box = ms["detail_box"]
+    clear_layout(box)
+    top = hbox(spacing=10)
+    top.addWidget(button(tr("mouse.dev.back"), "ghost", lambda: close_device(page)))
+    top.addStretch()
+    top.addWidget(button(tr("mouse.dev.check"), None, lambda: run_poll(page)))
+    box.addLayout(top)
+    head = hbox(spacing=10)
+    name = label("", "h1")
+    _elide(name, m["name"], 640)
+    head.addWidget(name)
+    head.addWidget(dot(T["ok"], 10), 0, Qt.AlignmentFlag.AlignVCenter)
+    head.addStretch()
+    box.addLayout(head)
+    body = hbox(spacing=18)
+    body.addWidget(TrailPad(), 3)
+    side = vbox(spacing=10)
+    side.addWidget(label(tr("mouse.dev.dpi_t"), "muted"))
+    side.addWidget(DpiRuler(m.get("dpi")))
+    side.addWidget(label(tr("mouse.dev.dpi", v=m["dpi"]) if m.get("dpi") else tr("mouse.dev.dpi_na"), "h3"))
+    side.addSpacing(10)
+    side.addWidget(label(tr("mouse.dev.poll_t"), "muted"))
+    hz = m.get("hz") or _measured(page)
+    big = label(str(hz) if hz else "—", "h1")
+    big.setStyleSheet("font-size:64px;font-weight:700;")
+    hzrow = hbox(spacing=6)
+    hzrow.addWidget(big)
+    hzrow.addWidget(label(tr("mouse.dev.hz_unit") + ("" if m.get("hz") or not hz else " · " + tr("mouse.dev.meas")),
+                          "muted"), 0, Qt.AlignmentFlag.AlignBottom)
+    hzrow.addStretch()
+    side.addLayout(hzrow)
+    chips = hbox(spacing=6)
+    for rate in (125, 250, 500, 1000):
+        chips.addWidget(badge(f"{rate}", "acc" if rate == m.get("hz") else "muted"))
+    chips.addStretch()
+    side.addLayout(chips)
+    side.addWidget(label(tr("mouse.dev.higher"), "desc", wrap=True))
+    side.addSpacing(10)
+    side.addWidget(label(tr("mouse.dev.readonly") if m.get("source") == "hidpp" else tr("mouse.dev.no_protocol"),
+                         "muted", wrap=True))
+    side.addStretch()
+    sw = QWidget()
+    sw.setLayout(side)
+    sw.setMinimumWidth(340)
+    sw.setMaximumWidth(460)
+    body.addWidget(sw, 2)
+    box.addLayout(body)
+    ms["stack"].setCurrentIndex(1)
+
+
+def close_device(page) -> None:
+    page.ms["open_key"] = None
+    page.ms["stack"].setCurrentIndex(0)
+    clear_layout(page.ms["detail_box"])
 
 
 def build(page, v) -> None:
     ms = page.ms = {}
-    # підключені миші
+    # підключені миші: перелік карток → клік → сторінка миші (як у програмах мишей)
     c, cv = page.section(v, tr("mouse.dev.title"), tr("mouse.dev.sub"))
-    ms["dev_box"] = FlowLayout(None, 12, 12)  # кілька мишей — з перенесенням рядка
-    ms["dev_box"].setContentsMargins(14, 4, 14, 4)
-    cv.addLayout(ms["dev_box"])
-    br = hbox(margins=(14, 2, 14, 6), spacing=8)
+    ms["stack"] = QStackedWidget()
+    lst = QWidget()
+    lv = vbox(lst, (14, 4, 14, 4), 8)
+    ms["dev_box"] = FlowLayout(None, 16, 16)  # кілька мишей — з перенесенням рядка
+    lv.addLayout(ms["dev_box"])
+    br = hbox(spacing=8)
     br.addWidget(label(tr("mouse.dev.note"), "muted", wrap=True), 1)
     ms["dev_btn"] = button(tr("mouse.dev.refresh"), "ghost", lambda: refresh_devices(page))
     br.addWidget(ms["dev_btn"], 0, Qt.AlignmentFlag.AlignTop)
-    cv.addLayout(br)
+    lv.addLayout(br)
+    det = QWidget()
+    ms["detail_box"] = vbox(det, (14, 4, 14, 8), 12)
+    ms["stack"].addWidget(lst)
+    ms["stack"].addWidget(det)
+    cv.addWidget(ms["stack"])
     refresh_devices(page)
     # частота опитування
     c, cv = page.section(v, tr("mouse.poll.title"), tr("mouse.poll.sub"))

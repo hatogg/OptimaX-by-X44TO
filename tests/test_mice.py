@@ -21,8 +21,8 @@ class FakeMouse:
     тільки читання), уміє мовчати й відповідати помилкою."""
 
     def __init__(self, index=MC.WIRED, name=b"G102 LIGHTSYNC Gaming Mouse", dpi=800, rate_ms=1, features=None,
-                 broken=()):
-        self.index, self.name, self.dpi, self.rate_ms = index, name, dpi, rate_ms
+                 broken=(), kind=3):
+        self.index, self.name, self.dpi, self.rate_ms, self.kind = index, name, dpi, rate_ms, kind
         self.features = dict(FEATURES if features is None else features)
         self.broken = set(broken)  # індекси функцій, що відповідають помилкою
         self.sent, self.queue = [], []
@@ -47,6 +47,8 @@ class FakeMouse:
             out = bytes([len(self.name)])
         elif feat == self.features.get(MC.F_NAME) and fn == 1:
             out = self.name[p[0]:p[0] + 16]
+        elif feat == self.features.get(MC.F_NAME) and fn == 2:
+            out = bytes([self.kind])
         elif feat == self.features.get(MC.F_DPI) and fn == 2:
             out = bytes([0, self.dpi >> 8, self.dpi & 0xFF, 0x03, 0x20])
         elif feat == self.features.get(MC.F_RATE) and fn == 1:
@@ -67,9 +69,9 @@ class FakeMouse:
 def test_reads_name_dpi_rate():
     m = FakeMouse()
     r = MC.read_hidpp(m)
-    assert r == {"name": "G102 LIGHTSYNC Gaming Mouse", "dpi": 800, "hz": 1000, "index": MC.WIRED}
-    # лише читання: DeviceName 0/1, getSensorDpi (2), getReportRate (1) — жодних set*
-    assert m.functions() <= {(MC.F_NAME, 0), (MC.F_NAME, 1), (MC.F_DPI, 2), (MC.F_RATE, 1)}
+    assert r == {"name": "G102 LIGHTSYNC Gaming Mouse", "dpi": 800, "hz": 1000, "index": MC.WIRED, "type": 3}
+    # лише читання: DeviceName 0/1/2, getSensorDpi (2), getReportRate (1) — жодних set*
+    assert m.functions() <= {(MC.F_NAME, 0), (MC.F_NAME, 1), (MC.F_NAME, 2), (MC.F_DPI, 2), (MC.F_RATE, 1)}
 
 
 def test_rates_and_bad_values():
@@ -113,8 +115,7 @@ mice = MC.scan()
 R = {"scan": [(m["name"], m["vendor"], m["dpi"], m["hz"], m["source"]) for m in mice]}
 R["lines"] = [PM.device_lines(m) for m in mice]
 R["measured"] = PM.device_lines(mice[1], 1000)[1]
-c = PM._mouse_card(mice[0])
-c.resize(c.sizeHint())
+c = PM.MouseCard(mice[0], None, lambda m: None)
 R["card_h"] = c.sizeHint().height()
 print("RESULT " + json.dumps(R, ensure_ascii=False))
 """
@@ -145,3 +146,17 @@ def test_real_windows_scan_does_not_fail():
     assert isinstance(mice, list)
     for m in mice:
         assert m["name"] and m["vendor"] and m["source"] in ("hid", "hidpp")
+
+
+def test_keyboard_with_mouse_collection_is_not_a_mouse():
+    """Ігрові клавіатури мають колекцію миші для макросів, ігрові миші — колекцію клавіатури для макрокнопок."""
+    kb = [(0, 0x01, 0x06), (1, 0x01, 0x02), (1, 0x0C, 0x01)]
+    assert MC.is_mouse(kb, "Gaming RGB") is False, "keyboard first — a keyboard"
+    assert MC.is_mouse([(0, 0x01, 0x02), (1, 0x01, 0x06)], "G102 LIGHTSYNC") is True, "mouse first — a mouse"
+    assert MC.is_mouse([(0, 0x01, 0x02)], "Wireless Keyboard and Mouse Combo KB") is False
+    assert MC.is_mouse([(-1, 0x01, 0x02)], "USB Optical Mouse") is True
+    assert MC.is_mouse([(0, 0x01, 0x06)], "x") is False, "no mouse collection at all"
+    # Logitech через HID++ каже тип сама — це головне
+    assert MC.is_mouse(kb, "G915", hidpp_type=0) is False
+    assert MC.is_mouse(kb, "USB Receiver", hidpp_type=3) is True
+    assert MC.read_hidpp(FakeMouse(name=b"G213", kind=0))["type"] == 0

@@ -138,6 +138,7 @@ class RawMouse:
         self._buf = RAWINPUT()
         self._size = ctypes.c_uint(0)
         self._u = None
+        self.on_move = None  # 7.4: (dx, dy, мітка часу) кожного звіту — слід руху в розділі «Миша»
 
     def start(self, hwnd: int) -> bool:
         try:
@@ -185,6 +186,8 @@ class RawMouse:
         if not (m.lLastX or m.lLastY):  # лише кнопка чи колесо
             return False
         self.devices.setdefault(self._buf.header.hDevice or 0, []).append(now)
+        if self.on_move is not None:
+            self.on_move(m.lLastX, m.lLastY, now)
         return True
 
     def main_stream(self) -> list:

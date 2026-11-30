@@ -34,6 +34,8 @@ WIRED = 0xFF  # індекс пристрою, підключеного кабе
 F_ROOT, F_NAME, F_DPI, F_RATE = 0x0000, 0x0005, 0x2201, 0x8060
 TIMEOUT = 0.25  # с на одну відповідь HID++
 MAX_NAME = 64
+POINTER_TYPES = (3, 4, 5)  # HID++ DeviceName.getDeviceType: миша, тачпад, трекбол
+KEYBOARD_NAME = re.compile(r"keyboard|keypad|клавіат|клавиат|\bkb\b", re.I)
 
 
 class HidppError(Exception):
@@ -87,6 +89,11 @@ class Hidpp:
             out += chunk[:n - len(out)]
         return out.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
 
+    def device_type(self):
+        """DeviceName.getDeviceType: 0 клавіатура, 3 миша, 4 тачпад, 5 трекбол, … (None — не повідомляє)."""
+        idx = self.feature(F_NAME)
+        return self.call(idx, 2)[0] if idx else None
+
     def dpi(self):
         idx = self.feature(F_DPI)
         if not idx:
@@ -113,8 +120,8 @@ def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
             continue
         if not name:
             continue
-        out = {"name": name, "dpi": None, "hz": None, "index": index}
-        for key, fn in (("dpi", h.dpi), ("hz", h.rate_hz)):
+        out = {"name": name, "dpi": None, "hz": None, "index": index, "type": None}
+        for key, fn in (("type", h.device_type), ("dpi", h.dpi), ("hz", h.rate_hz)):
             try:
                 out[key] = fn()
             except (HidppError, IndexError):
@@ -312,18 +319,18 @@ def _scan_windows() -> list:
         if not inf:
             continue
         key = _device_key(path)
-        d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], mouse=False, name="", maker="",
+        d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], cols=[], name="", maker="",
                                       hidpp=[], dpi=None, hz=None, source=""))
-        if inf["page"] == 0x01 and inf["usage"] == 0x02:
-            d["mouse"] = True
+        d["cols"].append((_interface(path), inf["page"], inf["usage"]))
         d["name"] = d["name"] or inf["product"]
         d["maker"] = d["maker"] or inf["maker"]
         if inf["vid"] == LOGITECH and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN:
             d["hidpp"].append(path)
     out = []
     for d in devs.values():
-        if not d["mouse"]:
+        if not any(page == 0x01 and usage == 0x02 for _mi, page, usage in d["cols"]):
             continue
+        kind = None
         for path in d.pop("hidpp"):
             h = _open(api, path, GENERIC_RW, overlapped=True)
             if not h:
@@ -335,10 +342,32 @@ def _scan_windows() -> list:
                 t.close()
             if r:
                 d.update(name=r["name"] or d["name"], dpi=r["dpi"], hz=r["hz"], source="hidpp")
+                kind = r.get("type")
                 break
         d.pop("hidpp", None)
-        out.append(_finish(d))
+        if is_mouse(d["cols"], d["name"], kind):
+            out.append(_finish(d))
     return out
+
+
+def _interface(path: str):
+    m = re.search(r"&mi_([0-9a-f]{2})", path.lower())
+    return int(m.group(1), 16) if m else -1
+
+
+def is_mouse(cols, name: str = "", hidpp_type=None) -> bool:
+    """Чи це миша, а не клавіатура з «мишачою» колекцією для макросів (і навпаки: ігрові миші мають колекцію
+    клавіатури для макрокнопок). Logitech сама каже тип через HID++; інакше вирішує перший інтерфейс пристрою —
+    у мишей це колекція миші, у клавіатур — клавіатури — і назва."""
+    if hidpp_type is not None:
+        return hidpp_type in POINTER_TYPES
+    if not any(page == 0x01 and usage == 0x02 for _mi, page, usage in cols):
+        return False
+    if KEYBOARD_NAME.search(name or ""):
+        return False
+    first = min(mi for mi, _p, _u in cols)
+    head = {(page, usage) for mi, page, usage in cols if mi == first}
+    return not ((0x01, 0x06) in head and (0x01, 0x02) not in head)
 
 
 def _finish(d: dict) -> dict:

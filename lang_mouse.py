@@ -135,12 +135,9 @@ STRINGS = {
     "mouse.conv.bad": ("Введіть DPI і чутливість більші за нуль.", "Введите DPI и чувствительность больше нуля.",
                        "Enter a DPI and sensitivity above zero."),
     # 7.4: підключені миші
-    "mouse.dev.title": ("Підключені миші", "Подключённые мыши", "Connected mice"),
-    "mouse.dev.sub": ("Що OptimaX бачить зараз: назва з самого пристрою, виробник і поточні DPI та частота опитування.",
-                      "Что OptimaX видит сейчас: название из самого устройства, производитель и текущие DPI и частота "
-                      "опроса.",
-                      "What OptimaX sees right now: the name reported by the device, the maker, and the current DPI "
-                      "and polling rate."),
+    "mouse.dev.title": ("Миші", "Мыши", "Mice"),
+    "mouse.dev.sub": ("Ваші підключені миші. Виберіть, щоб відкрити.", "Ваши подключённые мыши. Выберите, чтобы "
+                      "открыть.", "Your connected mice. Pick one to open it."),
     "mouse.dev.note": ("DPI і частоту миші Logitech читаємо з неї самої (HID++), нічого в ній не змінюючи. Інші миші "
                        "без програми виробника DPI не повідомляють — частоту можна виміряти тестом нижче.",
                        "DPI и частоту мыши Logitech читаем из неё самой (HID++), ничего в ней не меняя. Другие мыши "
@@ -165,4 +162,20 @@ STRINGS = {
                               "ниже.",
                               "This mouse doesn't report DPI without its maker's app. Measure the rate with the test "
                               "below."),
+    "mouse.dev.back": ("‹ Усі миші", "‹ Все мыши", "‹ All mice"),
+    "mouse.dev.check": ("Перевірка миші", "Проверка мыши", "Mouse check"),
+    "mouse.dev.dpi_t": ("DPI", "DPI", "DPI"),
+    "mouse.dev.poll_t": ("ЧАСТОТА ОПИТУВАННЯ", "ЧАСТОТА ОПРОСА", "POLLING"),
+    "mouse.dev.hz_unit": ("Гц", "Гц", "Hz"),
+    "mouse.dev.meas": ("виміряно", "измерено", "measured"),
+    "mouse.dev.higher": ("Вища — плавніше.", "Выше — плавнее.", "Higher is smoother."),
+    "mouse.dev.readonly": ("Значення прочитано з самої миші. Змінювати DPI й частоту OptimaX ще не вміє — це буде "
+                           "окремим кроком із журналом і відкатом.",
+                           "Значения прочитаны из самой мыши. Менять DPI и частоту OptimaX пока не умеет — это будет "
+                           "отдельным шагом с журналом и откатом.",
+                           "Values are read from the mouse itself. OptimaX can't change DPI or rate yet — that comes "
+                           "as a separate step with the journal and rollback."),
+    "mouse.pad.hint": ("Рухайте мишею тут: кожна точка — один звіт миші.",
+                       "Двигайте мышью здесь: каждая точка — один отчёт мыши.",
+                       "Move your mouse here: every dot is one report from the mouse."),
 }
