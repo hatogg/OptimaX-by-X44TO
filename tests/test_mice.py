@@ -112,9 +112,10 @@ from PyQt6.QtWidgets import QApplication
 app = QApplication(sys.argv)
 import mice as MC, pages_mouse as PM
 mice = MC.scan()
-R = {"scan": [(m["name"], m["vendor"], m["dpi"], m["hz"], m["source"]) for m in mice]}
-R["lines"] = [PM.device_lines(m) for m in mice]
-R["measured"] = PM.device_lines(mice[1], 1000)[1]
+other = MC._finish(dict(key="1532:0084", vid=0x1532, pid=0x0084, name="Razer DeathAdder V2"))
+R = {"scan": [(m["name"], m["vendor"], m["dpi"], m["hz"], m["source"]) for m in mice + [other]]}
+R["lines"] = [PM.device_lines(m) for m in mice + [other]]
+R["measured"] = PM.device_lines(other, 1000)[1]
 c = PM.MouseCard(mice[0], None, lambda m: None)
 R["card_h"] = c.sizeHint().height()
 kbs = MC.scan_all()["keyboards"]
@@ -136,7 +137,7 @@ def test_demo_scan_and_cards():
     assert r["lines"][0][:2] == ["800 DPI", "1K Гц"]
     assert r["lines"][1][:2] == ["DPI —", "Гц —"]
     assert r["measured"] == "≈1K Гц · виміряно" and r["card_h"] > 150
-    assert len(r["kbd_h"]) == 2 and min(r["kbd_h"]) > 100
+    assert len(r["kbd_h"]) == 1 and min(r["kbd_h"]) > 100, "desktop: one USB keyboard, no phantom PS/2"
 
 
 def test_real_windows_scan_does_not_fail():
@@ -178,7 +179,24 @@ def test_keyboards_are_listed_separately():
         r = MC.scan_all()
     finally:
         E.IS_WIN = was
-    assert [m["kind"] for m in r["mice"]] == ["mouse", "mouse"]
-    kbs = r["keyboards"]
-    assert [k["kind"] for k in kbs] == ["keyboard", "keyboard"] and kbs[-1]["bus"] == "ps2", "PS/2 last"
-    assert all(k["dpi"] is None for k in kbs)
+    assert [m["kind"] for m in r["mice"]] == ["mouse"]
+    assert [k["bus"] for k in r["keyboards"]] == ["usb"], "one keyboard — one card"
+
+
+def test_one_card_per_device():
+    k = lambda name, bus="usb", src="hid", vendor="SteelSeries": dict(key=name + bus, kind="keyboard", name=name,
+                                                                        vendor=vendor, bus=bus, source=src)
+    usb, ps2 = k("Apex 3 TKL"), k("Standard PS/2 Keyboard", "ps2", "ps2", "Standard keyboards")
+    # настільний ПК: примарна PS/2 поруч із USB — прибрати
+    assert MC.dedupe({"keyboards": [usb, ps2]}, laptop=False)["keyboards"] == [usb]
+    # ноутбук: вбудована — справжня
+    assert MC.dedupe({"keyboards": [usb, ps2]}, laptop=True)["keyboards"] == [usb, ps2]
+    # інших клавіатур немає — PS/2 лишається
+    assert MC.dedupe({"keyboards": [ps2]}, laptop=False)["keyboards"] == [ps2]
+    # той самий пристрій двічі (кабель і приймач, два інтерфейси) — одна картка, з HID++
+    a = dict(k("G915 TKL", vendor="Logitech"), source="hid")
+    b = dict(k("G915  TKL", vendor="Logitech"), source="hidpp", hz=1000)
+    assert MC.dedupe({"keyboards": [a, b]}, laptop=False)["keyboards"] == [b]
+    m1 = dict(key="a", kind="mouse", name="G102 LIGHTSYNC Gaming Mouse", vendor="Logitech", source="hidpp")
+    m2 = dict(m1, key="b", source="hid")
+    assert MC.dedupe({"mice": [m2, m1]}, laptop=False)["mice"] == [m1]

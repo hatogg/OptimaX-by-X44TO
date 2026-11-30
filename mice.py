@@ -450,12 +450,60 @@ def _ps2_keyboards() -> list:
 
 
 def _scan_demo() -> dict:
+    """Звичайний набір: одна миша й одна клавіатура; PS/2 — лише на демо-ноутбуці (dedupe)."""
     return {"mice": [_finish(dict(key="046d:c092", vid=0x046D, pid=0xC092, name="G102 LIGHTSYNC Gaming Mouse",
-                                  dpi=800, hz=1000, source="hidpp")),
-                     _finish(dict(key="1532:0084", vid=0x1532, pid=0x0084, name="Razer DeathAdder V2", maker="Razer"))],
+                                  dpi=800, hz=1000, source="hidpp"))],
             "keyboards": [_finish(dict(key="1038:1622", vid=0x1038, pid=0x1622, name="Apex 3 TKL"), "keyboard"),
                           _finish(dict(key="ps2:acpi\\ven_msft&dev_0001", name="Standard PS/2 Keyboard",
                                        vendor="Standard keyboards", source="ps2", bus="ps2"), "keyboard")]}
+
+
+def has_battery() -> bool:
+    """Ноутбук (чи інший пристрій з батареєю): лише тоді вбудована PS/2-клавіатура справжня."""
+    if not E.IS_WIN:
+        return False
+
+    class SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+    st = SPS()
+    try:
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)):
+            return False
+    except (AttributeError, OSError):
+        return False
+    return st.BatteryFlag not in (128, 255)  # 128 — батареї немає, 255 — невідомо
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^0-9a-zа-яіїєґ]+", "", (name or "").lower())
+
+
+def dedupe(res: dict, laptop: bool) -> dict:
+    """Один пристрій — одна картка.
+    • «Стандартна клавіатура PS/2» на настільних ПК — зазвичай примара: BIOS повідомляє Windows про роз'єм PS/2,
+      навіть коли там нічого немає. Показуємо її лише на ноутбуці або коли інших клавіатур немає зовсім.
+    • Два записи з однаковою назвою й виробником (той самий пристрій через кабель і приймач, кілька інтерфейсів із
+      різними кодами) — один: лишаємо той, де більше даних (HID++)."""
+    out = {}
+    for kind, items in res.items():
+        seen, keep = {}, []
+        for d in sorted(items, key=lambda m: m["source"] != "hidpp"):
+            k = (_norm(d["name"]), _norm(d["vendor"]))
+            if k in seen:
+                continue
+            seen[k] = d
+            keep.append(d)
+        if kind == "keyboards":
+            usb = [d for d in keep if d.get("bus") != "ps2"]
+            if usb and not laptop:
+                keep = usb
+            elif sum(1 for d in keep if d.get("bus") == "ps2") > 1:  # кілька PS/2 — лише перша
+                first = next(d for d in keep if d.get("bus") == "ps2")
+                keep = [d for d in keep if d.get("bus") != "ps2" or d is first]
+        out[kind] = keep
+    return out
 
 
 def _sorted(items: list) -> list:
@@ -466,10 +514,10 @@ def scan_all() -> dict:
     """Підключені миші й клавіатури: {"mice": […], "keyboards": […]}. Повільно (до секунди з HID++) — не в потоці
     інтерфейсу."""
     if not E.IS_WIN:
-        res = _scan_demo()
+        res = dedupe(_scan_demo(), laptop=E.DEMO == "laptop")
     else:
         try:
-            res = _scan_windows()
+            res = dedupe(_scan_windows(), laptop=has_battery())
         except OSError:
             res = {"mice": [], "keyboards": []}
     return {k: _sorted(v) for k, v in res.items()}
