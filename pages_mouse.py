@@ -392,7 +392,8 @@ class TrailPad(QFrame):
 
     def __init__(self):
         super().__init__()
-        self.setObjectName("row")
+        self.setObjectName("trailPad")
+        self.setStyleSheet(f"QFrame#trailPad{{background:{T['bg']};border:1px solid {T['line2']};border-radius:12px;}}")
         self.setMinimumSize(420, 380)
         self.setMouseTracking(True)
         self.pts = []  # (x, y, t)
@@ -500,7 +501,7 @@ class DpiRuler(QWidget):
             v = v + 50 if v < 1000 else v + 200
         p.setPen(QColor(T["sub"]))
         for m in self.MARKS:
-            x = self._x(m)
+            x = min(max(self._x(m), 24), self.width() - 24)  # крайні підписи — у межах віджета
             p.drawText(QRectF(x - 24, 28, 48, 18), Qt.AlignmentFlag.AlignCenter, str(m))
         if self.dpi:
             x = self._x(self.dpi)
