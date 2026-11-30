@@ -35,6 +35,7 @@ F_ROOT, F_NAME, F_DPI, F_RATE = 0x0000, 0x0005, 0x2201, 0x8060
 TIMEOUT = 0.25  # с на одну відповідь HID++
 MAX_NAME = 64
 POINTER_TYPES = (3, 4, 5)  # HID++ DeviceName.getDeviceType: миша, тачпад, трекбол
+KEYBOARD_TYPES = (0, 2)  # клавіатура, цифровий блок
 KEYBOARD_NAME = re.compile(r"keyboard|keypad|клавіат|клавиат|\bkb\b", re.I)
 
 
@@ -305,7 +306,7 @@ def vendor_name(vid: int, maker: str = "") -> str:
     return VENDORS.get(vid) or (maker or "").strip() or f"VID {vid:04X}"
 
 
-def _scan_windows() -> list:
+def _scan_windows() -> dict:
     api = _win()
     devs: dict = {}
     for path in _paths(api):
@@ -326,9 +327,9 @@ def _scan_windows() -> list:
         d["maker"] = d["maker"] or inf["maker"]
         if inf["vid"] == LOGITECH and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN:
             d["hidpp"].append(path)
-    out = []
+    out = {"mice": [], "keyboards": []}
     for d in devs.values():
-        if not any(page == 0x01 and usage == 0x02 for _mi, page, usage in d["cols"]):
+        if not any(page == 0x01 and usage in (0x02, 0x06) for _mi, page, usage in d["cols"]):
             continue
         kind = None
         for path in d.pop("hidpp"):
@@ -345,8 +346,15 @@ def _scan_windows() -> list:
                 kind = r.get("type")
                 break
         d.pop("hidpp", None)
-        if is_mouse(d["cols"], d["name"], kind):
-            out.append(_finish(d))
+        what = classify(d["cols"], d["name"], kind)
+        if what == "mouse":
+            out["mice"].append(_finish(d))
+        elif what == "keyboard":
+            out["keyboards"].append(_finish(dict(d, dpi=None), "keyboard"))
+    try:
+        out["keyboards"] += _ps2_keyboards()
+    except OSError:
+        pass
     return out
 
 
@@ -370,24 +378,103 @@ def is_mouse(cols, name: str = "", hidpp_type=None) -> bool:
     return not ((0x01, 0x06) in head and (0x01, 0x02) not in head)
 
 
-def _finish(d: dict) -> dict:
-    name = re.sub(r"\s+", " ", d.get("name") or "").strip() or "USB mouse"
-    return dict(key=d["key"], name=name, vendor=vendor_name(d["vid"], d.get("maker", "")), vid=d["vid"],
-                pid=d["pid"], dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid")
+def classify(cols, name: str = "", hidpp_type=None):
+    """"mouse", "keyboard" чи None (ні те, ні інше: геймпад, гарнітура, приймач без пристрою…)."""
+    if hidpp_type is not None:
+        return "mouse" if hidpp_type in POINTER_TYPES else "keyboard" if hidpp_type in KEYBOARD_TYPES else None
+    if is_mouse(cols, name):
+        return "mouse"
+    return "keyboard" if any(page == 0x01 and usage == 0x06 for _mi, page, usage in cols) else None
 
 
-def _scan_demo() -> list:
-    return [_finish(dict(key="046d:c092", vid=0x046D, pid=0xC092, name="G102 LIGHTSYNC Gaming Mouse",
-                         dpi=800, hz=1000, source="hidpp")),
-            _finish(dict(key="1532:0084", vid=0x1532, pid=0x0084, name="Razer DeathAdder V2", maker="Razer"))]
+def _finish(d: dict, kind: str = "mouse") -> dict:
+    default = "USB mouse" if kind == "mouse" else "USB keyboard"
+    name = re.sub(r"\s+", " ", d.get("name") or "").strip() or default
+    vendor = d.get("vendor") or vendor_name(d.get("vid") or 0, d.get("maker", ""))
+    return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
+                dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb")
+
+
+# ───────────────────────── клавіатури не з USB (вбудовані PS/2 ноутбуків) ─────────────────────────
+GUID_KEYBOARD_CLASS = "{4D36E96B-E325-11CE-BFC1-08002BE10318}"
+SPDRP_DEVICEDESC, SPDRP_HARDWAREID, SPDRP_MFG = 0, 1, 11
+
+
+def _ps2_keyboards() -> list:
+    """Клавіатури класу Keyboard, що не є HID (їх уже видно вище): вбудовані PS/2 ноутбуків. Віддалений стіл
+    (RDP) і програмні (ROOT\\…) — не фізичні клавіатури, пропускаємо."""
+    from ctypes import wintypes as W
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", W.DWORD), ("Data2", W.WORD), ("Data3", W.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+    class SP_DEVINFO_DATA(ctypes.Structure):
+        _fields_ = [("cbSize", W.DWORD), ("ClassGuid", GUID), ("DevInst", W.DWORD), ("Reserved", ctypes.c_size_t)]
+
+    sa = ctypes.WinDLL("setupapi", use_last_error=True)
+    sa.SetupDiGetClassDevsW.restype = W.HANDLE
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(GUID), W.LPCWSTR, W.HWND, W.DWORD]
+    sa.SetupDiEnumDeviceInfo.argtypes = [W.HANDLE, W.DWORD, ctypes.POINTER(SP_DEVINFO_DATA)]
+    sa.SetupDiGetDeviceRegistryPropertyW.argtypes = [W.HANDLE, ctypes.POINTER(SP_DEVINFO_DATA), W.DWORD,
+                                                     ctypes.c_void_p, ctypes.c_void_p, W.DWORD, ctypes.c_void_p]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [W.HANDLE]
+    g = GUID()
+    ctypes.oledll.ole32.CLSIDFromString(GUID_KEYBOARD_CLASS, ctypes.byref(g))
+    info = sa.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x2)  # DIGCF_PRESENT
+    if not info or info == INVALID:
+        return []
+    out = []
+    try:
+        for i in range(64):
+            d = SP_DEVINFO_DATA()
+            d.cbSize = ctypes.sizeof(d)
+            if not sa.SetupDiEnumDeviceInfo(info, i, ctypes.byref(d)):
+                break
+
+            def prop(code: int) -> list:
+                buf = ctypes.create_unicode_buffer(1024)
+                if not sa.SetupDiGetDeviceRegistryPropertyW(info, ctypes.byref(d), code, None, buf,
+                                                            ctypes.sizeof(buf), None):
+                    return []
+                return [x for x in ctypes.wstring_at(ctypes.addressof(buf), 1024).split("\x00") if x]
+            ids = [x.upper() for x in prop(SPDRP_HARDWAREID)]
+            if not ids or any(x.startswith(("HID\\", "ROOT\\")) or "RDP" in x or "TS_KBD" in x for x in ids):
+                continue
+            desc = (prop(SPDRP_DEVICEDESC) or [""])[0]
+            mfg = (prop(SPDRP_MFG) or [""])[0]
+            out.append(_finish(dict(key=f"ps2:{ids[0].lower()}", name=desc, vendor=mfg.strip("()") or "PS/2",
+                                    source="ps2", bus="ps2"), "keyboard"))
+    finally:
+        sa.SetupDiDestroyDeviceInfoList(info)
+    return out
+
+
+def _scan_demo() -> dict:
+    return {"mice": [_finish(dict(key="046d:c092", vid=0x046D, pid=0xC092, name="G102 LIGHTSYNC Gaming Mouse",
+                                  dpi=800, hz=1000, source="hidpp")),
+                     _finish(dict(key="1532:0084", vid=0x1532, pid=0x0084, name="Razer DeathAdder V2", maker="Razer"))],
+            "keyboards": [_finish(dict(key="1038:1622", vid=0x1038, pid=0x1622, name="Apex 3 TKL"), "keyboard"),
+                          _finish(dict(key="ps2:acpi\\ven_msft&dev_0001", name="Standard PS/2 Keyboard",
+                                       vendor="Standard keyboards", source="ps2", bus="ps2"), "keyboard")]}
+
+
+def _sorted(items: list) -> list:
+    return sorted(items, key=lambda m: (m["source"] != "hidpp", m["source"] == "ps2", m["name"].lower()))
+
+
+def scan_all() -> dict:
+    """Підключені миші й клавіатури: {"mice": […], "keyboards": […]}. Повільно (до секунди з HID++) — не в потоці
+    інтерфейсу."""
+    if not E.IS_WIN:
+        res = _scan_demo()
+    else:
+        try:
+            res = _scan_windows()
+        except OSError:
+            res = {"mice": [], "keyboards": []}
+    return {k: _sorted(v) for k, v in res.items()}
 
 
 def scan() -> list:
-    """Підключені миші. Повільно (до секунди з HID++) — викликати не в потоці інтерфейсу."""
-    if not E.IS_WIN:
-        return _scan_demo()
-    try:
-        mice = _scan_windows()
-    except OSError:
-        return []
-    return sorted(mice, key=lambda m: (m["source"] != "hidpp", m["name"].lower()))
+    """Лише миші (як раніше)."""
+    return scan_all()["mice"]

@@ -511,6 +511,98 @@ class DpiRuler(QWidget):
         p.end()
 
 
+class KeyboardGlyph(QWidget):
+    """Власний малюнок клавіатури: корпус і ряди клавіш, одна — акцентна."""
+
+    def __init__(self, width: int = 200):
+        super().__init__()
+        self.setFixedSize(width, int(width * 0.42))
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        body = QRectF(2, 2, w - 4, h - 4)
+        p.setPen(QPen(QColor(T["line3"]), 1.5))
+        p.setBrush(QColor("#0E0E10"))
+        p.drawRoundedRect(body, 10, 10)
+        p.setPen(Qt.PenStyle.NoPen)
+        cols, rows, gap = 14, 5, 3
+        kw = (body.width() - 16 - gap * (cols - 1)) / cols
+        kh = (body.height() - 16 - gap * (rows - 1)) / rows
+        for r_ in range(rows):
+            for c_ in range(cols):
+                if r_ == rows - 1 and 3 < c_ < 10:
+                    if c_ == 4:  # пробіл
+                        p.setBrush(QColor(T["line2"]))
+                        p.drawRoundedRect(QRectF(body.left() + 8 + c_ * (kw + gap), body.top() + 8 + r_ * (kh + gap),
+                                                 kw * 6 + gap * 5, kh), 3, 3)
+                    continue
+                p.setBrush(QColor(T["acc"] if (r_, c_) == (0, 0) else T["line2"]))
+                p.drawRoundedRect(QRectF(body.left() + 8 + c_ * (kw + gap), body.top() + 8 + r_ * (kh + gap), kw, kh),
+                                  3, 3)
+        p.end()
+
+
+class KeyboardCard(QFrame):
+    """Картка клавіатури: малюнок, назва, «під'єднано · виробник», підключення й частота (якщо клавіатура каже)."""
+
+    def __init__(self, k: dict, on_test):
+        super().__init__()
+        self.setObjectName("card")
+        self.setFixedWidth(300)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.on_test = on_test
+        v = vbox(self, (14, 14, 14, 14), 8)
+        pic = QFrame()
+        pic.setObjectName("row")
+        pic.setFixedHeight(140)
+        ph = hbox(pic, (0, 0, 0, 0), 0)
+        ph.addStretch()
+        ph.addWidget(KeyboardGlyph(220), 0, Qt.AlignmentFlag.AlignVCenter)
+        ph.addStretch()
+        v.addWidget(pic)
+        name = label("", "h2")
+        v.addWidget(name)
+        _elide(name, k["name"], 270)
+        st = hbox(spacing=6)
+        st.addWidget(dot(T["ok"], 8))
+        st.addWidget(label(tr("mouse.dev.connected", vendor=k["vendor"]), "desc"))
+        st.addStretch()
+        v.addLayout(st)
+        line = QFrame()
+        line.setFixedHeight(1)
+        line.setStyleSheet(f"background:{T['line2']};")
+        v.addWidget(line)
+        row = hbox(spacing=18)
+        row.addWidget(label(tr("kbd.bus.ps2") if k.get("bus") == "ps2" else tr("kbd.bus.usb"), "h3"))
+        if k.get("hz"):
+            row.addWidget(label(fmt_hz(k["hz"]), "h3"))
+        row.addStretch()
+        v.addLayout(row)
+        self.setToolTip(tr("kbd.click"))
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.on_test()
+        super().mouseReleaseEvent(e)
+
+
+def _key_test(page) -> None:
+    from pages_hwcenter import KeyTest
+    KeyTest(page).exec()
+
+
+def show_keyboards(page) -> None:
+    ms = page.ms
+    clear_layout(ms["kbd_box"])
+    kbs = ms.get("keyboards") or []
+    if not kbs:
+        ms["kbd_box"].addWidget(label(tr("kbd.none"), "desc", wrap=True))
+    for k in kbs:
+        ms["kbd_box"].addWidget(KeyboardCard(k, lambda: _key_test(page)))
+
+
 def _measured(page):
     ms = page.ms
     mice = ms.get("devices") or []
@@ -526,15 +618,19 @@ def refresh_devices(page) -> None:
         return
     ms["dev_busy"] = True
     ms["dev_btn"].setEnabled(False)
-    clear_layout(ms["dev_box"])
-    ms["dev_box"].addWidget(label(tr("mouse.dev.scanning"), "muted"))
+    for box in (ms["dev_box"], ms["kbd_box"]):
+        clear_layout(box)
+        box.addWidget(label(tr("mouse.dev.scanning"), "muted"))
 
     def done(res):
         ms["dev_busy"] = False
         ms["dev_btn"].setEnabled(True)
-        ms["devices"] = res if isinstance(res, list) else []
+        res = res if isinstance(res, dict) and "mice" in res else {}
+        ms["devices"] = res.get("mice") or []
+        ms["keyboards"] = res.get("keyboards") or []
         show_devices(page)
-    page.run_bg(lambda log, p: MC.scan(), done)
+        show_keyboards(page)
+    page.run_bg(lambda log, p: MC.scan_all(), done)
 
 
 def show_devices(page) -> None:
@@ -631,6 +727,14 @@ def build(page, v) -> None:
     ms["stack"].addWidget(lst)
     ms["stack"].addWidget(det)
     cv.addWidget(ms["stack"])
+    # 7.4: клавіатури — у тому самому скануванні
+    kc, kcv = page.section(v, tr("kbd.title"), tr("kbd.sub"))
+    kw = QWidget()
+    kl = vbox(kw, (14, 4, 14, 4), 8)
+    ms["kbd_box"] = FlowLayout(None, 16, 16)
+    kl.addLayout(ms["kbd_box"])
+    kl.addWidget(label(tr("kbd.note"), "muted", wrap=True))
+    kcv.addWidget(kw)
     refresh_devices(page)
     # частота опитування
     c, cv = page.section(v, tr("mouse.poll.title"), tr("mouse.poll.sub"))

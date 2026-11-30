@@ -117,6 +117,8 @@ R["lines"] = [PM.device_lines(m) for m in mice]
 R["measured"] = PM.device_lines(mice[1], 1000)[1]
 c = PM.MouseCard(mice[0], None, lambda m: None)
 R["card_h"] = c.sizeHint().height()
+kbs = MC.scan_all()["keyboards"]
+R["kbd_h"] = [PM.KeyboardCard(k, lambda: None).sizeHint().height() for k in kbs]
 print("RESULT " + json.dumps(R, ensure_ascii=False))
 """
 
@@ -134,6 +136,7 @@ def test_demo_scan_and_cards():
     assert r["lines"][0][:2] == ["800 DPI", "1K Гц"]
     assert r["lines"][1][:2] == ["DPI —", "Гц —"]
     assert r["measured"] == "≈1K Гц · виміряно" and r["card_h"] > 150
+    assert len(r["kbd_h"]) == 2 and min(r["kbd_h"]) > 100
 
 
 def test_real_windows_scan_does_not_fail():
@@ -160,3 +163,22 @@ def test_keyboard_with_mouse_collection_is_not_a_mouse():
     assert MC.is_mouse(kb, "G915", hidpp_type=0) is False
     assert MC.is_mouse(kb, "USB Receiver", hidpp_type=3) is True
     assert MC.read_hidpp(FakeMouse(name=b"G213", kind=0))["type"] == 0
+
+
+def test_keyboards_are_listed_separately():
+    kb = [(0, 0x01, 0x06), (1, 0x01, 0x02), (1, 0x0C, 0x01)]
+    assert MC.classify(kb, "Apex 3 TKL") == "keyboard"
+    assert MC.classify([(0, 0x01, 0x02), (1, 0x01, 0x06)], "G102") == "mouse", "macro keyboard inside a mouse"
+    assert MC.classify([(0, 0x0C, 0x01)], "Headset") is None
+    assert MC.classify(kb, "G915", hidpp_type=0) == "keyboard" and MC.classify([], "x", hidpp_type=7) is None
+    import engine as E
+    was = E.IS_WIN
+    E.IS_WIN = False
+    try:
+        r = MC.scan_all()
+    finally:
+        E.IS_WIN = was
+    assert [m["kind"] for m in r["mice"]] == ["mouse", "mouse"]
+    kbs = r["keyboards"]
+    assert [k["kind"] for k in kbs] == ["keyboard", "keyboard"] and kbs[-1]["bus"] == "ps2", "PS/2 last"
+    assert all(k["dpi"] is None for k in kbs)

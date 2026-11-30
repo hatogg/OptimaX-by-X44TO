@@ -2,7 +2,7 @@
 перерахунок чутливості між іграми."""
 
 STRINGS = {
-    "hwc.sec.mouse": ("Миша", "Мышь", "Mouse"),
+    "hwc.sec.mouse": ("Миша й клавіатура", "Мышь и клавиатура", "Mouse & keyboard"),
 
     # ── частота опитування ──
     "mouse.poll.title": ("Частота опитування", "Частота опроса", "Polling rate"),
@@ -178,4 +178,23 @@ STRINGS = {
     "mouse.pad.hint": ("Рухайте мишею тут: кожна точка — один звіт миші.",
                        "Двигайте мышью здесь: каждая точка — один отчёт мыши.",
                        "Move your mouse here: every dot is one report from the mouse."),
+    # 7.4: клавіатури
+    "kbd.title": ("Клавіатури", "Клавиатуры", "Keyboards"),
+    "kbd.sub": ("Підключені клавіатури: назва з самого пристрою й виробник. Клік — перевірка клавіш.",
+                "Подключённые клавиатуры: название из самого устройства и производитель. Клик — проверка клавиш.",
+                "Connected keyboards: the name reported by the device and the maker. Click to test the keys."),
+    "kbd.none": ("Клавіатур не знайдено.", "Клавиатур не найдено.", "No keyboards found."),
+    "kbd.bus.usb": ("USB", "USB", "USB"),
+    "kbd.bus.ps2": ("Вбудована · PS/2", "Встроенная · PS/2", "Built-in · PS/2"),
+    "kbd.click": ("Натисніть, щоб перевірити клавіші.", "Нажмите, чтобы проверить клавиши.",
+                  "Click to test the keys."),
+    "kbd.note": ("Ігрові миші часто мають «клавіатуру» для макрокнопок, а клавіатури — «мишу» для макросів: OptimaX "
+                 "показує пристрій там, чим він є насправді. Частоту опитування показуємо, лише коли її повідомляє "
+                 "сама клавіатура (Logitech, HID++).",
+                 "Игровые мыши часто имеют «клавиатуру» для макрокнопок, а клавиатуры — «мышь» для макросов: OptimaX "
+                 "показывает устройство там, чем оно является на самом деле. Частоту опроса показываем, только когда "
+                 "её сообщает сама клавиатура (Logitech, HID++).",
+                 "Gaming mice often include a \"keyboard\" for macro buttons and keyboards a \"mouse\" for macros: "
+                 "OptimaX lists each device as what it really is. The polling rate is shown only when the keyboard "
+                 "reports it itself (Logitech, HID++)."),
 }
