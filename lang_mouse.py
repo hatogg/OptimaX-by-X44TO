@@ -134,4 +134,35 @@ STRINGS = {
     "mouse.conv.edpi": ("eDPI ({game})", "eDPI ({game})", "eDPI ({game})"),
     "mouse.conv.bad": ("Введіть DPI і чутливість більші за нуль.", "Введите DPI и чувствительность больше нуля.",
                        "Enter a DPI and sensitivity above zero."),
+    # 7.4: підключені миші
+    "mouse.dev.title": ("Підключені миші", "Подключённые мыши", "Connected mice"),
+    "mouse.dev.sub": ("Що OptimaX бачить зараз: назва з самого пристрою, виробник і поточні DPI та частота опитування.",
+                      "Что OptimaX видит сейчас: название из самого устройства, производитель и текущие DPI и частота "
+                      "опроса.",
+                      "What OptimaX sees right now: the name reported by the device, the maker, and the current DPI "
+                      "and polling rate."),
+    "mouse.dev.note": ("DPI і частоту миші Logitech читаємо з неї самої (HID++), нічого в ній не змінюючи. Інші миші "
+                       "без програми виробника DPI не повідомляють — частоту можна виміряти тестом нижче.",
+                       "DPI и частоту мыши Logitech читаем из неё самой (HID++), ничего в ней не меняя. Другие мыши "
+                       "без программы производителя DPI не сообщают — частоту можно измерить тестом ниже.",
+                       "For Logitech mice the DPI and rate are read from the mouse itself (HID++), changing nothing. "
+                       "Other mice don't report DPI without the maker's app — the test below measures the rate."),
+    "mouse.dev.refresh": ("Оновити", "Обновить", "Refresh"),
+    "mouse.dev.scanning": ("Шукаємо миші…", "Ищем мыши…", "Looking for mice…"),
+    "mouse.dev.none": ("Мишей не знайдено. Підключіть мишу й натисніть «Оновити».",
+                       "Мышей не найдено. Подключите мышь и нажмите «Обновить».",
+                       "No mice found. Plug in a mouse and press Refresh."),
+    "mouse.dev.connected": ("Під'єднано · {vendor}", "Подключено · {vendor}", "Connected · {vendor}"),
+    "mouse.dev.dpi": ("{v} DPI", "{v} DPI", "{v} DPI"),
+    "mouse.dev.dpi_na": ("DPI —", "DPI —", "DPI —"),
+    "mouse.dev.khz": ("{v}K Гц", "{v}K Гц", "{v}K Hz"),
+    "mouse.dev.hz_na": ("Гц —", "Гц —", "Hz —"),
+    "mouse.dev.measured": ("≈{hz} · виміряно", "≈{hz} · измерено", "≈{hz} · measured"),
+    "mouse.dev.from_device": ("DPI й частоту повідомила сама миша.", "DPI и частоту сообщила сама мышь.",
+                              "The mouse itself reported the DPI and rate."),
+    "mouse.dev.no_protocol": ("Ця миша не повідомляє DPI без програми виробника. Частоту можна виміряти тестом нижче.",
+                              "Эта мышь не сообщает DPI без программы производителя. Частоту можно измерить тестом "
+                              "ниже.",
+                              "This mouse doesn't report DPI without its maker's app. Measure the rate with the test "
+                              "below."),
 }

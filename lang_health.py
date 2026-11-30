@@ -40,6 +40,14 @@ STRINGS = {
                        "Update channel in Settings: Stable gets tested versions only, Beta gets new features "
                        "earlier."),
     # ── «Що нового» 7.4.0-beta.1 ──
+    "wn.740.mice": ("«Миша» в Hardware Center показує підключені миші: назву з самого пристрою й виробника. Для мишей "
+                    "Logitech — ще поточні DPI і частоту опитування, прочитані з миші (у ній нічого не змінюється).",
+                    "«Мышь» в Hardware Center показывает подключённые мыши: название из самого устройства и "
+                    "производителя. Для мышей Logitech — ещё текущие DPI и частоту опроса, прочитанные из мыши (в ней "
+                    "ничего не меняется).",
+                    "Mouse in Hardware Center lists connected mice with the name the device reports and its maker. "
+                    "For Logitech mice it also shows the current DPI and polling rate read from the mouse (nothing in "
+                    "it is changed)."),
     "wn.740.rust": ("«Затримка системи» в Hardware Center тепер міряє зупинки програмою на Rust: вимірювач "
                     "у кілька разів «тихіший», тож у результаті менше його власних пауз. Якщо Rust-файлу немає "
                     "(портативна версія) чи він не пройшов перевірку — тест іде на Python, як раніше.",

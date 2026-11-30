@@ -1,0 +1,364 @@
+"""
+OptimaX — підключені миші: назва, виробник, поточні DPI й частота опитування. 7.4.
+
+Як визначаємо (лише читання, у миші нічого не змінюється):
+• Усі HID-пристрої Windows (SetupAPI) → колекції з UsagePage 0x01 / Usage 0x02 — це миші. Назва — рядок продукту
+  з самого пристрою (HidD_GetProductString), виробник — за кодом VID, інакше рядок виробника.
+• Миші Logitech говорять протоколом HID++ 2.0 (публічний протокол Logitech; ту саму розмітку описують Solaar
+  і libratbag) через окрему службову колекцію (UsagePage 0xFF00 / 0xFF43). Ми надсилаємо лише запити «прочитати»:
+  IRoot.getFeature, DeviceName (0x0005), AdjustableDPI.getSensorDpi (0x2201), ReportRate.getReportRate (0x8060).
+  Відповідь з помилкою чи тиша — поле лишається порожнім, а не вигаданим.
+• Інші миші: DPI пристрій без фірмового протоколу не повідомляє — «—»; частоту можна виміряти тестом Raw Input
+  (розділ «Частота опитування»), і тоді вона показується як «виміряно».
+Записів у мишу (DPI, частота) тут немає: зміна налаштувань пристрою — окремий крок із журналом і відкатом.
+"""
+from __future__ import annotations
+
+import ctypes
+import re
+import time
+
+import engine as E
+
+# коди виробників USB (VID), у яких ми певні; решта — рядок виробника з самого пристрою
+VENDORS = {0x046D: "Logitech", 0x1532: "Razer", 0x1038: "SteelSeries", 0x1B1C: "Corsair", 0x0951: "HyperX",
+           0x03F0: "HP", 0x045E: "Microsoft", 0x413C: "Dell", 0x17EF: "Lenovo", 0x0B05: "ASUS", 0x1E7D: "ROCCAT",
+           0x2516: "Cooler Master", 0x0458: "Genius", 0x24AE: "Rapoo", 0x046A: "Cherry", 0x258A: "SinoWealth",
+           0x093A: "PixArt"}
+LOGITECH = 0x046D
+HIDPP_PAGES = (0xFF00, 0xFF43)
+REPORT_SHORT, REPORT_LONG = 0x10, 0x11
+LONG_LEN = 20
+SW_ID = 0x0A  # «хто питає» в HID++: відповідь із тим самим номером — наша
+WIRED = 0xFF  # індекс пристрою, підключеного кабелем; через приймач — 1…6
+F_ROOT, F_NAME, F_DPI, F_RATE = 0x0000, 0x0005, 0x2201, 0x8060
+TIMEOUT = 0.25  # с на одну відповідь HID++
+MAX_NAME = 64
+
+
+class HidppError(Exception):
+    pass
+
+
+# ───────────────────────── HID++ 2.0 (поверх будь-якого транспорту) ─────────────────────────
+class Hidpp:
+    """Запити HID++ 2.0 «прочитати». transport: write(bytes) і read(timeout) -> bytes | None."""
+
+    def __init__(self, transport, index: int = WIRED):
+        self.t = transport
+        self.index = index
+        self.features: dict = {}
+
+    def call(self, feat_idx: int, fn: int, params: bytes = b"") -> bytes:
+        req = bytes([REPORT_LONG, self.index, feat_idx, (fn << 4) | SW_ID]) + params
+        self.t.write(req.ljust(LONG_LEN, b"\x00")[:LONG_LEN])
+        end = time.monotonic() + TIMEOUT
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                raise HidppError("timeout")
+            r = self.t.read(left)
+            if not r or len(r) < 4 or r[0] not in (REPORT_SHORT, REPORT_LONG) or r[1] != self.index:
+                continue  # чужі звіти й сповіщення
+            if r[2] == 0xFF and len(r) >= 6 and r[3] == feat_idx and r[4] == req[3]:
+                raise HidppError(f"error {r[5]}")  # HID++ 2.0: помилка функції
+            if r[2] == 0x8F and len(r) >= 6 and r[3] == feat_idx:
+                raise HidppError(f"hid++1 error {r[5]}")  # пристрій говорить лише HID++ 1.0 (або індекс порожній)
+            if r[2] == feat_idx and r[3] == req[3]:
+                return bytes(r[4:])
+
+    def feature(self, fid: int) -> int:
+        """Індекс функції в цьому пристрої (0 — немає)."""
+        if fid not in self.features:
+            r = self.call(0, 0, bytes([fid >> 8, fid & 0xFF]))
+            self.features[fid] = r[0] if r else 0
+        return self.features[fid]
+
+    def name(self) -> str:
+        idx = self.feature(F_NAME)
+        if not idx:
+            return ""
+        n = min(self.call(idx, 0)[0], MAX_NAME)
+        out = b""
+        while len(out) < n:
+            chunk = self.call(idx, 1, bytes([len(out)]))
+            if not chunk:
+                break
+            out += chunk[:n - len(out)]
+        return out.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
+
+    def dpi(self):
+        idx = self.feature(F_DPI)
+        if not idx:
+            return None
+        r = self.call(idx, 2, b"\x00")  # getSensorDpi(сенсор 0) -> [сенсор, dpi hi, dpi lo, типове hi, lo]
+        v = (r[1] << 8) | r[2] if len(r) >= 3 else 0
+        return v if 50 <= v <= 64000 else None
+
+    def rate_hz(self):
+        idx = self.feature(F_RATE)
+        if not idx:
+            return None
+        ms = self.call(idx, 1)[0]  # getReportRate -> мс між звітами
+        return 1000 // ms if 1 <= ms <= 8 else None
+
+
+def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
+    """Перший індекс, що відповів назвою: {"name", "dpi", "hz"}; поля, яких пристрій не дав, — None. Нічого — {}."""
+    for index in indexes:
+        h = Hidpp(transport, index)
+        try:
+            name = h.name()
+        except HidppError:
+            continue
+        if not name:
+            continue
+        out = {"name": name, "dpi": None, "hz": None, "index": index}
+        for key, fn in (("dpi", h.dpi), ("hz", h.rate_hz)):
+            try:
+                out[key] = fn()
+            except (HidppError, IndexError):
+                pass
+        return out
+    return {}
+
+
+# ───────────────────────── Windows HID ─────────────────────────
+GUID_HID = "{4D1E55B2-F16F-11CF-88CB-001111000030}"
+
+
+def _win():
+    from ctypes import wintypes as W
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", W.DWORD), ("Data2", W.WORD), ("Data3", W.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+    class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
+        _fields_ = [("cbSize", W.DWORD), ("InterfaceClassGuid", GUID), ("Flags", W.DWORD),
+                    ("Reserved", ctypes.c_size_t)]
+
+    class HIDD_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [("Size", W.ULONG), ("VendorID", W.USHORT), ("ProductID", W.USHORT), ("VersionNumber", W.USHORT)]
+
+    class HIDP_CAPS(ctypes.Structure):
+        _fields_ = [("Usage", W.USHORT), ("UsagePage", W.USHORT), ("InputReportByteLength", W.USHORT),
+                    ("OutputReportByteLength", W.USHORT), ("FeatureReportByteLength", W.USHORT),
+                    ("Reserved", W.USHORT * 17), ("Counts", W.USHORT * 10)]
+
+    class OVERLAPPED(ctypes.Structure):
+        _fields_ = [("Internal", ctypes.c_size_t), ("InternalHigh", ctypes.c_size_t), ("Offset", W.DWORD),
+                    ("OffsetHigh", W.DWORD), ("hEvent", W.HANDLE)]
+
+    sa = ctypes.WinDLL("setupapi", use_last_error=True)
+    hid = ctypes.WinDLL("hid", use_last_error=True)
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    sa.SetupDiGetClassDevsW.restype = W.HANDLE
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(GUID), W.LPCWSTR, W.HWND, W.DWORD]
+    sa.SetupDiEnumDeviceInterfaces.argtypes = [W.HANDLE, ctypes.c_void_p, ctypes.POINTER(GUID), W.DWORD,
+                                               ctypes.POINTER(SP_DEVICE_INTERFACE_DATA)]
+    sa.SetupDiGetDeviceInterfaceDetailW.argtypes = [W.HANDLE, ctypes.POINTER(SP_DEVICE_INTERFACE_DATA), ctypes.c_void_p,
+                                                    W.DWORD, ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [W.HANDLE]
+    k.CreateFileW.restype = W.HANDLE
+    k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
+    k.CloseHandle.argtypes = [W.HANDLE]
+    k.CreateEventW.restype = W.HANDLE
+    k.CreateEventW.argtypes = [ctypes.c_void_p, W.BOOL, W.BOOL, W.LPCWSTR]
+    k.WriteFile.argtypes = [W.HANDLE, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD), ctypes.POINTER(OVERLAPPED)]
+    k.ReadFile.argtypes = [W.HANDLE, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD), ctypes.POINTER(OVERLAPPED)]
+    k.GetOverlappedResult.argtypes = [W.HANDLE, ctypes.POINTER(OVERLAPPED), ctypes.POINTER(W.DWORD), W.BOOL]
+    k.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
+    k.CancelIo.argtypes = [W.HANDLE]
+    k.ResetEvent.argtypes = [W.HANDLE]
+    hid.HidD_GetAttributes.argtypes = [W.HANDLE, ctypes.POINTER(HIDD_ATTRIBUTES)]
+    hid.HidD_GetProductString.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
+    hid.HidD_GetManufacturerString.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
+    hid.HidD_GetPreparsedData.argtypes = [W.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
+    hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
+    hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
+    g = GUID()
+    ctypes.oledll.ole32.CLSIDFromString(GUID_HID, ctypes.byref(g))
+    return dict(W=W, GUID=GUID, IFD=SP_DEVICE_INTERFACE_DATA, ATTR=HIDD_ATTRIBUTES, CAPS=HIDP_CAPS, OV=OVERLAPPED,
+                sa=sa, hid=hid, k=k, guid=g)
+
+
+INVALID = ctypes.c_void_p(-1).value
+GENERIC_RW = 0x80000000 | 0x40000000
+SHARE_RW = 0x1 | 0x2
+OPEN_EXISTING = 3
+FILE_FLAG_OVERLAPPED = 0x40000000
+ERROR_IO_PENDING = 997
+WAIT_OBJECT_0 = 0
+
+
+def _paths(api) -> list:
+    sa, W = api["sa"], api["W"]
+    info = sa.SetupDiGetClassDevsW(ctypes.byref(api["guid"]), None, None, 0x2 | 0x10)  # PRESENT | DEVICEINTERFACE
+    if not info or info == INVALID:
+        return []
+    out = []
+    try:
+        i = 0
+        while True:
+            d = api["IFD"]()
+            d.cbSize = ctypes.sizeof(d)
+            if not sa.SetupDiEnumDeviceInterfaces(info, None, ctypes.byref(api["guid"]), i, ctypes.byref(d)):
+                break
+            i += 1
+            need = W.DWORD(0)
+            sa.SetupDiGetDeviceInterfaceDetailW(info, ctypes.byref(d), None, 0, ctypes.byref(need), None)
+            if not need.value:
+                continue
+            buf = ctypes.create_string_buffer(need.value)
+            ctypes.c_uint32.from_buffer(buf).value = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6  # cbSize
+            if sa.SetupDiGetDeviceInterfaceDetailW(info, ctypes.byref(d), buf, need.value, None, None):
+                out.append(ctypes.wstring_at(ctypes.addressof(buf) + 4))
+            if i > 512:
+                break
+    finally:
+        sa.SetupDiDestroyDeviceInfoList(info)
+    return out
+
+
+def _open(api, path: str, access: int = 0, overlapped: bool = False):
+    h = api["k"].CreateFileW(path, access, SHARE_RW, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED if overlapped else 0,
+                             None)
+    return None if not h or h == INVALID else h
+
+
+def _info(api, h) -> dict:
+    hid, W = api["hid"], api["W"]
+    a = api["ATTR"]()
+    a.Size = ctypes.sizeof(a)
+    if not hid.HidD_GetAttributes(h, ctypes.byref(a)):
+        return {}
+    caps = api["CAPS"]()
+    pp = ctypes.c_void_p()
+    if hid.HidD_GetPreparsedData(h, ctypes.byref(pp)):
+        try:
+            hid.HidP_GetCaps(pp, ctypes.byref(caps))
+        finally:
+            hid.HidD_FreePreparsedData(pp)
+
+    def s(fn) -> str:
+        buf = ctypes.create_unicode_buffer(128)
+        return buf.value.strip() if fn(h, buf, ctypes.sizeof(buf)) else ""
+    return dict(vid=a.VendorID, pid=a.ProductID, page=caps.UsagePage, usage=caps.Usage,
+                out_len=caps.OutputReportByteLength, product=s(hid.HidD_GetProductString),
+                maker=s(hid.HidD_GetManufacturerString))
+
+
+class WinTransport:
+    """Службова колекція HID++ на Windows: запис і читання з тайм-аутом (overlapped I/O)."""
+
+    def __init__(self, api, h):
+        self.api, self.h = api, h
+        self.ev = api["k"].CreateEventW(None, True, False, None)
+
+    def _io(self, fn, buf, n: int, timeout: float) -> int:
+        k, W = self.api["k"], self.api["W"]
+        ov = self.api["OV"]()
+        k.ResetEvent(self.ev)
+        ov.hEvent = self.ev
+        got = W.DWORD(0)
+        if not fn(self.h, buf, n, None, ctypes.byref(ov)):
+            if ctypes.get_last_error() != ERROR_IO_PENDING:
+                return -1
+            if k.WaitForSingleObject(self.ev, max(1, int(timeout * 1000))) != WAIT_OBJECT_0:
+                k.CancelIo(self.h)
+                k.GetOverlappedResult(self.h, ctypes.byref(ov), ctypes.byref(got), True)
+                return -1
+        if not k.GetOverlappedResult(self.h, ctypes.byref(ov), ctypes.byref(got), False):
+            return -1
+        return got.value
+
+    def write(self, data: bytes) -> None:
+        buf = ctypes.create_string_buffer(data, len(data))
+        if self._io(self.api["k"].WriteFile, buf, len(data), 0.5) != len(data):
+            raise HidppError("write failed")
+
+    def read(self, timeout: float):
+        buf = ctypes.create_string_buffer(64)
+        n = self._io(self.api["k"].ReadFile, buf, 64, timeout)
+        return buf.raw[:n] if n > 0 else None
+
+    def close(self) -> None:
+        self.api["k"].CloseHandle(self.ev)
+        self.api["k"].CloseHandle(self.h)
+
+
+def _device_key(path: str) -> str:
+    """Один фізичний пристрій — кілька колекцій (mi_00 миша, mi_01 службова…) з різними шляхами: об'єднуємо за
+    VID/PID (дві однакові миші одночасно — рідкість, тоді вони покажуться однією карткою)."""
+    m = re.search(r"vid_([0-9a-f]{4})&pid_([0-9a-f]{4})", path.lower())
+    return f"{m.group(1)}:{m.group(2)}" if m else path.lower()
+
+
+def vendor_name(vid: int, maker: str = "") -> str:
+    return VENDORS.get(vid) or (maker or "").strip() or f"VID {vid:04X}"
+
+
+def _scan_windows() -> list:
+    api = _win()
+    devs: dict = {}
+    for path in _paths(api):
+        h = _open(api, path)
+        if not h:
+            continue
+        try:
+            inf = _info(api, h)
+        finally:
+            api["k"].CloseHandle(h)
+        if not inf:
+            continue
+        key = _device_key(path)
+        d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], mouse=False, name="", maker="",
+                                      hidpp=[], dpi=None, hz=None, source=""))
+        if inf["page"] == 0x01 and inf["usage"] == 0x02:
+            d["mouse"] = True
+        d["name"] = d["name"] or inf["product"]
+        d["maker"] = d["maker"] or inf["maker"]
+        if inf["vid"] == LOGITECH and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN:
+            d["hidpp"].append(path)
+    out = []
+    for d in devs.values():
+        if not d["mouse"]:
+            continue
+        for path in d.pop("hidpp"):
+            h = _open(api, path, GENERIC_RW, overlapped=True)
+            if not h:
+                continue
+            t = WinTransport(api, h)
+            try:
+                r = read_hidpp(t)
+            finally:
+                t.close()
+            if r:
+                d.update(name=r["name"] or d["name"], dpi=r["dpi"], hz=r["hz"], source="hidpp")
+                break
+        d.pop("hidpp", None)
+        out.append(_finish(d))
+    return out
+
+
+def _finish(d: dict) -> dict:
+    name = re.sub(r"\s+", " ", d.get("name") or "").strip() or "USB mouse"
+    return dict(key=d["key"], name=name, vendor=vendor_name(d["vid"], d.get("maker", "")), vid=d["vid"],
+                pid=d["pid"], dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid")
+
+
+def _scan_demo() -> list:
+    return [_finish(dict(key="046d:c092", vid=0x046D, pid=0xC092, name="G102 LIGHTSYNC Gaming Mouse",
+                         dpi=800, hz=1000, source="hidpp")),
+            _finish(dict(key="1532:0084", vid=0x1532, pid=0x0084, name="Razer DeathAdder V2", maker="Razer"))]
+
+
+def scan() -> list:
+    """Підключені миші. Повільно (до секунди з HID++) — викликати не в потоці інтерфейсу."""
+    if not E.IS_WIN:
+        return _scan_demo()
+    try:
+        mice = _scan_windows()
+    except OSError:
+        return []
+    return sorted(mice, key=lambda m: (m["source"] != "hidpp", m["name"].lower()))

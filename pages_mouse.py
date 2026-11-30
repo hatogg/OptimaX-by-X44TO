@@ -7,14 +7,14 @@ from __future__ import annotations
 
 import time
 
-from PyQt6.QtCore import Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication
-from PyQt6.QtGui import QDoubleValidator
-from PyQt6.QtWidgets import QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit
+from PyQt6.QtCore import Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF
+from PyQt6.QtGui import QDoubleValidator, QPainter, QPen, QColor, QPainterPath
+from PyQt6.QtWidgets import QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame
 
 import engine as E
 import mousetools as MT
 from i18n import tr
-from ui_kit import T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot
+from ui_kit import T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, FlowLayout
 
 
 # ───────────────────────── тест частоти опитування ─────────────────────────
@@ -144,6 +144,8 @@ def run_poll(page) -> None:
 def show_poll(page, res: dict) -> None:
     ms = page.ms
     ms["poll"] = res
+    if ms.get("devices"):
+        show_devices(page)  # 7.4: виміряна частота — і в картці миші, якщо пристрій її не повідомляє
     clear_layout(ms["poll_notes"])
     ms["poll_btn"].setText(tr("mouse.poll.again"))
     notes = []
@@ -285,8 +287,133 @@ def _grid() -> QGridLayout:
 
 
 # ───────────────────────── розділ ─────────────────────────
+# ───────────────────────── підключені миші (7.4) ─────────────────────────
+class MouseGlyph(QWidget):
+    """Власний малюнок миші (не фото виробника): корпус, колесо, позначка акцентним кольором."""
+
+    def __init__(self, size: int = 96):
+        super().__init__()
+        self.setFixedSize(size, int(size * 1.25))
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w, h = self.width(), self.height()
+        body = QRectF(w * 0.22, h * 0.08, w * 0.56, h * 0.84)
+        path = QPainterPath()
+        path.addRoundedRect(body, body.width() / 2, body.width() / 2)
+        p.fillPath(path, QColor(T["surf2"]))
+        p.setPen(QPen(QColor(T["line3"]), 1.5))
+        p.drawPath(path)
+        cx, split = int(body.center().x()), int(body.top() + body.height() * .38)
+        p.drawLine(cx, int(body.top()), cx, split)  # дві кнопки
+        p.drawLine(int(body.left()), split, int(body.right()), split)
+        wheel = QRectF(body.center().x() - w * .035, body.top() + body.height() * .1, w * .07, body.height() * .16)
+        p.setBrush(QColor(T["line3"]))
+        p.drawRoundedRect(wheel, w * .035, w * .035)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(T["acc"]))
+        r = w * .05
+        p.drawEllipse(QRectF(body.center().x() - r, body.top() + body.height() * .72, 2 * r, 2 * r))
+        p.end()
+
+
+def fmt_hz(hz) -> str:
+    return tr("mouse.dev.khz", v=hz // 1000) if hz and hz >= 1000 and hz % 1000 == 0 else tr("mouse.poll.hz", hz=hz)
+
+
+def device_lines(m: dict, measured=None) -> tuple:
+    """Картка миші: (DPI, частота, підказка) — лише те, що пристрій сказав сам або що виміряно."""
+    dpi = tr("mouse.dev.dpi", v=m["dpi"]) if m.get("dpi") else tr("mouse.dev.dpi_na")
+    if m.get("hz"):
+        hz = fmt_hz(m["hz"])
+    elif measured:
+        hz = tr("mouse.dev.measured", hz=fmt_hz(measured))
+    else:
+        hz = tr("mouse.dev.hz_na")
+    tip = tr("mouse.dev.from_device") if m.get("source") == "hidpp" else tr("mouse.dev.no_protocol")
+    return dpi, hz, tip
+
+
+def _mouse_card(m: dict, measured=None) -> QFrame:
+    c = QFrame()
+    c.setObjectName("card")
+    c.setFixedWidth(260)
+    v = vbox(c, (14, 14, 14, 12), 6)
+    pic = QFrame()
+    pic.setObjectName("row")
+    ph = hbox(pic, (0, 10, 0, 10), 0)
+    ph.addStretch()
+    ph.addWidget(MouseGlyph(84))
+    ph.addStretch()
+    v.addWidget(pic)
+    name = label(m["name"], "h3")
+    name.setToolTip(m["name"])
+    name.setMaximumWidth(232)
+    fm = name.fontMetrics()
+    name.setText(fm.elidedText(m["name"], Qt.TextElideMode.ElideRight, 232))
+    v.addWidget(name)
+    st = hbox(spacing=6)
+    st.addWidget(dot(T["ok"], 8))
+    st.addWidget(label(tr("mouse.dev.connected", vendor=m["vendor"]), "desc"))
+    st.addStretch()
+    v.addLayout(st)
+    dpi, hz, tip = device_lines(m, measured)
+    row = hbox(spacing=14)
+    for t in (dpi, hz):
+        row.addWidget(label(t, "mono"))
+    row.addStretch()
+    v.addLayout(row)
+    c.setToolTip(tip)
+    return c
+
+
+def refresh_devices(page) -> None:
+    import mice as MC
+    ms = page.ms
+    if ms.get("dev_busy"):
+        return
+    ms["dev_busy"] = True
+    ms["dev_btn"].setEnabled(False)
+    clear_layout(ms["dev_box"])
+    ms["dev_box"].addWidget(label(tr("mouse.dev.scanning"), "muted"))
+
+    def done(res):
+        ms["dev_busy"] = False
+        ms["dev_btn"].setEnabled(True)
+        ms["devices"] = res if isinstance(res, list) else []
+        show_devices(page)
+    page.run_bg(lambda log, p: MC.scan(), done)
+
+
+def show_devices(page) -> None:
+    ms = page.ms
+    clear_layout(ms["dev_box"])
+    mice = ms.get("devices") or []
+    if not mice:
+        ms["dev_box"].addWidget(label(tr("mouse.dev.none"), "desc", wrap=True))
+        return
+    no_hz = [m for m in mice if not m.get("hz")]
+    poll = ms.get("poll") or {}
+    # виміряна частота — лише коли миша без даних від пристрою одна: тест не знає, якою з них рухали
+    measured = poll.get("nearest") if poll.get("ok") and len(no_hz) == 1 and len(mice) == 1 else None
+    for m in mice:
+        ms["dev_box"].addWidget(_mouse_card(m, measured if m in no_hz else None))
+
+
 def build(page, v) -> None:
     ms = page.ms = {}
+    # підключені миші
+    c, cv = page.section(v, tr("mouse.dev.title"), tr("mouse.dev.sub"))
+    ms["dev_box"] = FlowLayout(None, 12, 12)  # кілька мишей — з перенесенням рядка
+    ms["dev_box"].setContentsMargins(14, 4, 14, 4)
+    cv.addLayout(ms["dev_box"])
+    br = hbox(margins=(14, 2, 14, 6), spacing=8)
+    br.addWidget(label(tr("mouse.dev.note"), "muted", wrap=True), 1)
+    ms["dev_btn"] = button(tr("mouse.dev.refresh"), "ghost", lambda: refresh_devices(page))
+    br.addWidget(ms["dev_btn"], 0, Qt.AlignmentFlag.AlignTop)
+    cv.addLayout(br)
+    refresh_devices(page)
     # частота опитування
     c, cv = page.section(v, tr("mouse.poll.title"), tr("mouse.poll.sub"))
     head = hbox(margins=(14, 4, 14, 4), spacing=14)

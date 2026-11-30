@@ -8,6 +8,12 @@
 
 ### Додано
 
+- **«Миша» → «Підключені миші».** Картка кожної миші: назва з самого пристрою (HID), виробник за кодом USB, ознака
+  «під'єднано», DPI і частота опитування. Миші Logitech відповідають протоколом HID++ 2.0 через свою службову
+  колекцію — OptimaX надсилає лише запити «прочитати» (IRoot.getFeature, DeviceName, AdjustableDPI.getSensorDpi,
+  ReportRate.getReportRate), тож у миші нічого не змінюється; підтримано й мишу за приймачем (індекси 1–6). Для інших
+  мишей DPI без програми виробника невідомий — «—», а частота береться з тесту Raw Input, якщо миша одна. Іконка —
+  власний малюнок, а не фото виробника.
 - **optimax-native.exe (Rust, папка `native/`)** — швидкі фонові процеси з тим самим інтерфейсом, що й Python-версії
   (`--hw-test=<тест> --out=<json>`), тож програма лише вибирає, який exe запустити. Без сторонніх залежностей: лише
   стандартна бібліотека Rust і функції Windows, оголошені вручну. Інсталятор збирає його через cargo (немає cargo чи
@@ -30,6 +36,13 @@
 <summary>English</summary>
 
 Beta: OptimaX's first background processes in Rust. The UI, change journal and rollback are unchanged.
+
+**Added — Mouse → Connected mice:** a card per mouse with the name the device reports (HID), the maker by USB
+vendor ID, a connected marker, DPI and polling rate. Logitech mice answer HID++ 2.0 on their vendor collection —
+OptimaX sends read requests only (IRoot.getFeature, DeviceName, AdjustableDPI.getSensorDpi, ReportRate.getReportRate),
+so nothing in the mouse changes; mice behind a receiver (indexes 1–6) work too. Other mice don't expose DPI without
+the maker's app — shown as "—" — and the rate comes from the Raw Input test when there's a single mouse. The icon is
+our own drawing, not a maker photo.
 
 **Added — optimax-native.exe (Rust, `native/`):** fast background processes with the same interface as the Python
 ones (`--hw-test=<test> --out=<json>`), so the app only picks which exe to start. No third-party crates — the Rust
