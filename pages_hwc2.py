@@ -374,7 +374,7 @@ def skip_step(page, sid: str):
 
 # ───────────────────────── Звіти ─────────────────────────
 def build_reports(page, v):
-    c, cv = page.section(v, tr("rep.title"), tr("rep.sub"))
+    c, cv = page.section(v, tr("hwrep.title"), tr("rep.sub"))
     r = hbox(margins=(14, 4, 14, 4), spacing=10)
     page.rep_name = Check()
     r.addWidget(page.rep_name)
@@ -402,7 +402,7 @@ def show_reports(page):
     clear_layout(page.rep_list)
     hist = list(reversed(F.CFG["hwc_reports"] or []))
     if not hist:
-        page.rep_list.addWidget(page._note(tr("rep.none")))
+        page.rep_list.addWidget(page._note(tr("hwrep.none")))
         return
     page.rep_pick = []
     for h in hist[:15]:
@@ -455,10 +455,10 @@ def save_report(page, fmt: str):
     try:
         out = HR.save(F.CFG, rep, fmt, path, pdf_writer if fmt == "pdf" else None)
     except Exception as e:  # noqa: BLE001
-        Ask.info(page, tr("rep.title"), tr("e.err", err=f"{type(e).__name__}: {e}"))
+        Ask.info(page, tr("hwrep.title"), tr("e.err", err=f"{type(e).__name__}: {e}"))
         return
-    LOG.write(tr("rep.saved", path=out))
-    page.main.toast(tr("rep.saved", path=os.path.basename(out)))
+    LOG.write(tr("hwrep.saved", path=out))
+    page.main.toast(tr("hwrep.saved", path=os.path.basename(out)))
     show_reports(page)
 
 

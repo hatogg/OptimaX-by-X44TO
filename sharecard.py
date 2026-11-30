@@ -54,6 +54,15 @@ def hero_candidates() -> list:
                             pct=_pct(b["avg"], a["avg"]),
                             sub=tr("sc.low1", b=num(b.get("low1") or 0), a=num(a.get("low1") or 0))
                             if b.get("low1") and a.get("low1") else ""))
+    try:  # 7.3: звичайні ігри з профілем проти без — лише різниця, більша за розкид між сесіями
+        import gameprof as GP
+        for g, r in GP.real_all():
+            if r.get("verdict") != "same":
+                out.append(dict(kind="real", title=tr("sc.hero_real", game=g["name"]), before=r["avg_off"],
+                                after=r["avg_on"], unit="FPS", pct=_pct(r["avg_off"], r["avg_on"]),
+                                sub=tr("sc.real_d", on=r["n_on"], off=r["n_off"])))
+    except (ImportError, KeyError, TypeError, ValueError):
+        pass
     sm = F.CFG["smart_last"] or {}
     if sm.get("base") and sm.get("final"):
         out.append(dict(kind="smart", title=tr("sc.hero_smart"), before=sm["base"]["avg"], after=sm["final"]["avg"],
@@ -68,7 +77,7 @@ def hero_candidates() -> list:
             out.append(dict(kind="bench", title=tr("sc.hero_bench", preset={"4k": "4K"}.get(preset, preset)),
                             before=hs[0]["score"], after=hs[-1]["score"], unit=tr("gb.points"),
                             pct=_pct(hs[0]["score"], hs[-1]["score"]), sub=""))
-    order = {"game": 0, "smart": 1, "bench": 2}
+    order = {"game": 0, "real": 1, "smart": 2, "bench": 3}
     return sorted(out, key=lambda h: (h["pct"] <= 0, order[h["kind"]], -h["pct"]))
 
 

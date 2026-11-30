@@ -59,6 +59,9 @@ HIST_KEEP = 20
 MAX_KEY = 400
 MAX_EXES = 40
 MAX_STATE = 64
+REAL_N = 3  # 7.3: «що реально дало» — щонайменше стільки ігрових сесій із записом FPS з кожного боку
+REAL_MIN = 0.05  # різниця, меншу за 5 %, між різними ігровими сесіями не відрізнити від зміни сцени
+REAL_K = 2.0  # і вона має бути вдвічі більшою за розкид самих сесій
 
 
 # ───────────────────────── профілі (дані з settings.json) ─────────────────────────
@@ -347,6 +350,12 @@ def _verified(g: dict, pid: int) -> bool:
     return bool(p) and _under(p, g["dir"]) and not p.lower().startswith(F.SYS_DIRS)
 
 
+def _booster_plan() -> bool:
+    """Режим гри зараз тримає змінену ним схему живлення."""
+    st = F.CFG["booster_state"]
+    return bool(F.BOOSTER.active and isinstance(st, dict) and isinstance(st.get("plan"), str))
+
+
 # ───────────────────────── сесії ─────────────────────────
 class Manager:
     """Профілі запущених ігор: застосування, повернення, кілька ігор одночасно."""
@@ -359,6 +368,7 @@ class Manager:
         self.booster_ours = False
         self.ready = False  # до відновлення після аварії (recover) нічого не застосовуємо
         self.retry_at = 0.0  # схему живлення повернути не вдалося — коли спробувати знову (0 — не треба)
+        self.power_wait = False  # 7.3: схему профілю відклали, бо її тримав режим гри — застосуємо, коли віддасть
         self.state_error = ""
 
     # ── для інтерфейсу ──
@@ -396,6 +406,8 @@ class Manager:
             w = watched()
             if not w and not self.active:
                 return bool(self.booster_ours or self.power)
+            if self.power_wait and not _booster_plan():
+                return True
             if procs is None:
                 procs = _procs
             run = _match(w, procs() if callable(procs) else procs)
@@ -427,7 +439,7 @@ class Manager:
                 self._hist(key, a)
                 res["ended"].append(a["name"])
                 log(tr("gprof.log_off", game=a["name"]))
-            started = []
+            started, boost_on = [], []
             for key, pids in sorted(live.items()):
                 g, p = w[key]
                 a = self.active.get(key)
@@ -442,12 +454,14 @@ class Manager:
                     # новий до всіх процесів гри (раніше новий діяв лише після перезапуску гри)
                     self._restore_prio(a, log, res)
                     a["done"] = set()
+                if key not in started and p["boost"] and not a.get("boost"):
+                    boost_on.append(key)  # 7.3: режим гри ввімкнули в профілі під час гри — це прохання, а не збіг
                 a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"])
                 new = {pid: n for pid, n in pids.items() if pid not in a["done"]}
                 a["done"] = set(pids)
                 self._apply_prio(a, new, log, res)
             self._sync_power(log, res)
-            self._sync_booster(log, res, started)
+            self._sync_booster(log, res, started + boost_on)
             self._save_state(log)
             return res
 
@@ -505,19 +519,21 @@ class Manager:
         if want is None:
             if self.power is not None or self.retry_at:
                 self._retry(self._undo_power(log, res))
-            self.power = None
+            self.power, self.power_wait = None, False
             return
-        if want == self.power:
+        if want == self.power and not (self.power_wait and not _booster_plan()):
             self.retry_at = 0.0
             return  # уже пробували (вдалося, не вдалося чи схему повернули вручну) — не повторюємо
         # інша ціль: спершу повертаємо початкову схему, потім нову. 7.2: не вдалося — self.power лишається старим,
         # тож наступна синхронізація (needs_sync через RETRY_AFTER) спробує ще раз
         if not self._retry(self._undo_power(log, res)):
             return
-        self.power = want
-        st = F.CFG["booster_state"]
-        if F.BOOSTER.active and isinstance(st, dict) and isinstance(st.get("plan"), str):
-            log(tr("gprof.power_booster"))  # схему вже змінив режим гри — він її й поверне
+        self.power, self.power_wait = want, False
+        if _booster_plan():
+            # схему вже змінив режим гри — він її й поверне. 7.3: а коли вимкнеться (вручну чи з профілю) під час
+            # гри — застосуємо схему профілю (раніше вона так і не вмикалася до перезапуску гри)
+            self.power_wait = True
+            log(tr("gprof.power_booster"))
             return
         r = E.apply_tweaks([power_tweak(want)], log, header=False, by="gameprof")
         res["ok"] += int(r.get("ok") or 0)
@@ -557,7 +573,7 @@ class Manager:
                 res["ended"].append(a["name"])
             self.active.clear()
             self.seen = {}
-            self.power = None
+            self.power, self.power_wait = None, False
             self.retry_at = 0.0
             self._undo_power(log, res)  # не вдалося — запис лишається в журналі: наступний запуск (recover) чи Rescue
             if self.booster_ours and F.BOOSTER.active:
@@ -687,7 +703,6 @@ def fps_info(g: dict) -> dict:
     """Заміри FPS цієї гри — лише справжні: тест «до/після» (fpstest, розділ «Діагностика») і фонові записи
     бібліотеки, позначені «з профілем», якщо запис зроблено, поки профіль був активний."""
     import fpstest as FT
-    import library as LB
     s = sane_game(g)
     if not s:
         return {}
@@ -712,16 +727,73 @@ def fps_info(g: dict) -> dict:
                 out["cmp"] = FT.compare_runs(b, a)
             except (TypeError, ValueError, KeyError):
                 out["cmp"] = {}
+    out["rows"] = _bg_rows(s)[-6:]
+    out["real"] = real_effect(g, s)
+    return out
+
+
+def _bg_rows(s: dict) -> list:
+    """Фонові записи FPS бібліотеки (звичайна гра, не тест) з позначкою «з профілем»."""
+    import library as LB
     spans = hist_all().get(s["key"], [])
     since = MANAGER.since(s["key"])
     if since:
         spans = spans + [[since, int(time.time())]]
-    for r in LB.fps_history(s["exes"])[-6:]:
+    rows = []
+    for r in LB.fps_history(s["exes"]):
         avg, ts = _num(r.get("avg")), _num(r.get("ts"))
-        if not avg or not ts:
+        if not avg or avg <= 0 or not ts:
             continue
-        out["rows"].append(dict(ts=int(ts), avg=avg, low1=_num(r.get("low1")),
-                                prof=any(a <= ts <= b for a, b in spans)))
+        rows.append(dict(ts=int(ts), avg=avg, low1=_num(r.get("low1")), prof=any(a <= ts <= b for a, b in spans)))
+    return rows
+
+
+def _median(xs: list) -> float:
+    xs = sorted(xs)
+    m = len(xs) // 2
+    return xs[m] if len(xs) % 2 else (xs[m - 1] + xs[m]) / 2
+
+
+def _spread(xs: list) -> float:
+    """Відносний розкид групи: медіанне абсолютне відхилення / медіана (стійке до однієї дивної сесії)."""
+    m = _median(xs)
+    return _median([abs(x - m) for x in xs]) / m if m else 1.0
+
+
+def real_effect(g: dict, s: dict = None) -> dict:
+    """7.3: «що реально дало» — FPS у звичайних ігрових сесіях із профілем проти сесій без нього (фонові записи
+    бібліотеки). Сцени й карти в сесіях різні, тож це не лабораторний тест: різниця вважається ефектом, лише якщо
+    вона більша за розкид самих сесій (і не менша за REAL_MIN). Мало записів з якогось боку — {} (нічого не кажемо)."""
+    s = s or sane_game(g)
+    if not s:
+        return {}
+    rows = _bg_rows(s)
+    on = [r for r in rows if r["prof"]]
+    off = [r for r in rows if not r["prof"]]
+    if len(on) < REAL_N or len(off) < REAL_N:
+        return {}
+    res = dict(n_on=len(on), n_off=len(off), avg_on=_median([r["avg"] for r in on]),
+               avg_off=_median([r["avg"] for r in off]))
+    lo_on = [r["low1"] for r in on if r["low1"]]
+    lo_off = [r["low1"] for r in off if r["low1"]]
+    if len(lo_on) >= REAL_N and len(lo_off) >= REAL_N:
+        res.update(low_on=_median(lo_on), low_off=_median(lo_off))
+    noise = max(REAL_MIN, REAL_K * max(_spread([r["avg"] for r in on]), _spread([r["avg"] for r in off])))
+    d = (res["avg_on"] - res["avg_off"]) / res["avg_off"]
+    res.update(d_avg=round(d * 100, 1), noise=round(noise * 100, 1),
+               verdict="same" if abs(d) <= noise else "better" if d > 0 else "worse")
+    if "low_on" in res and res["low_off"]:
+        res["d_low"] = round((res["low_on"] - res["low_off"]) / res["low_off"] * 100, 1)
+    return res
+
+
+def real_all() -> list:
+    """«Що реально дало» по всіх іграх бібліотеки з профілем: [(гра, результат)], лише ті, де даних досить."""
+    out = []
+    for g, _p in watched().values():
+        r = real_effect(g)
+        if r:
+            out.append((g, r))
     return out
 
 

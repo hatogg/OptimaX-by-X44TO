@@ -9,6 +9,8 @@ import re
 import sys
 import tempfile
 
+import pytest
+
 from _util import ROOT
 
 sys.path.insert(0, ROOT)
@@ -239,3 +241,17 @@ def test_release_workflow_prerelease():
     rx = re.search(r'\[\[ "\$v" =~ (\S+) \]\]', wf).group(1)
     for v in ("7.2.0-beta.1", "7.2-beta.3", "7.1.1", "7.2.0-rc.1", "7.2.0-beta", "x7.2.0-beta.1"):
         assert bool(re.fullmatch(rx, v)) == U.is_beta(v), v
+
+
+def test_release_workflow_winget_submit():
+    """7.3: подання в winget-pkgs — лише стабільний реліз, лише з секретом, і не ламає сам реліз."""
+    yaml = pytest.importorskip("yaml")  # PyYAML не в requirements: де його немає — пропуск
+    with open(os.path.join(ROOT, ".github", "workflows", "release.yml"), encoding="utf-8") as f:
+        wf = yaml.safe_load(f)
+    j = wf["jobs"]["winget_submit"]
+    assert "publish" in j["needs"] and j["continue-on-error"] is True
+    assert "prerelease != 'true'" in j["if"] and "needs.publish.result == 'success'" in j["if"]
+    run = j["steps"][0]["run"]
+    assert "if (-not $env:WINGET_TOKEN)" in run and "exit 0" in run.split("if (-not $env:WINGET_TOKEN)")[1][:200]
+    assert "winget-manifests.zip" in run, "manifests from the published release, not rebuilt"
+    assert "permissions" not in j or j["permissions"].get("contents") != "write"

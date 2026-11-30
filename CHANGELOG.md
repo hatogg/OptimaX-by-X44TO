@@ -2,11 +2,33 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
-## [7.2.2] — 2026-11-29
+## [7.3.0] — 2026-12-02
 
-Виправлення за аудитом 7.2.x.
+«Що реально дало» в профілях ігор, профілі, змінені посеред гри, подання в winget і виправлення за аудитом 7.2.x
+(версія 7.2.2 окремо не випускалася).
+
+### Додано
+
+- **«Що реально дало» — звичайні ігри.** У профілі гри — FPS фонових записів бібліотеки (звичайна гра, не тест) у
+  сесіях із профілем проти сесій без нього: медіана FPS і 1% low з кожного боку й кількість сесій. Сцени й карти в
+  сесіях різні, тож різниця вважається ефектом, лише якщо вона більша за 5 % і вдвічі більша за розкид самих сесій
+  (медіанне відхилення); інакше — «різниці не видно». Менше трьох сесій з якогось боку — нічого не показується. Така
+  різниця (покращення чи погіршення) потрапляє й на картку результату для соцмереж.
+- **winget:** release.yml після стабільного релізу подає маніфести з цього релізу в microsoft/winget-pkgs
+  (`winget install X44TO.OptimaX`) офіційним wingetcreate — якщо в репозиторії є секрет `WINGET_TOKEN`. Без нього
+  крок пропускається; реліз від нього не залежить.
 
 ### Виправлено
+
+- **Тексти, що перекривали один одного:** однакові ключі в різних мовних файлах тихо підміняли текст. Картка
+  результату для соцмереж мала заголовок «Кеш шейдерів» замість «Мій ПК після OptimaX», системний звіт називався
+  «Звіт про залізо», а в ньому замість «немає» стояло «Звітів ще немає.». Ключі розведено, тест стежить, щоб не
+  повторилося.
+- **Профіль гри — схема живлення після режиму гри:** якщо схему тримав режим гри (ввімкнений вручну чи профілем), а
+  його вимкнули посеред гри, схема з профілю так і не вмикалася до перезапуску гри. Тепер — одразу, щойно режим гри
+  її віддасть.
+- **Профіль гри — режим гри посеред гри:** «Режим гри» в профілі, ввімкнений під час гри, діяв лише з наступного
+  запуску. Тепер вмикається одразу (вимкнений вручну — як і раніше, сам не вмикається знову).
 
 - **Портативні консолі:** Legion Go S (тип машини 83L3, 83N6) і Legion Go 2 (83N0, 83N1) не розпізнавалися — Lenovo
   пише в модель лише тип машини, а відомим був тільки перший Legion Go (83E1). Тепер — усі п'ять, і з повним номером
@@ -20,6 +42,30 @@
 
 <details>
 <summary>English</summary>
+
+"What it really did" in game profiles, profiles edited mid-game, winget submission and fixes from the 7.2.x audit
+(7.2.2 was not released separately).
+
+**Added — What it really did, regular play:** the game profile compares library background FPS captures (regular
+play, not a test) from sessions with the profile vs without it: median FPS and 1% low on each side plus the session
+count. Scenes and maps differ between sessions, so a difference counts as an effect only if it exceeds 5 % and twice
+the sessions' own spread (median deviation); otherwise "no visible difference". Fewer than three sessions on either
+side — nothing is shown. Such a difference (better or worse) also goes on the social result card.
+
+**Added — winget:** after a stable release, release.yml submits that release's manifests to microsoft/winget-pkgs
+(`winget install X44TO.OptimaX`) with the official wingetcreate — if the repository has a `WINGET_TOKEN` secret.
+Without it the step is skipped; the release doesn't depend on it.
+
+**Fixed — Texts overriding each other:** identical keys in different language files silently replaced the text.
+The social result card was titled "Shader cache" instead of "My PC after OptimaX", and the system report was called
+"Hardware report". The keys are now separate, and a test keeps it that way.
+
+**Fixed — Game profile power plan after game mode:** if game mode (turned on manually or by the profile) held the
+power plan and was turned off mid-game, the profile's plan never applied until the game restarted. Now it applies as
+soon as game mode releases it.
+
+**Fixed — Game mode mid-game:** turning on Game mode in a profile while the game was running only took effect on the
+next launch. Now it starts right away (if you turned it off by hand, it still doesn't turn itself back on).
 
 **Fixed — Handhelds:** Legion Go S (machine types 83L3, 83N6) and Legion Go 2 (83N0, 83N1) weren't detected, because
 Lenovo reports only the machine type as the model and only the first Legion Go (83E1) was known. All five are now

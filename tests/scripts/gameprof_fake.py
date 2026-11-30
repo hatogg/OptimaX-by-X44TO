@@ -141,6 +141,34 @@ R["with_booster_end"] = {"active": F.BOOSTER.active}
 F.BOOSTER.stop(log)
 R["with_booster_stop"] = plan()
 
+# ── 5б. 7.3: режим гри (ввімкнений вручну) вимкнули посеред гри — схема профілю застосовується, а не губиться ──
+F.BOOSTER.start(log)
+start(105, "alpha.exe", A["main"])
+GP.MANAGER.sync(log)
+R["wait_on"] = {"plan": plan(), "wait": GP.MANAGER.power_wait}
+F.BOOSTER.stop(log)
+R["wait_needs"] = GP.MANAGER.needs_sync()
+GP.MANAGER.sync(log)
+R["wait_after"] = {"plan": plan(), "ids": ids(), "wait": GP.MANAGER.power_wait}
+stop(105)
+GP.MANAGER.sync(log)
+R["wait_end"] = {"plan": plan(), "ids": ids()}
+
+# ── 5в. 7.3: режим гри ввімкнули в профілі під час гри — вмикається одразу; вимкнули — вимикається ──
+GP.save(B, {"power": "ultimate", "prio": "above", "boost": False}, log)
+start(202, "beta.exe", B["main"])
+GP.MANAGER.sync(log)
+R["boost_mid"] = [F.BOOSTER.active]
+GP.save(B, {"power": "ultimate", "prio": "above", "boost": True}, log)
+GP.MANAGER.sync(log)
+R["boost_mid"].append(F.BOOSTER.active and GP.MANAGER.booster_ours)
+GP.save(B, {"power": "ultimate", "prio": "above", "boost": False}, log)
+GP.MANAGER.sync(log)
+R["boost_mid"].append(F.BOOSTER.active)
+stop(202)
+GP.MANAGER.sync(log)
+R["boost_mid_end"] = {"plan": plan(), "ids": ids(), "boost": F.BOOSTER.active}
+
 # ── 6. пріоритет не вдався (античит) — чесно «fail» ──
 SET_FAIL.add(104)
 start(104, "alpha.exe", A["main"])

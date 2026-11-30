@@ -44,6 +44,16 @@ def fps_lines(info: dict) -> list:
             if r.get("prof"):
                 text += "  · " + tr("gprof.fps_prof")
             out.append((text, "desc", T["acc"] if r.get("prof") else None))
+    real = info.get("real") or {}
+    if real.get("verdict") in ("better", "same", "worse"):  # 7.3: «що реально дало»
+        out.append((tr("gprof.real_t"), "muted", None))
+        for what, side in (("gprof.real_off", "off"), ("gprof.real_on", "on")):
+            out.append((tr("gprof.real_side", what=tr(what), avg=_f(real.get(f"avg_{side}")),
+                           low=_f(real.get(f"low_{side}")), n=real.get(f"n_{side}", 0)), "rowTitle", None))
+        col = {"better": T["ok"], "same": T["sub"], "worse": T["bad"]}[real["verdict"]]
+        out.append((tr(f"gprof.real_v.{real['verdict']}", d=f"{real.get('d_avg') or 0:+.1f}",
+                       m=f"{real.get('noise') or 0:.1f}"), "desc", col))
+        out.append((tr("gprof.real_note"), "muted", None))
     return out
 
 

@@ -306,3 +306,37 @@ jobs:
               gh release upload "$TAG" "$f" --repo "$GITHUB_REPOSITORY"
             fi
           done
+
+  # 7.3: подати маніфести в microsoft/winget-pkgs (winget install X44TO.OptimaX) — лише стабільні релізи й лише якщо
+  # у репозиторії є секрет WINGET_TOKEN (класичний токен GitHub автора з правом public_repo: wingetcreate робить форк
+  # winget-pkgs від його імені й відкриває PR). Без секрету job пропускається, реліз від цього не залежить.
+  winget_submit:
+    name: Submit to winget-pkgs
+    needs: [version, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.version.outputs.prerelease != 'true' }}
+    runs-on: windows-2025
+    continue-on-error: true
+    steps:
+      - name: Submit the release manifests
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          if (-not $env:WINGET_TOKEN) {
+            "::notice::WINGET_TOKEN is not set — winget-pkgs submission skipped" | Write-Output
+            exit 0
+          }
+          $v = $env:TAG.Substring(1)
+          # маніфести саме з опублікованого релізу: сума в них — від файлу, який люди завантажать
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern "OptimaX-$v-winget-manifests.zip"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Expand-Archive "OptimaX-$v-winget-manifests.zip" -DestinationPath m
+          if (-not (Test-Path "m/winget/$v/X44TO.OptimaX.installer.yaml")) { "::error::no manifests for $v"; exit 1 }
+          # офіційний інструмент Microsoft для подання маніфестів (https://github.com/microsoft/winget-create)
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          $title = "New version: X44TO.OptimaX version $v"
+          .\wingetcreate.exe submit --no-open --prtitle $title --token $env:WINGET_TOKEN "m/winget/$v"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "**winget-pkgs**: PR for X44TO.OptimaX $v submitted" | Add-Content $env:GITHUB_STEP_SUMMARY

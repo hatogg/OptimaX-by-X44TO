@@ -604,7 +604,7 @@ STRINGS = {
                  "{clock} МГц · {power} Вт", "{used} of {total} GB · {temp} °C · {clock} MHz · {power} W"),
 
     # ── Shader Cache Manager ──
-    "sc.title": ("Кеш шейдерів", "Кэш шейдеров", "Shader cache"),
+    "shc.title": ("Кеш шейдерів", "Кэш шейдеров", "Shader cache"),
     "sc.wait": ("Рахую…", "Считаю…", "Counting…"),
     "sc.summary": ("{mb} МБ у {n} папках (DirectX, NVIDIA, Intel, AMD, Mesa).", "{mb} МБ в {n} папках (DirectX, "
                    "NVIDIA, Intel, AMD, Mesa).", "{mb} MB in {n} folders (DirectX, NVIDIA, Intel, AMD, Mesa)."),

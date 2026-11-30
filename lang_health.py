@@ -39,17 +39,29 @@ STRINGS = {
                        "функции раньше.",
                        "Update channel in Settings: Stable gets tested versions only, Beta gets new features "
                        "earlier."),
-    # ── «Що нового» 7.2.2 ──
+    # ── «Що нового» 7.3.0 ──
+    "wn.730.real": ("Що реально дало: у профілі гри — FPS звичайних ігрових сесій із профілем проти сесій без нього. "
+                    "Різниця показується як ефект, лише якщо вона більша за розкид між сесіями; така — і на картці "
+                    "результату.",
+                    "Что реально дало: в профиле игры — FPS обычных игровых сессий с профилем против сессий без него. "
+                    "Разница показывается как эффект, только если она больше разброса между сессиями; такая — и на "
+                    "карточке результата.",
+                    "What it really did: the game profile compares FPS in regular play sessions with the profile vs "
+                    "without it. A difference counts as an effect only if it's larger than the session-to-session "
+                    "spread — and then it can go on the result card."),
+    "wn.730.profile": ("Профіль гри, змінений під час гри, діє одразу: пріоритет, режим гри, а схема живлення "
+                       "вмикається, щойно режим гри її віддасть.",
+                       "Профиль игры, изменённый во время игры, действует сразу: приоритет, режим игры, а схема "
+                       "питания включается, как только режим игры её отдаст.",
+                       "A game profile edited while the game is running applies right away: priority, game mode, and "
+                       "the power plan as soon as game mode releases it."),
+    # ── «Що нового» 7.2.2 (окремо не випускалася — у 7.3.0) ──
     "wn.722.legion": ("Legion Go S і Legion Go 2 тепер розпізнаються як портативні консолі (раніше — лише перший "
                       "Legion Go).",
                       "Legion Go S и Legion Go 2 теперь распознаются как портативные консоли (раньше — только первый "
                       "Legion Go).",
                       "Legion Go S and Legion Go 2 are now detected as handheld consoles (previously only the first "
                       "Legion Go)."),
-    "wn.722.prio": ("Профіль гри: змінений під час гри пріоритет діє одразу, а не після перезапуску гри.",
-                    "Профиль игры: изменённый во время игры приоритет действует сразу, а не после перезапуска игры.",
-                    "Game profile: a priority changed while the game is running applies right away, not after the "
-                    "game restarts."),
     "wn.722.cfg": ("Пошкоджений файл налаштувань більше не заважає OptimaX запуститися: значення не того типу "
                    "замінюються типовими.",
                    "Повреждённый файл настроек больше не мешает OptimaX запуститься: значения не того типа "

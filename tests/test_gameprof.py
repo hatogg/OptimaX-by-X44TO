@@ -237,6 +237,22 @@ def test_fake_booster_already_on():
     assert r["with_booster_stop"] == BALANCED
 
 
+def test_fake_power_after_booster_stops_mid_game():
+    r = fake_report()
+    assert r["wait_on"]["wait"] is True and r["wait_on"]["plan"] != HIGH
+    assert r["wait_needs"] is True, "game mode gave the plan back — sync again"
+    assert r["wait_after"] == {"plan": HIGH, "ids": r["wait_after"]["ids"], "wait": False}
+    assert "gprof:power" in r["wait_after"]["ids"]
+    assert r["wait_end"]["plan"] == BALANCED and "gprof:power" not in r["wait_end"]["ids"]
+
+
+def test_fake_boost_toggled_in_profile_mid_game():
+    r = fake_report()
+    assert r["boost_mid"] == [False, True, False]
+    assert r["boost_mid_end"]["plan"] == BALANCED and r["boost_mid_end"]["boost"] is False
+    assert "gprof:power" not in r["boost_mid_end"]["ids"]
+
+
 def test_fake_honest_priority_failure():
     r = fake_report()
     assert r["prio_fail"] == {"fail": 1, "prio": 0x20}
@@ -287,3 +303,49 @@ def test_fake_failed_power_undo_is_retried():
     assert r["retry_due"] is True
     assert r["retry_ok"] == {"held": False, "plan": BALANCED, "needs": False}
     assert r["removed"]["pref"] == "SwapEffectUpgradeEnable=1;" and r["removed"]["ids"] == []
+
+
+REAL_CODE = r"""
+import json, sys, time
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+import engine as E
+E.IS_WIN = False
+E.DRY_RUN = True
+import features as F, gameprof as GP, library as LB, sharecard as SC, pages_gameprof as PG
+items = LB.refresh()
+cs = next(x for x in items if x["exes"] == ["cs2.exe"])
+GP.save(cs, {"power": "high"}, print)
+F.CFG["fps_tests"] = {}
+F.CFG["smart_last"] = None
+F.CFG["bench"] = []
+now = int(time.time())
+F.CFG["game_profile_hist"] = {cs["key"]: [[now - 5000, now - 1000]]}
+def rows(off, on):
+    r = [{"avg": v, "low1": v * 0.7, "ts": now - 9000 + i} for i, v in enumerate(off)]
+    r += [{"avg": v, "low1": v * 0.7, "ts": now - 4000 + i} for i, v in enumerate(on)]
+    r.append({"avg": "junk", "ts": now - 3000})
+    F.CFG["game_fps"] = {"cs2.exe": r}
+R = {}
+for name, off, on in (("better", [100, 102, 98, 101], [120, 118, 122]), ("same", [100, 110, 90], [104, 95, 112]),
+                      ("worse", [120, 121, 119], [100, 101, 99]), ("few", [100, 101, 99], [130, 131])):
+    rows(off, on)
+    r = GP.real_effect(cs)
+    R[name] = {k: r.get(k) for k in ("verdict", "n_on", "n_off", "avg_on", "avg_off", "d_avg")} if r else {}
+    R[name + "_hero"] = [h["kind"] for h in SC.hero_candidates()]
+rows([100, 102, 98, 101], [120, 118, 122])
+R["lines"] = [t for t, _s, _c in PG.fps_lines(GP.fps_info(cs))]
+print("RESULT " + json.dumps(R, ensure_ascii=False))
+"""
+
+
+def test_real_effect_regular_play():
+    """7.3: «що реально дало» — медіани звичайних сесій з профілем і без; різниця — лише понад розкид сесій."""
+    r = _run(REAL_CODE)
+    assert r["better"]["verdict"] == "better" and r["better"]["n_on"] == 3 and r["better"]["n_off"] == 4
+    assert r["better"]["avg_on"] == 120 and r["better"]["avg_off"] == 100.5
+    assert r["same"]["verdict"] == "same", "noisy sessions — no claimed effect"
+    assert r["worse"]["verdict"] == "worse"
+    assert r["few"] == {}, "fewer than 3 sessions on one side — say nothing"
+    assert r["better_hero"] == ["real"] and r["worse_hero"] == ["real"]
+    assert r["same_hero"] == [] and r["few_hero"] == [], "no share-card claim within the spread"
+    assert any("Що реально дало" in x for x in r["lines"]) and any("+19.4%" in x for x in r["lines"])

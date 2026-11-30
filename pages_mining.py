@@ -254,7 +254,7 @@ class MiningCard(QFrame):
         v.addLayout(self.link_box)
         sh = hbox(margins=(14, 10, 14, 2), spacing=8)
         sv = vbox(spacing=1)
-        sv.addWidget(label(tr("sc.title"), "h3"))
+        sv.addWidget(label(tr("shc.title"), "h3"))
         self.sc_lbl = label(tr("sc.wait"), "desc", wrap=True)
         sv.addWidget(self.sc_lbl)
         sh.addLayout(sv, 1)
@@ -635,7 +635,7 @@ class MiningCard(QFrame):
         def job(log, p):
             pr = F.CFG["gpu_probe"] if isinstance(F.CFG["gpu_probe"], dict) else {}
             return GD.shader_scan(GI.summary(pr).get("driver") or "")
-        self.main.run_quick(tr("sc.title"), job, silent=True, on_done=self.show_shader)
+        self.main.run_quick(tr("shc.title"), job, silent=True, on_done=self.show_shader)
 
     def show_shader(self, scan):
         if not isinstance(scan, dict) or "caches" not in scan:

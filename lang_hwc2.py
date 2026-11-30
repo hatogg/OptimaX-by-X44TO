@@ -531,7 +531,7 @@ STRINGS = {
     "insp.v.incomplete": ("перевірку не завершено", "проверка не завершена", "the check isn't finished"),
 
     # ── звіти ──
-    "rep.title": ("Звіт про залізо", "Отчёт о железе", "Hardware report"),
+    "hwrep.title": ("Звіт про залізо", "Отчёт о железе", "Hardware report"),
     "rep.sub": ("Залізо, BIOS і драйвери, диски й SMART, температури, результати тестів, помилки, графіки, підсумок і "
                 "рекомендації.",
                 "Железо, BIOS и драйверы, диски и SMART, температуры, результаты тестов, ошибки, графики, итог и "
@@ -549,11 +549,11 @@ STRINGS = {
     "rep.save_pdf": ("Зберегти PDF", "Сохранить PDF", "Save PDF"),
     "rep.save_json": ("Зберегти JSON", "Сохранить JSON", "Save JSON"),
     "rep.view": ("Переглянути", "Просмотреть", "View"),
-    "rep.saved": ("Звіт збережено: {path}", "Отчёт сохранён: {path}", "Report saved: {path}"),
+    "hwrep.saved": ("Звіт збережено: {path}", "Отчёт сохранён: {path}", "Report saved: {path}"),
     "rep.hist": ("Історія звітів", "История отчётов", "Report history"),
     "rep.hist_sub": ("Позначте два звіти й натисніть «Порівняти».", "Отметьте два отчёта и нажмите «Сравнить».",
                      "Tick two reports and press Compare."),
-    "rep.none": ("Звітів ще немає.", "Отчётов ещё нет.", "No reports yet."),
+    "hwrep.none": ("Звітів ще немає.", "Отчётов ещё нет.", "No reports yet."),
     "rep.open": ("Відкрити", "Открыть", "Open"),
     "rep.compare": ("Порівняти", "Сравнить", "Compare"),
     "rep.pick_two": ("Позначте рівно два звіти.", "Отметьте ровно два отчёта.", "Tick exactly two reports."),

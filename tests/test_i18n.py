@@ -67,3 +67,18 @@ def test_language_switch():
         assert len(got) == 3
     finally:
         i18n.set_language(old)
+
+
+def test_no_key_in_two_language_files():
+    """7.3: однаковий ключ у двох lang_*.py — пізніший файл тихо перекриває ранній. Так картка результату
+    показувала «Кеш шейдерів» замість «Мій ПК після OptimaX», а системний звіт називався «Звіт про залізо»."""
+    import importlib
+    where = {}
+    dup = []
+    for path in sorted(glob.glob(os.path.join(ROOT, "lang_*.py"))):
+        mod = importlib.import_module(os.path.basename(path)[:-3])
+        for k in getattr(mod, "STRINGS", {}):
+            if k in where and getattr(sys.modules[where[k]], "STRINGS")[k] != mod.STRINGS[k]:
+                dup.append(f"{k}: {where[k]} / {mod.__name__}")
+            where.setdefault(k, mod.__name__)
+    assert not dup, dup
