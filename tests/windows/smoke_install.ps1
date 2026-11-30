@@ -39,7 +39,7 @@ $rescueLnk = Join-Path $menu ("OptimaX $dash Emergency rollback.lnk")
 # 1. silent install (English, so the shortcut name is predictable)
 $p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/LANG=en", "/LOG=`"$Out\install.log`"" -Wait -PassThru
 Check "installer exit code" ($p.ExitCode -eq 0) "($($p.ExitCode))"
-foreach ($f in "OptimaX.exe", "OptimaX-Rescue.cmd", "unins000.exe") {
+foreach ($f in "OptimaX.exe", "OptimaX-Rescue.cmd", "unins000.exe", "optimax-native.exe") {
     Check "installed $f" (Test-Path (Join-Path $app $f))
 }
 Check "Start menu: OptimaX" (Test-Path (Join-Path $menu "OptimaX.lnk"))

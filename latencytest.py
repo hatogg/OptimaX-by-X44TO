@@ -698,11 +698,15 @@ def latency_result(states: dict, admin: bool = True) -> dict:
             ("lat.r.isr_max", _with_driver(ew, "isr") if ew_ok else None),
             ("lat.r.burst", fmt_us(ew.get("burst_max")) if ew_ok and ew.get("burst_max") else None),
             ("lat.r.cpu_pct", f"{max(ew.get('series_pct') or [0]):.1f} %" if ew_ok else None),
-            ("lat.r.duration", tr("lat.sec", n=int(max(sl.get("t") or 0, ew.get("t") or 0))))]
+            ("lat.r.duration", tr("lat.sec", n=int(max(sl.get("t") or 0, ew.get("t") or 0)))),
+            # 7.4: чим міряли зупинки — Rust (optimax-native.exe) чи Python
+            ("lat.r.engine", tr("lat.engine.rust") if sl.get("engine") == "rust" else tr("lat.engine.python")
+             if sl_ok else None)]
     r = HT.result("latency", status, summary, rows=rows, findings=findings,
                   series=dict(lat=sl.get("series") or [], dpc=ew.get("series_max") or []),
                   stall_max=sl.get("max_us"), exec_max=worst_exec, top_driver=drv.get("name"),
-                  drivers=ew.get("drivers") or [], admin=bool(admin))
+                  drivers=ew.get("drivers") or [], admin=bool(admin),
+                  engine="rust" if sl.get("engine") == "rust" else "python")
     if sl.get("state") == "cancelled" or ew.get("state") == "cancelled":
         r["cancelled"] = True
     return r

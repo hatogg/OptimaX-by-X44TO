@@ -2,6 +2,53 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.4.0-beta.1] — 2026-11-30
+
+Бета: перші фонові процеси OptimaX на Rust. Інтерфейс, журнал змін і відкат — без змін.
+
+### Додано
+
+- **optimax-native.exe (Rust, папка `native/`)** — швидкі фонові процеси з тим самим інтерфейсом, що й Python-версії
+  (`--hw-test=<тест> --out=<json>`), тож програма лише вибирає, який exe запустити. Без сторонніх залежностей: лише
+  стандартна бібліотека Rust і функції Windows, оголошені вручну. Інсталятор збирає його через cargo (немає cargo чи
+  збірка не вдалася — інсталятор без нього).
+- **«Затримка системи» → зупинки програми на Rust.** Порт `latencytest.stall_child` 1:1: ті самі пороги, кошики
+  гістограми, формат стану й зупинка файлом `.stop`. Один оберт циклу виміру — десятки наносекунд замість сотень
+  (на тестовій машині 33 нс проти 219 нс), без пауз інтерпретатора й збирача сміття, які в Python могли видаватися
+  за зупинки системи. У результаті — рядок «Вимір: Rust / Python».
+
+### Безпека й запасний шлях
+
+- Rust-exe запускається лише з Program Files поруч з OptimaX.exe (OptimaX працює як адміністратор, а exe з папки, куди
+  може писати будь-яка програма, запускати не можна) і лише після самоперевірки `--self-test`. Портативна версія —
+  завжди Python.
+- Якщо Rust-версія тесту впала, до кінця запуску OptimaX цей тест іде на Python. `OPTIMAX_NATIVE=0` вимикає Rust.
+- Самоперевірка встановленої програми (`--selftest`) і CI перевіряють, що `optimax-native.exe` встановлено й він
+  проходить перевірку; тести звіряють пороги й формат стану з Python-версією.
+
+<details>
+<summary>English</summary>
+
+Beta: OptimaX's first background processes in Rust. The UI, change journal and rollback are unchanged.
+
+**Added — optimax-native.exe (Rust, `native/`):** fast background processes with the same interface as the Python
+ones (`--hw-test=<test> --out=<json>`), so the app only picks which exe to start. No third-party crates — the Rust
+standard library and hand-declared Windows functions only. The installer builds it with cargo (no cargo or a failed
+build — the installer ships without it).
+
+**Added — System latency stalls in Rust:** a 1:1 port of `latencytest.stall_child` — same thresholds, histogram
+buckets, state format and `.stop` file. One probe loop iteration takes tens of nanoseconds instead of hundreds (33 ns
+vs 219 ns on the test machine), with no interpreter or garbage-collector pauses that Python could mistake for system
+stalls. The result shows "Measured by: Rust / Python".
+
+**Safety and fallback:** the Rust exe runs only from Program Files next to OptimaX.exe (OptimaX runs as admin and
+never starts an exe from a user-writable folder) and only after its `--self-test` passes. The portable version always
+uses Python. If the Rust test fails, that test runs on Python for the rest of the session; `OPTIMAX_NATIVE=0` turns
+Rust off. The installed self-test and CI check that `optimax-native.exe` is installed and passes; tests compare
+thresholds and the state format with the Python version.
+
+</details>
+
 ## [7.3.0] — 2026-12-02
 
 «Що реально дало» в профілях ігор, профілі, змінені посеред гри, подання в winget і виправлення за аудитом 7.2.x

@@ -39,6 +39,16 @@ STRINGS = {
                        "функции раньше.",
                        "Update channel in Settings: Stable gets tested versions only, Beta gets new features "
                        "earlier."),
+    # ── «Що нового» 7.4.0-beta.1 ──
+    "wn.740.rust": ("«Затримка системи» в Hardware Center тепер міряє зупинки програмою на Rust: вимірювач "
+                    "у кілька разів «тихіший», тож у результаті менше його власних пауз. Якщо Rust-файлу немає "
+                    "(портативна версія) чи він не пройшов перевірку — тест іде на Python, як раніше.",
+                    "«Задержка системы» в Hardware Center теперь замеряет остановки программой на Rust: "
+                    "измеритель в несколько раз «тише», поэтому в результате меньше его собственных пауз. Если "
+                    "Rust-файла нет (портативная версия) или он не прошёл проверку — тест идёт на Python, как раньше.",
+                    "System latency in Hardware Center now measures stalls with a Rust program: the "
+                    "probe itself is several times quieter, so fewer of its own pauses end up in the result. Without "
+                    "the Rust file (portable version) or if it fails its check, the test runs on Python as before."),
     # ── «Що нового» 7.3.0 ──
     "wn.730.real": ("Що реально дало: у профілі гри — FPS звичайних ігрових сесій із профілем проти сесій без нього. "
                     "Різниця показується як ефект, лише якщо вона більша за розкид між сесіями; така — і на картці "

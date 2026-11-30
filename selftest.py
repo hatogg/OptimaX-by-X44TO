@@ -275,6 +275,28 @@ def check_freezecatch():
     return res
 
 
+def check_native():
+    """7.4: optimax-native.exe (Rust). Зібрана інсталятором копія в Program Files має пройти самоперевірку — тоді
+    тест затримки йде на Rust. Немає файлу (портативна версія, збірка без cargo) — пропуск: працює Python-версія."""
+    import engine as E
+    import native as NV
+    if not getattr(sys, "frozen", False):
+        raise Skip("runs from the source code (the Rust exe is used only next to an installed OptimaX.exe)")
+    here = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), NV.EXE)
+    if not os.path.isfile(here):
+        raise Skip(f"no {NV.EXE} next to OptimaX.exe — Python versions of the tests are used")
+    NV.reset()
+    info = NV.info()
+    if E.IS_WIN and not NV.exe_path():
+        raise Skip(f"{NV.EXE} is not in a trusted location (portable copy) — Python versions are used")
+    if not info:
+        raise AssertionError(f"{NV.EXE} failed its self-test")
+    missing = [k for k in NV.KINDS if k not in info.get("tests", [])]
+    if missing:
+        raise AssertionError(f"{NV.EXE} {info.get('version')} lacks {missing}")
+    return {"version": info.get("version"), "tests": info.get("tests"), "timer_step_ns": info.get("timer_step_ns")}
+
+
 def check_rescue():
     import engine as E
     import rescue as RS
@@ -550,6 +572,7 @@ def main(argv, ui_factory=None) -> int:
         res.run("rescue", check_rescue)
         res.run("crashlog", check_crashlog)
         res.run("freezecatch", check_freezecatch)
+        res.run("native", check_native)
         res.run("abtest", check_abtest)
         res.run("safety", check_safety, store.get("hw"))
         res.run("adblock", check_adblock)

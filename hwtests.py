@@ -155,7 +155,14 @@ class TestProc:
         import gpubench as GB
         self.kind = kind
         self.out = os.path.join(tempfile.gettempdir(), f"optimax-hw{kind}-{os.getpid()}-{int(time.time() * 1000)}.json")
-        cmd = GB.self_command() + [f"--hw-test={kind}", f"--out={self.out}"] + [f"--{k}={v}" for k, v in args.items()]
+        import native as NV
+        # 7.4: тест, що вже є на Rust, — optimax-native.exe (той самий інтерфейс); немає чи не пройшов перевірку —
+        # Python
+        cmd = NV.command(kind, self.out, args)
+        self.native = bool(cmd)
+        if not cmd:
+            extra = [f"--{k}={v}" for k, v in args.items()]
+            cmd = GB.self_command() + [f"--hw-test={kind}", f"--out={self.out}"] + extra
         here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
         flags = E.CREATE_NO_WINDOW if E.IS_WIN else 0
         self.proc = subprocess.Popen(cmd, cwd=here, creationflags=flags, stdout=subprocess.DEVNULL,
@@ -175,6 +182,9 @@ class TestProc:
         rc = self.proc.poll()
         if rc is not None and data.get("state") not in ("done", "error", "cancelled"):
             data = dict(data, state="cancelled" if self.stopped else "crash", exit_code=rc)
+        if self.native and data.get("state") in ("crash", "error"):
+            import native as NV
+            NV.mark_bad(self.kind)  # 7.4: Rust-версія впала — наступний запуск тесту вже на Python
         return data
 
     @property
