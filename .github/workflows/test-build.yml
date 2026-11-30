@@ -1,0 +1,49 @@
+# Тестова збірка гілки бети (7.4): інсталятор — у ЧЕРНЕТЦІ релізу. Чернетку бачить лише власник репозиторію:
+# її немає в публічному списку релізів, тож програма-оновлювач (updater.py) її не знаходить і нікому не пропонує,
+# а тег з'являється лише після публікації (тут не публікуємо). Попередня тестова чернетка видаляється.
+name: Test build (draft)
+
+on:
+  push:
+    branches: ["rust-native"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    uses: ./.github/workflows/ci.yml
+    with:
+      quick: true
+    secrets: inherit
+
+  draft:
+    name: Draft release with the test installer
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: optimax-build
+          path: dist
+      - name: Replace the test draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          # лише чернетки з префіксом test-build-: опубліковані релізи не чіпаємо
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '.[] | select(.draft and (.tag_name | startswith("test-build-"))) | .id' |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; done
+          setup=$(ls dist/OptimaX-Setup-*.exe | head -1)
+          short="${GITHUB_SHA::7}"
+          gh release create "test-build-$short" "$setup" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+            --target "$GITHUB_SHA" --title "TEST BUILD $short (not for release)" \
+            --notes "Тестова збірка гілки ${GITHUB_REF_NAME} ($GITHUB_SHA). Чернетка — не публікувати."
+          echo "Draft: test-build-$short" >> "$GITHUB_STEP_SUMMARY"
