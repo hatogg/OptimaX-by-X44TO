@@ -296,10 +296,11 @@ def test_overlay_stream_end_to_end(tmp_path):
     try:
         s = OV.Stream(str(pm), 11, "launcher.exe")
         deadline = _t.time() + 5
-        while _t.time() < deadline and (s.stats().get("fps") or 0) < 100:  # fps — кадри за останню секунду
+        while _t.time() < deadline and (s.stats().get("fps") or 0) < 50:  # fps — кадри за останню секунду
             _t.sleep(0.1)
         st = s.stats()
-        assert st.get("fps") and 100 < st["fps"] < 160, st
+        # швидкість імітації залежить від машини (sleep у shell) — перевіряємо час кадру гри, а не кількість
+        assert (st.get("fps") or 0) >= 50 and 140 < st["avg"] < 150, st
         assert s.source == "game.exe" and s.mode == "Hardware: Independent Flip" and s.error == ""
         s.stop()
         bad = tmp_path / "bad.sh"
