@@ -39,7 +39,7 @@ STRINGS = {
                        "функции раньше.",
                        "Update channel in Settings: Stable gets tested versions only, Beta gets new features "
                        "earlier."),
-    # ── «Що нового» 7.4.0-beta.1 ──
+    # ── «Що нового» 7.3.0 (миші, клавіатури, Rust) ──
     "wn.740.mice": ("«Миша» в Hardware Center показує підключені миші: назву з самого пристрою й виробника. Для мишей "
                     "Logitech — ще поточні DPI і частоту опитування, прочитані з миші (у ній нічого не змінюється).",
                     "«Мышь» в Hardware Center показывает подключённые мыши: название из самого устройства и "
