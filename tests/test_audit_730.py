@@ -117,3 +117,57 @@ def test_state_files_written_atomically_with_retry():
     with open(out, encoding="utf-8") as f:
         assert '"done"' in f.read()
     assert "for _ in range(100 if final else 3)" in _src("hwtests.py")
+
+
+DEFER = r"""
+import json, sys, time
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+import engine as E
+E.IS_WIN = False
+import features as F, hardware as H
+F.CFG["booster"] = dict(F.CFG["booster"], services=True, kill=True, purge=True, timer=True, dnd=False, power=True)
+F.service_running = lambda s: s in ("SysMain", "WSearch")
+stopped = []
+orig_run = E.run
+E.run = lambda cmd, *a, **k: (stopped.append(cmd), (0, ""))[1]
+logs = []
+F.BOOSTER.start(logs.append, game=None, auto=True)
+R = {"now": list(stopped), "deferred": "deferred" in F.CFG["booster_state"], "due": F.BOOSTER.deferred_due(),
+     "timer": F.CFG["booster_state"]["timer"]}
+st = F.CFG["booster_state"]
+st["deferred"]["at"] = int(time.time()) - 1
+F.CFG["booster_state"] = st
+R["due2"] = F.BOOSTER.deferred_due()
+H.memory_lists = lambda: {"free_mb": 8000}
+F.BOOSTER.finish_deferred(logs.append)
+R["later"] = [c for c in stopped if "net stop" in str(c)]
+R["left"] = "deferred" in F.CFG["booster_state"]
+R["purged"] = any(E.tr("g.purged") in x for x in logs)
+R["skip"] = any("8000" in x for x in logs)
+F.BOOSTER.stop(logs.append)
+stopped.clear()
+H.memory_lists = lambda: {"free_mb": 300}
+F.BOOSTER.start(logs.append)  # вручну — одразу, і з малою вільною пам'яттю standby очищається
+R["manual"] = [c for c in stopped if "net stop" in str(c)]
+R["purged2"] = any(E.tr("g.purged") in x for x in logs)
+F.BOOSTER.stop(logs.append)
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_game_mode_waits_for_the_game_to_load():
+    """Режим гри, що вмикається сам із запуском гри, не зупиняє служби й не чистить пам'ять, поки гра вантажиться;
+    standby — лише коли вільної пам'яті мало."""
+    import json
+    import subprocess
+    from _util import env_for, tail
+    p = subprocess.run([sys.executable, "-c", DEFER], cwd=ROOT, env=env_for("gaming"), capture_output=True,
+                       timeout=60)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, tail(out)
+    r = json.loads(line[7:])
+    assert not any("net stop" in str(c) for c in r["now"]) and r["deferred"] and not r["due"]
+    assert r["due2"] and len(r["later"]) == 2 and not r["left"]
+    assert not r["purged"] and r["skip"], "вільно 8 ГБ — кеш файлів гри не чіпаємо"
+    assert len(r["manual"]) == 2 and r["purged2"]

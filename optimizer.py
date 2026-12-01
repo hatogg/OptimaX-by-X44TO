@@ -431,7 +431,8 @@ class Main(QWidget):
         if LB.setting("boost", True) and not F.BOOSTER.active and not GP.has_profile(g):
             self.lib_boost = {"names": set(g.get("exes") or []), "ts": time.time(), "seen": False}
             self.auto_boost = True
-            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=main_exe or None), silent=True,
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=main_exe or None, auto=True),
+                           silent=True,
                            on_done=lambda _r: self.update_booster_ui())
         self.run_quick(g["name"], lambda log, p: LB.launch(g, log), busy=btn, silent=True,
                        on_done=lambda r: self.toast(tr("lib.started", game=g["name"]) if isinstance(r, dict) and
@@ -953,13 +954,18 @@ class Main(QWidget):
             if game_on and not F.BOOSTER.active:
                 self.auto_boost = True
                 game = wanted[running[0]] if running[0] in mine else None
-                self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=game), silent=True,
+                self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=game, auto=True), silent=True,
                                on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_on"))))
             elif (not game_on and F.BOOSTER.active and self.auto_boost and not self.lib_boost
                   and not GP.MANAGER.holds_booster()):
                 self.auto_boost = False
                 self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
                                on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_off"))))
+        # 7.3: відкладені важкі дії режиму гри — коли гра вже завантажилась
+        if F.BOOSTER.active and F.BOOSTER.deferred_due() and not getattr(self, "_boost_deferring", False):
+            self._boost_deferring = True
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.finish_deferred(log), silent=True,
+                           on_done=lambda _r: setattr(self, "_boost_deferring", False))
         try:  # профілі ігор: гра з профілем запустилася чи закрилася
             self.gameprof_tick(procs=procs)
         except Exception as e:
