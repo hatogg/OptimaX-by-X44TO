@@ -194,7 +194,8 @@ class Main(QWidget):
         self.error_caught.connect(lambda trace, nat: PL.ask_report(self, trace, nat), Qt.ConnectionType.QueuedConnection)
         BR.install(self.error_caught.emit)
         LB.close_lost()
-        self.balancer = M.Balancer()
+        self.balancer = M.Balancer(store=self._balance_store)
+        M.Balancer.recover(F.CFG["balance_lowered"], LOG.write)  # OptimaX аварійно завершився з приглушеними
         self.cores = M.GameCores()
         self.rfp = PW.RefreshByPower()
         self.hk_busy = []
@@ -205,7 +206,10 @@ class Main(QWidget):
         self.crash = None  # збій після останніх змін (аварійний відкат)
         self.interrupted = None  # пакет змін, який обірвало аварійне завершення OptimaX
         self.crash_prompt = "--check-crash" in sys.argv
-        self.ipc = L.start_server(self.show_window)  # друга копія програми просить показати це вікно
+        # друга копія програми просить показати це вікно. 7.4: сервер (і QtNetwork, ~0.3 с) — після першого кадру;
+        # копія, запущена в цю мить, просто не достукається й закриється (м'ютекс уже наш)
+        self.ipc = None
+        QTimer.singleShot(0, self._start_ipc)
 
         h = hbox(self)
         self.rail_space = QWidget()  # місце під згорнуте (або закріплене) меню; саме меню лежить поверх сторінок
@@ -737,6 +741,14 @@ class Main(QWidget):
                                     if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
 
+    @staticmethod
+    def _balance_store(items: list) -> None:
+        F.CFG["balance_lowered"] = items
+
+    def _start_ipc(self):
+        if self.ipc is None:
+            self.ipc = L.start_server(self.show_window)
+
     def show_window(self):
         self.showNormal()
         self.raise_()
@@ -953,9 +965,11 @@ class Main(QWidget):
         # ядра для ігор
         if self.hw and any(g.get("cores") for g in games):
             self.cores.tick(games, self.hw, LOG.write)
-        # балансувальник фону на час гри
-        if F.BOOSTER.active and F.CFG["booster"].get("balance"):
-            self.balancer.tick({ntpath.basename(g["path"]).lower() for g in games}, LOG.write)
+        # балансувальник фону: на час гри або (7.4) завжди — тоді лише коли процесора не вистачає
+        game_bal = F.BOOSTER.active and F.CFG["booster"].get("balance")
+        if game_bal or F.CFG["booster"].get("balance_always"):
+            self.balancer.tick({ntpath.basename(g["path"]).lower() for g in games}, LOG.write,
+                               fg_pid=M.foreground_pid(), busy_only=not game_bal)
         elif self.balancer.lowered:
             self.balancer.restore_all(LOG.write)
         # частота екрана від живлення

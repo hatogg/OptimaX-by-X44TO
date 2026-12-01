@@ -66,6 +66,17 @@ STRINGS = {
     "g.opt.dnd": ("Не турбувати", "Не беспокоить", "Do not disturb"),
     "g.opt.dnd.d": ("Сповіщення Windows не спливають поверх гри.", "Уведомления Windows не всплывают поверх игры.",
                     "Windows notifications don't pop up over the game."),
+    "g.opt.balance_always": ("Балансувальник фону завжди", "Балансировщик фона всегда", "Background balancer always"),
+    "g.opt.balance_always.d": ("І поза режимом гри: коли процесор зайнятий понад 60 %, фонова програма, що забирає "
+                               "його найбільше, тимчасово отримує нижчий пріоритет (на Windows 11 — ще й режим "
+                               "ефективності). Активне вікно не чіпається; заспокоїлась — усе повертається.",
+                               "И вне игрового режима: когда процессор занят больше чем на 60 %, фоновая программа, "
+                               "которая забирает его больше всех, временно получает пониженный приоритет (на "
+                               "Windows 11 — ещё и режим эффективности). Активное окно не трогается; успокоилась — "
+                               "всё возвращается.",
+                               "Outside game mode too: when the CPU is over 60 % busy, a background app hogging it "
+                               "temporarily gets a lower priority (plus efficiency mode on Windows 11). The active "
+                               "window is never touched; once it calms down, everything is restored."),
     "g.opt.balance": ("Балансувальник фону", "Балансировщик фона", "Background balancer"),
     "g.opt.balance.d": ("Програма, що раптово забирає процесор, тимчасово отримує нижчий пріоритет.",
                         "Программа, которая внезапно нагружает процессор, временно получает низкий приоритет.",

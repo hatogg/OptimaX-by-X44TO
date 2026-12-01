@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ctypes
 import random
+import sys
 import time
 from collections import Counter, defaultdict
 
@@ -114,6 +115,24 @@ PSET = 0x0200  # PROCESS_SET_INFORMATION
 
 class _FT(ctypes.Structure):
     _fields_ = [("lo", ctypes.c_ulong), ("hi", ctypes.c_ulong)]
+
+
+def _proc_times(pid: int):
+    """-> (час створення, процесорний час) у 100 нс або None."""
+    k32 = ctypes.windll.kernel32
+    k32.OpenProcess.restype = ctypes.c_void_p
+    k32.CloseHandle.argtypes = [ctypes.c_void_p]
+    k32.GetProcessTimes.argtypes = [ctypes.c_void_p] + [ctypes.c_void_p] * 4
+    h = k32.OpenProcess(PQL, False, pid)
+    if not h:
+        return None
+    try:
+        a, b, kt, ut = _FT(), _FT(), _FT(), _FT()
+        if k32.GetProcessTimes(h, ctypes.byref(a), ctypes.byref(b), ctypes.byref(kt), ctypes.byref(ut)):
+            return (a.hi << 32) | a.lo, ((kt.hi << 32) | kt.lo) + ((ut.hi << 32) | ut.lo)
+    finally:
+        k32.CloseHandle(h)
+    return None
 
 
 def _proc_time(pid: int):
@@ -631,47 +650,125 @@ PROTECTED = IGNORE_PROCS | {"smss.exe", "wininit.exe", "services.exe", "lsass.ex
 
 
 class Balancer:
-    """Як ProBalance: на час гри знижує пріоритет фонових процесів, що раптово навантажують процесор."""
+    """Як ProBalance: фоновий процес, що раптово забирає процесор, тимчасово отримує нижчий пріоритет (і на Windows 11 —
+    режим ефективності, EcoQoS), а коли заспокоїться — усе повертається. Нічого не пишеться в реєстр: пріоритет
+    живе, доки живе процес.
+    7.4: працює й поза режимом гри (налаштування «завжди»): тоді втручається лише під навантаженням, коли процесора
+    справді не вистачає; активне вікно ніколи не чіпає; повертає пріоритет лише тому самому процесу (перевірка часу
+    створення — номер процесу Windows може віддати іншому); список приглушених зберігається, тож після аварійного
+    завершення OptimaX пріоритети повертаються під час наступного запуску."""
     HIGH, LOW = 0.15, 0.04
+    BUSY = 0.60          # «завжди»: втручатися, лише коли весь процесор зайнятий щонайменше на 60 %
+    QUIET_TICKS = 3
 
-    def __init__(self):
+    def __init__(self, store=None):
         self.sampler = ProcSampler()
-        self.lowered = {}  # pid -> [ім'я, початковий клас, тихих тиків]
+        self.lowered = {}  # pid -> [ім'я, початковий клас, тихих тиків, час створення, EcoQoS]
+        self.store = store  # функція збереження списку приглушених (None — не зберігати)
+        self.count = 0      # скільки разів втрутився з запуску
         self._demo = 0
 
-    def tick(self, games: set, log) -> None:
+    def tick(self, games: set, log, fg_pid: int = 0, busy_only: bool = False) -> None:
         if not E.IS_WIN:
             self._demo += 1
             if self._demo == 1:
-                self.lowered[4242] = ["chrome.exe", 0x20, 0]
+                self.lowered[4242] = ["chrome.exe", 0x20, 0, 1, False]
+                self.count += 1
                 log(tr("bal.lowered", name="chrome.exe", pct=18))
+                self._save()
             return
         shares = self.sampler.sample()
+        total = sum(s for _, s in shares.values())
+        changed = False
         for pid, (name, share) in shares.items():
             low = name.lower()
             if pid in self.lowered:
                 rec = self.lowered[pid]
-                rec[2] = rec[2] + 1 if share < self.LOW else 0
-                if rec[2] >= 3:
+                rec[2] = rec[2] + 1 if share < self.LOW or pid == fg_pid else 0
+                if rec[2] >= self.QUIET_TICKS or pid == fg_pid:  # заспокоївся або користувач перейшов у нього
                     self._restore(pid, log)
+                    changed = True
                 continue
-            if share >= self.HIGH and low not in PROTECTED and low not in games:
-                old = _get_priority(pid)
-                if old and old not in (BELOW_NORMAL, 0x40) and _set_priority(pid, BELOW_NORMAL):
-                    self.lowered[pid] = [name, old, 0]
-                    log(tr("bal.lowered", name=name, pct=round(share * 100)))
+            if pid == fg_pid or share < self.HIGH or low in PROTECTED or low in games:
+                continue
+            if busy_only and total < self.BUSY:
+                continue
+            old = _get_priority(pid)
+            t = _proc_times(pid)
+            if old and t and old not in (BELOW_NORMAL, 0x40) and _set_priority(pid, BELOW_NORMAL):
+                self.lowered[pid] = [name, old, 0, t[0], _set_eco(pid, True)]
+                self.count += 1
+                changed = True
+                log(tr("bal.lowered", name=name, pct=round(share * 100)))
         for pid in [p for p in self.lowered if p not in shares]:
-            self.lowered.pop(pid, None)
+            self.lowered.pop(pid, None)  # процес завершився — повертати нічого
+            changed = True
+        if changed:
+            self._save()
 
     def _restore(self, pid: int, log) -> None:
-        name, old, _ = self.lowered.pop(pid)
-        if E.IS_WIN:
+        name, old, _q, ct, eco = self.lowered.pop(pid)
+        if E.IS_WIN and _same_process(pid, ct):
             _set_priority(pid, old)
+            if eco:
+                _set_eco(pid, False)
         log(tr("bal.restored", name=name))
 
     def restore_all(self, log) -> None:
         for pid in list(self.lowered):
             self._restore(pid, log)
+        self._save()
+
+    def _save(self) -> None:
+        if self.store:
+            self.store([[pid, r[0], r[1], r[3], r[4]] for pid, r in self.lowered.items()])
+
+    @staticmethod
+    def recover(saved, log) -> int:
+        """Після аварійного завершення: повернути пріоритети процесам, які OptimaX приглушив і які ще живі."""
+        n = 0
+        for item in saved or []:
+            try:
+                pid, name, old, ct, eco = int(item[0]), str(item[1]), int(item[2]), int(item[3]), bool(item[4])
+            except (TypeError, ValueError, IndexError):
+                continue
+            if old not in PRIORITY_OK or not E.IS_WIN or not _same_process(pid, ct):
+                continue
+            if _get_priority(pid) == BELOW_NORMAL and _set_priority(pid, old):
+                if eco:
+                    _set_eco(pid, False)
+                n += 1
+                log(tr("bal.restored", name=name))
+        return n
+
+
+PRIORITY_OK = (0x40, 0x4000, 0x20, 0x8000, 0x80)  # IDLE, BELOW_NORMAL, NORMAL, ABOVE_NORMAL, HIGH (не REALTIME)
+
+
+def _same_process(pid: int, create_time: int) -> bool:
+    t = _proc_times(pid) if E.IS_WIN else None
+    return bool(t) and t[0] == create_time
+
+
+class _PowerThrottling(ctypes.Structure):
+    _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
+
+
+def _set_eco(pid: int, on: bool) -> bool:
+    """Режим ефективності (EcoQoS) — як «Режим ефективності» в Диспетчері завдань Windows 11. Windows 10 — False."""
+    if E.DRY_RUN or not E.IS_WIN or sys.getwindowsversion().build < 22000:
+        return False
+    k32 = ctypes.windll.kernel32
+    h = _open(pid, PSET | PQL)
+    if not h:
+        return False
+    try:
+        # PROCESS_POWER_THROTTLING_EXECUTION_SPEED; вимкнення — ControlMask 0: рішення знову за Windows, як було
+        st = _PowerThrottling(1, 0x1 if on else 0, 0x1 if on else 0)
+        k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        return bool(k32.SetProcessInformation(h, 4, ctypes.byref(st), ctypes.sizeof(st)))  # ProcessPowerThrottling
+    finally:
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
 
 
 def _open(pid: int, access: int):

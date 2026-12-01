@@ -195,6 +195,16 @@ class GamesPage(QWidget):
         ftv.addWidget(label(tr("g.opt.found.d"), "desc", wrap=True))
         fr.addLayout(ftv, 1)
         bv.addLayout(fr)
+        ar = hbox(spacing=10)  # 7.4: балансувальник фону не лише в режимі гри
+        self.always_sw = Switch()
+        self.always_sw.set_quiet(bool(F.CFG["booster"].get("balance_always")))
+        self.always_sw.clicked.connect(self._set_always)
+        ar.addWidget(self.always_sw)
+        atv = vbox(spacing=1)
+        atv.addWidget(label(tr("g.opt.balance_always"), "rowTitle"))
+        atv.addWidget(label(tr("g.opt.balance_always.d"), "desc", wrap=True))
+        ar.addLayout(atv, 1)
+        bv.addLayout(ar)
         self._sync_profile()
         v.addWidget(bc)
 
@@ -292,6 +302,11 @@ class GamesPage(QWidget):
         F.CFG["booster"] = b
         self._sync_profile()
         self.main.toast(tr("g.prof_set", name=tr(f"g.prof.{PROFILES[i]}")))
+
+    def _set_always(self, on: bool):
+        b = F.CFG["booster"]
+        b["balance_always"] = bool(on)
+        F.CFG["booster"] = b
 
     def _set_found(self, on: bool):
         b = F.CFG["booster"]

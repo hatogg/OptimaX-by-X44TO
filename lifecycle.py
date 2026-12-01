@@ -47,8 +47,9 @@ def acquire_instance(wait_s: float = 0.0) -> bool:
     return owned
 
 
-def notify_running() -> bool:
-    """Просить уже запущену копію показати вікно."""
+def notify_running(wait_s: float = 4.0) -> bool:
+    """Просить уже запущену копію показати вікно. 7.4: перша копія відкриває сервер лише після першого кадру —
+    якщо її запустили щойно, чекаємо до wait_s, а не відкриваємо другу копію."""
     try:
         from PyQt6.QtNetwork import QLocalSocket
     except ImportError:
@@ -58,10 +59,15 @@ def notify_running() -> bool:
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY: перша копія зможе вийти на передній план
         except Exception:
             pass
-    s = QLocalSocket()
-    s.connectToServer(SOCKET_NAME)
-    if not s.waitForConnected(1500):
-        return False
+    end = time.monotonic() + wait_s
+    while True:
+        s = QLocalSocket()
+        s.connectToServer(SOCKET_NAME)
+        if s.waitForConnected(1500):
+            break
+        if time.monotonic() >= end:
+            return False
+        time.sleep(0.2)
     s.write(b"show")
     s.waitForBytesWritten(1000)
     s.disconnectFromServer()

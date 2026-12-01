@@ -22,7 +22,8 @@ DEFAULTS = {
     "tray_hint_shown": False,
     "games": [],  # [{path, prio, dgpu, fso, boost, cores}]
     "booster": {"services": True, "kill": True, "purge": True, "power": True, "timer": True, "auto": True,
-                "dnd": True, "balance": True, "profile": "custom", "found": False},
+                "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False},
+    "balance_lowered": [],  # 7.4: приглушені балансувальником процеси — повернути після аварійного завершення
     "booster_state": None,
     "cleaner": {"enabled": False, "standby_mb": 1024, "free_mb": 1024},
     "timer_hold": False,

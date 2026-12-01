@@ -579,13 +579,25 @@ def nav_icon(name: str) -> QIcon:
     return ic
 
 
+_LOGO: dict = {}  # 7.4: розмір -> готовий логотип; icon.png (512 px) декодується й масштабується лише раз
+
+
 def logo_pixmap(size: int = 40) -> QPixmap:
+    pm = _LOGO.get(size)
+    if pm is None:
+        pm = _LOGO[size] = _logo(size)
+    return pm
+
+
+def _logo(size: int) -> QPixmap:
     path = asset("icon.png")
     if path:
-        pm = QPixmap(path)
-        if not pm.isNull():
-            pm = pm.scaled(size * 2, size * 2, Qt.AspectRatioMode.KeepAspectRatio,
-                           Qt.TransformationMode.SmoothTransformation)
+        src = _LOGO.get("src")
+        if src is None:
+            src = _LOGO["src"] = QPixmap(path)
+        if not src.isNull():
+            pm = src.scaled(size * 2, size * 2, Qt.AspectRatioMode.KeepAspectRatio,
+                            Qt.TransformationMode.SmoothTransformation)
             pm.setDevicePixelRatio(2)
             return pm
     # 6.18: графітова плитка, «X» з червоної (задньої) і світлої (передньої) риски — як icon.ico і логотип сайту
