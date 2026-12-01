@@ -1228,10 +1228,11 @@ def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int
             for b, k in r.get("hist") or []:
                 hist[int(b)] = hist.get(int(b), 0) + int(k)
         hp = sorted(hist.items())
+        mx = max((float(r.get("max") or 0) for r in rows), default=0.0)
+        cap = (lambda v: min(v, mx)) if mx > 0 else (lambda v: v)  # межа кошика не може бути більша за найдовший
         rank.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], share=round(mean / 1e4, 4),
-                         err=round(err / 1e4, 4), p99=round(_hist_pct(hp, 0.99), 1),
-                         p999=round(_hist_pct(hp, 0.999), 1),
-                         max_us=max((float(r.get("max") or 0) for r in rows), default=0.0),
+                         err=round(err / 1e4, 4), p99=round(cap(_hist_pct(hp, 0.99)), 1),
+                         p999=round(cap(_hist_pct(hp, 0.999)), 1), max_us=mx,
                          n=sum(int(r.get("n") or 0) for r in rows), mean_us=mean, err_us=err))
     if not rank:
         return out

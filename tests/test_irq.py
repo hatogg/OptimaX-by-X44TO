@@ -170,7 +170,7 @@ def test_irq_rank_by_dpc_isr():
     assert rank[-1]["cpu"] == 0, "ядро 0 зайняте службами Windows — останнє"
     assert len(rank) == 8 and r["e"] == [] and r["empty"]["rank"] == []
     assert abs(rank[0]["share"] - 0.01) < 0.002, "обидва потоки SMT ядра 3 (CPU 6 і 7) рахуються"
-    assert rank[0]["err"] > 0 and rank[0]["p999"] >= rank[0]["p99"] > 0
+    assert rank[0]["err"] > 0 and rank[0]["max_us"] >= rank[0]["p999"] >= rank[0]["p99"] > 0
     assert r["running"] == []
 
 
