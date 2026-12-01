@@ -36,7 +36,7 @@ def test_path_and_pathext_are_system_only():
     assert 'env["PATHEXT"] = PATHEXT' in src and SF.PATHEXT == ".COM;.EXE;.BAT;.CMD"
     assert "_system_path()" in src and 'env.get("PATH")' not in src, "PATH користувача не успадковується"
     head = RS.build_script().splitlines()[:5]
-    assert any(h.startswith('set "PATH=') and "System32" in h for h in head), head
+    assert any(h.startswith('set "PATH=') and "system32" in h.lower() for h in head), head
     assert 'set "PATHEXT=.COM;.EXE;.BAT;.CMD"' in head, head
 
 
