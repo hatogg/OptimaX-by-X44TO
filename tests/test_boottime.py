@@ -71,7 +71,9 @@ import pages_hwc2 as P2, boottime as BT
 w = O.Main()
 hc = w.pages["hwcenter"]
 hc.show_section("boot")
-P2.fill_boot(hc, BT.collect())
+import time
+now = int(time.time())
+P2.fill_boot(hc, BT.analyze(BT._demo_events(now), now - 7 * 86400, now))  # демо-події і на Windows (CI)
 w.resize(1200, 800)
 hc.boot_bars.grab()
 print("RESULT " + json.dumps(dict(sum=hc.boot_sum.text(), rows=hc.boot_slow.count(),
