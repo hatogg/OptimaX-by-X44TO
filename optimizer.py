@@ -767,6 +767,26 @@ class Main(QWidget):
         self._game_seen = seen
         return any(now - t < self.GAME_LOAD_S for t in seen.values())
 
+    def sync_prio_all(self, force: bool = False) -> None:
+        """7.4: «Високий пріоритет усім іграм» — привести записи IFEO у відповідність до бібліотеки (нова гра в
+        Steam — і їй теж; вимкнули — відкат усіх)."""
+        if getattr(self, "_prio_all_busy", False):
+            return
+        names = self._game_names(F.CFG["games"] or [])
+        add, drop = F.prio_all_state(names)
+        if not (add or drop):
+            if force and F.CFG["games_prio_all"]:
+                self.toast(tr("g.prio_all.none"))
+            return
+        self._prio_all_busy = True
+
+        def done(r):
+            self._prio_all_busy = False
+            if isinstance(r, dict) and (r.get("added") or r.get("removed")):
+                self.toast(tr("g.prio_all.done", added=r.get("added", 0), removed=r.get("removed", 0)))
+        self.run_quick(tr("g.opt.prio_all"), lambda log, p: F.sync_prio_all(names, log), silent=not force,
+                       on_done=done)
+
     def _game_names(self, games: list) -> set:
         """7.3: усі відомі exe ігор — балансувальник не має приглушити саму гру. Раніше — лише «Мої ігри», тож гра,
         запущена з «Бібліотеки» чи знайдена в Steam / Epic, отримувала нижчий пріоритет на весь сеанс."""
@@ -977,6 +997,8 @@ class Main(QWidget):
                 self.auto_boost = False
                 self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
                                on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_off"))))
+        if F.CFG["games_prio_all"] and self._ticks % 75 == 10:  # 7.4: нові ігри в бібліотеці — раз на ~5 хв
+            self.sync_prio_all()
         # 7.3: відкладені важкі дії режиму гри — коли гра вже завантажилась
         if F.BOOSTER.active and F.BOOSTER.deferred_due() and not getattr(self, "_boost_deferring", False):
             self._boost_deferring = True

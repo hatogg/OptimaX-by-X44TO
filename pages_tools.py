@@ -204,6 +204,16 @@ class GamesPage(QWidget):
         atv.addWidget(label(tr("g.opt.balance_always.d"), "desc", wrap=True))
         ar.addLayout(atv, 1)
         bv.addLayout(ar)
+        pr = hbox(spacing=10)  # 7.4: високий пріоритет усім іграм — з моменту запуску (IFEO, через журнал)
+        self.prio_all_sw = Switch()
+        self.prio_all_sw.set_quiet(bool(F.CFG["games_prio_all"]))
+        self.prio_all_sw.clicked.connect(self._set_prio_all)
+        pr.addWidget(self.prio_all_sw)
+        ptv = vbox(spacing=1)
+        ptv.addWidget(label(tr("g.opt.prio_all"), "rowTitle"))
+        ptv.addWidget(label(tr("g.opt.prio_all.d"), "desc", wrap=True))
+        pr.addLayout(ptv, 1)
+        bv.addLayout(pr)
         self._sync_profile()
         v.addWidget(bc)
 
@@ -301,6 +311,10 @@ class GamesPage(QWidget):
         F.CFG["booster"] = b
         self._sync_profile()
         self.main.toast(tr("g.prof_set", name=tr(f"g.prof.{PROFILES[i]}")))
+
+    def _set_prio_all(self, on: bool):
+        F.CFG["games_prio_all"] = bool(on)
+        self.main.sync_prio_all(force=True)
 
     def _set_always(self, on: bool):
         b = F.CFG["booster"]

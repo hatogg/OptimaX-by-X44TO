@@ -66,6 +66,25 @@ STRINGS = {
     "g.opt.dnd": ("Не турбувати", "Не беспокоить", "Do not disturb"),
     "g.opt.dnd.d": ("Сповіщення Windows не спливають поверх гри.", "Уведомления Windows не всплывают поверх игры.",
                     "Windows notifications don't pop up over the game."),
+    "g.opt.prio_all": ("Високий пріоритет усім іграм", "Высокий приоритет всем играм", "High priority for all games"),
+    "g.opt.prio_all.d": ("Ігри з «Бібліотеки» й знайдені в Steam / Epic / GOG / Ubisoft отримують високий пріоритет "
+                         "процесора й диска одразу під час запуску — це робить сама Windows (Image File Execution "
+                         "Options), навіть коли OptimaX закритий. Допомагає, коли поруч працюють важкі фонові "
+                         "програми; самого FPS не додає. Через журнал, вимкнення — відкат.",
+                         "Игры из «Библиотеки» и найденные в Steam / Epic / GOG / Ubisoft получают высокий приоритет "
+                         "процессора и диска сразу при запуске — это делает сама Windows (Image File Execution "
+                         "Options), даже когда OptimaX закрыта. Помогает, когда рядом работают тяжёлые фоновые "
+                         "программы; сам FPS не добавляет. Через журнал, выключение — откат.",
+                         "Games from the Library and those found in Steam / Epic / GOG / Ubisoft get high CPU and disk "
+                         "priority right at launch — Windows itself does it (Image File Execution Options), even "
+                         "with OptimaX closed. Helps when heavy background apps run alongside; adds no FPS by "
+                         "itself. Through the journal; turning it off rolls back."),
+    "g.prio_all.done": ("Високий пріоритет: ігор додано — {added}, прибрано — {removed}",
+                        "Высокий приоритет: игр добавлено — {added}, убрано — {removed}",
+                        "High priority: games added — {added}, removed — {removed}"),
+    "g.prio_all.none": ("Ігор для високого пріоритету не знайдено — додайте їх у «Бібліотеку»",
+                        "Игр для высокого приоритета не найдено — добавьте их в «Библиотеку»",
+                        "No games for high priority — add them to the Library"),
     "g.opt.balance_always": ("Балансувальник фону завжди", "Балансировщик фона всегда", "Background balancer always"),
     "g.opt.balance_always.d": ("І поза режимом гри: коли процесор зайнятий понад 60 %, фонова програма, що забирає "
                                "понад 15 % усього процесора, тимчасово отримує нижчий пріоритет (на Windows 11 — ще й режим "

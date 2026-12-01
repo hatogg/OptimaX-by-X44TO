@@ -24,6 +24,7 @@ DEFAULTS = {
     "booster": {"services": True, "kill": True, "purge": True, "power": True, "timer": True, "auto": True,
                 "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False},
     "booster_state": None,
+    "games_prio_all": False,  # 7.4: високий пріоритет усім іграм — через IFEO, у журналі
     "cleaner": {"enabled": False, "standby_mb": 1024, "free_mb": 1024},
     "timer_hold": False,
     "snapshot": None,  # заміри «до»
@@ -548,6 +549,59 @@ def set_game_option(path: str, opt: str, on: bool, log) -> dict:
         return E.apply_tweaks([t], log, header=False)
     E.undo_ids([t.id], log)
     return {"ok": 1}
+
+
+# ───────── 7.4: високий пріоритет усім іграм (Бібліотека, Steam / Epic / GOG / Ubisoft) з першої мілісекунди ─────────
+# Той самий механізм, що «Високий пріоритет» у «Моїх іграх»: Image File Execution Options\<exe>\PerfOptions —
+# Windows ставить пріоритет сама, у момент запуску процесу (і без запущеного OptimaX). Через журнал, з відкатом.
+PRIO_ALL = "gameprio:"
+# імена, які бувають не лише в ігор: IFEO діє на БУДЬ-ЯКИЙ процес із таким ім'ям
+GENERIC_EXES = {"launcher.exe", "game.exe", "start.exe", "setup.exe", "update.exe", "updater.exe", "uninstall.exe",
+                "unins000.exe", "crashreporter.exe", "crashhandler.exe", "client.exe", "app.exe", "main.exe",
+                "run.exe", "play.exe", "bootstrap.exe", "helper.exe", "service.exe", "installer.exe"}
+_EXE_RE = __import__("re").compile(r"[\w .()+\-]{1,60}\.exe", __import__("re").I)
+
+
+def prio_exe_ok(exe: str) -> bool:
+    """Ім'я exe гри, якому можна дати високий пріоритет: не системне, не загальне, без шляху й керівних символів.
+    Список ігор лежить у settings.json (пише будь-яка програма), а запис у HKLM робить процес адміністратора."""
+    import monitor as M
+    import secfs as SF
+    exe = str(exe or "").strip().lower()
+    if not _EXE_RE.fullmatch(exe) or exe in GENERIC_EXES or exe in M.PROTECTED:
+        return False
+    if E.IS_WIN:
+        for d in (SF.system_dir(), SF.windows_dir(), os.path.join(SF.windows_dir(), "SysWOW64")):
+            if os.path.exists(os.path.join(d, exe)):
+                return False
+    return True
+
+
+def prio_all_tweak(exe: str) -> E.Tweak:
+    key = f"{IFEO}\\{exe}\\PerfOptions"
+    t = E.Tweak(PRIO_ALL + exe, "game", [E.R(key, "CpuPriorityClass", 3), E.R(key, "IoPriority", 3)], custom=True)
+    t._title = f"{game_name(exe)}: {tr('games.opt.prio')}"
+    return t
+
+
+def prio_all_state(names) -> tuple:
+    """-> (що додати, що прибрати) для бажаного стану (CFG["games_prio_all"])."""
+    have = {tid[len(PRIO_ALL):] for tid in E.JOURNAL.newest_first() if tid.startswith(PRIO_ALL)}
+    # гра з «Моїх ігор» із власним «Високим пріоритетом» — той самий ключ реєстру, двічі не пишемо
+    mine = {ntpath.basename(g["path"]).lower() for g in CFG["games"] or [] if g.get("prio") and g.get("path")}
+    want = {str(n).lower() for n in names if prio_exe_ok(n)} - mine if CFG["games_prio_all"] else set()
+    return sorted(want - have), sorted(have - want)
+
+
+@E._serial
+def sync_prio_all(names, log) -> dict:
+    add, drop = prio_all_state(names)
+    if drop:
+        E.undo_ids([PRIO_ALL + n for n in drop], log)
+    res = E.apply_tweaks([prio_all_tweak(n) for n in add], log, header=False) if add else {"ok": 1}
+    res = dict(res) if isinstance(res, dict) else {"ok": 1}
+    res.update(added=len(add), removed=len(drop))
+    return res
 
 
 def add_game(path: str) -> bool:
