@@ -61,14 +61,14 @@ STRINGS = {
                     "The keyboard test now shows a drawn layout: the pressed key lights up, you see how many keys "
                     "work at once, and double presses (chatter)."),
     "wn.730.irq": ("Переривання відеокарти можна прив'язати до ядра: «Перевірка збірки» → MSI Mode → «Переривання "
-                   "на ядрі». Рекомендоване — друге продуктивне ядро; «Авто» повертає як було. Порівняйте «Тест "
-                   "затримки» до й після.",
+                   "на ядрі». «Підібрати за DPC/ISR» за 30 с знаходить ядро з найменшими DPC і перериваннями інших "
+                   "драйверів, як LatencyMon; «Авто» повертає як було.",
                    "Прерывания видеокарты можно привязать к ядру: «Проверка сборки» → MSI Mode → «Прерывания на "
-                   "ядре». Рекомендуемое — второе производительное ядро; «Авто» возвращает как было. Сравните "
-                   "«Тест задержки» до и после.",
+                   "ядре». «Подобрать по DPC/ISR» за 30 с находит ядро с наименьшими DPC и прерываниями других "
+                   "драйверов, как LatencyMon; «Авто» возвращает как было.",
                    "GPU interrupts can now be bound to a core: Build check → MSI Mode → Interrupts on core. The "
-                   "second performance core is recommended; Auto restores the original. Compare the Latency test "
-                   "before and after."),
+                   "Pick by DPC/ISR finds the core with the least DPC and interrupt time from other drivers in 30 s, "
+                   "like LatencyMon; Auto restores the original."),
     "wn.740.rust": ("«Затримка системи» в Hardware Center тепер міряє зупинки програмою на Rust: вимірювач "
                     "у кілька разів «тихіший», тож у результаті менше його власних пауз. Якщо Rust-файлу немає "
                     "(портативна версія) чи він не пройшов перевірку — тест іде на Python, як раніше.",

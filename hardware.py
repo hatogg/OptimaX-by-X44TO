@@ -1169,7 +1169,7 @@ def irq_cpus() -> list:
         return []
     hybrid = len({e for e, _ in cores}) > 1
     top = max((e for e, _ in cores), default=0)
-    return [dict(cpu=(m & -m).bit_length() - 1, core=i, kind=("P" if e == top else "E") if hybrid else "")
+    return [dict(cpu=(m & -m).bit_length() - 1, core=i, kind=("P" if e == top else "E") if hybrid else "", mask=m)
             for i, (e, m) in enumerate(cores)]
 
 
@@ -1177,6 +1177,27 @@ def irq_recommended(cpus: list):
     """Друге продуктивне ядро: ядро 0 і так обслуговує більшість переривань і служб Windows."""
     good = [c for c in cpus if c["kind"] != "E"]
     return good[1]["cpu"] if len(good) >= 2 else None
+
+
+def irq_rank(cpus: list, cores: list, seconds: float) -> list:
+    """7.3: ядра за навантаженням DPC/ISR з виміру latencytest (ETW), як вибирають за LatencyMon. Рахуються всі
+    логічні процесори фізичного ядра (і другий потік SMT); DPC/ISR самої відеокарти не рахуються — вони переїдуть
+    разом із нею. E-ядра не пропонуються. -> [{cpu, core, kind, pct, max_us, n}] від найтихішого."""
+    by_cpu = {int(c["cpu"]): c for c in cores if isinstance(c, dict) and isinstance(c.get("cpu"), int)}
+    if not by_cpu or seconds <= 0:
+        return []
+    res = []
+    for c in cpus:
+        if c["kind"] == "E":
+            continue
+        rows = [by_cpu[i] for i in range(64) if c["mask"] >> i & 1 and i in by_cpu]
+        s = sum(float(r.get("sum") or 0) for r in rows)
+        res.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], pct=round(s / seconds / 1e4, 3),
+                        max_us=max((float(r.get("max") or 0) for r in rows), default=0.0),
+                        n=sum(int(r.get("n") or 0) for r in rows)))
+    # частка часу — головне; різниця в соті частки відсотка — шум, тоді вирішує найдовший DPC/ISR
+    res.sort(key=lambda r: (round(r["pct"], 2), r["max_us"], r["cpu"]))
+    return res
 
 
 def irq_state(dev_id: str):

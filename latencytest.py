@@ -206,6 +206,7 @@ class ExecStats:
         self.bursts = {}                   # ядро -> [початок, кінець] поточної серії, у тіках
         self.burst_max = 0.0
         self.core_burst = {}
+        self.cpu_rt = {}                   # 7.3: (ядро, процедура) -> [кількість, сума мкс, макс. мкс]
 
     def add(self, isr: bool, ts: int, initial: int, routine: int, cpu: int) -> None:
         us = (ts - initial) * self.k
@@ -235,6 +236,13 @@ class ExecStats:
         r[j + 2] += us
         if us > self.sec_max:
             self.sec_max = us
+        c = self.cpu_rt.get((cpu, routine))
+        if c is None:
+            c = self.cpu_rt[(cpu, routine)] = [0, 0.0, 0.0]
+        c[0] += 1
+        c[1] += us
+        if us > c[2]:
+            c[2] = us
         self.sec_cpu[cpu] = self.sec_cpu.get(cpu, 0.0) + us
         b = self.bursts.get(cpu)
         if b is not None and b[0] - self.gap <= ts and initial <= b[1] + self.gap:
@@ -263,6 +271,23 @@ class ExecStats:
     def finish(self) -> None:
         if self.sec >= 0:
             self._close_second(self.sec + 1)
+
+    def cores(self, dmap: DriverMap) -> list:
+        """7.3: DPC/ISR кожного логічного процесора — усього й окремо драйверів відеокарти (для вибору ядра, куди
+        прив'язати переривання відеокарти: її власне навантаження переїде разом із нею, тож його не рахуємо)."""
+        agg, kinds = {}, {}
+        for (cpu, routine), (n, s, mx) in self.cpu_rt.items():
+            name = dmap.lookup(routine) or "?"
+            gpu = kinds.get(name)
+            if gpu is None:
+                gpu = kinds[name] = driver_kind(name) == "gpu"
+            a = agg.setdefault(cpu, [0, 0.0, 0.0, 0, 0.0, 0.0])
+            j = 3 if gpu else 0
+            a[j] += n
+            a[j + 1] += s
+            a[j + 2] = max(a[j + 2], mx)
+        return [dict(cpu=c, n=a[0], sum=round(a[1]), max=round(a[2], 1), gpu_n=a[3], gpu_sum=round(a[4]),
+                     gpu_max=round(a[5], 1)) for c, a in sorted(agg.items())]
 
     def drivers(self, dmap: DriverMap, top: int = TOP_DRIVERS) -> list:
         """Найгірші драйвери: назва, вид, ISR (кількість, макс., сума мкс), DPC (те саме)."""
@@ -626,7 +651,8 @@ def _etw_state(stats: ExecStats, dmap: DriverMap, seen: dict, state: str, el: fl
                 dpc_max=round(stats.max["dpc"], 1), hist=stats.hist, bad=stats.bad, modules=len(dmap),
                 drivers=drv, series_max=list(stats.series_max), series_pct=list(stats.series_pct),
                 burst_max=round(stats.burst_max, 1),
-                core_burst={str(k): round(v, 1) for k, v in sorted(dict(stats.core_burst).items())})
+                core_burst={str(k): round(v, 1) for k, v in sorted(dict(stats.core_burst).items())},
+                cores=stats.cores(dmap) if state != "running" else [])
 
 
 def child(kind: str, a: dict, out: str) -> None:
@@ -752,6 +778,20 @@ def demo_state(kind: str, el: float, duration: float, done: bool) -> dict:
               series_max=[round(drivers[0]["dpc_max"] * (0.4 + 0.6 * ((i * 3) % 7 == 0)), 1) for i in range(int(t))],
               series_pct=[0.6 for _ in range(int(t))])
     st["state"] = "done" if done else "running"
+    st["cores"] = demo_cores(t) if done else []
     return st
+
+
+def demo_cores(t: float) -> list:
+    """Демо: ядро 0 зайняте службами Windows і відеокартою, найтихіше продуктивне — CPU 6."""
+    n_cpu = 2 if E.DEMO == "old" else 16 if E.DEMO == "laptop" else 24
+    load = {0: 40.0, 1: 6.0, 2: 9.0, 3: 2.0, 4: 7.0, 5: 3.0, 6: 0.6, 7: 0.4}
+    rows = []
+    for c in range(n_cpu):
+        per_s = load.get(c, 1.5 + (c * 7) % 5)  # мкс DPC/ISR інших драйверів за секунду, ×100
+        rows.append(dict(cpu=c, n=int(per_s * 20 * t), sum=round(per_s * 100 * t), max=round(20 + per_s * 4, 1),
+                         gpu_n=int(900 * t) if c == 0 else 0, gpu_sum=round(4000 * t) if c == 0 else 0,
+                         gpu_max=180.0 if c == 0 else 0.0))
+    return rows
 
 

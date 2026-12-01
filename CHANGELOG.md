@@ -46,7 +46,10 @@
   ядрі: Авто / CPU N». Драйвер обслуговує переривання й DPC на вибраному ядрі (Interrupt Affinity Policy:
   `DevicePolicy` = 4 і маска `AssignmentSetOverride` у `Device Parameters\Interrupt Management\Affinity Policy`).
   У списку — перше логічне ядро кожного фізичного (без другого потоку SMT), P / E на гібридних Intel; рекомендовано
-  друге продуктивне ядро, бо ядро 0 і так зайняте Windows. Через журнал: «Авто» відкочує до початкового стану, а
+  друге продуктивне ядро, бо ядро 0 і так зайняте Windows. **«Підібрати за DPC/ISR»** — 30 с слухає журнал подій
+  ядра (ETW, той самий вимір, що в «Тесті затримки», як LatencyMon), рахує частку часу й найдовший DPC/ISR кожного
+  фізичного ядра (обидва потоки SMT) без власних DPC відеокарти, бо вони переїдуть разом із нею, і пропонує
+  найтихіше P-ядро — п'ять найкращих зі значеннями й кнопка «Прив'язати до CPU N». Через журнал: «Авто» відкочує до початкового стану, а
   прив'язку від іншої програми теж прибирає з можливістю повернути. Не в профілях — ефект залежить від системи,
   порада виміряти «Тестом затримки» до й після. Мережевих карт не стосується (у них RSS — одне ядро шкодить);
   > 64 логічних процесорів — не пропонується. Потрібне перезавантаження.
@@ -144,7 +147,10 @@ on release.
 **Added — GPU interrupt affinity:** Build check → MSI Mode now has "Interrupts on core: Auto / CPU N" on the GPU
 row (Interrupt Affinity Policy: `DevicePolicy` = 4 plus an `AssignmentSetOverride` mask). The list holds the first
 logical CPU of each physical core, P / E on hybrid Intel; the second performance core is recommended because core 0
-is already busy with Windows. Goes through the journal: Auto rolls back to the original state, and a binding set by
+is already busy with Windows. **Pick by DPC/ISR** listens to the kernel event log for 30 s (ETW, the same probe as the
+Latency test, like LatencyMon), sums the time share and longest DPC/ISR per physical core (both SMT threads) without
+the GPU's own DPCs, since those move with it, and offers the quietest P-core with a "Bind to CPU N" button. Goes
+through the journal: Auto rolls back to the original state, and a binding set by
 another tool is removed reversibly too. Not in profiles — the effect depends on the system, so measure with the
 Latency test before and after. Not offered for network cards (RSS) or on > 64 logical CPUs. Restart required.
 

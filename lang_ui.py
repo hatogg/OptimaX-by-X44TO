@@ -624,6 +624,38 @@ STRINGS = {
                 "The GPU driver will service its interrupts and DPCs on the chosen core. Core 0 is already busy with "
                 "Windows services, so the second performance core is recommended. The effect depends on the system — "
                 "compare the Latency test before and after. A restart is required; Auto restores the original."),
+    "irq.pick": ("Підібрати за DPC/ISR", "Подобрать по DPC/ISR", "Pick by DPC/ISR"),
+    "irq.pick_tip": ("{n} с слухає журнал подій ядра (як LatencyMon) і шукає продуктивне ядро з найменшими DPC і "
+                     "перериваннями інших драйверів. Найточніше — коли в цей час іде гра чи звичне навантаження.",
+                     "{n} с слушает журнал событий ядра (как LatencyMon) и ищет производительное ядро с наименьшими "
+                     "DPC и прерываниями других драйверов. Точнее всего — если в это время идёт игра или обычная "
+                     "нагрузка.",
+                     "Listens to the kernel event log for {n} s (like LatencyMon) and finds the performance core with "
+                     "the least DPC and interrupt time from other drivers. Most accurate with a game or your usual "
+                     "load running meanwhile."),
+    "irq.pick_t": ("Ядро для переривань відеокарти", "Ядро для прерываний видеокарты", "Core for GPU interrupts"),
+    "irq.measuring": ("Вимір DPC/ISR… {t}/{n} с", "Замер DPC/ISR… {t}/{n} с", "Measuring DPC/ISR… {t}/{n} s"),
+    "irq.need_admin": ("Для виміру DPC/ISR OptimaX має працювати від імені адміністратора.",
+                       "Для замера DPC/ISR OptimaX должна работать от имени администратора.",
+                       "OptimaX must run as administrator to measure DPC/ISR."),
+    "irq.pick_fail": ("Виміряти DPC/ISR не вдалося ({e}). Журнал подій ядра може тримати інша програма — "
+                      "LatencyMon, WPR, xperf.",
+                      "Замерить DPC/ISR не удалось ({e}). Журнал событий ядра может держать другая программа — "
+                      "LatencyMon, WPR, xperf.",
+                      "Could not measure DPC/ISR ({e}). Another program may hold the kernel event log — LatencyMon, "
+                      "WPR, xperf."),
+    "irq.pick_d": ("Найменше DPC і переривань інших драйверів — на CPU {cpu}. Власні DPC відеокарти не рахуються: "
+                   "вони переїдуть разом із нею. Частка часу ядра й найдовший виклик:",
+                   "Меньше всего DPC и прерываний других драйверов — на CPU {cpu}. Собственные DPC видеокарты не "
+                   "учитываются: они переедут вместе с ней. Доля времени ядра и самый долгий вызов:",
+                   "CPU {cpu} has the least DPC and interrupt time from other drivers. The GPU's own DPCs are not "
+                   "counted — they move with it. Share of core time and longest call:"),
+    "irq.rank_row": ("CPU {cpu} (ядро {core}): {pct} %, макс. {mx} мкс",
+                     "CPU {cpu} (ядро {core}): {pct} %, макс. {mx} мкс",
+                     "CPU {cpu} (core {core}): {pct} %, max {mx} µs"),
+    "irq.already": ("Відеокарту вже прив'язано до цього ядра.", "Видеокарта уже привязана к этому ядру.",
+                    "The GPU is already bound to this core."),
+    "irq.bind": ("Прив'язати до CPU {cpu}", "Привязать к CPU {cpu}", "Bind to CPU {cpu}"),
     "irq.changed": ("Прив'язку змінено — перезавантажте ПК", "Привязка изменена — перезагрузите ПК",
                     "Binding changed — restart the PC"),
     "msi.load": ("Показати пристрої", "Показать устройства", "Show devices"),

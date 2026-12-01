@@ -9,7 +9,7 @@ import subprocess
 import webbrowser
 from datetime import datetime
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QFileDialog, QMenu, QSpinBox, QStackedWidget, QComboBox
 
 import engine as E
@@ -420,6 +420,7 @@ class CheckRow(QFrame):
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
 
 
+IRQ_MEASURE_S = 30  # вимір DPC/ISR для вибору ядра: досить, щоб побачити фонові драйвери, і не довго чекати
 IRQ_CLASSES = ("Display",)  # мережеві карти розкидають переривання по ядрах самі (RSS) — одне ядро їм шкодить
 
 
@@ -472,6 +473,9 @@ class MsiRow(QFrame):
         cb.activated.connect(lambda i: page.set_irq(self, cb.itemData(i)))
         self.irq = cb
         line.addWidget(cb)
+        self.pick = button(tr("irq.pick"), "ghost", lambda: page.pick_irq(self))
+        self.pick.setToolTip(tr("irq.pick_tip", n=IRQ_MEASURE_S))
+        line.addWidget(self.pick)
         line.addStretch()
         return line
 
@@ -516,6 +520,7 @@ class BuildCheck:
         v.addWidget(oc)
         self.msi_rows = []
         self.cpus = []
+        self.irq_run = None  # (процес виміру DPC/ISR, рядок, таймер)
         self.msi_loaded = False
         if main.hw:
             self.set_hw(main.hw, main.checks or [])
@@ -579,6 +584,58 @@ class BuildCheck:
             return  # вибрано те, що й так стоїть
         self.main.run_quick(row.d["name"], lambda log, p: H.set_irq(row.d, cpu, log), ok_msg=tr("irq.changed"),
                             on_done=lambda _r: self.load_msi())
+
+    def pick_irq(self, row: MsiRow):
+        """7.3: виміряти DPC/ISR кожного ядра (ETW, як у «Тесті затримки») і запропонувати найтихіше."""
+        import hwtests as HT
+        if self.irq_run:
+            return
+        if E.IS_WIN and not E.is_admin():
+            Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin"))
+            return
+        proc = HT.start("latency_etw", dict(seconds=IRQ_MEASURE_S))
+        timer = QTimer(self.page)
+        self.irq_run = (proc, row, timer)
+        for r in self.msi_rows:
+            if getattr(r, "pick", None):
+                r.pick.setEnabled(False)
+        timer.timeout.connect(self._poll_irq)
+        timer.start(500)
+        self._poll_irq()
+
+    def _poll_irq(self):
+        proc, row, timer = self.irq_run
+        st = proc.poll()
+        state = st.get("state")
+        if state in (None, "starting", "running"):
+            try:
+                row.pick.setText(tr("irq.measuring", t=int(st.get("t") or 0), n=IRQ_MEASURE_S))
+            except RuntimeError:  # список MSI перебудовано під час виміру — старий рядок уже видалено
+                pass
+            return
+        timer.stop()
+        self.irq_run = None
+        if hasattr(proc, "cleanup"):
+            proc.cleanup()
+        for r in self.msi_rows:
+            if getattr(r, "pick", None):
+                r.pick.setEnabled(True)
+                r.pick.setText(tr("irq.pick"))
+        rank = H.irq_rank(self.cpus, st.get("cores") or [], float(st.get("t") or st.get("seconds") or 0))
+        if state != "done" or not rank:
+            err = st.get("error") or state
+            Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin") if err == "admin" else
+                     tr("irq.pick_fail", e=err))
+            return
+        best = rank[0]
+        lines = [tr("irq.rank_row", cpu=r["cpu"], core=r["core"], pct=f"{r['pct']:.3f}", mx=round(r["max_us"]))
+                 for r in rank[:5]]
+        text = tr("irq.pick_d", cpu=best["cpu"]) + "\n\n" + "\n".join(lines)
+        if [best["cpu"]] == (row.d.get("irq") or [None]):
+            Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.already"))
+            return
+        if Ask.ask(self.page, tr("irq.pick_t"), text, tr("irq.bind", cpu=best["cpu"])):
+            self.set_irq(row, best["cpu"])
 
     def open_afterburner(self):
         cands = [os.path.join(APP_DIR, d, "MSIAfterburner.exe") for d in ("MSI", "msi")]

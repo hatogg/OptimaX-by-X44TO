@@ -115,3 +115,79 @@ def test_irq_row_ui():
     assert r["n"] == 17 and r["first"] is None and "рекомендовано" in r["rec"]
     assert r["calls"] == [2], "пункт 2: Авто, CPU 0, CPU 2"
     assert r["custom"] == "keep"
+
+
+RANK = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+import engine as E
+E.IS_WIN = False
+import hardware as H, latencytest as LT
+cpus = H.irq_cpus()
+st = LT.demo_state("latency_etw", 30, 30, True)
+rank = H.irq_rank(cpus, st["cores"], 30)
+# справжня агрегація ExecStats: ті самі процедури на різних ядрах, відеокарта окремо
+s = LT.ExecStats(10_000_000)
+class DM:
+    def lookup(self, a):
+        return {1: "nvlddmkm.sys", 2: "ndis.sys", 3: "storport.sys"}[a]
+for i in range(10):
+    s.add(False, 1_000_000 + i * 1000, 1_000_000 + i * 1000 - 500, 1, 0)   # відеокарта на ядрі 0: 50 мкс
+    s.add(False, 2_000_000 + i * 1000, 2_000_000 + i * 1000 - 100, 2, 0)   # мережа на ядрі 0: 10 мкс
+    s.add(True, 3_000_000 + i * 1000, 3_000_000 + i * 1000 - 30, 3, 2)     # диск на ядрі 2: 3 мкс
+cores = s.cores(DM())
+print("RESULT " + json.dumps({"rank": rank, "cores": cores, "running": LT.demo_state("latency_etw", 5, 30, False)["cores"],
+                              "e": [r for r in rank if r["kind"] == "E"], "empty": H.irq_rank(cpus, [], 30)}))
+"""
+
+
+def test_irq_rank_by_dpc_isr():
+    r = _run(RANK)
+    rank = r["rank"]
+    assert rank[0]["cpu"] == 6 and rank[0]["kind"] == "P", "найтихіше P-ядро (демо — як у LatencyMon-прикладі)"
+    assert rank[-1]["cpu"] == 0, "ядро 0 зайняте службами Windows — останнє"
+    assert len(rank) == 8 and r["e"] == [] and r["empty"] == []
+    assert abs(rank[0]["pct"] - 0.01) < 1e-9, "обидва потоки SMT ядра 3 (CPU 6 і 7) рахуються"
+    c0, c2 = r["cores"]
+    assert c0["cpu"] == 0 and c0["n"] == 10 and c0["sum"] == 100 and c0["gpu_n"] == 10 and c0["gpu_sum"] == 500
+    assert c2["cpu"] == 2 and c2["n"] == 10 and c2["sum"] == 30 and c2["gpu_n"] == 0
+    assert r["running"] == []
+
+
+PICK = r"""
+import json, sys, time
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+from PyQt6.QtWidgets import QApplication, QWidget
+app = QApplication(sys.argv)
+import engine as E
+E.IS_WIN = False
+import hardware as H, pages_tools as PT
+asked, bound = [], []
+PT.Ask.ask = staticmethod(lambda parent, title, text, ok=None, kind="primary": asked.append((text, ok)) or True)
+PT.Ask.info = staticmethod(lambda parent, title, text: asked.append((text, None)))
+bc = PT.BuildCheck.__new__(PT.BuildCheck)
+bc.page, bc.cpus, bc.irq_run = QWidget(), H.irq_cpus(), None
+bc.set_irq = lambda row, cpu: bound.append(cpu)
+gpu = [d for d in H.msi_devices() if d["cls"] == "Display"][0]
+row = PT.MsiRow(gpu, bc)
+bc.msi_rows = [row]
+bc.pick_irq(row)
+busy = [row.pick.isEnabled(), row.pick.text()]
+t0 = time.time()
+while bc.irq_run and time.time() - t0 < 10:
+    app.processEvents()
+    time.sleep(0.05)
+print("RESULT " + json.dumps({"busy": busy, "asked": asked, "bound": bound, "text": row.pick.text()},
+                             ensure_ascii=False))
+"""
+
+
+def test_irq_pick_flow():
+    if not has_qt():
+        skip("PyQt6 не встановлено")
+    r = _run(PICK)
+    assert r["busy"][0] is False and "Замір" not in r["busy"][1]
+    assert r["bound"] == [6] and len(r["asked"]) == 1
+    text, ok = r["asked"][0]
+    assert "CPU 6" in text and ok == "Прив'язати до CPU 6" and text.count("\n") >= 4
+    assert r["text"] == "Підібрати за DPC/ISR"
