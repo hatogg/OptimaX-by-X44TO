@@ -250,6 +250,9 @@ class Config:
 CFG = Config()
 
 # ───────────────────────── режим гри ─────────────────────────
+HEAVY_KEYS = ("services", "kill", "purge")  # важкі дії режиму гри — після завантаження гри, якщо він увімкнувся сам
+DEFER_S = 60
+PURGE_FREE_MB = 1024  # очищати standby, лише коли вільної пам'яті менше
 BOOST_SERVICES = ["WSearch", "SysMain", "DiagTrack", "WerSvc", "BITS", "DoSvc", "wuauserv", "Spooler", "MapsBroker"]
 BOOST_KILL = ["OneDrive.exe", "MicrosoftEdgeUpdate.exe", "Widgets.exe", "WidgetService.exe",
               "PhoneExperienceHost.exe", "YourPhone.exe", "CompatTelRunner.exe", "SkypeApp.exe"]
@@ -322,9 +325,11 @@ class GameBooster:
         return bool(self.cfg["booster_state"])
 
     @_boost_locked
-    def start(self, log, game: str = None, skip: tuple = ()) -> dict:
+    def start(self, log, game: str = None, skip: tuple = (), auto: bool = False) -> dict:
         """game — шлях exe гри, через яку режим увімкнувся автоматично (для її профілю); skip — дії, які на цей раз
-        не виконувати (профіль гри сам задає схему живлення чи пріоритет)."""
+        не виконувати (профіль гри сам задає схему живлення чи пріоритет); auto — режим увімкнувся сам, бо гра щойно
+        запустилась: важкі дії (зупинка служб, закриття фонових програм, очищення standby) — через DEFER_S, коли гра
+        вже завантажилась."""
         if self.active:
             return {"ok": True}
         opt = dict(boost_options(game) if self.cfg is CFG else self.cfg["booster"])
@@ -346,6 +351,38 @@ class GameBooster:
                 self.cfg["booster_state"] = state
                 E.run(f"powercfg -setactive {new}", 15, log)
                 log(tr("g.plan"))
+        heavy = {k: bool(opt.get(k)) for k in HEAVY_KEYS}
+        if auto and any(heavy.values()):
+            # 7.3: гра щойно запустилась і вантажиться — зупинка 9 служб, taskkill і очищення standby в цю мить
+            # забирали диск і процесор у самої гри (CS2 запускалась помітно довше). Тепер — коли вона завантажилась
+            state["deferred"] = dict(heavy, at=int(time.time()) + DEFER_S)
+            self.cfg["booster_state"] = state
+            log(tr("g.deferred", s=DEFER_S))
+        else:
+            self._heavy(state, heavy, log)
+        self._light(state, opt, game, log)
+        self.cfg["booster_state"] = state
+        return {"ok": True}
+
+    def deferred_due(self) -> bool:
+        st = self.cfg["booster_state"]
+        d = st.get("deferred") if isinstance(st, dict) else None
+        return isinstance(d, dict) and int(time.time()) >= int(d.get("at") or 0)
+
+    @_boost_locked
+    def finish_deferred(self, log) -> dict:
+        """Відкладені важкі дії режиму гри — якщо він досі увімкнений."""
+        state = self.cfg["booster_state"]
+        d = state.get("deferred") if isinstance(state, dict) else None
+        if not isinstance(d, dict):
+            return {"ok": True}
+        state.pop("deferred", None)
+        self.cfg["booster_state"] = state
+        self._heavy(state, {k: d.get(k) is True for k in HEAVY_KEYS}, log)
+        self.cfg["booster_state"] = state
+        return {"ok": True}
+
+    def _heavy(self, state: dict, opt: dict, log) -> None:
         if opt.get("services"):
             for s in BOOST_SERVICES:
                 if service_running(s):
@@ -363,8 +400,17 @@ class GameBooster:
                     n += 1
             log(tr("g.killed", n=n))
         if opt.get("purge"):
-            E.purge_standby()
-            log(tr("g.purged"))
+            # 7.3: лише коли вільної пам'яті справді мало. Standby — це кеш файлів (зокрема самої гри): Windows і так
+            # віддає його під потреби миттєво, а очищення без потреби змушує гру перечитувати файли з диска
+            import hardware as H
+            free = H.memory_lists().get("free_mb", 0)
+            if free < PURGE_FREE_MB:
+                E.purge_standby()
+                log(tr("g.purged"))
+            else:
+                log(tr("g.purge_skip", mb=free))
+
+    def _light(self, state: dict, opt: dict, game, log) -> None:
         if opt.get("timer"):
             state["timer"] = E.set_timer_resolution(True)
             log(tr("g.timer"))
@@ -387,8 +433,6 @@ class GameBooster:
                             state["prio"].pop()
             if state["prio"]:
                 log(tr("g.prio_high", n=len(state["prio"])))
-        self.cfg["booster_state"] = state
-        return {"ok": True}
 
     @_boost_locked
     def stop(self, log) -> dict:

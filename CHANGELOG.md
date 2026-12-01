@@ -136,6 +136,11 @@
 - **Балансувальник фону не приглушує саму гру.** Виняток були лише «Мої ігри», тож гра, запущена з «Бібліотеки» чи
   знайдена в Steam / Epic, на весь сеанс отримувала нижчий пріоритет. Тепер — усі відомі exe ігор. І приглушений
   процес не «забувається» через один збій знімка процесів.
+- **Гра запускається швидше з OptimaX.** Режим гри, що вмикався сам разом із запуском гри, саме тоді зупиняв 9
+  служб, закривав фонові програми й очищав standby-список, — забираючи диск і процесор у гри, що вантажилась (CS2
+  запускалась помітно довше). Тепер ці дії — через 60 с, коли гра вже завантажилась (увімкнений вручну режим — як
+  раніше, одразу). А standby (кеш файлів, зокрема самої гри) очищається лише тоді, коли вільної пам'яті менше
+  1 ГБ: Windows і так віддає його миттєво, а очищення без потреби змушувало гру перечитувати файли з диска.
 - **Режим гри записує, що повертати, до зміни** (схема живлення, служби, сповіщення, пріоритет): аварійне
   завершення посеред запуску більше не лишає «Максимальну продуктивність» назавжди.
 - **DPI і частота миші:** якщо поточне значення не прочиталося (загублена відповідь бездротової миші — тепер ще одна
@@ -224,7 +229,9 @@ system PATH and PATHEXT only; URLs, folders and documents open through explorer.
 paths from settings.json are never launched (folders, documents and `ms-settings:` / `https://` only); crash files and
 the running flag live in protected %ProgramData%\OptimaX\state and settings are not saved through links; bench tools
 must be owned by the system or admins; the background balancer no longer lowers games launched from the Library or
-found in Steam / Epic; game mode records what to restore before each change; a mouse DPI / rate change is refused if
+found in Steam / Epic; games load faster with OptimaX — when game mode switches on by itself as a game starts,
+stopping services, closing background apps and the standby purge wait 60 s until the game has loaded, and the
+standby list is purged only when under 1 GB is free; game mode records what to restore before each change; a mouse DPI / rate change is refused if
 the current value could not be read; a second OptimaX never starts (it waits up to 4 s, then says so); MSI change and
 rollback are one serial change; latency test results are not lost when the state file is being read; several mouse
 page and IRQ picker UI fixes.
