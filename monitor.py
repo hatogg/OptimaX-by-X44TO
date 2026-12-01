@@ -639,7 +639,7 @@ class Balancer:
         self.lowered = {}  # pid -> [ім'я, початковий клас, тихих тиків]
         self._demo = 0
 
-    def tick(self, games: set, log) -> None:
+    def tick(self, games: set, log, fg_pid: int = 0) -> None:
         if not E.IS_WIN:
             self._demo += 1
             if self._demo == 1:
@@ -647,17 +647,21 @@ class Balancer:
                 log(tr("bal.lowered", name="chrome.exe", pct=18))
             return
         shares = self.sampler.sample()
+        # 7.3: активне вікно (і інші процеси тієї самої програми) — ніколи: це й гра, якої немає в жодному списку
+        fg_name = (shares.get(fg_pid) or ("",))[0].lower() if fg_pid else ""
         for pid, (name, share) in shares.items():
             low = name.lower()
+            fg = pid == fg_pid or (fg_name and low == fg_name)
             if pid in self.lowered:
                 rec = self.lowered[pid]
                 rec[2] = rec[2] + 1 if share < self.LOW else 0
-                if rec[2] >= 3:
+                if rec[2] >= 3 or fg:
                     self._restore(pid, log)
                 continue
-            if share >= self.HIGH and low not in PROTECTED and low not in games:
+            if share >= self.HIGH and not fg and low not in PROTECTED and low not in games:
                 old = _get_priority(pid)
-                if old and old not in (BELOW_NORMAL, 0x40) and _set_priority(pid, BELOW_NORMAL):
+                # 7.3: лише NORMAL і ABOVE_NORMAL: HIGH / REALTIME хтось поставив свідомо
+                if old in (0x20, 0x8000) and _set_priority(pid, BELOW_NORMAL):
                     self.lowered[pid] = [name, old, 0]
                     log(tr("bal.lowered", name=name, pct=round(share * 100)))
         for pid in [p for p in self.lowered if p not in shares]:

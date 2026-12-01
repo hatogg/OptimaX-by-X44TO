@@ -739,6 +739,22 @@ class Main(QWidget):
                                     if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
 
+    PURGE_COOLDOWN_S = 300  # 7.3: не частіше
+    GAME_LOAD_S = 120       # 7.3: перші 2 хвилини гри — завантаження: кеш її файлів не чіпаємо
+
+    def _games_loading(self, games: list, procs) -> bool:
+        """7.3: чи вантажиться зараз гра (перші GAME_LOAD_S після появи її процесу). Чистильник пам'яті раніше
+        очищав standby кожні 4 с, поки вільної пам'яті мало, — а під час завантаження гри її мало завжди: кеш щойно
+        прочитаних файлів гри зникав знову й знову, і всі ігри вантажились довше. Тепер — не частіше ніж раз на
+        5 хвилин і не в перші 2 хвилини після запуску гри."""
+        now = time.monotonic()
+        names = self._game_names(games)
+        running = {(n or "").lower() for _, n in procs()} & names
+        seen = getattr(self, "_game_seen", {})
+        seen = {n: seen.get(n, now) for n in running}  # коли кожну з запущених ігор побачили вперше
+        self._game_seen = seen
+        return any(now - t < self.GAME_LOAD_S for t in seen.values())
+
     def _game_names(self, games: list) -> set:
         """7.3: усі відомі exe ігор — балансувальник не має приглушити саму гру. Раніше — лише «Мої ігри», тож гра,
         запущена з «Бібліотеки» чи знайдена в Steam / Epic, отримувала нижчий пріоритет на весь сеанс."""
@@ -960,21 +976,24 @@ class Main(QWidget):
             LOG.write(f"  gameprof: {type(e).__name__}: {e}")
         # фоновий чистильник пам'яті
         c = F.CFG["cleaner"]
+        games = F.CFG["games"] or []
         if c.get("enabled"):
             info = H.memory_lists()
-            if info["standby_mb"] >= c.get("standby_mb", 1024) and info["free_mb"] <= c.get("free_mb", 1024):
+            loading = self._games_loading(games, procs)
+            if (info["standby_mb"] >= c.get("standby_mb", 1024) and info["free_mb"] <= c.get("free_mb", 1024)
+                    and not loading and time.monotonic() - getattr(self, "_purged_at", -1e9) >= self.PURGE_COOLDOWN_S):
                 E.purge_standby()
                 self.purges += 1
+                self._purged_at = time.monotonic()
                 LOG.write(tr("mc.purged", mb=info["standby_mb"]))
             if self.pages.built("games"):
                 self.pages["games"].set_cleaner_status(info, self.purges)
-        games = F.CFG["games"] or []
         # ядра для ігор
         if self.hw and any(g.get("cores") for g in games):
             self.cores.tick(games, self.hw, LOG.write)
         # балансувальник фону на час гри
         if F.BOOSTER.active and F.CFG["booster"].get("balance"):
-            self.balancer.tick(self._game_names(games), LOG.write)
+            self.balancer.tick(self._game_names(games), LOG.write, fg_pid=M.foreground_pid())
         elif self.balancer.lowered:
             self.balancer.restore_all(LOG.write)
         # частота екрана від живлення

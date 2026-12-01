@@ -171,3 +171,20 @@ def test_game_mode_waits_for_the_game_to_load():
     assert r["due2"] and len(r["later"]) == 2 and not r["left"]
     assert not r["purged"] and r["skip"], "вільно 8 ГБ — кеш файлів гри не чіпаємо"
     assert len(r["manual"]) == 2 and r["purged2"]
+
+
+def test_memory_cleaner_spares_loading_games():
+    """Чистильник пам'яті не очищає standby у перші 2 хвилини гри й не частіше ніж раз на 5 хвилин."""
+    src = _src("optimizer.py")
+    block = src.split("# фоновий чистильник пам'яті", 1)[1].split("if self.pages.built(\"games\")", 1)[0]
+    assert "not loading" in block and "PURGE_COOLDOWN_S" in block
+    import types
+    import time as _t
+    import optimizer as O
+    fake = types.SimpleNamespace(_game_names=lambda games: {"cs2.exe"}, GAME_LOAD_S=120)
+    procs = lambda: [(1, "cs2.exe"), (2, "explorer.exe")]  # noqa: E731
+    assert O.Main._games_loading(fake, [], procs), "гра щойно з'явилась — вантажиться"
+    fake._game_seen = {"cs2.exe": _t.monotonic() - 300}
+    assert not O.Main._games_loading(fake, [], procs), "гра йде 5 хвилин — уже завантажилась"
+    assert not O.Main._games_loading(fake, [], lambda: [(2, "explorer.exe")])
+    assert "fg_pid=M.foreground_pid()" in src

@@ -141,6 +141,10 @@
   запускалась помітно довше). Тепер ці дії — через 60 с, коли гра вже завантажилась (увімкнений вручну режим — як
   раніше, одразу). А standby (кеш файлів, зокрема самої гри) очищається лише тоді, коли вільної пам'яті менше
   1 ГБ: Windows і так віддає його миттєво, а очищення без потреби змушувало гру перечитувати файли з диска.
+  **Фоновий чистильник пам'яті** (якщо ввімкнений) очищав standby кожні 4 с, поки вільної пам'яті мало, — а під час
+  завантаження гри її мало завжди, тож кеш щойно прочитаних файлів гри зникав знову й знову. Тепер — не частіше ніж
+  раз на 5 хвилин і не в перші 2 хвилини після запуску гри. **Балансувальник** не чіпає активне вікно (і процеси тієї
+  самої програми) — навіть гру, якої немає в жодному списку, — і процеси з пріоритетом HIGH / REALTIME.
 - **Режим гри записує, що повертати, до зміни** (схема живлення, служби, сповіщення, пріоритет): аварійне
   завершення посеред запуску більше не лишає «Максимальну продуктивність» назавжди.
 - **DPI і частота миші:** якщо поточне значення не прочиталося (загублена відповідь бездротової миші — тепер ще одна
@@ -231,7 +235,8 @@ the running flag live in protected %ProgramData%\OptimaX\state and settings are 
 must be owned by the system or admins; the background balancer no longer lowers games launched from the Library or
 found in Steam / Epic; games load faster with OptimaX — when game mode switches on by itself as a game starts,
 stopping services, closing background apps and the standby purge wait 60 s until the game has loaded, and the
-standby list is purged only when under 1 GB is free; game mode records what to restore before each change; a mouse DPI / rate change is refused if
+standby list is purged only when under 1 GB is free; the background memory cleaner purges at most every 5 min and
+never in the first 2 min of a game; the balancer never touches the foreground app or HIGH / REALTIME processes; game mode records what to restore before each change; a mouse DPI / rate change is refused if
 the current value could not be read; a second OptimaX never starts (it waits up to 4 s, then says so); MSI change and
 rollback are one serial change; latency test results are not lost when the state file is being read; several mouse
 page and IRQ picker UI fixes.
