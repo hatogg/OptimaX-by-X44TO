@@ -588,6 +588,12 @@ def build_script(journal: E.Journal = None) -> str:
             for cmd in undo_lines(rec):
                 if cmd.startswith("rem "):  # крок, який виконати не можна, — теж не повернувся
                     L += [cmd, f'set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: {_echo_block(_cut(cmd[4:]))}']
+                elif cmd.lower().startswith("reg delete ") and cmd.endswith(" /f"):
+                    # 7.4: «уже видалено» — лише якщо значення справді немає: відмову (доступ заборонено) раніше теж
+                    # вважали успіхом, запис ішов у done.txt і зникав із журналу, а значення лишалося
+                    query = "reg query " + cmd[len("reg delete "):-len(" /f")]
+                    L.append(f'{cmd} >nul 2>&1 || ({query} >nul 2>&1 && (set /a FAIL+=1 & >>"%~dp0failed.txt" echo '
+                             f'{note}: {_echo_block(_cut(cmd))}))')
                 elif cmd.lower().startswith(GONE_OK):  # уже видалено (наприклад, іншим твіком) — мети досягнуто
                     L.append(f"{cmd} >nul 2>&1")
                 else:  # невдалий крок — у failed.txt поруч зі скриптом: видно, що саме не повернулося

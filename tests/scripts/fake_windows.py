@@ -423,6 +423,13 @@ def run_rescue(path, mode):
                 ln = lines[j]
                 if ln.startswith(">>\"%~dp0done.txt\" echo "):
                     done.append(ln.split(" echo ", 1)[1])
+                elif " >nul 2>&1 || (reg query " in ln:  # 7.4: видалення не вдалося — збій, лише якщо значення є
+                    c = ln[:ln.index(" >nul 2>&1")].replace("%%", "%")
+                    rc, _out = run_argv(argv_split(c))
+                    if rc:
+                        q = ln.split(" || (", 1)[1].split(" >nul 2>&1 && ", 1)[0].replace("%%", "%")
+                        qrc, _o = run_argv(argv_split(q))
+                        fail += qrc == 0
                 elif " >nul 2>&1 || (set /a FAIL+=1 & >>\"%~dp0failed.txt\" echo " in ln or ln.endswith(" >nul 2>&1"):
                     counts = " || (set /a FAIL+=1" in ln
                     c = ln[:ln.index(" >nul 2>&1")].replace("%%", "%")

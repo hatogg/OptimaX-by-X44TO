@@ -671,7 +671,19 @@ class BootBars(QWidget):
             p.drawText(r, Qt.AlignmentFlag.AlignCenter, "—")
             return
         hi = top * 1.1 / 1000
-        pad_l, pad_r, pad_t, pad_b = 44, 12, 10, 24
+        pad_l, pad_r, pad_t, pad_b = 44, 12, 28, 24
+        # легенда — малюється тут, тож кольори одразу змінюються разом із темою
+        x = r.right() - 12
+        for color, text in ((T["line3"], tr("boot.post")), (T["acc"], tr("boot.main"))):
+            w_txt = p.fontMetrics().horizontalAdvance(text)
+            x -= w_txt
+            p.setPen(QColor(T["mute"]))
+            p.drawText(QRectF(x, 6, w_txt + 2, 14), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+            x -= 14
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(color))
+            p.drawRoundedRect(QRectF(x, 9, 9, 9), 2, 2)
+            x -= 16
         w, h = r.width() - pad_l - pad_r, r.height() - pad_t - pad_b
         for k in range(4):
             y = pad_t + h * k / 3
@@ -720,11 +732,6 @@ def build_boot(page, v):
     bw = QWidget()
     bl = vbox(bw, (14, 4, 14, 4))
     bl.addWidget(page.boot_bars)
-    legend = hbox(spacing=14)
-    legend.addWidget(label(f"<span style='color:{T['acc']}'>■</span> " + tr("boot.main"), "desc"))
-    legend.addWidget(label(f"<span style='color:{T['line3']}'>■</span> " + tr("boot.post"), "desc"))
-    legend.addStretch()
-    bl.addLayout(legend)
     cv.addWidget(bw)
     bh = hbox(margins=(14, 4, 14, 8), spacing=8)
     page.boot_btn = button(tr("boot.refresh"), None, lambda: load_boot(page))
