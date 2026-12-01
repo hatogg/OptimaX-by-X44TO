@@ -657,7 +657,7 @@ class KeyboardCard(QFrame):
             QTimer.singleShot(0, self.on_test)
 
 
-PROTO_NAME = {"hidpp": "HID++", "atk": "ATK", "razer": "Razer"}
+PROTO_NAME = {"hidpp": "HID++", "atk": "ATK", "razer": "Razer", "asus": "ASUS"}
 
 
 class DeviceRow(QFrame):
@@ -1009,6 +1009,9 @@ def _control_card(page, m: dict, can: dict) -> QFrame:
     elif m.get("source") == "razer":  # протокол Razer; модель, якої OpenMouse ще не перевіряв, — так і кажемо
         v.addWidget(label(tr("mouse.razer.note") if m.get("verified") else tr("mouse.razer.untested"), "muted",
                           wrap=True))
+    elif m.get("source") == "asus":  # 7.4: протокол ASUS; неперевірена модель — так і кажемо
+        v.addWidget(label(tr("mouse.asus.note") + ("" if m.get("verified") else " " + tr("mouse.asus.untested")),
+                          "muted", wrap=True))
     else:
         v.addWidget(label(tr("mouse.set.mode_host") if m.get("mode") == MC.HOST else
                           tr("mouse.set.mode_onboard"), "muted", wrap=True))

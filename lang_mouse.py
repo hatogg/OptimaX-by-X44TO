@@ -7,12 +7,12 @@ STRINGS = {
     # ── 7.4: окремий розділ «Миша» ──
     "nav.mouse": ("Миша", "Мышь", "Mouse"),
     "mouse.page.title": ("Миша", "Мышь", "Mouse"),
-    "mouse.page.sub": ("DPI і частота опитування просто з OptimaX — для Logitech, Razer, ATK і VXE, через журнал із "
+    "mouse.page.sub": ("DPI і частота опитування просто з OptimaX — для Logitech, Razer, ASUS, ATK і VXE, через журнал із "
                        "відкатом. Тут же — перевірка миші, вказівник Windows і перерахунок чутливості між іграми.",
-                       "DPI и частота опроса прямо из OptimaX — для Logitech, Razer, ATK и VXE, через журнал с "
+                       "DPI и частота опроса прямо из OptimaX — для Logitech, Razer, ASUS, ATK и VXE, через журнал с "
                        "откатом. Здесь же — проверка мыши, указатель Windows и пересчёт чувствительности между "
                        "играми.",
-                       "DPI and polling rate straight from OptimaX — for Logitech, Razer, ATK and VXE, through the "
+                       "DPI and polling rate straight from OptimaX — for Logitech, Razer, ASUS, ATK and VXE, through the "
                        "journal with undo. Plus a mouse check, the Windows pointer and sensitivity conversion "
                        "between games."),
     "mouse.ui.yours": ("ВАШІ МИШІ", "ВАШИ МЫШИ", "YOUR MICE"),
@@ -333,6 +333,18 @@ STRINGS = {
                              "Razer protocol (from OpenMouse). This model has not been tested on real hardware there: "
                              "the commands are the same as on tested ones and every change is read back, but a mouse "
                              "that does not answer speaks differently. Close Razer Synapse."),
+    "mouse.asus.note": ("Протокол ASUS ROG / TUF (з OpenMouse): DPI активного ступеня й частота, кожна зміна "
+                        "зберігається в пам'яті миші й перевіряється читанням. Armoury Crate краще закрити — він "
+                        "тримає той самий канал.",
+                        "Протокол ASUS ROG / TUF (из OpenMouse): DPI активной ступени и частота, каждое изменение "
+                        "сохраняется в памяти мыши и проверяется чтением. Armoury Crate лучше закрыть — он держит "
+                        "тот же канал.",
+                        "ASUS ROG / TUF protocol (from OpenMouse): the active stage's DPI and the polling rate; each "
+                        "change is saved to the mouse and read back. Close Armoury Crate — it holds the same "
+                        "channel."),
+    "mouse.asus.untested": ("Цю модель в OpenMouse ще не перевіряли на справжній миші.",
+                            "Эту модель в OpenMouse ещё не проверяли на настоящей мыши.",
+                            "OpenMouse has not tested this model on real hardware yet."),
     "rs.mouse": ("Налаштування миші (DPI, частота) повертаються в самій OptimaX: «Миша» → «Повернути як було».",
                  "Настройки мыши (DPI, частота) возвращаются в самой OptimaX: «Мышь» → «Вернуть как было».",
                  "Mouse settings (DPI, rate) are restored in OptimaX itself: Mouse → Restore."),

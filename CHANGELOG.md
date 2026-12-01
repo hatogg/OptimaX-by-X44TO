@@ -47,6 +47,12 @@
   відкат перевіряються читанням. Модель, яку в OpenMouse ще не перевіряли на справжній миші (перевірено: Viper V2
   Pro, Viper V3 Pro, Viper V3 HyperSpeed, DeathAdder V3 Pro, Naga V2 Pro, Mouse Dock Pro, Diamondback Chroma), має
   про це напис. Ступені DPI на кнопці миші не змінюються. Razer Synapse краще закрити — він тримає той самий канал.
+- **Миші ASUS ROG / TUF — DPI і частота.** Протокол ASUS (64-байтові звіти, блок налаштувань із libratbag)
+  перенесено з OpenMouse разом із таблицею моделей: ROG Harpe Ace Aim Lab Edition (дротом, своїм приймачем і через
+  ROG Omni), ROG Gladius II / II Core, ROG Strix Impact III, TUF Gaming M3 / M5. DPI активного ступеня (колір
+  ступеня лишається), частота 125–1000 Гц, з прискорювачем Omni — до 8000 Гц, батарея. Кожна зміна зберігається в
+  пам'яті миші й перевіряється читанням; знімок у журналі — усі ступені DPI й частота. На справжній миші в
+  OpenMouse перевірено лише Gladius II; Armoury Crate краще закрити.
 - **OpenMouse для мишей інших брендів.** Миша, яку OptimaX сама не налаштовує (Pulsar, Lamzu, MCHOSE,
   Endgame Gear, Finalmouse, VXE R1…), отримала на своїй сторінці кнопку «Налаштувати в OpenMouse» — відкритий
   браузерний центр керування (DPI, частота, кнопки, профілі) через WebHID. Відкривається в типовому браузері, якщо
@@ -100,7 +106,9 @@ ported from OpenMouse (AGPL-3.0); per-sensor DPI encoding checked against OpenMo
 in the journal before the first change, every write and the restore verified by reading back; DPI is left alone
 when the sensor is unknown. Not yet tested on real ATK hardware. Razer mice (111 models from OpenMouse's table, per-model
 transaction id): current DPI and polling rate (legacy or HyperPolling up to 8000 Hz), snapshot before the first
-change, every write and the restore read back. Other brands get a button that opens OpenMouse.
+change, every write and the restore read back. ASUS ROG / TUF mice (Harpe Ace Aim Lab, also via the ROG Omni
+receiver; Gladius II; Strix Impact III; TUF M3 / M5): active-stage DPI and polling rate, saved to the mouse and
+read back. Other brands get a button that opens OpenMouse.
 High priority for all games via IFEO PerfOptions, through the journal.
 
 **Mouse page:** Mouse is now its own menu item under Hardware Center — device list on the left, the selected
