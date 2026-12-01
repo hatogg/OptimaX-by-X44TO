@@ -136,7 +136,8 @@ for i in range(10):
     s.add(False, 2_000_000 + i * 1000, 2_000_000 + i * 1000 - 100, 2, 0)   # мережа на ядрі 0: 10 мкс
     s.add(True, 3_000_000 + i * 1000, 3_000_000 + i * 1000 - 30, 3, 2)     # диск на ядрі 2: 3 мкс
 cores = s.cores(DM())
-print("RESULT " + json.dumps({"rank": rank, "cores": cores, "running": LT.demo_state("latency_etw", 5, 30, False)["cores"],
+running = LT.demo_state("latency_etw", 5, 30, False)["cores"]
+print("RESULT " + json.dumps({"rank": rank, "cores": cores, "running": running,
                               "e": [r for r in rank if r["kind"] == "E"], "empty": H.irq_rank(cpus, [], 30)}))
 """
 
