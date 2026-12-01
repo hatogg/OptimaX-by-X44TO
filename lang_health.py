@@ -39,6 +39,45 @@ STRINGS = {
                        "функции раньше.",
                        "Update channel in Settings: Stable gets tested versions only, Beta gets new features "
                        "earlier."),
+    # ── «Що нового» 7.3.0 (миші, клавіатури, Rust) ──
+    "wn.740.mice": ("«Миша» в Hardware Center показує підключені миші: назву з самого пристрою й виробника. Для мишей "
+                    "Logitech — ще поточні DPI і частоту опитування, прочитані з миші (у ній нічого не змінюється).",
+                    "«Мышь» в Hardware Center показывает подключённые мыши: название из самого устройства и "
+                    "производителя. Для мышей Logitech — ещё текущие DPI и частоту опроса, прочитанные из мыши (в ней "
+                    "ничего не меняется).",
+                    "Mouse in Hardware Center lists connected mice with the name the device reports and its maker. "
+                    "For Logitech mice it also shows the current DPI and polling rate read from the mouse (nothing in "
+                    "it is changed)."),
+    "wn.740.mouse_set": ("Миші Logitech: DPI і частоту опитування можна змінити повзунком і кнопками. Кожна зміна "
+                         "йде в журнал, а «Повернути як було» вмикає назад профіль із пам'яті миші.",
+                         "Мыши Logitech: DPI и частоту опроса можно изменить ползунком и кнопками. Каждое изменение "
+                         "идёт в журнал, а «Вернуть как было» включает обратно профиль из памяти мыши.",
+                         "Logitech mice: change DPI and polling rate with the slider and buttons. Every change goes "
+                         "into the journal, and Restore turns the mouse's onboard profile back on."),
+    "wn.740.keys": ("Тест клавіатури — з намальованою розкладкою: натиснута клавіша світиться, видно, скільки "
+                    "клавіш працює одночасно, і подвійні спрацювання (дребезг).",
+                    "Тест клавиатуры — с нарисованной раскладкой: нажатая клавиша светится, видно, сколько клавиш "
+                    "работает одновременно, и двойные срабатывания (дребезг).",
+                    "The keyboard test now shows a drawn layout: the pressed key lights up, you see how many keys "
+                    "work at once, and double presses (chatter)."),
+    "wn.730.irq": ("Переривання відеокарти можна прив'язати до ядра: «Перевірка збірки» → MSI Mode → «Переривання "
+                   "на ядрі». «Підібрати за DPC/ISR» за 30 с знаходить ядро з найменшими DPC і перериваннями інших "
+                   "драйверів, як LatencyMon; «Авто» повертає як було.",
+                   "Прерывания видеокарты можно привязать к ядру: «Проверка сборки» → MSI Mode → «Прерывания на "
+                   "ядре». «Подобрать по DPC/ISR» за 30 с находит ядро с наименьшими DPC и прерываниями других "
+                   "драйверов, как LatencyMon; «Авто» возвращает как было.",
+                   "GPU interrupts can now be bound to a core: Build check → MSI Mode → Interrupts on core. The "
+                   "Pick by DPC/ISR finds the core with the least DPC and interrupt time from other drivers in 30 s, "
+                   "like LatencyMon; Auto restores the original."),
+    "wn.740.rust": ("«Затримка системи» в Hardware Center тепер міряє зупинки програмою на Rust: вимірювач "
+                    "у кілька разів «тихіший», тож у результаті менше його власних пауз. Якщо Rust-файлу немає "
+                    "(портативна версія) чи він не пройшов перевірку — тест іде на Python, як раніше.",
+                    "«Задержка системы» в Hardware Center теперь замеряет остановки программой на Rust: "
+                    "измеритель в несколько раз «тише», поэтому в результате меньше его собственных пауз. Если "
+                    "Rust-файла нет (портативная версия) или он не прошёл проверку — тест идёт на Python, как раньше.",
+                    "System latency in Hardware Center now measures stalls with a Rust program: the "
+                    "probe itself is several times quieter, so fewer of its own pauses end up in the result. Without "
+                    "the Rust file (portable version) or if it fails its check, the test runs on Python as before."),
     # ── «Що нового» 7.3.0 ──
     "wn.730.real": ("Що реально дало: у профілі гри — FPS звичайних ігрових сесій із профілем проти сесій без нього. "
                     "Різниця показується як ефект, лише якщо вона більша за розкид між сесіями; така — і на картці "

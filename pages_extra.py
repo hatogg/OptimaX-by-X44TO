@@ -7,7 +7,6 @@ from __future__ import annotations
 import ntpath
 import os
 import subprocess
-import webbrowser
 from datetime import datetime
 
 from PyQt6.QtCore import Qt
@@ -441,7 +440,7 @@ class DiagnosePage(QWidget):
                 self.main.toast(tr("fps.downloaded"))
             elif isinstance(res, dict) and res.get("error"):
                 if Ask.ask(self, tr("fps.dl_fail_t"), tr("fps.dl_fail_d"), tr("fps.open_page")):
-                    webbrowser.open(FT.RELEASES_PAGE)
+                    SF.open_external(FT.RELEASES_PAGE)
             self.refresh_fps()
         self.main.run_quick("PresentMon", lambda log, p: FT.download_presentmon(log), busy=self.btn_pm, on_done=done,
                             silent=True)
@@ -518,7 +517,7 @@ class DiagnosePage(QWidget):
                 f.write(RP.to_html(self._sections()))
             self.main.toast(tr("rep.saved"))
             if E.IS_WIN:
-                os.startfile(path)  # лише Windows
+                SF.open_external(path)
         except OSError as e:
             Ask.info(self, tr("rep.save"), str(e))
 
@@ -844,7 +843,7 @@ class AppsPage(QWidget):
         # 7.2: «Відновити winget» — OptimaX сама реєструє чи встановлює «Інсталятор програм» (wingetfix.py)
         wr = hbox(spacing=8)
         wr.addWidget(button(tr("wg.btn"), "primary", self.restore_winget))
-        wr.addWidget(button(tr("apps.get_winget"), "ghost", lambda: webbrowser.open(
+        wr.addWidget(button(tr("apps.get_winget"), "ghost", lambda: SF.open_external(
             "ms-windows-store://pdp/?productid=9NBLGGH4NNS1")))
         wr.addStretch()
         nv.addLayout(wr)

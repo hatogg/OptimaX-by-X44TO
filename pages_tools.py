@@ -6,11 +6,10 @@ from __future__ import annotations
 
 import os
 import subprocess
-import webbrowser
 from datetime import datetime
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QFileDialog, QMenu, QSpinBox, QStackedWidget
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QFileDialog, QMenu, QSpinBox, QStackedWidget, QComboBox
 
 import engine as E
 import features as F
@@ -28,7 +27,7 @@ from i18n import tr
 from pages_optimize import TweakRow
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, bottom_bar,
                     clear_layout, section_card, Switch, Check, Ring, OptionCard, Segmented, chip, Ask, RunDialog,
-                    LogView, png_icon, APP_DIR)
+                    LogView, png_icon, APP_DIR, LOG)
 
 AFTERBURNER_URL = "https://www.msi.com/Landing/afterburner/graphics-cards"
 
@@ -420,6 +419,17 @@ class CheckRow(QFrame):
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
 
 
+# вимір DPC/ISR для вибору ядра: що довше, то точніше (рідкісні піки Wi-Fi, ACPI, USB встигають з'явитися)
+IRQ_MEASURE_CHOICES = (30, 120, 300)
+IRQ_MEASURE_S = 120
+IRQ_LOST_MAX = 0.5  # % загублених подій ETW, після якого результат не пропонуємо застосувати
+IRQ_CLASSES = ("Display",)  # мережеві карти розкидають переривання по ядрах самі (RSS) — одне ядро їм шкодить
+
+
+def _dur(s: int) -> str:
+    return tr("u.sec_n", n=s) if s < 60 else tr("u.min_n", n=s // 60)
+
+
 class MsiRow(QFrame):
     def __init__(self, d: dict, page):
         super().__init__()
@@ -435,11 +445,45 @@ class MsiRow(QFrame):
         top.addWidget(badge(tr(f"msi.{state}"), "ok" if state == "on" else "muted"))
         top.addStretch()
         v.addLayout(top)
+        self.irq = None
+        if d["cls"] in IRQ_CLASSES and page.cpus:
+            v.addLayout(self._irq_line(d, page))
         h.addLayout(v, 1)
         self.sw = Switch()
         self.sw.set_quiet(bool(d["msi"]))
         self.sw.clicked.connect(lambda on: page.set_msi(self, on))
         h.addWidget(self.sw)
+
+    def _irq_line(self, d: dict, page):
+        """7.3: прив'язка переривань пристрою до ядра (Interrupt Affinity Policy)."""
+        line = hbox(spacing=8)
+        line.addWidget(label(tr("irq.label"), "sub"))
+        cb = QComboBox()
+        cb.addItem(tr("irq.auto"), None)
+        rec = H.irq_recommended(page.cpus)
+        for c in page.cpus:
+            text = tr("irq.cpu", cpu=c["cpu"], core=c["core"])
+            if c["kind"]:
+                text += f" · {c['kind']}"
+            if c["cpu"] == rec:
+                text += " · " + tr("irq.rec")
+            cb.addItem(text, c["cpu"])
+        cur = d.get("irq")
+        if cur:
+            i = cb.findData(cur[0]) if len(cur) == 1 else -1
+            if i < 0:  # прив'язка не нашою рукою (кілька ядер чи другий потік SMT) — показуємо як є
+                cb.addItem(tr("irq.custom", cpus=", ".join(map(str, cur))), "keep")
+                i = cb.count() - 1
+            cb.setCurrentIndex(i)
+        cb.setToolTip(tr("irq.tip"))
+        cb.activated.connect(lambda i: page.set_irq(self, cb.itemData(i)))
+        self.irq = cb
+        line.addWidget(cb)
+        self.pick = button(tr("irq.pick"), "ghost", lambda: page.pick_menu(self))
+        self.pick.setToolTip(tr("irq.pick_tip"))
+        line.addWidget(self.pick)
+        line.addStretch()
+        return line
 
 
 class BuildCheck:
@@ -481,6 +525,8 @@ class BuildCheck:
         ov.addLayout(bh)
         v.addWidget(oc)
         self.msi_rows = []
+        self.cpus = []
+        self.irq_run = None  # (процес виміру DPC/ISR, рядок, таймер)
         self.msi_loaded = False
         if main.hw:
             self.set_hw(main.hw, main.checks or [])
@@ -508,9 +554,12 @@ class BuildCheck:
     def load_msi(self):
         self.msi_loaded = True
         self.msi_load.setEnabled(False)
-        self.main.run_quick("MSI Mode", lambda log, p: H.msi_devices(), silent=True, on_done=self._fill_msi)
+        self.main.run_quick("MSI Mode", lambda log, p: {"devs": H.msi_devices(), "cpus": H.irq_cpus()}, silent=True,
+                            on_done=self._fill_msi)
 
-    def _fill_msi(self, devs):
+    def _fill_msi(self, res):
+        devs = res.get("devs") if isinstance(res, dict) else res
+        self.cpus = (res.get("cpus") or []) if isinstance(res, dict) else []
         self.msi_load.setEnabled(True)
         self.msi_load.setText(tr("msi.reload"))
         clear_layout(self.msi_box)
@@ -523,18 +572,103 @@ class BuildCheck:
             lb = label(tr("msi.none"), "sub")
             lb.setContentsMargins(14, 4, 14, 8)
             self.msi_box.addWidget(lb)
+        if self.irq_run:  # 7.3: список перебудовано посеред виміру — вимір веде новий рядок того самого пристрою
+            proc, old, timer = self.irq_run
+            new = next((r for r in self.msi_rows if r.d["id"] == old.d["id"] and getattr(r, "pick", None)), None)
+            if new is not None:
+                self.irq_run = (proc, new, timer)
+            for r in self.msi_rows:
+                if getattr(r, "pick", None):
+                    r.pick.setEnabled(False)
 
     def set_msi(self, row: MsiRow, on: bool):
-        tid = "msi:" + row.d["id"]
+        self.main.run_quick(row.d["name"], lambda log, p: H.set_msi(row.d, on, log), ok_msg=tr("msi.changed"),
+                            on_done=lambda _r: self.load_msi())
 
-        def job(log, p):
-            if E.JOURNAL.has(tid):  # спершу повертаємо початкове значення драйвера
-                E.undo_ids([tid], log)
-                v = E.reg_get(E.msi_key(row.d["id"]), "MSISupported")
-                if bool(v and v[1]) == on:
-                    return {"ok": 1, "reboot": True}
-            return E.apply_tweaks([H.msi_tweak(row.d, on)], log, header=False)
-        self.main.run_quick(row.d["name"], job, ok_msg=tr("msi.changed"), on_done=lambda _r: self.load_msi())
+    def set_irq(self, row: MsiRow, cpu):
+        if cpu == "keep" or [cpu] == (row.d.get("irq") or [None]):
+            return  # вибрано те, що й так стоїть
+        self.main.run_quick(row.d["name"], lambda log, p: H.set_irq(row.d, cpu, log), ok_msg=tr("irq.changed"),
+                            on_done=lambda _r: self.load_msi())
+
+    def pick_menu(self, row: MsiRow):
+        """Тривалість виміру: 30 с — швидко, 2 хв — рекомендовано, 5 хв — найточніше."""
+        if self.irq_run:
+            return
+        m = QMenu(row.pick)
+        for s in IRQ_MEASURE_CHOICES:
+            key = "irq.dur_rec" if s == IRQ_MEASURE_S else "irq.dur_best" if s == max(IRQ_MEASURE_CHOICES) \
+                else "irq.dur"
+            m.addAction(tr(key, t=_dur(s)), lambda s=s: self.pick_irq(row, s))
+        m.exec(row.pick.mapToGlobal(row.pick.rect().bottomLeft()))
+
+    def pick_irq(self, row: MsiRow, seconds: int = IRQ_MEASURE_S):
+        """7.3: виміряти DPC/ISR кожного ядра (ETW, як у «Тесті затримки») і запропонувати найтихіше."""
+        import hwtests as HT
+        if self.irq_run:
+            return
+        if E.IS_WIN and not E.is_admin():
+            Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin"))
+            return
+        args = dict(seconds=seconds, purpose="irq")
+        e_cpus = [c["cpu"] for c in self.cpus if c["kind"] == "E"]
+        if e_cpus:
+            args["pin"] = e_cpus[-1]
+        proc = HT.start("latency_etw", args)
+        timer = QTimer(self.page)
+        self.irq_seconds = seconds
+        self.irq_run = (proc, row, timer)
+        for r in self.msi_rows:
+            if getattr(r, "pick", None):
+                r.pick.setEnabled(False)
+        timer.timeout.connect(self._poll_irq)
+        timer.start(500)
+        self._poll_irq()
+
+    def _poll_irq(self):
+        proc, row, timer = self.irq_run
+        st = proc.poll()
+        state = st.get("state")
+        if state in (None, "starting", "running"):
+            try:
+                row.pick.setText(tr("irq.measuring", t=int(st.get("t") or 0), n=self.irq_seconds))
+            except RuntimeError:  # список MSI перебудовано під час виміру — старий рядок уже видалено
+                pass
+            return
+        timer.stop()
+        self.irq_run = None
+        if hasattr(proc, "cleanup"):
+            proc.cleanup()
+        for r in self.msi_rows:
+            if getattr(r, "pick", None):
+                r.pick.setEnabled(True)
+                r.pick.setText(tr("irq.pick"))
+        lost = int(st.get("events_lost") or 0) + int(st.get("buffers_lost") or 0) * 1000
+        res = H.irq_rank(self.cpus, st.get("cores") or [], float(st.get("t") or st.get("seconds") or 0),
+                         lost=lost, events=int(st.get("events") or 0))
+        rank = res["rank"]
+        if state != "done" or not rank:
+            err = st.get("error") or state
+            Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin") if err == "admin" else
+                     tr("irq.pick_fail", e=err))
+            return
+        LOG.write(f"[IRQ] {self.irq_seconds} s, lost {res['lost_pct']} %: " + "; ".join(
+            f"CPU {r['cpu']} {r['share']:.4f}±{r['err']:.4f} % p99.9 {r['p999']} max {r['max_us']}" for r in rank))
+        best = rank[0]
+        lines = [tr("irq.rank_row", cpu=r["cpu"], core=r["core"], pct=f"{r['share']:.3f}", err=f"{r['err']:.3f}",
+                    p=round(r["p999"]), mx=round(r["max_us"])) for r in rank[:5]]
+        why = tr("irq.sure") if res["confident"] else tr("irq.tie", cpus=", ".join(map(str, res["tie"])))
+        text = tr("irq.pick_d", cpu=best["cpu"]) + "\n\n" + "\n".join(lines) + "\n\n" + why
+        if res["lost_pct"] > IRQ_LOST_MAX:  # частину подій загублено — результат неповний, не пропонуємо
+            Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.lost", p=res["lost_pct"]))
+            return
+        if res["lost_pct"]:
+            text += "\n" + tr("irq.lost_few", p=res["lost_pct"])
+        if [best["cpu"]] == (row.d.get("irq") or [None]):
+            Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.already"))
+            return
+        if Ask.ask(self.page, tr("irq.pick_t"), text, tr("irq.bind", cpu=best["cpu"])):
+            self.set_irq(row, best["cpu"])
 
     def open_afterburner(self):
         cands = [os.path.join(APP_DIR, d, "MSIAfterburner.exe") for d in ("MSI", "msi")]
@@ -548,13 +682,13 @@ class BuildCheck:
         for c in cands:
             if os.path.isfile(c):
                 try:
-                    os.startfile(c)  # лише Windows
+                    subprocess.Popen([c])  # 7.3: сам exe, не через обробник із реєстру (startfile)
                     self.main.toast(tr("oc.ab_start"))
                 except Exception as e:
                     Ask.info(self.page, tr("oc.ab_fail"), str(e))
                 return
         if Ask.ask(self.page, tr("oc.ab_none_t"), tr("oc.ab_none_d"), tr("oc.ab_open")):
-            webbrowser.open(AFTERBURNER_URL)
+            SF.open_external(AFTERBURNER_URL)
 
 
 # ───────────────────────── Ноутбук ─────────────────────────
@@ -730,7 +864,7 @@ class LaptopPage(QWidget):
         # 7.1.1: powercfg /batteryreport (до 40 с) — фоном, а не в потоці інтерфейсу після натискання
         def done(path):
             if isinstance(path, str) and os.path.exists(path):
-                os.startfile(path)  # лише Windows
+                SF.open_external(path)
         self.main.run_quick(tr("lp.full_report"), lambda log, p: H.battery_html_report(), busy=self.btn_full_report,
                             silent=True, on_done=done)
 
@@ -910,7 +1044,7 @@ class BackupRow(QFrame):
         top = hbox(spacing=8)
         top.addWidget(label(self.title, "rowTitle"))
         t = E.BY_ID.get(tid)
-        if (t and t.reboot) or tid.startswith("msi:"):
+        if (t and t.reboot) or tid.startswith(("msi:", "irq:")):
             top.addWidget(badge(tr("b.reboot"), "muted"))
         if t and t.retired:  # 6.9: OptimaX цю зміну більше не пропонує — радимо відкотити
             rb = badge(tr("b.retired"), "bad")
@@ -1519,6 +1653,6 @@ class SettingsPage(QWidget):
     def open_data(self):
         os.makedirs(E.DATA_DIR, exist_ok=True)
         if E.IS_WIN:
-            os.startfile(E.DATA_DIR)  # лише Windows
+            SF.open_external(E.DATA_DIR)
         else:
             self.main.toast(E.DATA_DIR)

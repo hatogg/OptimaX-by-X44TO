@@ -57,6 +57,10 @@ STRINGS = {
     "lat.r.cpu_pct": ("Час ядра в DPC/ISR (пік за секунду)", "Время ядра в DPC/ISR (пик за секунду)",
                       "Core time in DPC/ISR (peak per second)"),
     "lat.r.duration": ("Тривалість", "Длительность", "Duration"),
+    "lat.r.engine": ("Вимір", "Замер", "Measured by"),
+    "lat.engine.rust": ("Rust (optimax-native) — точніший", "Rust (optimax-native) — точнее",
+                        "Rust (optimax-native) — more precise"),
+    "lat.engine.python": ("Python", "Python", "Python"),
     "lat.f.stall": ("Програма стояла до {us}: процесор забирали переривання, драйвери чи інші процеси. Зупинок від "
                     "{lim}: {n}.",
                     "Программа стояла до {us}: процессор забирали прерывания, драйверы или другие процессы. Остановок "

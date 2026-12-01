@@ -248,7 +248,13 @@ class OverlayController(QObject):
             self.gpu_name = OV.render_gpu(game["pid"]) or " "
             if self.sensors and self.gpu_name.strip():
                 self.sensors.use_gpu(self.gpu_name.strip())
-        lines = OV.overlay_lines(c.get("mode", "standard"), st, self.last_s, dict(gpu=self.gpu_name.strip(), mode=mode))
+        extra = dict(gpu=self.gpu_name.strip(), mode=mode)
+        if self.stream:  # 7.4: чому FPS немає / чиї кадри показуємо
+            extra.update(pm_err=self.stream.error, source=self.stream.source,
+                         waiting=time.time() - self.seen_since < OV.NO_FRAMES_S + 1)
+        elif E.IS_WIN:
+            extra["pm_err"] = tr("ov.no_pm_short")
+        lines = OV.overlay_lines(c.get("mode", "standard"), st, self.last_s, extra)
         graph = self.stream.series(160) if (self.stream and c.get("mode") == "extended") else []
         self.win.set_content(lines, graph, self.rec is not None)
         self.win.keep_on_top()
@@ -263,7 +269,8 @@ class OverlayController(QObject):
         import hwtests as HT
         pm = FT.find_presentmon() if E.IS_WIN else ""
         try:
-            self.stream = OV.Stream(pm, game["pid"]) if pm else (OV.DemoStream() if not E.IS_WIN else None)
+            self.stream = OV.Stream(pm, game["pid"], game.get("exe", "")) if pm else \
+                (OV.DemoStream() if not E.IS_WIN else None)
         except OSError as e:
             LOG.write(tr("e.err", err=e))
             self.stream = None

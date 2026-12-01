@@ -1,0 +1,3 @@
+# як у Python-коді OptimaX: рядки до 120 символів
+max_width = 120
+use_small_heuristics = "Max"

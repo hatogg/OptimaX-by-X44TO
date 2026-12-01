@@ -206,6 +206,16 @@ def first_line(s: str, n: int = 90) -> str:
     return (lines[0] if lines else "")[:n]
 
 
+def _cmdline(cmd):
+    """Рядок команди — через cmd.exe з /d. 7.3: subprocess(shell=True) запускає «cmd.exe /c …» без /d, і cmd.exe
+    спершу виконує HKCU\\Software\\Microsoft\\Command Processor\\AutoRun — те, що туди записала будь-яка програма
+    користувача, запускалося б з правами адміністратора OptimaX. /s — зовнішні лапки знімаються завжди, тож сама
+    команда передається як є. Список — без cmd.exe, як і раніше."""
+    if not isinstance(cmd, str):
+        return cmd
+    return f'"{SF.sysexe("cmd.exe")}" /d /s /c "{cmd}"'
+
+
 def run(cmd, timeout: int = 30, log: Optional[Callable] = None, input_text: Optional[str] = None,
         enc: Optional[str] = None, ro: bool = False, stoppable: Optional[bool] = None):
     """-> (код повернення, вивід). ro=True — лише читання, виконується навіть у режимі перегляду.
@@ -223,7 +233,7 @@ def run(cmd, timeout: int = 30, log: Optional[Callable] = None, input_text: Opti
     if isinstance(cmd, list) and cmd:
         cmd = [SF.sysexe(cmd[0])] + list(cmd[1:])  # не шукати schtasks.exe у папці програми чи поточній папці
     try:
-        p = subprocess.Popen(cmd, shell=isinstance(cmd, str), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(_cmdline(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.PIPE if input_text else subprocess.DEVNULL,
                              creationflags=CREATE_NO_WINDOW, cwd=_child_cwd())
     except Exception as e:
@@ -359,7 +369,7 @@ def stream(cmd, log: Callable, parse: Callable, timeout: int = 1800, enc: Option
         # 7.1.1: список — без cmd.exe: жоден аргумент (наприклад, диск) не розбирається як команда
         cmd = [SF.sysexe(cmd[0])] + list(cmd[1:])
     try:
-        p = subprocess.Popen(cmd, shell=isinstance(cmd, str), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(_cmdline(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, encoding=enc or OEM, errors="replace", creationflags=CREATE_NO_WINDOW,
                              cwd=_child_cwd())
     except Exception as e:
@@ -951,7 +961,7 @@ def migratable_undo(rec) -> bool:
 
 
 # ── перевірка записів відкату ──
-_UNDO_TYPES = {"reg", "svc", "task", "cmd", "ps", "pw", "live", "file"}
+_UNDO_TYPES = {"reg", "svc", "task", "cmd", "ps", "pw", "live", "file", "hidpp"}  # hidpp — DPI/частота миші (7.4)
 _HIVES = ("HKLM\\", "HKCU\\", "HKCR\\", "HKU\\")
 _SVC_NAME = re.compile(r"^[A-Za-z0-9_.$\-]{1,256}$")
 _SVC_START = {"auto", "demand", "disabled", "boot", "system", "delayed-auto"}
@@ -997,6 +1007,9 @@ def valid_undo(rec) -> bool:
         return (isinstance(p, str) and (ntpath.isabs(p) or os.path.isabs(p)) and isinstance(sha, str)
                 and (not sha or _HEX64.match(sha))
                 and (bak is None or (isinstance(bak, str) and bak.startswith(p + ".optimax-bak"))))
+    if t == "hidpp":  # 7.4: знімок налаштувань миші — лише числа в межах
+        import mice
+        return mice.valid_rec(rec)
     return False
 
 
@@ -1373,6 +1386,10 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
     t = rec["t"]
     if t == "live" and deferred is not None and rec.get("k") == "explorer":
         deferred.add("explorer")
+        return
+    if t == "hidpp":  # 7.4: миша (поза Windows — демо-миша в пам'яті; --dry-run на Windows mice обробляє сам)
+        import mice
+        mice.restore(rec, log)
         return
     if DRY_RUN:
         what = rec.get("p") or rec.get("n") or rec.get("c") or rec.get("st") or rec.get("k") or ""
@@ -3938,7 +3955,7 @@ def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = 
         if not admin and any(_admin_record(r) for r in entry.get("undo", [])):
             log(tr("e.need_admin"))
             continue
-        reboot = reboot or bool(t and t.reboot) or tid.startswith("msi:")
+        reboot = reboot or bool(t and t.reboot) or tid.startswith(("msi:", "irq:"))
         res = undo_one(tid, log, deferred)
         if res == "partial":
             partial += 1

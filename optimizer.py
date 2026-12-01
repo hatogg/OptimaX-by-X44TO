@@ -53,6 +53,7 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QFrame, QPushButton, QButton
                              QFileDialog, QScrollArea)
 
 import engine as E
+import secfs as SF
 import features as F
 import guard as G
 import gputune as GT
@@ -422,7 +423,8 @@ class Main(QWidget):
         if LB.setting("boost", True) and not F.BOOSTER.active and not GP.has_profile(g):
             self.lib_boost = {"names": set(g.get("exes") or []), "ts": time.time(), "seen": False}
             self.auto_boost = True
-            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=main_exe or None), silent=True,
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=main_exe or None, auto=True),
+                           silent=True,
                            on_done=lambda _r: self.update_booster_ui())
         self.run_quick(g["name"], lambda log, p: LB.launch(g, log), busy=btn, silent=True,
                        on_done=lambda r: self.toast(tr("lib.started", game=g["name"]) if isinstance(r, dict) and
@@ -737,6 +739,34 @@ class Main(QWidget):
                                     if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
 
+    PURGE_COOLDOWN_S = 300  # 7.3: не частіше
+    GAME_LOAD_S = 120       # 7.3: перші 2 хвилини гри — завантаження: кеш її файлів не чіпаємо
+
+    def _games_loading(self, games: list, procs) -> bool:
+        """7.3: чи вантажиться зараз гра (перші GAME_LOAD_S після появи її процесу). Чистильник пам'яті раніше
+        очищав standby кожні 4 с, поки вільної пам'яті мало, — а під час завантаження гри її мало завжди: кеш щойно
+        прочитаних файлів гри зникав знову й знову, і всі ігри вантажились довше. Тепер — не частіше ніж раз на
+        5 хвилин і не в перші 2 хвилини після запуску гри."""
+        now = time.monotonic()
+        names = self._game_names(games)
+        running = {(n or "").lower() for _, n in procs()} & names
+        seen = getattr(self, "_game_seen", {})
+        seen = {n: seen.get(n, now) for n in running}  # коли кожну з запущених ігор побачили вперше
+        self._game_seen = seen
+        return any(now - t < self.GAME_LOAD_S for t in seen.values())
+
+    def _game_names(self, games: list) -> set:
+        """7.3: усі відомі exe ігор — балансувальник не має приглушити саму гру. Раніше — лише «Мої ігри», тож гра,
+        запущена з «Бібліотеки» чи знайдена в Steam / Epic, отримувала нижчий пріоритет на весь сеанс."""
+        names = {ntpath.basename(g["path"]).lower() for g in games if g.get("path")}
+        names |= {str(n).lower() for n in (self.lib_boost or {}).get("names") or ()}
+        names |= {str(n).lower() for n in (F.CFG["game_exes"] or {}).get("names") or ()}
+        try:
+            names |= GP.library_exes()
+        except Exception as e:  # бібліотека не прочиталася — лишаються інші джерела
+            LOG.write(f"  balancer: {type(e).__name__}: {e}")
+        return names
+
     def show_window(self):
         self.showNormal()
         self.raise_()
@@ -928,34 +958,42 @@ class Main(QWidget):
             if game_on and not F.BOOSTER.active:
                 self.auto_boost = True
                 game = wanted[running[0]] if running[0] in mine else None
-                self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=game), silent=True,
+                self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=game, auto=True), silent=True,
                                on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_on"))))
             elif (not game_on and F.BOOSTER.active and self.auto_boost and not self.lib_boost
                   and not GP.MANAGER.holds_booster()):
                 self.auto_boost = False
                 self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
                                on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_off"))))
+        # 7.3: відкладені важкі дії режиму гри — коли гра вже завантажилась
+        if F.BOOSTER.active and F.BOOSTER.deferred_due() and not getattr(self, "_boost_deferring", False):
+            self._boost_deferring = True
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.finish_deferred(log), silent=True,
+                           on_done=lambda _r: setattr(self, "_boost_deferring", False))
         try:  # профілі ігор: гра з профілем запустилася чи закрилася
             self.gameprof_tick(procs=procs)
         except Exception as e:
             LOG.write(f"  gameprof: {type(e).__name__}: {e}")
         # фоновий чистильник пам'яті
         c = F.CFG["cleaner"]
+        games = F.CFG["games"] or []
         if c.get("enabled"):
             info = H.memory_lists()
-            if info["standby_mb"] >= c.get("standby_mb", 1024) and info["free_mb"] <= c.get("free_mb", 1024):
+            loading = self._games_loading(games, procs)
+            if (info["standby_mb"] >= c.get("standby_mb", 1024) and info["free_mb"] <= c.get("free_mb", 1024)
+                    and not loading and time.monotonic() - getattr(self, "_purged_at", -1e9) >= self.PURGE_COOLDOWN_S):
                 E.purge_standby()
                 self.purges += 1
+                self._purged_at = time.monotonic()
                 LOG.write(tr("mc.purged", mb=info["standby_mb"]))
             if self.pages.built("games"):
                 self.pages["games"].set_cleaner_status(info, self.purges)
-        games = F.CFG["games"] or []
         # ядра для ігор
         if self.hw and any(g.get("cores") for g in games):
             self.cores.tick(games, self.hw, LOG.write)
         # балансувальник фону на час гри
         if F.BOOSTER.active and F.CFG["booster"].get("balance"):
-            self.balancer.tick({ntpath.basename(g["path"]).lower() for g in games}, LOG.write)
+            self.balancer.tick(self._game_names(games), LOG.write, fg_pid=M.foreground_pid())
         elif self.balancer.lowered:
             self.balancer.restore_all(LOG.write)
         # частота екрана від живлення
@@ -1115,11 +1153,14 @@ class Main(QWidget):
         elif kind == "action":
             self.run_action(E.ACTION_BY_ID[val], btn)
         elif kind == "url":
-            import webbrowser
-            webbrowser.open(val)
+            # 7.3: знахідка могла прийти з settings.json — лише https і лише обробником користувача
+            if str(val).lower().startswith("https://"):
+                SF.open_external(val)
         elif kind == "settings":
+            if not str(val).lower().startswith("ms-settings:"):  # не шлях і не програма з settings.json
+                return
             if E.IS_WIN:
-                os.startfile(val)  # лише Windows
+                SF.open_external(val)
             else:
                 self.toast(tr("toast.preview_only"), "warn")
         elif kind == "page":
@@ -1491,8 +1532,7 @@ class Main(QWidget):
         # 6.17: дані з кешу (settings.json) адреси файлу не мають — download_job бере реліз з GitHub заново.
         # Сторінку в браузері відкриваємо лише тоді, коли свіжа перевірка не знайшла файлу для цього ПК.
         if not info.get("url") and info.get("kind") and E.IS_WIN:
-            import webbrowser
-            webbrowser.open(U.release_page(info.get("page")))
+            SF.open_external(U.release_page(info.get("page")))
             return
         new, cur = U.shown(info["version"]), U.shown(E.VERSION)
         text = tr("upd.ask_d", v=new, cur=cur) + ("\n\n" + tr("ch.ask_beta") if U.is_beta(info["version"]) else "")
@@ -1512,14 +1552,12 @@ class Main(QWidget):
         elif kind == "network" and not U.LAST_ERROR:
             if Ask.ask(self, tr("upd.net_fail_t"), tr("upd.net_fail_d", why=dlg.res.get("error") or "?"),
                        tr("fps.open_page")):
-                import webbrowser
-                webbrowser.open(info.get("page") or "")
+                SF.open_external(info.get("page") or "")
         elif dlg.res.get("error") or U.LAST_ERROR:
             # файл не пройшов перевірку (сума, підпис) — не запускаємо, пропонуємо сторінку релізу
             why = U.LAST_ERROR or dlg.res.get("error")
             if Ask.ask(self, tr("vf.fail_t"), tr("vf.fail_d", why=why), tr("fps.open_page")):
-                import webbrowser
-                webbrowser.open(info.get("page") or "")
+                SF.open_external(info.get("page") or "")
 
     def skip_update(self):
         """«Пізніше»: ховає банер і сповіщення про цю версію на добу (раніше — назавжди)."""
@@ -1671,7 +1709,7 @@ def maintenance_main() -> int:
     G.run_maintenance(lines.append)
     try:
         os.makedirs(E.DATA_DIR, exist_ok=True)
-        with open(os.path.join(E.DATA_DIR, "maintenance-last.txt"), "w", encoding="utf-8") as f:
+        with open(os.path.join(E.admin_dir("state"), "maintenance-last.txt"), "w", encoding="utf-8") as f:
             f.write(_t.strftime("%Y-%m-%d %H:%M") + "\n" + "\n".join(map(str, lines)) + "\n")
     except OSError:
         pass
@@ -1701,8 +1739,13 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(E.APP_NAME)
     app.setQuitOnLastWindowClosed(False)
-    if not L.acquire_instance(10.0 if "--restarted" in sys.argv else 0.0) and L.notify_running():
-        sys.exit(0)  # OptimaX уже працює — ми лише показали його вікно
+    if not L.acquire_instance(10.0 if "--restarted" in sys.argv else 0.0):
+        # OptimaX уже працює — показуємо його вікно. 7.3: і якщо він не відповідає, друга копія НЕ відкривається:
+        # два процеси з одним журналом відкату переписали б записи один одного
+        if not L.notify_running():
+            from PyQt6.QtWidgets import QMessageBox
+            QMessageBox.warning(None, E.APP_TITLE, tr("lc.busy"))
+        sys.exit(0)
     apply_theme(app)
     tray_start = "--tray" in sys.argv
     holder = {}

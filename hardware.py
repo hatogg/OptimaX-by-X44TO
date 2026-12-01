@@ -1104,15 +1104,215 @@ def msi_devices() -> list:
         msi = None if v is None else bool(v[1])
         if E.JOURNAL.has("msi:" + d["id"]) and not E.IS_WIN:
             msi = True
-        res.append(dict(d, msi=msi))
+        res.append(dict(d, msi=msi, irq=irq_state(d["id"])))
     order = {c: i for i, c in enumerate(MSI_CLASSES)}
     return sorted(res, key=lambda d: (order.get(d["cls"], 9), d["name"]))
+
+
+@E._serial  # 7.3: відкат і нове значення — одна зміна (між ними не вклиниться інша)
+def set_msi(dev: dict, on: bool, log) -> dict:
+    tid = "msi:" + dev["id"]
+    if E.JOURNAL.has(tid):  # спершу повертаємо початкове значення драйвера
+        E.undo_ids([tid], log)
+        if E.JOURNAL.has(tid):  # відкат не вдався — нове значення поверх не пишемо
+            return {"ok": 0, "partial": 1}
+        v = E.reg_get(E.msi_key(dev["id"]), "MSISupported")
+        if bool(v and v[1]) == on:
+            return {"ok": 1, "reboot": True}
+    return E.apply_tweaks([msi_tweak(dev, on)], log, header=False)
 
 
 def msi_tweak(dev: dict, on: bool) -> E.Tweak:
     t = E.Tweak("msi:" + dev["id"], "msi", [E.R(E.msi_key(dev["id"]), "MSISupported", 1 if on else 0)], reboot=True)
     t._title = f"MSI Mode: {dev['name']}"
     return t
+
+
+# ───────────────────────── прив'язка переривань до ядра ─────────────────────────
+# 7.3: Interrupt Affinity Policy — той самий механізм, що в Microsoft Interrupt Affinity Policy Tool. Драйвер
+# пристрою (відеокарти, мережі, звуку) обслуговує свої переривання й DPC на вибраному ядрі, а не там, де вирішить
+# Windows. Користь не гарантована — тому лише вручну, не в профілях, і з порадою виміряти тестом затримки.
+AFF_SUB = r"Device Parameters\Interrupt Management\Affinity Policy"
+IRQ_SPECIFIED = 4  # IrqPolicySpecifiedProcessors
+DEMO_IRQ: dict = {}  # демо-режим: {id пристрою: [cpu]} — реєстру немає, стан тримаємо тут
+
+
+def affinity_key(instance_id: str) -> str:
+    return f"{E.ENUM_ROOT}\\{instance_id}\\{AFF_SUB}"
+
+
+def _demo_cores() -> list:
+    """-> [(клас ефективності, маска)] для демо-заліза."""
+    if E.DEMO == "old":
+        return [(0, 1), (0, 2)]
+    p, e = (4, 8) if E.DEMO == "laptop" else (8, 8)
+    cores = [(1, 3 << (2 * i)) for i in range(p)]
+    return cores + [(0, 1 << (2 * p + i)) for i in range(e)]
+
+
+def _cores() -> list:
+    if not E.IS_WIN:
+        return _demo_cores()
+    k32 = ctypes.windll.kernel32
+    size = ctypes.c_ulong(0)
+    k32.GetLogicalProcessorInformationEx(0, None, ctypes.byref(size))
+    buf = ctypes.create_string_buffer(size.value)
+    if not size.value or not k32.GetLogicalProcessorInformationEx(0, buf, ctypes.byref(size)):
+        return []
+    raw, off, cores = buf.raw, 0, []
+    while off < size.value:
+        sz = int.from_bytes(raw[off + 4:off + 8], "little")
+        if not sz:
+            break
+        if int.from_bytes(raw[off:off + 4], "little") == 0:  # RelationProcessorCore
+            group = int.from_bytes(raw[off + 40:off + 42], "little")
+            if group != 0:  # > 64 логічних процесорів: маска переривань відносна до групи — не беремося
+                return []
+            cores.append((raw[off + 9], int.from_bytes(raw[off + 32:off + 40], "little")))
+        off += sz
+    return cores
+
+
+def irq_cpus() -> list:
+    """Фізичні ядра, до яких можна прив'язати переривання: [{cpu, core, kind}].
+    cpu — перший логічний процесор ядра (без другого потоку SMT); kind — 'P', 'E' або '' (не гібрид)."""
+    try:
+        cores = sorted((c for c in _cores() if c[1]), key=lambda c: c[1] & -c[1])
+    except (OSError, ValueError, AttributeError):
+        return []
+    hybrid = len({e for e, _ in cores}) > 1
+    top = max((e for e, _ in cores), default=0)
+    return [dict(cpu=(m & -m).bit_length() - 1, core=i, kind=("P" if e == top else "E") if hybrid else "", mask=m)
+            for i, (e, m) in enumerate(cores)]
+
+
+def irq_recommended(cpus: list):
+    """Друге продуктивне ядро: ядро 0 і так обслуговує більшість переривань і служб Windows."""
+    good = [c for c in cpus if c["kind"] != "E"]
+    return good[1]["cpu"] if len(good) >= 2 else None
+
+
+def _hist_pct(hist: list, q: float) -> float:
+    """Перцентиль тривалості з гістограми [(кошик, кількість)] — верхня межа кошика (похибка до 10 %)."""
+    import latencytest as LT
+    total = sum(n for _, n in hist)
+    if not total:
+        return 0.0
+    need, acc = q * total, 0
+    for b, n in sorted(hist):
+        acc += n
+        if acc >= need:
+            return LT.FINE_STEP ** (b + 1)
+    return LT.FINE_STEP ** (max(b for b, _ in hist) + 1)
+
+
+def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int = 0) -> dict:
+    """7.3: вибір ядра для переривань відеокарти за виміром DPC/ISR (ETW, як LatencyMon).
+    Для кожного фізичного ядра (обидва потоки SMT разом; E-ядра не пропонуються; DPC/ISR самої відеокарти не
+    рахуються — вони переїдуть разом із нею):
+      share — середня частка часу ядра в DPC/ISR без подвійного рахунку вкладених, %, і її похибка (2 σ середнього
+              за посекундними замірами);
+      p99 / p999 — 99 % і 99.9 % викликів не довші за стільки мкс; max — найдовший.
+    Найкраще — з найменшою часткою, якщо різниця з наступним більша за похибку; якщо кілька ядер рівні в межах
+    похибки — з них те, де найдовші виклики (99.9 %) коротші.
+    -> {rank: [...] (вибране першим), confident, tie: [cpu], lost_pct}"""
+    by_cpu = {int(c["cpu"]): c for c in cores if isinstance(c, dict) and isinstance(c.get("cpu"), int)}
+    out = {"rank": [], "confident": False, "tie": [], "lost_pct": 0.0}
+    if not by_cpu or seconds <= 0:
+        return out
+    out["lost_pct"] = round(100.0 * lost / max(1, lost + events), 3) if lost else 0.0
+    rank = []
+    for c in cpus:
+        if c["kind"] == "E":
+            continue
+        rows = [by_cpu[i] for i in range(64) if c["mask"] >> i & 1 and i in by_cpu]
+        if any(isinstance(r.get("series"), list) for r in rows):
+            n = max(len(r.get("series") or []) for r in rows) or 1
+            series = [sum(float((r.get("series") or [])[i]) if i < len(r.get("series") or []) else 0.0
+                          for r in rows) for i in range(n)]
+            busy = sum(float(r.get("busy") or 0) for r in rows)
+            mean = busy / n
+            sd = (sum((x - mean) ** 2 for x in series) / (n - 1)) ** 0.5 if n > 1 else mean
+            err = 2 * sd / n ** 0.5
+        else:  # старий формат (без посекундних даних) — лише сума
+            mean, err = sum(float(r.get("sum") or 0) for r in rows) / seconds, 0.0
+        hist = {}
+        for r in rows:
+            for b, k in r.get("hist") or []:
+                hist[int(b)] = hist.get(int(b), 0) + int(k)
+        hp = sorted(hist.items())
+        mx = max((float(r.get("max") or 0) for r in rows), default=0.0)
+        cap = (lambda v: min(v, mx)) if mx > 0 else (lambda v: v)  # межа кошика не може бути більша за найдовший
+        rank.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], share=round(mean / 1e4, 4),
+                         err=round(err / 1e4, 4), p99=round(cap(_hist_pct(hp, 0.99)), 1),
+                         p999=round(cap(_hist_pct(hp, 0.999)), 1), max_us=mx,
+                         n=sum(int(r.get("n") or 0) for r in rows), mean_us=mean, err_us=err))
+    if not rank:
+        return out
+    rank.sort(key=lambda r: (r["mean_us"], r["p999"], r["cpu"]))
+    best = rank[0]
+    tie = [r for r in rank if r["mean_us"] - best["mean_us"] <= (best["err_us"] ** 2 + r["err_us"] ** 2) ** 0.5]
+    if len(tie) > 1:
+        pick = min(tie, key=lambda r: (r["p999"], r["max_us"], r["mean_us"], r["cpu"]))
+        rank.remove(pick)
+        rank.insert(0, pick)
+    for r in rank:
+        r.pop("mean_us")
+        r.pop("err_us")
+    out.update(rank=rank, confident=len(tie) == 1, tie=[r["cpu"] for r in tie])
+    return out
+
+
+def irq_state(dev_id: str):
+    """-> [логічні процесори], до яких прив'язано переривання, або None (вирішує Windows)."""
+    if not E.IS_WIN:
+        return DEMO_IRQ.get(dev_id)
+    key = affinity_key(dev_id)
+    pol, ov = E.reg_get(key, "DevicePolicy"), E.reg_get(key, "AssignmentSetOverride")
+    if not pol or pol[1] != IRQ_SPECIFIED or not ov:
+        return None
+    raw = ov[1]
+    mask = int.from_bytes(bytes(raw), "little") if isinstance(raw, (bytes, bytearray)) else int(raw or 0)
+    return [i for i in range(mask.bit_length()) if mask >> i & 1] or None
+
+
+def irq_tweak(dev: dict, cpu: int) -> E.Tweak:
+    if not 0 <= int(cpu) < 64:
+        raise ValueError(cpu)
+    key = affinity_key(dev["id"])
+    mask = (1 << cpu).to_bytes(8, "little")  # KAFFINITY x64
+    t = E.Tweak("irq:" + dev["id"], "msi", [E.R(key, "DevicePolicy", IRQ_SPECIFIED),
+                                             E.R(key, "AssignmentSetOverride", mask, "bin")], reboot=True, custom=True)
+    t._title = f"IRQ → CPU {cpu}: {dev['name']}"
+    return t
+
+
+def irq_auto_tweak(dev: dict) -> E.Tweak:
+    key = affinity_key(dev["id"])
+    t = E.Tweak("irq:" + dev["id"], "msi", [E.RD(key, "DevicePolicy"), E.RD(key, "AssignmentSetOverride")],
+                reboot=True, custom=True)
+    t._title = f"IRQ → Windows: {dev['name']}"
+    return t
+
+
+@E._serial  # відкат старої прив'язки й запис нової — одна зміна
+def set_irq(dev: dict, cpu, log) -> dict:
+    """Прив'язати переривання пристрою до логічного процесора cpu; None — повернути як було (через журнал)."""
+    tid = "irq:" + dev["id"]
+    if E.JOURNAL.has(tid):
+        E.undo_ids([tid], log)
+        if E.JOURNAL.has(tid):  # відкат не вдався — нову прив'язку поверх не пишемо
+            return {"ok": 0, "partial": 1}
+    DEMO_IRQ.pop(dev["id"], None)
+    if cpu is None:
+        if irq_state(dev["id"]) is None:
+            return {"ok": 1, "reboot": True}
+        # прив'язку поставила інша програма — прибираємо теж через журнал, щоб її можна було повернути
+        return E.apply_tweaks([irq_auto_tweak(dev)], log, header=False)
+    res = E.apply_tweaks([irq_tweak(dev, cpu)], log, header=False)
+    if not E.IS_WIN and E.JOURNAL.has(tid):
+        DEMO_IRQ[dev["id"]] = [cpu]
+    return res
 
 
 # ───────────────────────── батарея ─────────────────────────

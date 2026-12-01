@@ -39,7 +39,7 @@ $rescueLnk = Join-Path $menu ("OptimaX $dash Emergency rollback.lnk")
 # 1. silent install (English, so the shortcut name is predictable)
 $p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/LANG=en", "/LOG=`"$Out\install.log`"" -Wait -PassThru
 Check "installer exit code" ($p.ExitCode -eq 0) "($($p.ExitCode))"
-foreach ($f in "OptimaX.exe", "OptimaX-Rescue.cmd", "unins000.exe") {
+foreach ($f in "OptimaX.exe", "OptimaX-Rescue.cmd", "unins000.exe", "optimax-native.exe") {
     Check "installed $f" (Test-Path (Join-Path $app $f))
 }
 Check "Start menu: OptimaX" (Test-Path (Join-Path $menu "OptimaX.lnk"))
@@ -54,6 +54,7 @@ Check "language from installer" ($lang -eq "en") "$lang"
 $report = Join-Path $Out "selftest-installed.json"
 $p = Start-Process -FilePath (Join-Path $app "OptimaX.exe") -ArgumentList "--selftest=`"$report`"", "--selftest-ui" -Wait -PassThru
 $ok = $false
+$rep = $null
 $detail = "exit $($p.ExitCode)"
 if (Test-Path $report) {
     $rep = Get-Content $report -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -62,6 +63,11 @@ if (Test-Path $report) {
     if ($failed.Count) { $detail += "; " + ($failed -join "; ") }
 } else { $detail += "; no report" }
 Check "installed OptimaX.exe --selftest-ui" $ok $detail
+# 7.4: the installed optimax-native.exe passed its own self-test (not skipped) - the latency test runs on Rust
+$nat = if ($rep) { @($rep.checks | Where-Object { $_.name -eq "native" }) } else { @() }
+$natOk = ($nat.Count -eq 1) -and $nat[0].ok -and -not $nat[0].skipped
+$natDetail = if ($nat.Count) { "$($nat[0].skipped)$($nat[0].error) $($nat[0].info | ConvertTo-Json -Compress)" } else { "no native check" }
+Check "installed optimax-native.exe self-test" $natOk $natDetail
 
 # 3. rescue launcher runs unattended (nothing to roll back on a clean machine) and does not hang
 $p = Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "`"$app\OptimaX-Rescue.cmd`"", "/all" -Wait -PassThru -NoNewWindow

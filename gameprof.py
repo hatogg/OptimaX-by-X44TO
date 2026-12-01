@@ -124,6 +124,11 @@ def _library() -> dict:
     return out
 
 
+def library_exes() -> set:
+    """Імена exe всіх ігор бібліотеки (нижній регістр)."""
+    return {e for g in _library().values() for e in g.get("exes") or ()}
+
+
 def profiles() -> dict:
     raw = F.CFG[CFG_KEY]
     if not isinstance(raw, dict):
@@ -552,7 +557,7 @@ class Manager:
             skip = ["prio"] if any(PRIO_CLASS.get(a.get("want_prio")) for a in self.active.values()) else []
             if E.JOURNAL.has(POWER_ID):
                 skip.append("power")
-            F.BOOSTER.start(log, game=self.active[first]["main"] or None, skip=tuple(skip))
+            F.BOOSTER.start(log, game=self.active[first]["main"] or None, skip=tuple(skip), auto=True)
             self.booster_ours = F.BOOSTER.active
         elif not want and self.booster_ours:
             if F.BOOSTER.active:

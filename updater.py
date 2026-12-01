@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 
 import engine as E
+import secfs as SF
 import lifecycle as L
 from i18n import tr
 
@@ -620,7 +621,7 @@ def launch(path: str, kind: str) -> bool:
             subprocess.Popen([path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/UPDATE=1"],
                              creationflags=E.CREATE_NO_WINDOW)
         else:
-            os.startfile(os.path.dirname(path))  # портативна версія — показуємо завантажений файл
+            SF.open_external(os.path.dirname(path))  # портативна версія — показуємо завантажений файл
     except (V.VerifyError, OSError) as e:
         LAST_ERROR = str(e)
         return False

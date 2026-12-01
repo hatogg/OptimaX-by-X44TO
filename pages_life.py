@@ -141,7 +141,7 @@ class CrashCard:
 
     def open_dumps(self):
         if E.IS_WIN and not E.DRY_RUN and os.path.isdir(CL.DUMP_DIR):
-            os.startfile(CL.DUMP_DIR)  # лише Windows
+            SF.open_external(CL.DUMP_DIR)
 
 
 # ───────────────────────── «Чому зависає?» ─────────────────────────
@@ -246,7 +246,7 @@ class FreezeCard:
 
     def open_folder(self):
         if E.IS_WIN and not E.DRY_RUN and os.path.isdir(FZ.DIR):
-            os.startfile(FZ.DIR)  # лише Windows
+            SF.open_external(FZ.DIR)
 
     def open_etl(self, path: str):
         if E.IS_WIN and os.path.isfile(path):

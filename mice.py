@@ -1,0 +1,816 @@
+"""
+OptimaX — підключені миші: назва, виробник, поточні DPI й частота опитування. 7.4.
+
+Як визначаємо (лише читання, у миші нічого не змінюється):
+• Усі HID-пристрої Windows (SetupAPI) → колекції з UsagePage 0x01 / Usage 0x02 — це миші. Назва — рядок продукту
+  з самого пристрою (HidD_GetProductString), виробник — за кодом VID, інакше рядок виробника.
+• Миші Logitech говорять протоколом HID++ 2.0 (публічний протокол Logitech; ту саму розмітку описують Solaar
+  і libratbag) через окрему службову колекцію (UsagePage 0xFF00 / 0xFF43). Ми надсилаємо лише запити «прочитати»:
+  IRoot.getFeature, DeviceName (0x0005), AdjustableDPI.getSensorDpi (0x2201), ReportRate.getReportRate (0x8060).
+  Відповідь з помилкою чи тиша — поле лишається порожнім, а не вигаданим.
+• Інші миші: DPI пристрій без фірмового протоколу не повідомляє — «—»; частоту можна виміряти тестом Raw Input
+  (розділ «Частота опитування»), і тоді вона показується як «виміряно».
+Зміна DPI й частоти (7.4) — лише через журнал відкату (change_tweak → E.apply_tweaks): спершу знімок того, що є
+(режим профілю, DPI, частота), потім зміна. Миша з профілем у собі (onboard) переводиться в режим «від програми»
+(host) — збережений у ній профіль не переписується, і «повернути» просто вмикає його назад.
+"""
+from __future__ import annotations
+
+import ctypes
+import re
+import time
+
+import engine as E
+
+# коди виробників USB (VID), у яких ми певні; решта — рядок виробника з самого пристрою
+VENDORS = {0x046D: "Logitech", 0x1532: "Razer", 0x1038: "SteelSeries", 0x1B1C: "Corsair", 0x0951: "HyperX",
+           0x03F0: "HP", 0x045E: "Microsoft", 0x413C: "Dell", 0x17EF: "Lenovo", 0x0B05: "ASUS", 0x1E7D: "ROCCAT",
+           0x2516: "Cooler Master", 0x0458: "Genius", 0x24AE: "Rapoo", 0x046A: "Cherry", 0x258A: "SinoWealth",
+           0x093A: "PixArt"}
+LOGITECH = 0x046D
+HIDPP_PAGES = (0xFF00, 0xFF43)
+REPORT_SHORT, REPORT_LONG = 0x10, 0x11
+LONG_LEN = 20
+SW_ID = 0x0A  # «хто питає» в HID++: відповідь із тим самим номером — наша
+WIRED = 0xFF  # індекс пристрою, підключеного кабелем; через приймач — 1…6
+F_ROOT, F_NAME, F_DPI, F_RATE, F_ONBOARD = 0x0000, 0x0005, 0x2201, 0x8060, 0x8100
+ONBOARD, HOST = 1, 2  # OnboardProfiles: профіль із пам'яті миші / налаштування від програми
+DPI_MIN, DPI_MAX = 50, 64000
+TIMEOUT = 0.25  # с на одну відповідь HID++
+MAX_NAME = 64
+POINTER_TYPES = (3, 4, 5)  # HID++ DeviceName.getDeviceType: миша, тачпад, трекбол
+KEYBOARD_TYPES = (0, 2)  # клавіатура, цифровий блок
+KEYBOARD_NAME = re.compile(r"keyboard|keypad|клавіат|клавиат|\bkb\b", re.I)
+
+
+class HidppError(Exception):
+    pass
+
+
+# ───────────────────────── HID++ 2.0 (поверх будь-якого транспорту) ─────────────────────────
+class Hidpp:
+    """Запити HID++ 2.0 «прочитати». transport: write(bytes) і read(timeout) -> bytes | None."""
+
+    def __init__(self, transport, index: int = WIRED):
+        self.t = transport
+        self.index = index
+        self.features: dict = {}
+
+    def call(self, feat_idx: int, fn: int, params: bytes = b"") -> bytes:
+        req = bytes([REPORT_LONG, self.index, feat_idx, (fn << 4) | SW_ID]) + params
+        self.t.write(req.ljust(LONG_LEN, b"\x00")[:LONG_LEN])
+        end = time.monotonic() + TIMEOUT
+        while True:
+            left = end - time.monotonic()
+            if left <= 0:
+                raise HidppError("timeout")
+            r = self.t.read(left)
+            if not r or len(r) < 4 or r[0] not in (REPORT_SHORT, REPORT_LONG) or r[1] != self.index:
+                continue  # чужі звіти й сповіщення
+            if r[2] == 0xFF and len(r) >= 6 and r[3] == feat_idx and r[4] == req[3]:
+                raise HidppError(f"error {r[5]}")  # HID++ 2.0: помилка функції
+            if r[2] == 0x8F and len(r) >= 6 and r[3] == feat_idx:
+                raise HidppError(f"hid++1 error {r[5]}")  # пристрій говорить лише HID++ 1.0 (або індекс порожній)
+            if r[2] == feat_idx and r[3] == req[3]:
+                return bytes(r[4:])
+
+    def feature(self, fid: int) -> int:
+        """Індекс функції в цьому пристрої (0 — немає)."""
+        if fid not in self.features:
+            r = self.call(0, 0, bytes([fid >> 8, fid & 0xFF]))
+            self.features[fid] = r[0] if r else 0
+        return self.features[fid]
+
+    def name(self) -> str:
+        idx = self.feature(F_NAME)
+        if not idx:
+            return ""
+        n = min(self.call(idx, 0)[0], MAX_NAME)
+        out = b""
+        while len(out) < n:
+            chunk = self.call(idx, 1, bytes([len(out)]))
+            if not chunk:
+                break
+            out += chunk[:n - len(out)]
+        return out.split(b"\x00", 1)[0].decode("utf-8", "replace").strip()
+
+    def device_type(self):
+        """DeviceName.getDeviceType: 0 клавіатура, 3 миша, 4 тачпад, 5 трекбол, … (None — не повідомляє)."""
+        idx = self.feature(F_NAME)
+        return self.call(idx, 2)[0] if idx else None
+
+    def dpi(self):
+        idx = self.feature(F_DPI)
+        if not idx:
+            return None
+        r = self.call(idx, 2, b"\x00")  # getSensorDpi(сенсор 0) -> [сенсор, dpi hi, dpi lo, типове hi, lo]
+        v = (r[1] << 8) | r[2] if len(r) >= 3 else 0
+        return v if 50 <= v <= 64000 else None
+
+    def rate_hz(self):
+        ms = self.rate_ms()
+        return 1000 // ms if ms else None
+
+    def rate_ms(self):
+        idx = self.feature(F_RATE)
+        if not idx:
+            return None
+        ms = self.call(idx, 1)[0]  # getReportRate -> мс між звітами
+        return ms if 1 <= ms <= 8 else None
+
+    # ── 7.4: що можна поставити й запис ──
+    def dpi_list(self) -> list:
+        """getSensorDpiList: значення або діапазони «від, 0xE000|крок, до». -> [(від, до, крок)]."""
+        idx = self.feature(F_DPI)
+        if not idx:
+            return []
+        r = self.call(idx, 1, b"\x00")[1:]
+        vals = [(r[i] << 8) | r[i + 1] for i in range(0, len(r) - 1, 2)]
+        out, prev, i = [], None, 0
+        while i < len(vals) and vals[i]:
+            v = vals[i]
+            if v >> 13 == 0b111 and prev is not None and i + 1 < len(vals) and vals[i + 1]:
+                step, hi = v & 0x1FFF, vals[i + 1]
+                out[-1] = (prev, hi, max(step, 1))
+                prev, i = hi, i + 2
+                continue
+            out.append((v, v, 1))
+            prev, i = v, i + 1
+        return [x for x in out if DPI_MIN <= x[0] <= x[1] <= DPI_MAX]
+
+    def rates_ms(self) -> list:
+        """getReportRateList: біт n — підтримується (n+1) мс."""
+        idx = self.feature(F_RATE)
+        if not idx:
+            return []
+        mask = self.call(idx, 0)[0]
+        return [n + 1 for n in range(8) if mask >> n & 1]
+
+    def mode(self):
+        idx = self.feature(F_ONBOARD)
+        if not idx:
+            return None
+        m = self.call(idx, 2)[0]  # getOnboardMode
+        return m if m in (ONBOARD, HOST) else None
+
+    def set_mode(self, m: int) -> None:
+        idx = self.feature(F_ONBOARD)
+        if idx:
+            self.call(idx, 1, bytes([m]))  # setOnboardMode
+
+    def set_dpi(self, v: int) -> None:
+        idx = self.feature(F_DPI)
+        if not idx:
+            raise HidppError("no AdjustableDPI")
+        self.call(idx, 3, bytes([0, v >> 8, v & 0xFF]))  # setSensorDpi(сенсор 0)
+
+    def set_rate_ms(self, ms: int) -> None:
+        idx = self.feature(F_RATE)
+        if not idx:
+            raise HidppError("no ReportRate")
+        self.call(idx, 2, bytes([ms]))  # setReportRate
+
+
+def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
+    """Перший індекс, що відповів назвою: {"name", "dpi", "hz"}; поля, яких пристрій не дав, — None. Нічого — {}."""
+    for index in indexes:
+        h = Hidpp(transport, index)
+        try:
+            name = h.name()
+        except HidppError:
+            continue
+        if not name:
+            continue
+        out = {"name": name, "dpi": None, "hz": None, "index": index, "type": None, "mode": None, "dpis": [],
+               "rates": []}
+        for key, fn in (("type", h.device_type), ("dpi", h.dpi), ("hz", h.rate_hz), ("mode", h.mode),
+                        ("dpis", h.dpi_list), ("rates", lambda: sorted(1000 // m for m in h.rates_ms()))):
+            try:
+                out[key] = fn()
+            except (HidppError, IndexError):
+                pass
+        return out
+    return {}
+
+
+# ───────────────────────── Windows HID ─────────────────────────
+GUID_HID = "{4D1E55B2-F16F-11CF-88CB-001111000030}"
+
+
+def _win():
+    from ctypes import wintypes as W
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", W.DWORD), ("Data2", W.WORD), ("Data3", W.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+    class SP_DEVICE_INTERFACE_DATA(ctypes.Structure):
+        _fields_ = [("cbSize", W.DWORD), ("InterfaceClassGuid", GUID), ("Flags", W.DWORD),
+                    ("Reserved", ctypes.c_size_t)]
+
+    class HIDD_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [("Size", W.ULONG), ("VendorID", W.USHORT), ("ProductID", W.USHORT), ("VersionNumber", W.USHORT)]
+
+    class HIDP_CAPS(ctypes.Structure):
+        _fields_ = [("Usage", W.USHORT), ("UsagePage", W.USHORT), ("InputReportByteLength", W.USHORT),
+                    ("OutputReportByteLength", W.USHORT), ("FeatureReportByteLength", W.USHORT),
+                    ("Reserved", W.USHORT * 17), ("Counts", W.USHORT * 10)]
+
+    class OVERLAPPED(ctypes.Structure):
+        _fields_ = [("Internal", ctypes.c_size_t), ("InternalHigh", ctypes.c_size_t), ("Offset", W.DWORD),
+                    ("OffsetHigh", W.DWORD), ("hEvent", W.HANDLE)]
+
+    sa = ctypes.WinDLL("setupapi", use_last_error=True)
+    hid = ctypes.WinDLL("hid", use_last_error=True)
+    k = ctypes.WinDLL("kernel32", use_last_error=True)
+    sa.SetupDiGetClassDevsW.restype = W.HANDLE
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(GUID), W.LPCWSTR, W.HWND, W.DWORD]
+    sa.SetupDiEnumDeviceInterfaces.argtypes = [W.HANDLE, ctypes.c_void_p, ctypes.POINTER(GUID), W.DWORD,
+                                               ctypes.POINTER(SP_DEVICE_INTERFACE_DATA)]
+    sa.SetupDiGetDeviceInterfaceDetailW.argtypes = [W.HANDLE, ctypes.POINTER(SP_DEVICE_INTERFACE_DATA), ctypes.c_void_p,
+                                                    W.DWORD, ctypes.POINTER(W.DWORD), ctypes.c_void_p]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [W.HANDLE]
+    k.CreateFileW.restype = W.HANDLE
+    k.CreateFileW.argtypes = [W.LPCWSTR, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD, W.DWORD, W.HANDLE]
+    k.CloseHandle.argtypes = [W.HANDLE]
+    k.CreateEventW.restype = W.HANDLE
+    k.CreateEventW.argtypes = [ctypes.c_void_p, W.BOOL, W.BOOL, W.LPCWSTR]
+    k.WriteFile.argtypes = [W.HANDLE, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD), ctypes.POINTER(OVERLAPPED)]
+    k.ReadFile.argtypes = [W.HANDLE, ctypes.c_void_p, W.DWORD, ctypes.POINTER(W.DWORD), ctypes.POINTER(OVERLAPPED)]
+    k.GetOverlappedResult.argtypes = [W.HANDLE, ctypes.POINTER(OVERLAPPED), ctypes.POINTER(W.DWORD), W.BOOL]
+    k.WaitForSingleObject.argtypes = [W.HANDLE, W.DWORD]
+    k.CancelIo.argtypes = [W.HANDLE]
+    k.ResetEvent.argtypes = [W.HANDLE]
+    hid.HidD_GetAttributes.argtypes = [W.HANDLE, ctypes.POINTER(HIDD_ATTRIBUTES)]
+    hid.HidD_GetProductString.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
+    hid.HidD_GetManufacturerString.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
+    hid.HidD_GetPreparsedData.argtypes = [W.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
+    hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
+    hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
+    g = GUID()
+    ctypes.oledll.ole32.CLSIDFromString(GUID_HID, ctypes.byref(g))
+    return dict(W=W, GUID=GUID, IFD=SP_DEVICE_INTERFACE_DATA, ATTR=HIDD_ATTRIBUTES, CAPS=HIDP_CAPS, OV=OVERLAPPED,
+                sa=sa, hid=hid, k=k, guid=g)
+
+
+INVALID = ctypes.c_void_p(-1).value
+GENERIC_RW = 0x80000000 | 0x40000000
+SHARE_RW = 0x1 | 0x2
+OPEN_EXISTING = 3
+FILE_FLAG_OVERLAPPED = 0x40000000
+ERROR_IO_PENDING = 997
+WAIT_OBJECT_0 = 0
+
+
+def _paths(api) -> list:
+    sa, W = api["sa"], api["W"]
+    info = sa.SetupDiGetClassDevsW(ctypes.byref(api["guid"]), None, None, 0x2 | 0x10)  # PRESENT | DEVICEINTERFACE
+    if not info or info == INVALID:
+        return []
+    out = []
+    try:
+        i = 0
+        while True:
+            d = api["IFD"]()
+            d.cbSize = ctypes.sizeof(d)
+            if not sa.SetupDiEnumDeviceInterfaces(info, None, ctypes.byref(api["guid"]), i, ctypes.byref(d)):
+                break
+            i += 1
+            need = W.DWORD(0)
+            sa.SetupDiGetDeviceInterfaceDetailW(info, ctypes.byref(d), None, 0, ctypes.byref(need), None)
+            if not need.value:
+                continue
+            buf = ctypes.create_string_buffer(need.value)
+            ctypes.c_uint32.from_buffer(buf).value = 8 if ctypes.sizeof(ctypes.c_void_p) == 8 else 6  # cbSize
+            if sa.SetupDiGetDeviceInterfaceDetailW(info, ctypes.byref(d), buf, need.value, None, None):
+                out.append(ctypes.wstring_at(ctypes.addressof(buf) + 4))
+            if i > 512:
+                break
+    finally:
+        sa.SetupDiDestroyDeviceInfoList(info)
+    return out
+
+
+def _open(api, path: str, access: int = 0, overlapped: bool = False):
+    h = api["k"].CreateFileW(path, access, SHARE_RW, None, OPEN_EXISTING, FILE_FLAG_OVERLAPPED if overlapped else 0,
+                             None)
+    return None if not h or h == INVALID else h
+
+
+def _info(api, h) -> dict:
+    hid, W = api["hid"], api["W"]
+    a = api["ATTR"]()
+    a.Size = ctypes.sizeof(a)
+    if not hid.HidD_GetAttributes(h, ctypes.byref(a)):
+        return {}
+    caps = api["CAPS"]()
+    pp = ctypes.c_void_p()
+    if hid.HidD_GetPreparsedData(h, ctypes.byref(pp)):
+        try:
+            hid.HidP_GetCaps(pp, ctypes.byref(caps))
+        finally:
+            hid.HidD_FreePreparsedData(pp)
+
+    def s(fn) -> str:
+        buf = ctypes.create_unicode_buffer(128)
+        return buf.value.strip() if fn(h, buf, ctypes.sizeof(buf)) else ""
+    return dict(vid=a.VendorID, pid=a.ProductID, page=caps.UsagePage, usage=caps.Usage,
+                out_len=caps.OutputReportByteLength, product=s(hid.HidD_GetProductString),
+                maker=s(hid.HidD_GetManufacturerString))
+
+
+class WinTransport:
+    """Службова колекція HID++ на Windows: запис і читання з тайм-аутом (overlapped I/O)."""
+
+    def __init__(self, api, h):
+        self.api, self.h = api, h
+        self.ev = api["k"].CreateEventW(None, True, False, None)
+
+    def _io(self, fn, buf, n: int, timeout: float) -> int:
+        k, W = self.api["k"], self.api["W"]
+        ov = self.api["OV"]()
+        k.ResetEvent(self.ev)
+        ov.hEvent = self.ev
+        got = W.DWORD(0)
+        if not fn(self.h, buf, n, None, ctypes.byref(ov)):
+            if ctypes.get_last_error() != ERROR_IO_PENDING:
+                return -1
+            if k.WaitForSingleObject(self.ev, max(1, int(timeout * 1000))) != WAIT_OBJECT_0:
+                k.CancelIo(self.h)
+                k.GetOverlappedResult(self.h, ctypes.byref(ov), ctypes.byref(got), True)
+                return -1
+        if not k.GetOverlappedResult(self.h, ctypes.byref(ov), ctypes.byref(got), False):
+            return -1
+        return got.value
+
+    def write(self, data: bytes) -> None:
+        buf = ctypes.create_string_buffer(data, len(data))
+        if self._io(self.api["k"].WriteFile, buf, len(data), 0.5) != len(data):
+            raise HidppError("write failed")
+
+    def read(self, timeout: float):
+        buf = ctypes.create_string_buffer(64)
+        n = self._io(self.api["k"].ReadFile, buf, 64, timeout)
+        return buf.raw[:n] if n > 0 else None
+
+    def close(self) -> None:
+        self.api["k"].CloseHandle(self.ev)
+        self.api["k"].CloseHandle(self.h)
+
+
+def _device_key(path: str) -> str:
+    """Один фізичний пристрій — кілька колекцій (mi_00 миша, mi_01 службова…) з різними шляхами: об'єднуємо за
+    VID/PID (дві однакові миші одночасно — рідкість, тоді вони покажуться однією карткою)."""
+    m = re.search(r"vid_([0-9a-f]{4})&pid_([0-9a-f]{4})", path.lower())
+    return f"{m.group(1)}:{m.group(2)}" if m else path.lower()
+
+
+def vendor_name(vid: int, maker: str = "") -> str:
+    return VENDORS.get(vid) or (maker or "").strip() or f"VID {vid:04X}"
+
+
+def _scan_windows() -> dict:
+    api = _win()
+    devs: dict = {}
+    for path in _paths(api):
+        h = _open(api, path)
+        if not h:
+            continue
+        try:
+            inf = _info(api, h)
+        finally:
+            api["k"].CloseHandle(h)
+        if not inf:
+            continue
+        key = _device_key(path)
+        d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], cols=[], name="", maker="",
+                                      hidpp=[], dpi=None, hz=None, source=""))
+        d["cols"].append((_interface(path), inf["page"], inf["usage"]))
+        d["name"] = d["name"] or inf["product"]
+        d["maker"] = d["maker"] or inf["maker"]
+        if inf["vid"] == LOGITECH and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN:
+            d["hidpp"].append(path)
+    out = {"mice": [], "keyboards": []}
+    for d in devs.values():
+        if not any(page == 0x01 and usage in (0x02, 0x06) for _mi, page, usage in d["cols"]):
+            continue
+        kind = None
+        for path in d.pop("hidpp"):
+            h = _open(api, path, GENERIC_RW, overlapped=True)
+            if not h:
+                continue
+            t = WinTransport(api, h)
+            try:
+                r = read_hidpp(t)
+            finally:
+                t.close()
+            if r:
+                d.update(name=r["name"] or d["name"], dpi=r["dpi"], hz=r["hz"], source="hidpp", index=r["index"],
+                         mode=r["mode"], dpis=r["dpis"], rates=r["rates"])
+                kind = r.get("type")
+                break
+        d.pop("hidpp", None)
+        what = classify(d["cols"], d["name"], kind)
+        if what == "mouse":
+            out["mice"].append(_finish(d))
+        elif what == "keyboard":
+            out["keyboards"].append(_finish(dict(d, dpi=None), "keyboard"))
+    try:
+        out["keyboards"] += _ps2_keyboards()
+    except OSError:
+        pass
+    return out
+
+
+def _interface(path: str):
+    m = re.search(r"&mi_([0-9a-f]{2})", path.lower())
+    return int(m.group(1), 16) if m else -1
+
+
+def is_mouse(cols, name: str = "", hidpp_type=None) -> bool:
+    """Чи це миша, а не клавіатура з «мишачою» колекцією для макросів (і навпаки: ігрові миші мають колекцію
+    клавіатури для макрокнопок). Logitech сама каже тип через HID++; інакше вирішує перший інтерфейс пристрою —
+    у мишей це колекція миші, у клавіатур — клавіатури — і назва."""
+    if hidpp_type is not None:
+        return hidpp_type in POINTER_TYPES
+    if not any(page == 0x01 and usage == 0x02 for _mi, page, usage in cols):
+        return False
+    if KEYBOARD_NAME.search(name or ""):
+        return False
+    first = min(mi for mi, _p, _u in cols)
+    head = {(page, usage) for mi, page, usage in cols if mi == first}
+    return not ((0x01, 0x06) in head and (0x01, 0x02) not in head)
+
+
+def classify(cols, name: str = "", hidpp_type=None):
+    """"mouse", "keyboard" чи None (ні те, ні інше: геймпад, гарнітура, приймач без пристрою…)."""
+    if hidpp_type is not None:
+        return "mouse" if hidpp_type in POINTER_TYPES else "keyboard" if hidpp_type in KEYBOARD_TYPES else None
+    if is_mouse(cols, name):
+        return "mouse"
+    return "keyboard" if any(page == 0x01 and usage == 0x06 for _mi, page, usage in cols) else None
+
+
+def _finish(d: dict, kind: str = "mouse") -> dict:
+    default = "USB mouse" if kind == "mouse" else "USB keyboard"
+    name = re.sub(r"\s+", " ", d.get("name") or "").strip() or default
+    vendor = d.get("vendor") or vendor_name(d.get("vid") or 0, d.get("maker", ""))
+    return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
+                dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb",
+                index=d.get("index"), mode=d.get("mode"), dpis=list(d.get("dpis") or []),
+                rates=sorted(d.get("rates") or []))
+
+
+# ───────────────────────── клавіатури не з USB (вбудовані PS/2 ноутбуків) ─────────────────────────
+GUID_KEYBOARD_CLASS = "{4D36E96B-E325-11CE-BFC1-08002BE10318}"
+SPDRP_DEVICEDESC, SPDRP_HARDWAREID, SPDRP_MFG = 0, 1, 11
+
+
+def _ps2_keyboards() -> list:
+    """Клавіатури класу Keyboard, що не є HID (їх уже видно вище): вбудовані PS/2 ноутбуків. Віддалений стіл
+    (RDP) і програмні (ROOT\\…) — не фізичні клавіатури, пропускаємо."""
+    from ctypes import wintypes as W
+
+    class GUID(ctypes.Structure):
+        _fields_ = [("Data1", W.DWORD), ("Data2", W.WORD), ("Data3", W.WORD), ("Data4", ctypes.c_ubyte * 8)]
+
+    class SP_DEVINFO_DATA(ctypes.Structure):
+        _fields_ = [("cbSize", W.DWORD), ("ClassGuid", GUID), ("DevInst", W.DWORD), ("Reserved", ctypes.c_size_t)]
+
+    sa = ctypes.WinDLL("setupapi", use_last_error=True)
+    sa.SetupDiGetClassDevsW.restype = W.HANDLE
+    sa.SetupDiGetClassDevsW.argtypes = [ctypes.POINTER(GUID), W.LPCWSTR, W.HWND, W.DWORD]
+    sa.SetupDiEnumDeviceInfo.argtypes = [W.HANDLE, W.DWORD, ctypes.POINTER(SP_DEVINFO_DATA)]
+    sa.SetupDiGetDeviceRegistryPropertyW.argtypes = [W.HANDLE, ctypes.POINTER(SP_DEVINFO_DATA), W.DWORD,
+                                                     ctypes.c_void_p, ctypes.c_void_p, W.DWORD, ctypes.c_void_p]
+    sa.SetupDiDestroyDeviceInfoList.argtypes = [W.HANDLE]
+    g = GUID()
+    ctypes.oledll.ole32.CLSIDFromString(GUID_KEYBOARD_CLASS, ctypes.byref(g))
+    info = sa.SetupDiGetClassDevsW(ctypes.byref(g), None, None, 0x2)  # DIGCF_PRESENT
+    if not info or info == INVALID:
+        return []
+    out = []
+    try:
+        for i in range(64):
+            d = SP_DEVINFO_DATA()
+            d.cbSize = ctypes.sizeof(d)
+            if not sa.SetupDiEnumDeviceInfo(info, i, ctypes.byref(d)):
+                break
+
+            def prop(code: int) -> list:
+                buf = ctypes.create_unicode_buffer(1024)
+                if not sa.SetupDiGetDeviceRegistryPropertyW(info, ctypes.byref(d), code, None, buf,
+                                                            ctypes.sizeof(buf), None):
+                    return []
+                return [x for x in ctypes.wstring_at(ctypes.addressof(buf), 1024).split("\x00") if x]
+            ids = [x.upper() for x in prop(SPDRP_HARDWAREID)]
+            if not ids or any(x.startswith(("HID\\", "ROOT\\")) or "RDP" in x or "TS_KBD" in x for x in ids):
+                continue
+            desc = (prop(SPDRP_DEVICEDESC) or [""])[0]
+            mfg = (prop(SPDRP_MFG) or [""])[0]
+            out.append(_finish(dict(key=f"ps2:{ids[0].lower()}", name=desc, vendor=mfg.strip("()") or "PS/2",
+                                    source="ps2", bus="ps2"), "keyboard"))
+    finally:
+        sa.SetupDiDestroyDeviceInfoList(info)
+    return out
+
+
+def _scan_demo() -> dict:
+    """Звичайний набір: одна миша й одна клавіатура; PS/2 — лише на демо-ноутбуці (dedupe)."""
+    st = DEMO_STATE
+    return {"mice": [_finish(dict(key="046d:c092", vid=0x046D, pid=0xC092, name="G102 LIGHTSYNC Gaming Mouse",
+                                  dpi=st["dpi"], hz=1000 // st["ms"], source="hidpp", index=WIRED, mode=st["mode"],
+                                  dpis=[(200, 8000, 50)], rates=[125, 250, 500, 1000]))],
+            "keyboards": [_finish(dict(key="1038:1622", vid=0x1038, pid=0x1622, name="Apex 3 TKL"), "keyboard"),
+                          _finish(dict(key="ps2:acpi\\ven_msft&dev_0001", name="Standard PS/2 Keyboard",
+                                       vendor="Standard keyboards", source="ps2", bus="ps2"), "keyboard")]}
+
+
+def has_battery() -> bool:
+    """Ноутбук (чи інший пристрій з батареєю): лише тоді вбудована PS/2-клавіатура справжня."""
+    if not E.IS_WIN:
+        return False
+
+    class SPS(ctypes.Structure):
+        _fields_ = [("ACLineStatus", ctypes.c_ubyte), ("BatteryFlag", ctypes.c_ubyte),
+                    ("BatteryLifePercent", ctypes.c_ubyte), ("SystemStatusFlag", ctypes.c_ubyte),
+                    ("BatteryLifeTime", ctypes.c_ulong), ("BatteryFullLifeTime", ctypes.c_ulong)]
+    st = SPS()
+    try:
+        if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(st)):
+            return False
+    except (AttributeError, OSError):
+        return False
+    return st.BatteryFlag not in (128, 255)  # 128 — батареї немає, 255 — невідомо
+
+
+def _norm(name: str) -> str:
+    return re.sub(r"[^0-9a-zа-яіїєґ]+", "", (name or "").lower())
+
+
+def dedupe(res: dict, laptop: bool) -> dict:
+    """Один пристрій — одна картка.
+    • «Стандартна клавіатура PS/2» на настільних ПК — зазвичай примара: BIOS повідомляє Windows про роз'єм PS/2,
+      навіть коли там нічого немає. Показуємо її лише на ноутбуці або коли інших клавіатур немає зовсім.
+    • Два записи з однаковою назвою й виробником (той самий пристрій через кабель і приймач, кілька інтерфейсів із
+      різними кодами) — один: лишаємо той, де більше даних (HID++)."""
+    out = {}
+    for kind, items in res.items():
+        seen, keep = {}, []
+        for d in sorted(items, key=lambda m: m["source"] != "hidpp"):
+            k = (_norm(d["name"]), _norm(d["vendor"]))
+            if k in seen:
+                continue
+            seen[k] = d
+            keep.append(d)
+        if kind == "keyboards":
+            usb = [d for d in keep if d.get("bus") != "ps2"]
+            if usb and not laptop:
+                keep = usb
+            elif sum(1 for d in keep if d.get("bus") == "ps2") > 1:  # кілька PS/2 — лише перша
+                first = next(d for d in keep if d.get("bus") == "ps2")
+                keep = [d for d in keep if d.get("bus") != "ps2" or d is first]
+        out[kind] = keep
+    return out
+
+
+# ───────────────────────── 7.4: зміна DPI й частоти (лише через журнал) ─────────────────────────
+DEMO_STATE = {"mode": ONBOARD, "dpi": 800, "ms": 1}  # демо-миша поза Windows (в пам'яті, нічого не змінюється)
+_KEY_RE = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
+
+
+class _DemoDev:
+    """Hidpp-подібна демо-миша для режиму без Windows: ті самі виклики, стан у DEMO_STATE."""
+
+    def mode(self):
+        return DEMO_STATE["mode"]
+
+    def set_mode(self, m):
+        DEMO_STATE["mode"] = m
+        if m == ONBOARD:  # профіль із пам'яті миші
+            DEMO_STATE.update(dpi=800, ms=1)
+
+    def dpi(self):
+        return DEMO_STATE["dpi"]
+
+    def set_dpi(self, v):
+        DEMO_STATE["dpi"] = v
+
+    def rate_ms(self):
+        return DEMO_STATE["ms"]
+
+    def set_rate_ms(self, ms):
+        DEMO_STATE["ms"] = ms
+
+
+class _Opened:
+    """with open_device(vid, pid, index) as h: … — службова колекція HID++ цієї миші (Windows) або демо-миша."""
+
+    def __init__(self, vid: int, pid: int, index: int):
+        self.vid, self.pid, self.index = vid, pid, index
+        self.t = None
+
+    def __enter__(self):
+        if not E.IS_WIN:
+            return _DemoDev()
+        api = _win()
+        want = f"{self.vid:04x}:{self.pid:04x}"
+        for path in _paths(api):
+            if _device_key(path) != want:
+                continue
+            h = _open(api, path)
+            if not h:
+                continue
+            try:
+                inf = _info(api, h)
+            finally:
+                api["k"].CloseHandle(h)
+            if not (inf and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN):
+                continue
+            h = _open(api, path, GENERIC_RW, overlapped=True)
+            if not h:
+                continue
+            self.t = WinTransport(api, h)
+            dev = Hidpp(self.t, self.index)
+            try:
+                if dev.name():
+                    return dev
+            except HidppError:
+                pass
+            self.t.close()
+            self.t = None
+        raise HidppError("not connected")
+
+    def __exit__(self, *_a):
+        if self.t is not None:
+            self.t.close()
+        return False
+
+
+def open_device(vid: int, pid: int, index: int = WIRED):
+    return _Opened(vid, pid, index)
+
+
+def tweak_id(m: dict) -> str:
+    return f"mouse_{m['vid']:04x}{m['pid']:04x}"
+
+
+def snap_dpi(m: dict, v: int) -> int:
+    """Найближче значення, яке миша приймає (getSensorDpiList); без списку — кратне 50 у межах."""
+    v = int(v)
+    best = None
+    for lo, hi, step in m.get("dpis") or [(DPI_MIN, 26000, 50)]:
+        c = min(max(v, lo), hi)
+        c = lo + round((c - lo) / step) * step if step > 1 else c
+        c = min(c, hi)
+        if best is None or abs(c - v) < abs(best - v):
+            best = c
+    return best
+
+
+def dpi_range(m: dict) -> tuple:
+    """(найменше, найбільше) з того, що миша приймає."""
+    r = m.get("dpis") or [(DPI_MIN, 26000, 50)]
+    return min(x[0] for x in r), max(x[1] for x in r)
+
+
+def dpi_step(m: dict, v: int, up: bool = True) -> int:
+    """Сусіднє значення, яке миша приймає (на крок угору чи вниз від v) — для кнопок −/+ і стрілок."""
+    vals = sorted({x for lo, hi, st in (m.get("dpis") or [(DPI_MIN, 26000, 50)])
+                   for x in (range(lo, hi + 1, st) if st > 1 else (lo,))})
+    if up:
+        return next((x for x in vals if x > v), vals[-1])
+    return next((x for x in reversed(vals) if x < v), vals[0])
+
+
+def valid_rec(rec: dict) -> bool:
+    """Запис відкату миші з журналу: лише числа в межах (журнал — дані, а не команди)."""
+    def num(k, lo, hi):
+        v = rec.get(k)
+        return v is None or (isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi)
+    return (isinstance(rec.get("p"), str) and bool(_KEY_RE.match(rec["p"])) and rec.get("n") == "mouse"
+            and num("i", 1, 255) and rec.get("i") is not None and rec.get("mode") in (None, ONBOARD, HOST)
+            and num("dpi", DPI_MIN, DPI_MAX) and num("rate", 1, 8))
+
+
+def _snapshot(m: dict, dev) -> dict:
+    rec = {"t": "hidpp", "p": f"{m['vid']:04x}:{m['pid']:04x}", "n": "mouse", "i": m.get("index") or WIRED,
+           "mode": None, "dpi": None, "rate": None}
+    for k, fn in (("mode", dev.mode), ("dpi", dev.dpi), ("rate", dev.rate_ms)):
+        for _attempt in range(2):  # 7.3: одна відповідь HID++ могла загубитися (бездротова миша) — ще раз
+            try:
+                rec[k] = fn()
+                break
+            except (HidppError, IndexError):
+                pass
+    return rec
+
+
+def _unrestorable(m: dict, rec: dict, dpi, hz) -> list:
+    """7.3: що з того, що змінюємо, відкат не зможе повернути: значення не прочиталося ні зараз, ні в першому
+    знімку журналу (журнал лишає найперший). У режимі профілів миші (onboard) повертає сам режим — тоді все гаразд."""
+    prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
+                 if isinstance(u, dict) and u.get("t") == "hidpp"), None)
+    base = prev or rec
+    if base.get("mode") == ONBOARD:
+        return []
+    return [k for k, want in (("dpi", dpi), ("rate", hz)) if want is not None and base.get(k) is None]
+
+
+def change_tweak(m: dict, dpi: int = None, hz: int = None):
+    """Зміна DPI і/або частоти як запис журналу (E.Tweak custom). Перша зміна знімає, що було; повторні — журнал
+    лишає найперший знімок (той самий ключ запису), тож «повернути» завжди веде до стану до OptimaX."""
+    from i18n import tr
+
+    def op(ctx):
+        if E.DRY_RUN and E.IS_WIN:  # --dry-run на справжній Windows: у мишу не пишемо
+            ctx.log(f"  [dry-run] HID++ {m['name']}: dpi={dpi} hz={hz}")
+            return
+        try:
+            with open_device(m["vid"], m["pid"], m.get("index") or WIRED) as dev:
+                rec = _snapshot(m, dev)
+                lost = _unrestorable(m, rec, dpi, hz)
+                if lost:  # не змінюємо те, що потім не повернемо, — і не кажемо «готово»
+                    ctx.log(tr("mouse.set.err", err="no snapshot: " + ", ".join(lost)))
+                    ctx.fail("HID++")
+                    return
+                ctx.undo.append(rec)  # знімок — у журналі до зміни
+                if rec["mode"] == ONBOARD:
+                    ctx.log(tr("mouse.set.host"))
+                    dev.set_mode(HOST)
+                if dpi is not None:
+                    dev.set_dpi(int(dpi))
+                    got = dev.dpi()
+                    if got != int(dpi):
+                        ctx.log(tr("mouse.set.mismatch", what="DPI", want=dpi, got=got))
+                        ctx.fail("DPI")
+                    else:
+                        ctx.log(tr("mouse.set.ok", what="DPI", v=got))
+                if hz is not None:
+                    ms = max(1, min(8, round(1000 / int(hz))))
+                    dev.set_rate_ms(ms)
+                    got = dev.rate_ms()
+                    if got != ms:
+                        ctx.log(tr("mouse.set.mismatch", what=tr("mouse.dev.hz_unit"), want=hz,
+                                   got=1000 // got if got else "?"))
+                        ctx.fail("rate")
+                    else:
+                        ctx.log(tr("mouse.set.ok", what=tr("mouse.dev.hz_unit"), v=1000 // got))
+        except HidppError as e:
+            ctx.log(tr("mouse.set.err", err=str(e)))
+            ctx.fail("HID++")
+    op.cmd = f"HID++ {m['vid']:04x}:{m['pid']:04x}"
+    t = E.Tweak(tweak_id(m), "system", [E.F(op)], custom=True)
+    t._title = tr("mouse.set.title", name=m["name"])
+    return t
+
+
+def apply_change(m: dict, log, dpi: int = None, hz: int = None) -> dict:
+    return E.apply_tweaks([change_tweak(m, dpi, hz)], log, header=False)
+
+
+def restore(rec: dict, log) -> None:
+    """Відкат запису миші: була «профіль у миші» — вмикаємо його назад (нічого в ньому не переписували); були
+    налаштування від програми — повертаємо DPI й частоту. Миші немає — помилка: запис лишиться в журналі й
+    повернеться, коли мишу під'єднають."""
+    from i18n import tr
+    if not valid_rec(rec):
+        raise ValueError(tr("e.undo_bad", what=str(rec)[:80]))
+    vid, pid = (int(x, 16) for x in rec["p"].split(":"))
+    if E.DRY_RUN and E.IS_WIN:
+        log(f"  [dry-run] undo HID++ {rec['p']}")
+        return
+    try:
+        with open_device(vid, pid, rec["i"]) as dev:
+            if rec.get("mode") == ONBOARD:
+                dev.set_mode(ONBOARD)
+                log(tr("mouse.set.restored_onboard"))
+                return
+            if rec.get("dpi"):
+                dev.set_dpi(rec["dpi"])
+            if rec.get("rate"):
+                dev.set_rate_ms(rec["rate"])
+            log(tr("mouse.set.restored"))
+    except HidppError as e:
+        raise RuntimeError(tr("mouse.set.absent", err=str(e))) from None
+
+
+def _sorted(items: list) -> list:
+    return sorted(items, key=lambda m: (m["source"] != "hidpp", m["source"] == "ps2", m["name"].lower()))
+
+
+def scan_all() -> dict:
+    """Підключені миші й клавіатури: {"mice": […], "keyboards": […]}. Повільно (до секунди з HID++) — не в потоці
+    інтерфейсу."""
+    if not E.IS_WIN:
+        res = dedupe(_scan_demo(), laptop=E.DEMO == "laptop")
+    else:
+        try:
+            res = dedupe(_scan_windows(), laptop=has_battery())
+        except OSError:
+            res = {"mice": [], "keyboards": []}
+    return {k: _sorted(v) for k, v in res.items()}
+
+
+def scan() -> list:
+    """Лише миші (як раніше)."""
+    return scan_all()["mice"]

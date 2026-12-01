@@ -19,6 +19,7 @@ from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QFont
 from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QProgressBar, QStackedWidget, QDialog, QMenu
 
 import engine as E
+import secfs as SF
 import features as F
 import hwtests as HT
 from i18n import tr
@@ -28,6 +29,14 @@ from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot,
 
 SECTIONS = ("overview", "info", "sensors", "build", "cpu", "gpu", "vram", "ram", "storage", "display", "laptop",
             "peripherals", "mouse", "stress", "latency", "gputune", "procs", "windiag", "inspect", "reports", "overlay")
+# 7.4: 21 розділ одним рядком — забагато. Угорі — 6 груп, під ними — розділи вибраної групи
+GROUPS = (("overview", ("overview", "info", "sensors", "build")),
+          ("parts", ("cpu", "gpu", "vram", "ram", "storage", "display", "laptop")),
+          ("tests", ("stress", "latency", "gputune")),
+          ("periph", ("mouse", "peripherals")),
+          ("games", ("overlay", "procs")),
+          ("diag", ("windiag", "inspect", "reports")))
+GROUP_OF = {sec: g for g, secs in GROUPS for sec in secs}
 STATUS_KIND = {HT.PASS: "ok", HT.WARN: "warn", HT.FAIL: "bad", HT.SKIPPED: "muted", HT.NA: "muted"}
 LEVEL_COLOR = {HT.FAIL: "bad", HT.WARN: "warn", "info": "sub"}
 
@@ -252,14 +261,27 @@ class HwCenterPage(QWidget):
         outer.addWidget(page_header(tr("nav.hwc"), tr("hwc.sub")))
         nav = QWidget()
         g = FlowLayout(nav)
-        g.setContentsMargins(32, 0, 32, 8)
-        self.chips = {}
-        for key in SECTIONS:
-            c = chip(tr(f"hwc.sec.{key}").replace("&", "&&"))  # 7.1: «&» у Qt — гаряча клавіша («Fans _undervolt»)
-            c.clicked.connect(lambda _=False, k=key: self.show_section(k))
-            self.chips[key] = c
+        g.setContentsMargins(32, 0, 32, 4)
+        self.group_chips, self.sub_rows, self.chips, self.last_in = {}, {}, {}, {}
+        for gid, secs in GROUPS:
+            c = chip(tr(f"hwc.grp.{gid}"))
+            c.clicked.connect(lambda _=False, gg=gid: self.show_group(gg))
+            self.group_chips[gid] = c
             g.addWidget(c)
         outer.addWidget(nav)
+        for gid, secs in GROUPS:  # другий рядок — розділи групи (якщо їх більше одного)
+            row = QWidget()
+            rl = FlowLayout(row)
+            rl.setContentsMargins(32, 0, 32, 8)
+            for key in secs:
+                c = chip(tr(f"hwc.sec.{key}").replace("&", "&&"))  # 7.1: «&» у Qt — гаряча клавіша
+                c.setObjectName("subchip")
+                c.clicked.connect(lambda _=False, k=key: self.show_section(k))
+                self.chips[key] = c
+                rl.addWidget(c)
+            row.hide()
+            self.sub_rows[gid] = row
+            outer.addWidget(row)
         self.stack = QStackedWidget()
         outer.addWidget(self.stack, 1)
         log_strip(outer, 80)
@@ -299,7 +321,18 @@ class HwCenterPage(QWidget):
         if getattr(self, "buildcheck", None):
             self.buildcheck.set_hw(hw, self.main.checks or [])
 
+    def show_group(self, gid: str) -> None:
+        """Група вгорі: відкриває розділ, на якому в ній зупинились (або перший)."""
+        secs = dict(GROUPS)[gid]
+        self.show_section(self.last_in.get(gid) or secs[0])
+
     def show_section(self, key: str) -> None:
+        gid = GROUP_OF.get(key, "overview")
+        self.last_in[gid] = key
+        for g_, c in self.group_chips.items():
+            c.setChecked(g_ == gid)
+        for g_, row in self.sub_rows.items():
+            row.setVisible(g_ == gid and len(dict(GROUPS)[g_]) > 1)
         for k, c in self.chips.items():
             c.setChecked(k == key)
         gt = getattr(self, "gt_timer", None)
@@ -1070,7 +1103,8 @@ class HwCenterPage(QWidget):
 
     def periph(self, key: str):
         if key == "keyboard":
-            KeyTest(self).exec()
+            import pages_mouse as PMS
+            PMS.KeyTestDialog(self).exec()  # 7.4: розкладка з підсвіткою натискань
         elif key == "mouse":
             MouseTest(self).exec()
         elif key == "speakers":
@@ -1422,33 +1456,6 @@ class ColorTest(QDialog):
             self.step(1)
 
 
-class KeyTest(QDialog):
-    """Натискайте клавіші — кожна з'являється в списку (з кодом), щоб побачити ті, що не спрацьовують."""
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.setWindowTitle(tr("hwc.per.keyboard"))
-        self.setMinimumSize(620, 320)
-        v = vbox(self, (22, 20, 22, 16), 10)
-        v.addWidget(label(tr("hwc.per.keyboard_hint"), "sub", wrap=True))
-        self.count = label(tr("hwc.per.keys_n", n=0), "h2")
-        v.addWidget(self.count)
-        self.keys = label("", "mono", wrap=True)
-        v.addWidget(self.keys, 1)
-        v.addWidget(button(tr("btn.ok"), "primary", self.accept), 0, Qt.AlignmentFlag.AlignRight)
-        self.seen = []
-
-    def keyPressEvent(self, e):
-        name = e.text().strip() or f"#{e.key()}"
-        if e.key() == Qt.Key.Key_Escape:
-            self.accept()
-            return
-        if name not in self.seen:
-            self.seen.append(name)
-        self.count.setText(tr("hwc.per.keys_n", n=len(self.seen)))
-        self.keys.setText("  ".join(self.seen[-120:]))
-
-
 class MouseTest(QDialog):
     """Ліва, права, середня кнопки й колесо: лічильники для кожного."""
 
@@ -1510,7 +1517,5 @@ def open_uri(uri: str) -> None:
     if not E.IS_WIN:
         LOG.write(f"  [demo] {uri}")
         return
-    try:
-        os.startfile(uri)  # лише Windows
-    except OSError as e:
-        LOG.write(tr("e.err", err=e))
+    if not SF.open_external(uri):  # 7.3: обробником користувача, не з правами адміністратора
+        LOG.write(tr("e.err", err=uri))

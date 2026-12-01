@@ -32,6 +32,7 @@ import threading
 import time
 
 import engine as E
+from i18n import tr
 
 MODES = ("minimal", "standard", "extended")
 CORNERS = ("tl", "tr", "bl", "br")
@@ -93,7 +94,7 @@ class CsvRows:
         self.cols = None
 
     def feed(self, line: str):
-        """-> (мс, режим показу, PID, ім'я процесу) або None."""
+        """-> (мс, режим показу, PID, ім'я процесу, ланцюжок показу) або None."""
         line = line.strip()
         if not line:
             return None
@@ -112,44 +113,127 @@ class CsvRows:
         mode = row[c["PresentMode"]] if "PresentMode" in c and c["PresentMode"] < len(row) else ""
         pid = row[c["ProcessID"]] if "ProcessID" in c and c["ProcessID"] < len(row) else ""
         app = row[c["Application"]] if "Application" in c and c["Application"] < len(row) else ""
-        return ms, mode, pid, app
+        sc = row[c["SwapChainAddress"]] if "SwapChainAddress" in c and c["SwapChainAddress"] < len(row) else ""
+        return ms, mode, pid, app, sc
+
+
+IGNORE_SOURCES = NEVER | {"dwm.exe", "presentmon.exe", "nvcontainer.exe", "gamebar.exe", "gamebarftserver.exe"}
+PICK_EVERY_S = 0.5
+NO_FRAMES_S = 3.0  # стільки без кадрів від вікна гри — шукаємо, хто насправді малює
+
+
+def pick_source(groups: dict, pid: int, exe: str, now: float) -> tuple:
+    """7.4: чиї кадри показувати. groups — {(pid, ім'я, ланцюжок): deque[(t, мс)]}.
+    1) процес вікна гри (найактивніший його ланцюжок показу); 2) процес із тим самим ім'ям exe (гра перезапустила
+    себе, другий процес рендеру); 3) найактивніший процес за останні секунди, крім системних і програм зі списку
+    NEVER (лаунчер тримає вікно, а малює дочірній процес). Нікого — None."""
+    def live(key):
+        q = groups[key]
+        return sum(1 for t, _ms in q if now - t <= 2.0)
+    for test in (lambda k: k[0] == pid, lambda k: exe and k[1] == exe):
+        keys = [k for k in groups if test(k) and live(k)]
+        if keys:
+            return max(keys, key=live)
+    keys = [k for k in groups if k[1] not in IGNORE_SOURCES and live(k) >= 10]
+    return max(keys, key=live) if keys else None
 
 
 class Stream:
-    """PresentMon для одного процесу гри: потік читає кадри, вікно останніх WINDOW_S секунд — у self.frames."""
+    """PresentMon для гри. 7.4: пише кадри всіх процесів (як «Чому лагає?»), а показує ті, що малює гра:
+    вікно гри часто належить одному процесу, а кадри — іншому (лаунчер, окремий процес рендеру), і тоді
+    --process_id давав порожнє «— FPS». Помилку PresentMon (немає прав, сесія не стартувала) видно в self.error."""
 
-    def __init__(self, pm: str, pid: int):
-        self.pid = pid
+    def __init__(self, pm: str, pid: int, exe: str = ""):
+        self.pid, self.exe = pid, (exe or "").lower()
+        self.groups: dict = {}
+        self.key = None
         self.frames = collections.deque()
         self.mode = ""
         self.modes = collections.Counter()
         self.recording = None  # [(t, мс)] під час запису сесії
         self.lock = threading.Lock()
+        self.err_lines = collections.deque(maxlen=6)
+        self.started = time.time()
         self.proc = subprocess.Popen(
-            [pm, "--process_id", str(pid), "--output_stdout", "--no_console_stats", "--stop_existing_session",
-             "--session_name", "OptimaXOverlay", "--terminate_on_proc_exit"],
-            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=E.CREATE_NO_WINDOW)
+            [pm, "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name",
+             "OptimaXOverlay"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=E.CREATE_NO_WINDOW if E.IS_WIN else 0)
         self.thread = threading.Thread(target=self._read, name="OptimaX overlay frames", daemon=True)
         self.thread.start()
+        threading.Thread(target=self._read_err, name="OptimaX overlay PresentMon errors", daemon=True).start()
+
+    def _read_err(self) -> None:
+        for raw in iter(self.proc.stderr.readline, b""):
+            line = raw.decode("utf-8", "replace").strip()
+            if line:
+                self.err_lines.append(line[:200])
 
     def _read(self) -> None:
         rows = CsvRows()
+        next_pick = 0.0
         for raw in iter(self.proc.stdout.readline, b""):
             got = rows.feed(raw.decode("utf-8", "replace"))
             if not got:
                 continue
-            ms, mode, _pid, _app = got
+            ms, mode, pid, app, sc = got
+            try:
+                key = (int(pid), (app or "").strip().lower(), sc)
+            except ValueError:
+                continue
             now = time.time()
             with self.lock:
-                self.frames.append((now, ms))
-                while self.frames and now - self.frames[0][0] > WINDOW_S:
-                    self.frames.popleft()
+                q = self.groups.get(key)
+                if q is None:
+                    if len(self.groups) > 256:  # стільки ланцюжків показу не буває — старі прибираємо
+                        for k in [k for k, v in self.groups.items() if not v or now - v[-1][0] > WINDOW_S]:
+                            del self.groups[k]
+                    q = self.groups[key] = collections.deque()
+                q.append((now, ms))
+                while q and now - q[0][0] > WINDOW_S:
+                    q.popleft()
+                if now >= next_pick:
+                    next_pick = now + PICK_EVERY_S
+                    self._choose(now)
+                if key != self.key:
+                    continue
                 if mode:
                     self.mode = mode
                     self.modes[mode] += 1
                 rec = self.recording  # 6.17: один раз — інтерфейс може вимкнути запис між перевіркою й записом
                 if rec is not None and len(rec) < 2_000_000:
                     rec.append((round(now, 4), ms))
+
+    def _choose(self, now: float) -> None:
+        own = any(k[0] == self.pid and v and now - v[-1][0] <= 2.0 for k, v in self.groups.items())
+        if not own and now - self.started < NO_FRAMES_S:
+            return  # перші секунди чекаємо саме гру — не хапаємо кадри сторонньої програми
+        key = pick_source(self.groups, self.pid, self.exe, now)
+        if key is not None and key != self.key:
+            self.key = key
+            self.frames = self.groups[key]
+            self.mode = ""
+
+    @property
+    def source(self) -> str:
+        """Ім'я процесу, чиї кадри показуємо (якщо це не саме вікно гри)."""
+        k = self.key
+        return k[1] if k and k[0] != self.pid else ""
+
+    @property
+    def error(self) -> str:
+        """Чому кадрів немає: PresentMon завершився (з його повідомленням) або не має прав. "" — усе гаразд."""
+        if self.frames:
+            return ""
+        rc = self.proc.poll()
+        if rc is not None:
+            msg = next((x for x in self.err_lines if "error" in x.lower()), None) or \
+                (self.err_lines[-1] if self.err_lines else f"exit {rc}")
+            if "access" in msg.lower() or "denied" in msg.lower() or not E.is_admin():
+                return "admin"
+            return msg
+        if not E.is_admin() and time.time() - self.started > NO_FRAMES_S:
+            return "admin"
+        return ""
 
     def stats(self) -> dict:
         with self.lock:
@@ -185,6 +269,8 @@ class DemoStream:
         self.mode = "Hardware: Independent Flip"
         self.modes = collections.Counter({self.mode: 1})
         self.recording = None
+        self.error = ""
+        self.source = ""
         self.t = time.time() - WINDOW_S
         self.lock = threading.Lock()
         self._fill()
@@ -299,6 +385,13 @@ def overlay_lines(mode: str, st: dict, s: dict, extra: dict) -> list:
         return "—" if v is None else fmt.format(v)
     fps = st.get("fps")
     out = [(f"{n(fps)} FPS", "main")]
+    if fps is None and extra.get("pm_err"):  # 7.4: чому FPS немає — замість мовчазного «—»
+        err = extra["pm_err"]
+        out.append((tr("ov.err_admin") if err == "admin" else tr("ov.err_pm", err=err[:60]), "warn"))
+    elif fps is None and extra.get("waiting"):
+        out.append((tr("ov.waiting"), "dim"))
+    if extra.get("source"):
+        out.append((tr("ov.source", exe=extra["source"]), "dim"))
     if mode == "minimal":
         return out
     out.append((f"1% {n(st.get('low1'))} · 0.1% {n(st.get('low01'))} · {n(st.get('ft'), '{:.1f}')} ms", "dim"))

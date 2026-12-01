@@ -175,18 +175,11 @@ def test_launch_runs_silently_only_an_installer_name():
     calls = []
     p = _touch(tempfile.mkdtemp(prefix="oxl_"), "OptimaX-99.0-portable.exe")
     sha = hashlib.sha256(b"MZ").hexdigest()
-    had = hasattr(os, "startfile")
-    old = getattr(os, "startfile", None)
-    os.startfile = lambda d: calls.append(("open", d))  # поза Windows os.startfile немає
-    try:
-        with patched(E, IS_WIN=True, DRY_RUN=False), patched(U, _VERIFIED={p: sha}), \
-                patched(V, own_publisher=lambda: ""), patched(U.subprocess, Popen=lambda *a, **k: calls.append(a)):
-            assert U.launch(p, "setup"), U.LAST_ERROR
-    finally:
-        if had:
-            os.startfile = old
-        else:
-            del os.startfile
+    # 7.3: папку показує explorer.exe (обробник користувача), а не os.startfile з правами адміністратора
+    with patched(E, IS_WIN=True, DRY_RUN=False), patched(U, _VERIFIED={p: sha}), \
+            patched(V, own_publisher=lambda: ""), patched(U.subprocess, Popen=lambda *a, **k: calls.append(a)), \
+            patched(U.SF, open_external=lambda d: calls.append(("open", d)) or True):
+        assert U.launch(p, "setup"), U.LAST_ERROR
     assert calls == [("open", os.path.dirname(p))], calls
 
 

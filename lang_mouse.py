@@ -2,7 +2,7 @@
 перерахунок чутливості між іграми."""
 
 STRINGS = {
-    "hwc.sec.mouse": ("Миша", "Мышь", "Mouse"),
+    "hwc.sec.mouse": ("Миша й клавіатура", "Мышь и клавиатура", "Mouse & keyboard"),
 
     # ── частота опитування ──
     "mouse.poll.title": ("Частота опитування", "Частота опроса", "Polling rate"),
@@ -134,4 +134,133 @@ STRINGS = {
     "mouse.conv.edpi": ("eDPI ({game})", "eDPI ({game})", "eDPI ({game})"),
     "mouse.conv.bad": ("Введіть DPI і чутливість більші за нуль.", "Введите DPI и чувствительность больше нуля.",
                        "Enter a DPI and sensitivity above zero."),
+    # 7.4: підключені миші
+    "mouse.dev.title": ("Миші", "Мыши", "Mice"),
+    "mouse.dev.sub": ("Ваші підключені миші. Виберіть, щоб відкрити.", "Ваши подключённые мыши. Выберите, чтобы "
+                      "открыть.", "Your connected mice. Pick one to open it."),
+    "mouse.dev.note": ("DPI і частоту миші Logitech читаємо з неї самої (HID++), нічого в ній не змінюючи. Інші миші "
+                       "без програми виробника DPI не повідомляють — частоту можна виміряти тестом нижче.",
+                       "DPI и частоту мыши Logitech читаем из неё самой (HID++), ничего в ней не меняя. Другие мыши "
+                       "без программы производителя DPI не сообщают — частоту можно измерить тестом ниже.",
+                       "For Logitech mice the DPI and rate are read from the mouse itself (HID++), changing nothing. "
+                       "Other mice don't report DPI without the maker's app — the test below measures the rate."),
+    "mouse.dev.refresh": ("Оновити", "Обновить", "Refresh"),
+    "mouse.dev.scanning": ("Шукаємо миші…", "Ищем мыши…", "Looking for mice…"),
+    "mouse.dev.none": ("Мишей не знайдено. Підключіть мишу й натисніть «Оновити».",
+                       "Мышей не найдено. Подключите мышь и нажмите «Обновить».",
+                       "No mice found. Plug in a mouse and press Refresh."),
+    "mouse.dev.connected": ("Під'єднано · {vendor}", "Подключено · {vendor}", "Connected · {vendor}"),
+    "mouse.dev.dpi": ("{v} DPI", "{v} DPI", "{v} DPI"),
+    "mouse.dev.dpi_na": ("DPI —", "DPI —", "DPI —"),
+    "mouse.dev.khz": ("{v}K Гц", "{v}K Гц", "{v}K Hz"),
+    "mouse.dev.hz_na": ("Гц —", "Гц —", "Hz —"),
+    "mouse.dev.measured": ("≈{hz} · виміряно", "≈{hz} · измерено", "≈{hz} · measured"),
+    "mouse.dev.from_device": ("DPI й частоту повідомила сама миша.", "DPI и частоту сообщила сама мышь.",
+                              "The mouse itself reported the DPI and rate."),
+    "mouse.dev.no_protocol": ("Ця миша не повідомляє DPI без програми виробника. Частоту можна виміряти тестом нижче.",
+                              "Эта мышь не сообщает DPI без программы производителя. Частоту можно измерить тестом "
+                              "ниже.",
+                              "This mouse doesn't report DPI without its maker's app. Measure the rate with the test "
+                              "below."),
+    "mouse.dev.back": ("‹ Усі миші", "‹ Все мыши", "‹ All mice"),
+    "mouse.dev.check": ("Перевірка миші", "Проверка мыши", "Mouse check"),
+    "mouse.dev.dpi_t": ("DPI", "DPI", "DPI"),
+    "mouse.dev.poll_t": ("ЧАСТОТА ОПИТУВАННЯ", "ЧАСТОТА ОПРОСА", "POLLING"),
+    "mouse.dev.hz_unit": ("Гц", "Гц", "Hz"),
+    "mouse.dev.meas": ("виміряно", "измерено", "measured"),
+    "mouse.dev.higher": ("Вища — плавніше.", "Выше — плавнее.", "Higher is smoother."),
+    "mouse.dev.readonly": ("Значення прочитано з самої миші. Змінювати DPI й частоту OptimaX ще не вміє — це буде "
+                           "окремим кроком із журналом і відкатом.",
+                           "Значения прочитаны из самой мыши. Менять DPI и частоту OptimaX пока не умеет — это будет "
+                           "отдельным шагом с журналом и откатом.",
+                           "Values are read from the mouse itself. OptimaX can't change DPI or rate yet — that comes "
+                           "as a separate step with the journal and rollback."),
+    "mouse.pad.hint": ("Рухайте мишею тут: кожна точка — один звіт миші.",
+                       "Двигайте мышью здесь: каждая точка — один отчёт мыши.",
+                       "Move your mouse here: every dot is one report from the mouse."),
+    # 7.4: клавіатури
+    "kbd.title": ("Клавіатури", "Клавиатуры", "Keyboards"),
+    "kbd.sub": ("Підключені клавіатури: назва з самого пристрою й виробник. Клік — перевірка клавіш.",
+                "Подключённые клавиатуры: название из самого устройства и производитель. Клик — проверка клавиш.",
+                "Connected keyboards: the name reported by the device and the maker. Click to test the keys."),
+    "kbd.none": ("Клавіатур не знайдено.", "Клавиатур не найдено.", "No keyboards found."),
+    "kbd.bus.usb": ("USB", "USB", "USB"),
+    "kbd.bus.ps2": ("Вбудована · PS/2", "Встроенная · PS/2", "Built-in · PS/2"),
+    "kbd.click": ("Натисніть, щоб перевірити клавіші.", "Нажмите, чтобы проверить клавиши.",
+                  "Click to test the keys."),
+    "kbd.note": ("Ігрові миші часто мають «клавіатуру» для макрокнопок, а клавіатури — «мишу» для макросів: OptimaX "
+                 "показує пристрій там, чим він є насправді. Частоту опитування показуємо, лише коли її повідомляє "
+                 "сама клавіатура (Logitech, HID++).",
+                 "Игровые мыши часто имеют «клавиатуру» для макрокнопок, а клавиатуры — «мышь» для макросов: OptimaX "
+                 "показывает устройство там, чем оно является на самом деле. Частоту опроса показываем, только когда "
+                 "её сообщает сама клавиатура (Logitech, HID++).",
+                 "Gaming mice often include a \"keyboard\" for macro buttons and keyboards a \"mouse\" for macros: "
+                 "OptimaX lists each device as what it really is. The polling rate is shown only when the keyboard "
+                 "reports it itself (Logitech, HID++)."),
+    # 7.4: зміна DPI й частоти
+    "mouse.set.title": ("Миша {name}: DPI і частота", "Мышь {name}: DPI и частота", "Mouse {name}: DPI and rate"),
+    "mouse.set.host": ("  Миша працювала з профілем у своїй пам'яті — перемикаю на налаштування від програми "
+                       "(профіль у миші не змінюється).",
+                       "  Мышь работала с профилем в своей памяти — переключаю на настройки от программы (профиль в "
+                       "мыши не меняется).",
+                       "  The mouse used its onboard profile — switching to host settings (the onboard profile isn't "
+                       "changed)."),
+    "mouse.set.ok": ("  ✓ {what}: {v}", "  ✓ {what}: {v}", "  ✓ {what}: {v}"),
+    "mouse.set.mismatch": ("  ✗ {what}: просили {want}, миша каже {got}", "  ✗ {what}: просили {want}, мышь "
+                           "говорит {got}", "  ✗ {what}: asked {want}, the mouse reports {got}"),
+    "mouse.set.err": ("  ✗ Миша не відповіла: {err}", "  ✗ Мышь не ответила: {err}", "  ✗ The mouse didn't answer: "
+                      "{err}"),
+    "mouse.set.restored_onboard": ("  Миша знову працює з профілем у своїй пам'яті — як до OptimaX.",
+                                   "  Мышь снова работает с профилем в своей памяти — как до OptimaX.",
+                                   "  The mouse is back on its onboard profile — as before OptimaX."),
+    "mouse.set.restored": ("  DPI й частоту миші повернуто.", "  DPI и частота мыши возвращены.",
+                           "  Mouse DPI and rate restored."),
+    "mouse.set.absent": ("Миша не під'єднана ({err}) — поверну, коли під'єднаєте.",
+                         "Мышь не подключена ({err}) — верну, когда подключите.",
+                         "The mouse isn't connected ({err}) — will restore once it's plugged in."),
+    "mouse.set.revert": ("Повернути як було", "Вернуть как было", "Restore"),
+    "mouse.set.applying": ("Застосовую…", "Применяю…", "Applying…"),
+    "mouse.set.done": ("Застосовано. «Повернути як було» — профіль миші як до OptimaX.",
+                       "Применено. «Вернуть как было» — профиль мыши как до OptimaX.",
+                       "Applied. Restore brings back the mouse's own profile."),
+    "mouse.set.failed": ("Не вдалося — деталі в журналі дій.", "Не удалось — детали в журнале действий.",
+                         "Failed — see the activity log."),
+    "mouse.set.drag": ("Повзунок прилипає до 400 / 800 / 1600 / 3200; із Shift — по одному кроку. Точне число — в "
+                       "полі (Enter) або кнопками −/+.",
+                       "Ползунок прилипает к 400 / 800 / 1600 / 3200; с Shift — по одному шагу. Точное число — в "
+                       "поле (Enter) или кнопками −/+.",
+                       "The slider snaps to 400 / 800 / 1600 / 3200; hold Shift for single steps. Type an exact "
+                       "value (Enter) or use −/+."),
+    "mouse.set.mode_host": ("Налаштування: від OptimaX (у пам'яті миші — свій профіль, він не змінюється). Зазвичай "
+                            "після перепідключення миша повертається до свого профілю.",
+                            "Настройки: от OptimaX (в памяти мыши — свой профиль, он не меняется). Обычно "
+                            "после переподключения мышь возвращается к своему профилю.",
+                            "Settings: from OptimaX (the mouse's onboard profile is unchanged). Replugging "
+                            "usually returns the mouse to its own profile."),
+    "mouse.set.mode_onboard": ("Налаштування: профіль у пам'яті миші.", "Настройки: профиль в памяти мыши.",
+                               "Settings: the mouse's onboard profile."),
+    "rs.mouse": ("Налаштування миші (DPI, частота) повертаються в самій OptimaX: «Миша» → «Повернути як було».",
+                 "Настройки мыши (DPI, частота) возвращаются в самой OptimaX: «Мышь» → «Вернуть как было».",
+                 "Mouse settings (DPI, rate) are restored in OptimaX itself: Mouse → Restore."),
+    # 7.4: тест клавіатури з розкладкою
+    "kbt.hint": ("Натискайте клавіші: натиснута зараз світиться, перевірена — зелена рамка. Затисніть кілька разом, "
+                 "щоб побачити, скільки клавіатура передає одночасно.",
+                 "Нажимайте клавиши: нажатая сейчас светится, проверенная — зелёная рамка. Зажмите несколько сразу, "
+                 "чтобы увидеть, сколько клавиатура передаёт одновременно.",
+                 "Press keys: the one held now lights up, tested ones get a green outline. Hold several together to "
+                 "see how many the keyboard reports at once."),
+    "kbt.count": ("Перевірено {n} з {total} · затиснуто зараз {now} · одночасно максимум {max}",
+                  "Проверено {n} из {total} · зажато сейчас {now} · одновременно максимум {max}",
+                  "Tested {n} of {total} · held now {now} · most at once {max}"),
+    "kbt.last": ("Остання: {k} (скан-код {sc})", "Последняя: {k} (скан-код {sc})", "Last: {k} (scan code {sc})"),
+    "kbt.chatter": ("Дребезг (подвійне спрацювання швидше за {ms} мс): {keys}",
+                    "Дребезг (двойное срабатывание быстрее {ms} мс): {keys}",
+                    "Chatter (double press faster than {ms} ms): {keys}"),
+    "kbt.reset": ("Почати заново", "Начать заново", "Start over"),
+    "kbt.note": ("Fn Windows не бачить (вона працює всередині клавіатури). Win і Alt+Tab Windows забирає собі; "
+                 "PrtSc часто приходить лише відпусканням — його теж зараховано.",
+                 "Fn Windows не видит (она работает внутри клавиатуры). Win и Alt+Tab Windows забирает себе; "
+                 "PrtSc часто приходит только отпусканием — его тоже засчитано.",
+                 "Windows can't see Fn (it works inside the keyboard). Win and Alt+Tab are taken by Windows; PrtSc "
+                 "often arrives only as a release — that counts too."),
 }

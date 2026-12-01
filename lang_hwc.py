@@ -24,6 +24,13 @@ STRINGS = {
 
     # ── розділи ──
     "hwc.sec.overview": ("Огляд", "Обзор", "Overview"),
+    # 7.4: групи розділів угорі
+    "hwc.grp.overview": ("Огляд", "Обзор", "Overview"),
+    "hwc.grp.parts": ("Компоненти", "Компоненты", "Components"),
+    "hwc.grp.tests": ("Тести й тюнінг", "Тесты и тюнинг", "Tests & tuning"),
+    "hwc.grp.periph": ("Периферія", "Периферия", "Peripherals"),
+    "hwc.grp.games": ("Ігри", "Игры", "Gaming"),
+    "hwc.grp.diag": ("Діагностика й звіти", "Диагностика и отчёты", "Diagnostics & reports"),
     "hwc.sec.info": ("Залізо", "Железо", "Hardware info"),
     "hwc.sec.build": ("Перевірка збірки", "Проверка сборки", "Build check"),
     "hwc.sec.cpu": ("Процесор", "Процессор", "CPU"),

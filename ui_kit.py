@@ -164,6 +164,10 @@ QPushButton#chip { background: transparent; border: 1px solid @line2; border-rad
                    color: @sub; font-size: 12px; }
 QPushButton#chip:hover { color: @text; border-color: @line3; }
 QPushButton#chip:checked { background: @hover; border-color: @line3; color: @text; }
+QPushButton#subchip { background: transparent; border: none; border-radius: 7px; padding: 4px 10px; color: @sub;
+                      font-size: 12px; }
+QPushButton#subchip:hover { color: @text; background: @surf2; }
+QPushButton#subchip:checked { color: @text; background: @surf2; }
 
 QLineEdit, QSpinBox, QComboBox { background: @surf; border: 1px solid @line2; border-radius: 10px; padding: 7px 10px;
                                  selection-background-color: @acc; selection-color: #FFFFFF; }

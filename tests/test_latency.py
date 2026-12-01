@@ -222,3 +222,28 @@ def test_etw_child_records_dpc_and_isr_with_drivers():
     assert not LT.stop_leftover(), "сесія «OptimaX Latency» лишилася після тесту"
     r = LT.latency_result({"stall": _timer(300), "etw": st})
     assert r["status"] in (HT.PASS, HT.WARN, HT.FAIL) and r["drivers"]
+
+
+def test_etw_irq_measure_per_core_on_windows():
+    """7.3: вимір для вибору ядра переривань відеокарти — власна сесія «OptimaX IRQ» (не зупиняє «Тест затримки»),
+    точна зайнятість кожного ядра без подвійного рахунку вкладених викликів, по секундах і з гістограмою."""
+    if not IS_WIN:
+        skip("журнал подій ядра — лише Windows")
+    import engine as E
+    if not E.is_admin():
+        skip("потрібні права адміністратора (працює в CI)")
+    st = child("--hw-test=latency_etw", "--seconds=4", "--purpose=irq")
+    assert st["state"] == "done" and st["dpc_n"] > 0, st
+    cores = st["cores"]
+    assert cores and all(c["cpu"] < 64 for c in cores), cores
+    busy = [c for c in cores if c["busy"] > 0]
+    assert busy, cores
+    for c in cores:
+        assert c["busy"] <= c["sum"] + 1, c                         # об'єднання не більше за суму тривалостей
+        assert abs(sum(c["series"]) - c["busy"]) < 1 + len(c["series"]) * 0.1, c
+        assert 3 <= len(c["series"]) <= 6, c
+        assert sum(n for _, n in c["hist"]) == c["n"], c
+    import hardware as H
+    res = H.irq_rank(H.irq_cpus(), cores, st["t"], lost=st.get("events_lost", 0), events=st["events"])
+    assert res["rank"] and res["rank"][0]["share"] >= 0, res
+    assert not LT.stop_leftover(LT.IRQ_SESSION), "сесія «OptimaX IRQ» лишилася"

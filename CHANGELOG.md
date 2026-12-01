@@ -4,11 +4,70 @@
 
 ## [7.3.0] — 2026-12-02
 
-«Що реально дало» в профілях ігор, профілі, змінені посеред гри, подання в winget і виправлення за аудитом 7.2.x
-(версія 7.2.2 окремо не випускалася).
+Миші й клавіатури в Hardware Center (DPI і частота для Logitech, тест клавіатури з розкладкою), перші фонові
+процеси на Rust, виправлений FPS-оверлей, «що реально дало» в профілях ігор, подання в winget і виправлення за
+аудитом 7.2.x (версія 7.2.2 окремо не випускалася). Журнал змін і відкат — як і раніше.
 
 ### Додано
 
+- **«Миша» → «Підключені миші».** Картка кожної миші: назва з самого пристрою (HID), виробник за кодом USB, ознака
+  «під'єднано», DPI і частота опитування. Миші Logitech відповідають протоколом HID++ 2.0 через свою службову
+  колекцію — OptimaX надсилає лише запити «прочитати» (IRoot.getFeature, DeviceName, AdjustableDPI.getSensorDpi,
+  ReportRate.getReportRate), тож сканування в миші нічого не змінює; підтримано й мишу за приймачем (індекси 1–6). Для інших
+  мишей DPI без програми виробника невідомий — «—», а частота береться з тесту Raw Input, якщо миша одна. Іконка —
+  власний малюнок, а не фото виробника.
+  Клік по картці — сторінка миші: поле «рухайте мишею тут», де кожна точка — один звіт миші з Raw Input (на
+  1000 Гц слід густий, на 125 Гц — рідкий), шкала DPI з поточним значенням, велика цифра частоти й «Перевірка
+  миші» (тест частоти). Клавіатури з «мишачою» колекцією для
+  макросів мишами не вважаються: Logitech каже тип сама (HID++ getDeviceType), інакше вирішує перший інтерфейс і
+  назва.
+- **Зміна DPI й частоти миші Logitech (HID++).** Повзунок DPI (значення — лише ті, що миша сама назвала в
+  getSensorDpiList) і кнопки частоти (з getReportRateList). Кожна зміна — запис журналу: перша знімає режим
+  профілю, DPI й частоту ДО OptimaX (повторні знімок не перезаписують). Миша з профілем у своїй пам'яті
+  переводиться в режим «від програми» — сам профіль не переписується, тож «Повернути як було» просто вмикає його
+  назад. Після запису значення читається з миші: не збіглося — «частково», а не «готово». Миша не під'єднана —
+  запис лишається в журналі. OptimaX-Rescue.cmd мишу не чіпає (без Python протоколом не поговорити) і лишає запис
+  для OptimaX. Точне налаштування: повзунок прилипає до 400 / 800 / 1200 / 1600 / 3200 / 6400, із Shift і
+  стрілками — по одному кроку миші; поле для точного числа (Enter) і кнопки −/+ (кілька натискань поспіль — одна
+  зміна).
+- **«Миша й клавіатура» → «Клавіатури».** Картки підключених клавіатур: назва з пристрою, виробник, USB чи
+  вбудована PS/2 (ноутбуки — через клас пристроїв Keyboard, без RDP і програмних), частота — лише якщо клавіатура
+  каже сама (Logitech, HID++). Клік — перевірка клавіш. Миша з «клавіатурою» для макрокнопок лишається мишею.
+  Один пристрій — одна картка: «Стандартна клавіатура PS/2» на настільному ПК (примара, яку BIOS повідомляє
+  навіть без підключеної клавіатури) не показується поруч із USB-клавіатурою — лише на ноутбуці (є батарея) або
+  коли інших клавіатур немає; записи з однаковою назвою й виробником (кабель і приймач, кілька інтерфейсів)
+  об'єднуються.
+- **Тест клавіатури з розкладкою.** Намальована повна клавіатура (104 клавіші) за скан-кодами — фізичне місце
+  клавіші, тож мова розкладки не важлива. Натиснута зараз світиться, перевірена — зелена рамка; «перевірено N з
+  104», скільки клавіш затиснуто разом і максимум (чи не губить клавіатура одночасні натискання), дребезг — повторне
+  спрацювання швидше за 30 мс, скан-код останньої клавіші. Esc, Tab, Space і Enter — клавіші тесту, а не кнопки
+  вікна; PrtSc зараховується й за відпусканням.
+- **Прив'язка переривань відеокарти до ядра.** «Перевірка збірки» → MSI Mode: у рядку відеокарти — «Переривання на
+  ядрі: Авто / CPU N». Драйвер обслуговує переривання й DPC на вибраному ядрі (Interrupt Affinity Policy:
+  `DevicePolicy` = 4 і маска `AssignmentSetOverride` у `Device Parameters\Interrupt Management\Affinity Policy`).
+  У списку — перше логічне ядро кожного фізичного (без другого потоку SMT), P / E на гібридних Intel; рекомендовано
+  друге продуктивне ядро, бо ядро 0 і так зайняте Windows. **«Підібрати за DPC/ISR»** (30 с / 2 хв / 5 хв) слухає
+  журнал подій ядра (ETW, як LatencyMon; власна сесія «OptimaX IRQ» з буферами до 64 МБ, тож «Тест затримки» не
+  зупиняється) і для кожного фізичного ядра (обидва потоки SMT) рахує:
+  - точну частку часу в DPC/ISR — об'єднання проміжків, тож переривання посеред DPC не рахується двічі; власні DPC
+    відеокарти окремо, бо вони переїдуть разом із нею;
+  - похибку — 2 σ середнього за посекундними замірами;
+  - тривалість 99 % і 99.9 % викликів (гістограма з кроком 10 %) і найдовший виклик.
+
+  Найкраще ядро — з найменшою часткою, якщо різниця з наступним більша за похибку; якщо кілька рівні — те, де 99.9 %
+  викликів коротші, і так і пише. Процес виміру на гібридних Intel працює на останньому E-ядрі, щоб не заважати
+  виміру P-ядер. Загублено понад 0.5 % подій ETW — прив'язку не пропонує, радить повторити. Через журнал: «Авто» відкочує до початкового стану, а
+  прив'язку від іншої програми теж прибирає з можливістю повернути. Не в профілях — ефект залежить від системи,
+  порада виміряти «Тестом затримки» до й після. Мережевих карт не стосується (у них RSS — одне ядро шкодить);
+  > 64 логічних процесорів — не пропонується. Потрібне перезавантаження.
+- **optimax-native.exe (Rust, папка `native/`)** — швидкі фонові процеси з тим самим інтерфейсом, що й Python-версії
+  (`--hw-test=<тест> --out=<json>`), тож програма лише вибирає, який exe запустити. Без сторонніх залежностей: лише
+  стандартна бібліотека Rust і функції Windows, оголошені вручну. Інсталятор збирає його через cargo (немає cargo чи
+  збірка не вдалася — інсталятор без нього).
+- **«Затримка системи» → зупинки програми на Rust.** Порт `latencytest.stall_child` 1:1: ті самі пороги, кошики
+  гістограми, формат стану й зупинка файлом `.stop`. Один оберт циклу виміру — десятки наносекунд замість сотень
+  (на тестовій машині 33 нс проти 219 нс), без пауз інтерпретатора й збирача сміття, які в Python могли видаватися
+  за зупинки системи. У результаті — рядок «Вимір: Rust / Python».
 - **«Що реально дало» — звичайні ігри.** У профілі гри — FPS фонових записів бібліотеки (звичайна гра, не тест) у
   сесіях із профілем проти сесій без нього: медіана FPS і 1% low з кожного боку й кількість сесій. Сцени й карти в
   сесіях різні, тож різниця вважається ефектом, лише якщо вона більша за 5 % і вдвічі більша за розкид самих сесій
@@ -18,8 +77,20 @@
   (`winget install X44TO.OptimaX`) офіційним wingetcreate — якщо в репозиторії є секрет `WINGET_TOKEN`. Без нього
   крок пропускається; реліз від нього не залежить.
 
+### Змінено
+
+- **Hardware Center: замість 21 пункту вгорі — 6 груп** (Огляд, Компоненти, Тести й тюнінг, Периферія, Ігри,
+  Діагностика й звіти); розділи вибраної групи — другим рядком, група пам'ятає, де ви зупинились. Усі розділи й
+  посилання на них лишилися.
+
 ### Виправлено
 
+- **FPS-оверлей показував «— FPS», хоча датчики працювали.** PresentMon слухав лише процес активного вікна
+  (`--process_id`), а в багатьох ігор вікно належить одному процесу, а кадри малює інший (лаунчер, окремий процес
+  рендеру). Тепер оверлей пише кадри всіх процесів і показує ті, що малює гра: процес вікна → процес із тим самим
+  exe → найактивніший процес, крім системних (DWM) і програм зі списку «ніколи» (браузери, Discord…); чужий процес
+  підписано «кадри: …». Помилку PresentMon (немає прав адміністратора, сесія не стартувала) видно прямо в оверлеї
+  замість мовчазного «—».
 - **Тексти, що перекривали один одного:** однакові ключі в різних мовних файлах тихо підміняли текст. Картка
   результату для соцмереж мала заголовок «Кеш шейдерів» замість «Мій ПК після OptimaX», системний звіт називався
   «Звіт про залізо», а в ньому замість «немає» стояло «Звітів ще немає.». Ключі розведено, тест стежить, щоб не
@@ -40,11 +111,141 @@
   записи замірів FPS, історії FPS, бенчмарків, списку ігор) замінюються типовими під час завантаження; правильні
   значення поруч зберігаються. Пороги сповіщень «Датчиків» — так само.
 
+### Безпека й надійність (незалежний аудит перед випуском)
+
+П'ять незалежних перевірок коду (журнал і зміни системи, межа довіри, Rust, точність вимірів, інтерфейс). Те, що
+стосувалося вже випущених версій, виправлено тут:
+- **cmd.exe — з /d.** Рядкові команди (`powercfg`, `sc`, `net`…) ішли через `cmd.exe /c` без `/d`, а cmd.exe
+  спершу виконує `HKCU\Software\Microsoft\Command Processor\AutoRun` — те, що туди записала будь-яка програма
+  користувача, запускалося б з правами адміністратора OptimaX (і без запиту UAC під час входу). Тепер
+  `"cmd.exe" /d /s /c "…"` — сама команда та сама.
+- **PATH і PATHEXT — лише системні.** PATH і PATHEXT користувача (HKCU\Environment) пише будь-яка його програма:
+  `.BAT` у PATHEXT і `powercfg.bat` у теці з його PATH — і замість powercfg.exe запустився б цей файл. Процес OptimaX
+  бере PATH лише з HKLM і PATHEXT `.COM;.EXE;.BAT;.CMD`; OptimaX-Rescue.cmd так само задає їх на початку.
+- **Посилання, папки й документи — обробником користувача.** os.startfile / webbrowser / QDesktopServices з процесу
+  адміністратора брали обробник і з HKCU\Software\Classes (так обходять UAC через ms-settings:). Тепер усе —
+  через explorer.exe, без прав адміністратора; mdsched і MSI Afterburner — самим exe.
+- **Шляхи з settings.json не запускаються.** Тека гри в «Бібліотеці» — лише справжня папка; історія звітів і сесії
+  оверлея — лише документи (.html, .pdf, .json, .csv, .txt), не exe й не посилання; кнопки знахідок «Чому лагає?» —
+  лише `ms-settings:` і `https://`.
+- **Файли збою й позначка роботи** — у захищеній %ProgramData%\OptimaX\state, а не в %APPDATA%: там будь-яка
+  програма могла поставити посилання, і OptimaX з правами адміністратора переписав чи видалив би чужий файл.
+  settings.json не зберігається, якщо папку чи файл підмінено посиланням.
+- **Інструменти бенчмарків** запускаються, лише якщо exe належить системі чи адміністраторам (у папці Windows є й
+  теки, куди пише будь-хто), і не через посилання.
+- **Балансувальник фону не приглушує саму гру.** Виняток були лише «Мої ігри», тож гра, запущена з «Бібліотеки» чи
+  знайдена в Steam / Epic, на весь сеанс отримувала нижчий пріоритет. Тепер — усі відомі exe ігор. І приглушений
+  процес не «забувається» через один збій знімка процесів.
+- **Гра запускається швидше з OptimaX.** Режим гри, що вмикався сам разом із запуском гри, саме тоді зупиняв 9
+  служб, закривав фонові програми й очищав standby-список, — забираючи диск і процесор у гри, що вантажилась (CS2
+  запускалась помітно довше). Тепер ці дії — через 60 с, коли гра вже завантажилась (увімкнений вручну режим — як
+  раніше, одразу). А standby (кеш файлів, зокрема самої гри) очищається лише тоді, коли вільної пам'яті менше
+  1 ГБ: Windows і так віддає його миттєво, а очищення без потреби змушувало гру перечитувати файли з диска.
+  **Фоновий чистильник пам'яті** (якщо ввімкнений) очищав standby кожні 4 с, поки вільної пам'яті мало, — а під час
+  завантаження гри її мало завжди, тож кеш щойно прочитаних файлів гри зникав знову й знову. Тепер — не частіше ніж
+  раз на 5 хвилин і не в перші 2 хвилини після запуску гри. **Балансувальник** не чіпає активне вікно (і процеси тієї
+  самої програми) — навіть гру, якої немає в жодному списку, — і процеси з пріоритетом HIGH / REALTIME.
+- **Режим гри записує, що повертати, до зміни** (схема живлення, служби, сповіщення, пріоритет): аварійне
+  завершення посеред запуску більше не лишає «Максимальну продуктивність» назавжди.
+- **DPI і частота миші:** якщо поточне значення не прочиталося (загублена відповідь бездротової миші — тепер ще одна
+  спроба), зміна не виконується і не пишеться «готово» — раніше «повернути» казало «повернуто», а DPI лишався новим.
+- **Одна копія OptimaX.** Якщо перша копія не відповідає (ще будує вікно), друга чекає до 4 с, а потім показує
+  повідомлення й закривається — раніше відкривалася друга копія, і дві переписували журнал відкату одна одної.
+- **MSI Mode:** відкат старого значення й нове — одна зміна (між ними не вклиниться інша).
+- **Тест затримки:** підсумок не губиться, якщо OptimaX саме читає файл стану (на Windows заміна тоді не вдається —
+  тепер ще раз до ~2 с), і Rust-версію через це не вимикає.
+- Сторінка миші: після двох швидких змін показ не лишається застарілим; поле сліду не лишає Raw Input після
+  перебудови сторінки; тест клавіатури не валить картку; підбір ядра за DPC/ISR не губить рядок, якщо список
+  перебудовано посеред виміру.
+
+### Безпека й запасний шлях (Rust)
+
+- Rust-exe запускається лише з Program Files поруч з OptimaX.exe (OptimaX працює як адміністратор, а exe з папки, куди
+  може писати будь-яка програма, запускати не можна) і лише після самоперевірки `--self-test`. Портативна версія —
+  завжди Python.
+- Якщо Rust-версія тесту впала, до кінця запуску OptimaX цей тест іде на Python. `OPTIMAX_NATIVE=0` вимикає Rust.
+- Самоперевірка встановленої програми (`--selftest`) і CI перевіряють, що `optimax-native.exe` встановлено й він
+  проходить перевірку; тести звіряють пороги й формат стану з Python-версією.
+
 <details>
 <summary>English</summary>
 
-"What it really did" in game profiles, profiles edited mid-game, winget submission and fixes from the 7.2.x audit
-(7.2.2 was not released separately).
+Mice and keyboards in Hardware Center (DPI and rate for Logitech, a keyboard test with a layout), OptimaX's first
+background processes in Rust, a fixed FPS overlay, "what it really did" in game profiles, winget submission and
+fixes from the 7.2.x audit (7.2.2 was not released separately). The journal and rollback are unchanged.
+
+**Added — Mouse → Connected mice:** a card per mouse with the name the device reports (HID), the maker by USB
+vendor ID, a connected marker, DPI and polling rate. Logitech mice answer HID++ 2.0 on their vendor collection —
+OptimaX sends read requests only (IRoot.getFeature, DeviceName, AdjustableDPI.getSensorDpi, ReportRate.getReportRate),
+so nothing in the mouse changes; mice behind a receiver (indexes 1–6) work too. Other mice don't expose DPI without
+the maker's app — shown as "—" — and the rate comes from the Raw Input test when there's a single mouse. The icon is
+our own drawing, not a maker photo.
+
+**Added — Logitech mouse DPI and rate (HID++):** a DPI slider (only values the mouse lists in
+getSensorDpiList) and rate buttons (from getReportRateList). Every change is a journal record: the first one
+snapshots the profile mode, DPI and rate from before OptimaX (later changes keep that snapshot). A mouse on its
+onboard profile is switched to host mode — the profile itself isn't rewritten, so Restore just turns it back on.
+The value is read back after writing; a mismatch is "partial", not "done". If the mouse is unplugged the record stays
+in the journal. OptimaX-Rescue.cmd leaves the mouse alone and keeps the record for OptimaX.
+
+**Changed — Hardware Center: 6 groups instead of 21 items at the top** (Overview, Components, Tests & tuning,
+Peripherals, Gaming, Diagnostics & reports); the selected group's sections form a second row, and each group
+remembers where you were. All sections and links to them remain.
+
+**Added — Keyboard test with a layout:** a full 104-key board drawn by scan code (the physical key, so the input
+language doesn't matter). The held key lights up, tested keys get a green outline; "tested N of 104", how many keys
+are held at once and the maximum (does the keyboard drop simultaneous presses), chatter — a repeat faster than
+30 ms — and the last key's scan code. Esc, Tab, Space and Enter are test keys, not dialog buttons; PrtSc also counts
+on release.
+
+**Added — GPU interrupt affinity:** Build check → MSI Mode now has "Interrupts on core: Auto / CPU N" on the GPU
+row (Interrupt Affinity Policy: `DevicePolicy` = 4 plus an `AssignmentSetOverride` mask). The list holds the first
+logical CPU of each physical core, P / E on hybrid Intel; the second performance core is recommended because core 0
+is already busy with Windows. **Pick by DPC/ISR** (30 s / 2 min / 5 min) listens to the kernel event log (ETW, like
+LatencyMon; its own "OptimaX IRQ" session with up to 64 MB of buffers) and per physical core (both SMT threads)
+computes the exact DPC/ISR time share (interval union, so an interrupt inside a DPC is not counted twice; the GPU's own
+DPCs apart, since they move with it), its error (2 σ of per-second samples), 99 % / 99.9 % call duration and the
+longest call. The winner has the lowest share if the gap exceeds the error; on a tie, the shortest 99.9 % calls — and
+it says so. On hybrid Intel the probe runs on the last E-core. Over 0.5 % lost ETW events — no binding is offered.
+Goes through the journal: Auto rolls back to the original state, and a binding set by
+another tool is removed reversibly too. Not in profiles — the effect depends on the system, so measure with the
+Latency test before and after. Not offered for network cards (RSS) or on > 64 logical CPUs. Restart required.
+
+**Added — optimax-native.exe (Rust, `native/`):** fast background processes with the same interface as the Python
+ones (`--hw-test=<test> --out=<json>`), so the app only picks which exe to start. No third-party crates — the Rust
+standard library and hand-declared Windows functions only. The installer builds it with cargo (no cargo or a failed
+build — the installer ships without it).
+
+**Added — System latency stalls in Rust:** a 1:1 port of `latencytest.stall_child` — same thresholds, histogram
+buckets, state format and `.stop` file. One probe loop iteration takes tens of nanoseconds instead of hundreds (33 ns
+vs 219 ns on the test machine), with no interpreter or garbage-collector pauses that Python could mistake for system
+stalls. The result shows "Measured by: Rust / Python".
+
+**Fixed — FPS overlay showed "— FPS" while sensors worked:** PresentMon only listened to the foreground window's
+process (`--process_id`), but many games own the window in one process and render in another (launcher, separate
+render process). The overlay now records all processes and shows the game's frames: window process → same exe →
+the busiest non-system process (never DWM, browsers, Discord…); a different process is labelled "frames: …".
+PresentMon errors (no admin rights, session failed to start) are shown in the overlay instead of a silent "—".
+
+**Security and reliability (independent pre-release audit):** string commands now run as `"cmd.exe" /d /s /c "…"`
+(cmd.exe without /d runs the user-writable HKCU AutoRun as admin); the OptimaX process and OptimaX-Rescue.cmd use the
+system PATH and PATHEXT only; URLs, folders and documents open through explorer.exe (no HKCU handlers as admin);
+paths from settings.json are never launched (folders, documents and `ms-settings:` / `https://` only); crash files and
+the running flag live in protected %ProgramData%\OptimaX\state and settings are not saved through links; bench tools
+must be owned by the system or admins; the background balancer no longer lowers games launched from the Library or
+found in Steam / Epic; games load faster with OptimaX — when game mode switches on by itself as a game starts,
+stopping services, closing background apps and the standby purge wait 60 s until the game has loaded, and the
+standby list is purged only when under 1 GB is free; the background memory cleaner purges at most every 5 min and
+never in the first 2 min of a game; the balancer never touches the foreground app or HIGH / REALTIME processes; game mode records what to restore before each change; a mouse DPI / rate change is refused if
+the current value could not be read; a second OptimaX never starts (it waits up to 4 s, then says so); MSI change and
+rollback are one serial change; latency test results are not lost when the state file is being read; several mouse
+page and IRQ picker UI fixes.
+
+**Safety and fallback:** the Rust exe runs only from Program Files next to OptimaX.exe (OptimaX runs as admin and
+never starts an exe from a user-writable folder) and only after its `--self-test` passes. The portable version always
+uses Python. If the Rust test fails, that test runs on Python for the rest of the session; `OPTIMAX_NATIVE=0` turns
+Rust off. The installed self-test and CI check that `optimax-native.exe` is installed and passes; tests compare
+thresholds and the state format with the Python version.
 
 **Added — What it really did, regular play:** the game profile compares library background FPS captures (regular
 play, not a test) from sessions with the profile vs without it: median FPS and 1% low on each side plus the session
