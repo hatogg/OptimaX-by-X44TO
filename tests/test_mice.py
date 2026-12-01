@@ -292,3 +292,39 @@ def test_change_goes_through_journal_and_reverts():
     assert r["undo"] == [{"t": "hidpp", "p": "046d:c092", "n": "mouse", "i": 255, "mode": 1, "dpi": 800, "rate": 1}]
     assert r["valid"] and all(x[0].startswith("rem ") for x in r["rescue"])
     assert r["revert"]["undone"] == 1 and r["restored"] == [MC.ONBOARD, 800, 1] and r["left"] is False
+
+
+def test_precise_dpi_steps():
+    m = {"dpis": [(200, 8000, 50)]}
+    assert MC.dpi_range(m) == (200, 8000)
+    assert MC.dpi_step(m, 800, True) == 850 and MC.dpi_step(m, 800, False) == 750
+    assert MC.dpi_step(m, 8000, True) == 8000 and MC.dpi_step(m, 200, False) == 200, "stays in range"
+    fixed = {"dpis": [(400, 400, 1), (800, 800, 1), (1600, 1600, 1)]}
+    assert MC.dpi_step(fixed, 800, True) == 1600 and MC.dpi_step(fixed, 800, False) == 400
+
+
+RULER = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+from PyQt6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+import mice as MC, pages_mouse as PM
+m = {"dpis": [(200, 8000, 50)]}
+r = PM.DpiRuler(800, snap=lambda v: MC.snap_dpi(m, v), fine=lambda v, up: MC.dpi_step(m, v, up))
+r.resize(400, 56)
+R = {"magnet": r._value(r._x(800) + 5), "free": r._value(r._x(1000)), "far": r._value(r._x(800) + 30)}
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_ruler_magnet():
+    import json
+    import subprocess
+    p = subprocess.run([sys.executable, "-c", RULER], cwd=ROOT, env=env_for("gaming"), capture_output=True, timeout=60)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, tail(out)
+    r = json.loads(line[7:])
+    assert r["magnet"] == 800, "within a few pixels — snaps to 800"
+    assert r["free"] % 50 == 0 and 950 <= r["free"] <= 1050
+    assert r["far"] != 800 and r["far"] % 50 == 0

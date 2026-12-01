@@ -667,6 +667,21 @@ def snap_dpi(m: dict, v: int) -> int:
     return best
 
 
+def dpi_range(m: dict) -> tuple:
+    """(найменше, найбільше) з того, що миша приймає."""
+    r = m.get("dpis") or [(DPI_MIN, 26000, 50)]
+    return min(x[0] for x in r), max(x[1] for x in r)
+
+
+def dpi_step(m: dict, v: int, up: bool = True) -> int:
+    """Сусіднє значення, яке миша приймає (на крок угору чи вниз від v) — для кнопок −/+ і стрілок."""
+    vals = sorted({x for lo, hi, st in (m.get("dpis") or [(DPI_MIN, 26000, 50)])
+                   for x in (range(lo, hi + 1, st) if st > 1 else (lo,))})
+    if up:
+        return next((x for x in vals if x > v), vals[-1])
+    return next((x for x in reversed(vals) if x < v), vals[0])
+
+
 def valid_rec(rec: dict) -> bool:
     """Запис відкату миші з журналу: лише числа в межах (журнал — дані, а не команди)."""
     def num(k, lo, hi):

@@ -478,10 +478,14 @@ class TrailPad(QFrame):
 class DpiRuler(QWidget):
     """Шкала DPI 50…8000 (логарифмічна, як у програмах мишей) з позначкою поточного значення."""
     MARKS = (50, 400, 800, 1600, 3200, 8000)  # 6400 і 8000 на логарифмічній шкалі злипаються
+    MAGNET = (400, 800, 1200, 1600, 3200, 6400)  # 7.4: популярні значення «прилипають» у межах MAGNET_PX
+    MAGNET_PX = 7
+    FINE_PX = 8  # Shift: один крок миші на стільки пікселів — точне налаштування
 
-    def __init__(self, dpi=None, snap=None, on_move=None, on_release=None):
+    def __init__(self, dpi=None, snap=None, on_move=None, on_release=None, fine=None):
         super().__init__()
         self.dpi = dpi
+        self.fine = fine  # (значення, угору?) -> сусіднє значення, яке миша приймає
         self.snap, self.on_move, self.on_release = snap, on_move, on_release  # 7.4: повзунок, якщо миша дозволяє
         self.setFixedHeight(56)
         self.setMinimumWidth(320)
@@ -490,16 +494,30 @@ class DpiRuler(QWidget):
 
     def _value(self, x: float) -> int:
         import math
+        for v in self.MAGNET:  # прилипання до популярних, якщо миша їх приймає
+            if abs(self._x(v) - x) <= self.MAGNET_PX and self.snap(v) == v:
+                return v
         lo, hi = math.log(50), math.log(8000)
         f = min(max((x - 10) / max(1, self.width() - 20), 0.0), 1.0)
         return self.snap(math.exp(lo + f * (hi - lo)))
 
     def mousePressEvent(self, e):
-        self.mouseMoveEvent(e)
+        self._press = (e.position().x(), self.dpi)
+        if not e.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self.mouseMoveEvent(e)
 
     def mouseMoveEvent(self, e):
         if self.snap and e.buttons() & Qt.MouseButton.LeftButton:
-            self.dpi = self._value(e.position().x())
+            x0, d0 = getattr(self, "_press", (None, None))
+            if e.modifiers() & Qt.KeyboardModifier.ShiftModifier and d0 and self.fine:
+                # Shift — точно: кожні FINE_PX пікселів — один крок миші від значення на початку
+                steps = int((e.position().x() - x0) / self.FINE_PX)
+                v = d0
+                for _ in range(abs(steps)):
+                    v = self.fine(v, steps > 0)
+                self.dpi = v
+            else:
+                self.dpi = self._value(e.position().x())
             self.update()
             if self.on_move:
                 self.on_move(self.dpi)
@@ -512,10 +530,10 @@ class DpiRuler(QWidget):
         """Стрілки — крок за кроком (без миші, яку саме налаштовують)."""
         if not self.snap or not self.dpi:
             return super().keyPressEvent(e)
-        d = {Qt.Key.Key_Left: -50, Qt.Key.Key_Down: -50, Qt.Key.Key_Right: 50, Qt.Key.Key_Up: 50}.get(e.key())
+        d = {Qt.Key.Key_Left: -1, Qt.Key.Key_Down: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Up: 1}.get(e.key())
         if d is None:
             return super().keyPressEvent(e)
-        self.dpi = self.snap(self.dpi + d)
+        self.dpi = self.fine(self.dpi, d > 0) if self.fine else self.snap(self.dpi + 50 * d)
         self.update()
         if self.on_move:
             self.on_move(self.dpi)
@@ -709,14 +727,48 @@ def open_device(page, m: dict) -> None:
     side = vbox(spacing=10)
     can = can_write(m)
     side.addWidget(label(tr("mouse.dev.dpi_t"), "muted"))
-    dpi_lb = label(tr("mouse.dev.dpi", v=m["dpi"]) if m.get("dpi") else tr("mouse.dev.dpi_na"), "h3")
-    ruler = DpiRuler(m.get("dpi"), snap=(lambda v: MC.snap_dpi(m, v)) if can["dpi"] else None,
-                     on_move=lambda v: dpi_lb.setText(tr("mouse.dev.dpi", v=v)),
-                     on_release=lambda v: change(page, m, dpi=v))
-    ruler.setFocusPolicy(Qt.FocusPolicy.StrongFocus if can["dpi"] else Qt.FocusPolicy.NoFocus)
-    side.addWidget(ruler)
-    side.addWidget(dpi_lb)
-    if can["dpi"]:
+    if not can["dpi"]:
+        side.addWidget(DpiRuler(m.get("dpi")))
+        side.addWidget(label(tr("mouse.dev.dpi", v=m["dpi"]) if m.get("dpi") else tr("mouse.dev.dpi_na"), "h3"))
+    else:
+        # 7.4: точне налаштування — повзунок (прилипає до 400/800/1600/3200, Shift — по одному кроку), поле для
+        # точного числа й кнопки −/+ на один крок, який приймає миша
+        lo, hi = MC.dpi_range(m)
+        spin = QSpinBox()
+        spin.setRange(lo, hi)
+        spin.setSuffix(" DPI")
+        spin.setValue(m["dpi"])
+        spin.setKeyboardTracking(False)  # застосовуємо після Enter / виходу з поля, а не на кожну цифру
+        spin.setFixedWidth(140)
+        spin.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+        pend = QTimer(spin)
+        pend.setSingleShot(True)
+        pend.setInterval(450)  # кілька натискань −/+ поспіль — одна зміна
+
+        def set_val(v, apply_now=False):
+            v = MC.snap_dpi(m, v)
+            spin.blockSignals(True)
+            spin.setValue(v)
+            spin.blockSignals(False)
+            ruler.dpi = v
+            ruler.update()
+            if apply_now:
+                pend.stop()
+                change(page, m, dpi=v)
+            else:
+                pend.start()
+        pend.timeout.connect(lambda: change(page, m, dpi=spin.value()))
+        ruler = DpiRuler(m.get("dpi"), snap=lambda v: MC.snap_dpi(m, v), fine=lambda v, up: MC.dpi_step(m, v, up),
+                         on_move=lambda v: set_val(v) or pend.stop(), on_release=lambda v: set_val(v, True))
+        ruler.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        spin.valueChanged.connect(lambda v: set_val(v, True))
+        side.addWidget(ruler)
+        row = hbox(spacing=8)
+        row.addWidget(button("−", "ghost", lambda: set_val(MC.dpi_step(m, spin.value(), False))))
+        row.addWidget(spin)
+        row.addWidget(button("+", "ghost", lambda: set_val(MC.dpi_step(m, spin.value(), True))))
+        row.addStretch()
+        side.addLayout(row)
         side.addWidget(label(tr("mouse.set.drag"), "muted", wrap=True))
     side.addSpacing(10)
     side.addWidget(label(tr("mouse.dev.poll_t"), "muted"))
