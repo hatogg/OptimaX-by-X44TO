@@ -111,6 +111,44 @@
   записи замірів FPS, історії FPS, бенчмарків, списку ігор) замінюються типовими під час завантаження; правильні
   значення поруч зберігаються. Пороги сповіщень «Датчиків» — так само.
 
+### Безпека й надійність (незалежний аудит перед випуском)
+
+П'ять незалежних перевірок коду (журнал і зміни системи, межа довіри, Rust, точність вимірів, інтерфейс). Те, що
+стосувалося вже випущених версій, виправлено тут:
+- **cmd.exe — з /d.** Рядкові команди (`powercfg`, `sc`, `net`…) ішли через `cmd.exe /c` без `/d`, а cmd.exe
+  спершу виконує `HKCU\Software\Microsoft\Command Processor\AutoRun` — те, що туди записала будь-яка програма
+  користувача, запускалося б з правами адміністратора OptimaX (і без запиту UAC під час входу). Тепер
+  `"cmd.exe" /d /s /c "…"` — сама команда та сама.
+- **PATH і PATHEXT — лише системні.** PATH і PATHEXT користувача (HKCU\Environment) пише будь-яка його програма:
+  `.BAT` у PATHEXT і `powercfg.bat` у теці з його PATH — і замість powercfg.exe запустився б цей файл. Процес OptimaX
+  бере PATH лише з HKLM і PATHEXT `.COM;.EXE;.BAT;.CMD`; OptimaX-Rescue.cmd так само задає їх на початку.
+- **Посилання, папки й документи — обробником користувача.** os.startfile / webbrowser / QDesktopServices з процесу
+  адміністратора брали обробник і з HKCU\Software\Classes (так обходять UAC через ms-settings:). Тепер усе —
+  через explorer.exe, без прав адміністратора; mdsched і MSI Afterburner — самим exe.
+- **Шляхи з settings.json не запускаються.** Тека гри в «Бібліотеці» — лише справжня папка; історія звітів і сесії
+  оверлея — лише документи (.html, .pdf, .json, .csv, .txt), не exe й не посилання; кнопки знахідок «Чому лагає?» —
+  лише `ms-settings:` і `https://`.
+- **Файли збою й позначка роботи** — у захищеній %ProgramData%\OptimaX\state, а не в %APPDATA%: там будь-яка
+  програма могла поставити посилання, і OptimaX з правами адміністратора переписав чи видалив би чужий файл.
+  settings.json не зберігається, якщо папку чи файл підмінено посиланням.
+- **Інструменти бенчмарків** запускаються, лише якщо exe належить системі чи адміністраторам (у папці Windows є й
+  теки, куди пише будь-хто), і не через посилання.
+- **Балансувальник фону не приглушує саму гру.** Виняток були лише «Мої ігри», тож гра, запущена з «Бібліотеки» чи
+  знайдена в Steam / Epic, на весь сеанс отримувала нижчий пріоритет. Тепер — усі відомі exe ігор. І приглушений
+  процес не «забувається» через один збій знімка процесів.
+- **Режим гри записує, що повертати, до зміни** (схема живлення, служби, сповіщення, пріоритет): аварійне
+  завершення посеред запуску більше не лишає «Максимальну продуктивність» назавжди.
+- **DPI і частота миші:** якщо поточне значення не прочиталося (загублена відповідь бездротової миші — тепер ще одна
+  спроба), зміна не виконується і не пишеться «готово» — раніше «повернути» казало «повернуто», а DPI лишався новим.
+- **Одна копія OptimaX.** Якщо перша копія не відповідає (ще будує вікно), друга чекає до 4 с, а потім показує
+  повідомлення й закривається — раніше відкривалася друга копія, і дві переписували журнал відкату одна одної.
+- **MSI Mode:** відкат старого значення й нове — одна зміна (між ними не вклиниться інша).
+- **Тест затримки:** підсумок не губиться, якщо OptimaX саме читає файл стану (на Windows заміна тоді не вдається —
+  тепер ще раз до ~2 с), і Rust-версію через це не вимикає.
+- Сторінка миші: після двох швидких змін показ не лишається застарілим; поле сліду не лишає Raw Input після
+  перебудови сторінки; тест клавіатури не валить картку; підбір ядра за DPC/ISR не губить рядок, якщо список
+  перебудовано посеред виміру.
+
 ### Безпека й запасний шлях (Rust)
 
 - Rust-exe запускається лише з Program Files поруч з OptimaX.exe (OptimaX працює як адміністратор, а exe з папки, куди
@@ -179,6 +217,17 @@ process (`--process_id`), but many games own the window in one process and rende
 render process). The overlay now records all processes and shows the game's frames: window process → same exe →
 the busiest non-system process (never DWM, browsers, Discord…); a different process is labelled "frames: …".
 PresentMon errors (no admin rights, session failed to start) are shown in the overlay instead of a silent "—".
+
+**Security and reliability (independent pre-release audit):** string commands now run as `"cmd.exe" /d /s /c "…"`
+(cmd.exe without /d runs the user-writable HKCU AutoRun as admin); the OptimaX process and OptimaX-Rescue.cmd use the
+system PATH and PATHEXT only; URLs, folders and documents open through explorer.exe (no HKCU handlers as admin);
+paths from settings.json are never launched (folders, documents and `ms-settings:` / `https://` only); crash files and
+the running flag live in protected %ProgramData%\OptimaX\state and settings are not saved through links; bench tools
+must be owned by the system or admins; the background balancer no longer lowers games launched from the Library or
+found in Steam / Epic; game mode records what to restore before each change; a mouse DPI / rate change is refused if
+the current value could not be read; a second OptimaX never starts (it waits up to 4 s, then says so); MSI change and
+rollback are one serial change; latency test results are not lost when the state file is being read; several mouse
+page and IRQ picker UI fixes.
 
 **Safety and fallback:** the Rust exe runs only from Program Files next to OptimaX.exe (OptimaX runs as admin and
 never starts an exe from a user-writable folder) and only after its `--self-test` passes. The portable version always

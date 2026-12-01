@@ -11,12 +11,13 @@ from __future__ import annotations
 
 import random
 
-from PyQt6.QtCore import Qt, QTimer, QUrl
-from PyQt6.QtGui import QDesktopServices, QGuiApplication
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QFrame, QGridLayout, QWidget
 
 import cpuz as CZ
 import pawnio as PIO
+import secfs as SF
 from i18n import tr
 from ui_kit import MONO_CSS, button, clear_layout, hbox, label, Segmented, vbox
 
@@ -57,7 +58,7 @@ class CpuzPanel(QWidget):
         self.note = label(tr("cz.driver_note"), "desc", wrap=True)
         nrow.addWidget(self.note, 1)
         self.btn_pawnio = button(tr("cz.pawnio_get"), None,
-                                 lambda: QDesktopServices.openUrl(QUrl(PIO.SITE)))  # сайт відкриває користувач сам
+                                 lambda: SF.open_external(PIO.SITE))  # сайт відкриває користувач сам
         nrow.addWidget(self.btn_pawnio, 0, Qt.AlignmentFlag.AlignTop)
         bv.addLayout(nrow)
         v.addWidget(self.body)

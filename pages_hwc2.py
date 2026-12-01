@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import time
-import webbrowser
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QFrame, QLineEdit, QFileDialog, QMenu
@@ -500,16 +499,21 @@ def compare_reports(page):
     open_file(path)
 
 
+DOC_EXT = (".html", ".htm", ".pdf", ".json", ".csv", ".txt")
+
+
 def open_file(path: str):
+    """7.3: шлях може прийти з settings.json (історія звітів, сесії оверлея) — відкриваємо лише справжній документ,
+    не exe і не посилання, і лише обробником користувача (SF.open_external), не з правами адміністратора."""
+    path = str(path or "")
     if not path:
         return
     if not E.IS_WIN:
         LOG.write(f"  [demo] {path}")
         return
-    try:
-        os.startfile(path)  # лише Windows
-    except OSError:
-        webbrowser.open("file:///" + path.replace("\\", "/"))
+    if (not path.lower().endswith(DOC_EXT) or not os.path.isfile(path) or SF.is_reparse(path)
+            or not SF.open_external(path)):
+        LOG.write(tr("e.err", err=os.path.basename(path)))
 
 
 # ───────────────────────── FPS-оверлей ─────────────────────────

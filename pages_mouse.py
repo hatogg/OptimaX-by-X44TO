@@ -404,6 +404,10 @@ class TrailPad(QFrame):
         self.timer = QTimer(self)
         self.timer.setInterval(16)
         self.timer.timeout.connect(self._tick)
+        # 7.3: сторінку пристрою перебудовують (clear_layout → deleteLater) і тоді, коли курсор над полем, — без
+        # hideEvent. Фільтр подій і реєстрація Raw Input лишалися б до кінця роботи OptimaX
+        state = self.__dict__
+        self.destroyed.connect(lambda *_: TrailPad._release(state))
 
     # Raw Input — лише поки курсор над полем: рух в інших програмах не записуємо
     def enterEvent(self, e):
@@ -428,12 +432,19 @@ class TrailPad(QFrame):
         super().hideEvent(e)
 
     def _stop_raw(self):
-        if self.flt is not None:
-            QCoreApplication.instance().removeNativeEventFilter(self.flt)
-            self.flt = None
-        if self.raw is not None:
-            self.raw.stop()
-            self.raw = None
+        TrailPad._release(self.__dict__)
+
+    @staticmethod
+    def _release(state: dict) -> None:
+        """Без звертання до самого віджета — на destroyed він уже видалений."""
+        flt, raw = state.get("flt"), state.get("raw")
+        state["flt"] = state["raw"] = None
+        if flt is not None:
+            app = QCoreApplication.instance()
+            if app is not None:
+                app.removeNativeEventFilter(flt)
+        if raw is not None:
+            raw.stop()
 
     def _raw_move(self, dx, dy, t):
         if self.pos is None:
@@ -639,9 +650,10 @@ class KeyboardCard(QFrame):
         self.setToolTip(tr("kbd.click"))
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.on_test()
+        hit = e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint())
         super().mouseReleaseEvent(e)
+        if hit:  # 7.3: модальний тест — після обробки події: поки він відкритий, картку можуть перебудувати
+            QTimer.singleShot(0, self.on_test)
 
 
 def _key_test(page) -> None:
@@ -670,8 +682,10 @@ def refresh_devices(page) -> None:
     import mice as MC
     ms = page.ms
     if ms.get("dev_busy"):
+        ms["rescan"] = True  # 7.3: зміна завершилась посеред сканування — після нього ще раз, інакше показ застаріє
         return
     ms["dev_busy"] = True
+    ms["rescan"] = False
     ms["dev_btn"].setEnabled(False)
     for box in (ms["dev_box"], ms["kbd_box"]):
         clear_layout(box)
@@ -683,6 +697,9 @@ def refresh_devices(page) -> None:
         res = res if isinstance(res, dict) and "mice" in res else {}
         ms["devices"] = res.get("mice") or []
         ms["keyboards"] = res.get("keyboards") or []
+        if ms.pop("rescan", False):
+            refresh_devices(page)
+            return
         show_devices(page)
         show_keyboards(page)
     page.run_bg(lambda log, p: MC.scan_all(), done)

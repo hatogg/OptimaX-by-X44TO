@@ -1109,6 +1109,19 @@ def msi_devices() -> list:
     return sorted(res, key=lambda d: (order.get(d["cls"], 9), d["name"]))
 
 
+@E._serial  # 7.3: відкат і нове значення — одна зміна (між ними не вклиниться інша)
+def set_msi(dev: dict, on: bool, log) -> dict:
+    tid = "msi:" + dev["id"]
+    if E.JOURNAL.has(tid):  # спершу повертаємо початкове значення драйвера
+        E.undo_ids([tid], log)
+        if E.JOURNAL.has(tid):  # відкат не вдався — нове значення поверх не пишемо
+            return {"ok": 0, "partial": 1}
+        v = E.reg_get(E.msi_key(dev["id"]), "MSISupported")
+        if bool(v and v[1]) == on:
+            return {"ok": 1, "reboot": True}
+    return E.apply_tweaks([msi_tweak(dev, on)], log, header=False)
+
+
 def msi_tweak(dev: dict, on: bool) -> E.Tweak:
     t = E.Tweak("msi:" + dev["id"], "msi", [E.R(E.msi_key(dev["id"]), "MSISupported", 1 if on else 0)], reboot=True)
     t._title = f"MSI Mode: {dev['name']}"

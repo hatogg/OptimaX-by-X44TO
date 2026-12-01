@@ -53,6 +53,7 @@ from PyQt6.QtWidgets import (QApplication, QWidget, QFrame, QPushButton, QButton
                              QFileDialog, QScrollArea)
 
 import engine as E
+import secfs as SF
 import features as F
 import guard as G
 import gputune as GT
@@ -737,6 +738,18 @@ class Main(QWidget):
                                     if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
 
+    def _game_names(self, games: list) -> set:
+        """7.3: усі відомі exe ігор — балансувальник не має приглушити саму гру. Раніше — лише «Мої ігри», тож гра,
+        запущена з «Бібліотеки» чи знайдена в Steam / Epic, отримувала нижчий пріоритет на весь сеанс."""
+        names = {ntpath.basename(g["path"]).lower() for g in games if g.get("path")}
+        names |= {str(n).lower() for n in (self.lib_boost or {}).get("names") or ()}
+        names |= {str(n).lower() for n in (F.CFG["game_exes"] or {}).get("names") or ()}
+        try:
+            names |= GP.library_exes()
+        except Exception as e:  # бібліотека не прочиталася — лишаються інші джерела
+            LOG.write(f"  balancer: {type(e).__name__}: {e}")
+        return names
+
     def show_window(self):
         self.showNormal()
         self.raise_()
@@ -955,7 +968,7 @@ class Main(QWidget):
             self.cores.tick(games, self.hw, LOG.write)
         # балансувальник фону на час гри
         if F.BOOSTER.active and F.CFG["booster"].get("balance"):
-            self.balancer.tick({ntpath.basename(g["path"]).lower() for g in games}, LOG.write)
+            self.balancer.tick(self._game_names(games), LOG.write)
         elif self.balancer.lowered:
             self.balancer.restore_all(LOG.write)
         # частота екрана від живлення
@@ -1115,11 +1128,14 @@ class Main(QWidget):
         elif kind == "action":
             self.run_action(E.ACTION_BY_ID[val], btn)
         elif kind == "url":
-            import webbrowser
-            webbrowser.open(val)
+            # 7.3: знахідка могла прийти з settings.json — лише https і лише обробником користувача
+            if str(val).lower().startswith("https://"):
+                SF.open_external(val)
         elif kind == "settings":
+            if not str(val).lower().startswith("ms-settings:"):  # не шлях і не програма з settings.json
+                return
             if E.IS_WIN:
-                os.startfile(val)  # лише Windows
+                SF.open_external(val)
             else:
                 self.toast(tr("toast.preview_only"), "warn")
         elif kind == "page":
@@ -1491,8 +1507,7 @@ class Main(QWidget):
         # 6.17: дані з кешу (settings.json) адреси файлу не мають — download_job бере реліз з GitHub заново.
         # Сторінку в браузері відкриваємо лише тоді, коли свіжа перевірка не знайшла файлу для цього ПК.
         if not info.get("url") and info.get("kind") and E.IS_WIN:
-            import webbrowser
-            webbrowser.open(U.release_page(info.get("page")))
+            SF.open_external(U.release_page(info.get("page")))
             return
         new, cur = U.shown(info["version"]), U.shown(E.VERSION)
         text = tr("upd.ask_d", v=new, cur=cur) + ("\n\n" + tr("ch.ask_beta") if U.is_beta(info["version"]) else "")
@@ -1512,14 +1527,12 @@ class Main(QWidget):
         elif kind == "network" and not U.LAST_ERROR:
             if Ask.ask(self, tr("upd.net_fail_t"), tr("upd.net_fail_d", why=dlg.res.get("error") or "?"),
                        tr("fps.open_page")):
-                import webbrowser
-                webbrowser.open(info.get("page") or "")
+                SF.open_external(info.get("page") or "")
         elif dlg.res.get("error") or U.LAST_ERROR:
             # файл не пройшов перевірку (сума, підпис) — не запускаємо, пропонуємо сторінку релізу
             why = U.LAST_ERROR or dlg.res.get("error")
             if Ask.ask(self, tr("vf.fail_t"), tr("vf.fail_d", why=why), tr("fps.open_page")):
-                import webbrowser
-                webbrowser.open(info.get("page") or "")
+                SF.open_external(info.get("page") or "")
 
     def skip_update(self):
         """«Пізніше»: ховає банер і сповіщення про цю версію на добу (раніше — назавжди)."""
@@ -1671,7 +1684,7 @@ def maintenance_main() -> int:
     G.run_maintenance(lines.append)
     try:
         os.makedirs(E.DATA_DIR, exist_ok=True)
-        with open(os.path.join(E.DATA_DIR, "maintenance-last.txt"), "w", encoding="utf-8") as f:
+        with open(os.path.join(E.admin_dir("state"), "maintenance-last.txt"), "w", encoding="utf-8") as f:
             f.write(_t.strftime("%Y-%m-%d %H:%M") + "\n" + "\n".join(map(str, lines)) + "\n")
     except OSError:
         pass
@@ -1701,8 +1714,13 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(E.APP_NAME)
     app.setQuitOnLastWindowClosed(False)
-    if not L.acquire_instance(10.0 if "--restarted" in sys.argv else 0.0) and L.notify_running():
-        sys.exit(0)  # OptimaX уже працює — ми лише показали його вікно
+    if not L.acquire_instance(10.0 if "--restarted" in sys.argv else 0.0):
+        # OptimaX уже працює — показуємо його вікно. 7.3: і якщо він не відповідає, друга копія НЕ відкривається:
+        # два процеси з одним журналом відкату переписали б записи один одного
+        if not L.notify_running():
+            from PyQt6.QtWidgets import QMessageBox
+            QMessageBox.warning(None, E.APP_TITLE, tr("lc.busy"))
+        sys.exit(0)
     apply_theme(app)
     tray_start = "--tray" in sys.argv
     holder = {}

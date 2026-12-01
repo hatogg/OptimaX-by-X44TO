@@ -15,7 +15,6 @@ import re
 import subprocess
 import tempfile
 import time
-import webbrowser
 
 import apps as A
 import engine as E
@@ -167,14 +166,16 @@ def install(item: dict, log, progress=None) -> dict:
 def trusted(path: str) -> bool:
     """7.1.1: exe можна запускати з правами адміністратора, лише якщо він у Program Files чи Windows. Посилання й пакети
     winget у %LOCALAPPDATA%, InstallLocation / DisplayIcon з HKCU — місця, куди пише будь-яка програма користувача."""
-    return bool(path) and SF.trusted_location(path)
+    # 7.3: і власник — система чи адміністратори: у папці Windows є й теки, куди пише будь-хто (Temp, Tasks…)
+    return (bool(path) and os.path.isfile(path) and not SF.is_reparse(path) and SF.trusted_location(path)
+            and SF.trusted_owner(path))
 
 
 def launch(item: dict) -> bool:
     if item.get("steam"):
         url = f"steam://run/{item['steam']}" if steam_installed() else item["url"]
         if E.IS_WIN:
-            os.startfile(url)  # лише Windows
+            SF.open_external(url)  # 7.3: обробником користувача, не з правами адміністратора
         return E.IS_WIN
     path = find_exe(item)
     if not path or not E.IS_WIN:
@@ -187,7 +188,7 @@ def launch(item: dict) -> bool:
 
 
 def open_site(item: dict) -> None:
-    webbrowser.open(item["url"])
+    SF.open_external(item["url"])
 
 
 # ───────────────────────── FurMark 2: автоматичний бенчмарк ─────────────────────────

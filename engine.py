@@ -206,6 +206,16 @@ def first_line(s: str, n: int = 90) -> str:
     return (lines[0] if lines else "")[:n]
 
 
+def _cmdline(cmd):
+    """Рядок команди — через cmd.exe з /d. 7.3: subprocess(shell=True) запускає «cmd.exe /c …» без /d, і cmd.exe
+    спершу виконує HKCU\\Software\\Microsoft\\Command Processor\\AutoRun — те, що туди записала будь-яка програма
+    користувача, запускалося б з правами адміністратора OptimaX. /s — зовнішні лапки знімаються завжди, тож сама
+    команда передається як є. Список — без cmd.exe, як і раніше."""
+    if not isinstance(cmd, str):
+        return cmd
+    return f'"{SF.sysexe("cmd.exe")}" /d /s /c "{cmd}"'
+
+
 def run(cmd, timeout: int = 30, log: Optional[Callable] = None, input_text: Optional[str] = None,
         enc: Optional[str] = None, ro: bool = False, stoppable: Optional[bool] = None):
     """-> (код повернення, вивід). ro=True — лише читання, виконується навіть у режимі перегляду.
@@ -223,7 +233,7 @@ def run(cmd, timeout: int = 30, log: Optional[Callable] = None, input_text: Opti
     if isinstance(cmd, list) and cmd:
         cmd = [SF.sysexe(cmd[0])] + list(cmd[1:])  # не шукати schtasks.exe у папці програми чи поточній папці
     try:
-        p = subprocess.Popen(cmd, shell=isinstance(cmd, str), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(_cmdline(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              stdin=subprocess.PIPE if input_text else subprocess.DEVNULL,
                              creationflags=CREATE_NO_WINDOW, cwd=_child_cwd())
     except Exception as e:
@@ -359,7 +369,7 @@ def stream(cmd, log: Callable, parse: Callable, timeout: int = 1800, enc: Option
         # 7.1.1: список — без cmd.exe: жоден аргумент (наприклад, диск) не розбирається як команда
         cmd = [SF.sysexe(cmd[0])] + list(cmd[1:])
     try:
-        p = subprocess.Popen(cmd, shell=isinstance(cmd, str), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(_cmdline(cmd), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                              text=True, encoding=enc or OEM, errors="replace", creationflags=CREATE_NO_WINDOW,
                              cwd=_child_cwd())
     except Exception as e:

@@ -19,6 +19,7 @@ from PyQt6.QtGui import QColor, QGuiApplication, QPainter, QFont
 from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QProgressBar, QStackedWidget, QDialog, QMenu
 
 import engine as E
+import secfs as SF
 import features as F
 import hwtests as HT
 from i18n import tr
@@ -1516,7 +1517,5 @@ def open_uri(uri: str) -> None:
     if not E.IS_WIN:
         LOG.write(f"  [demo] {uri}")
         return
-    try:
-        os.startfile(uri)  # лише Windows
-    except OSError as e:
-        LOG.write(tr("e.err", err=e))
+    if not SF.open_external(uri):  # 7.3: обробником користувача, не з правами адміністратора
+        LOG.write(tr("e.err", err=uri))

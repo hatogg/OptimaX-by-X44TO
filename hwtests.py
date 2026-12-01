@@ -94,13 +94,21 @@ def save(cfg, res: dict, keep: int = 60) -> dict:
 
 
 def _write(path: str, data: dict) -> None:
+    """Стан тесту «через тимчасовий файл». 7.3: на Windows заміна не вдається, поки OptimaX саме читає файл
+    (open() не дає ділити видалення), — тоді ще раз; раніше підсумок «done» тихо губився, і тест виглядав як збій."""
     try:
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, path)
     except OSError:
-        pass
+        return
+    final = data.get("state") not in ("running", "starting")
+    for _ in range(100 if final else 3):  # підсумок — до ~2 с; проміжний стан не тримає тест
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError:
+            time.sleep(0.02)
 
 
 def _args(argv) -> dict:

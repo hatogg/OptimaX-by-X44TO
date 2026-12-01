@@ -24,8 +24,18 @@ import urllib.parse
 
 import engine as E
 
-NATIVE_FILE = os.path.join(E.DATA_DIR, "crash-native.txt")
-RUN_MARK = os.path.join(E.DATA_DIR, "running.flag")  # є під час роботи; лишився після запуску — минулий раз упав
+def _state_file(name: str) -> str:
+    """7.3: файли, які OptimaX з правами адміністратора створює, обрізає й видаляє на кожному запуску, — у захищеній
+    папці (%ProgramData%\\OptimaX\\state). У %APPDATA% будь-яка програма користувача могла поставити замість них
+    посилання — і OptimaX переписав би чи видалив чужий файл з правами адміністратора."""
+    try:
+        return os.path.join(E.admin_dir("state"), name)
+    except OSError:
+        return os.path.join(E.DATA_DIR, name)
+
+
+NATIVE_FILE = _state_file("crash-native.txt")
+RUN_MARK = _state_file("running.flag")  # є під час роботи; лишився після запуску — минулий раз упав
 MAX_URL = 7000  # GitHub і браузери надійно приймають посилання такої довжини
 MAX_ASK = 3  # стільки різних помилок за запуск пропонуємо надіслати; далі — лише запис у crash-last.txt
 _state = {"handler": None, "seen": set(), "fh": None}
@@ -135,12 +145,7 @@ def open_issue(title: str, body: str) -> str:
         # передає адресу вже запущеній оболонці користувача, як library.launch. schtasks (E.start_as_user) тут не
         # годиться — команда задачі обмежена 261 символом, а адреса issue — до MAX_URL
         import secfs as SF
-        try:
-            import subprocess
-            subprocess.Popen([SF.explorer_exe(), url])
-        except OSError:
-            import webbrowser
-            webbrowser.open(url)
+        SF.open_external(url)  # 7.3: без запасного webbrowser — він узяв би обробник із HKCU з правами адміна
     return url
 
 
@@ -172,7 +177,7 @@ def clean_exit() -> None:
 
 def _report(trace: str) -> None:
     try:
-        with open(os.path.join(E.DATA_DIR, "crash-last.txt"), "w", encoding="utf-8") as f:
+        with open(_state_file("crash-last.txt"), "w", encoding="utf-8") as f:
             f.write(trace)
     except OSError:
         pass

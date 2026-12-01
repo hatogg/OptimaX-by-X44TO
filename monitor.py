@@ -661,7 +661,10 @@ class Balancer:
                     self.lowered[pid] = [name, old, 0]
                     log(tr("bal.lowered", name=name, pct=round(share * 100)))
         for pid in [p for p in self.lowered if p not in shares]:
-            self.lowered.pop(pid, None)
+            # 7.3: процес справді завершився? Збій знімка процесів (порожній список) не привід забути приглушений —
+            # інакше пріоритет лишився б зниженим, а повернути його вже не було б кому
+            if _proc_time(pid) is None:
+                self.lowered.pop(pid, None)
 
     def _restore(self, pid: int, log) -> None:
         name, old, _ = self.lowered.pop(pid)

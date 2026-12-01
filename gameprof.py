@@ -124,6 +124,11 @@ def _library() -> dict:
     return out
 
 
+def library_exes() -> set:
+    """Імена exe всіх ігор бібліотеки (нижній регістр)."""
+    return {e for g in _library().values() for e in g.get("exes") or ()}
+
+
 def profiles() -> dict:
     raw = F.CFG[CFG_KEY]
     if not isinstance(raw, dict):
