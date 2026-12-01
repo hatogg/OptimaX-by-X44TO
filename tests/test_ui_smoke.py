@@ -169,3 +169,16 @@ def test_mining_card():
     assert d["render"] == "mining" and "render_ok" in d["keys"] and d["fps"], d
     assert d["hist"] >= 2 and d["hist_rows"] > 0, d
     check_66(st)
+
+
+def test_hwc_groups_cover_every_section_once():
+    """7.4: угорі Hardware Center — групи; кожен розділ рівно в одній групі, груп небагато."""
+    import ast
+    import os
+    from _util import ROOT
+    tree = ast.parse(open(os.path.join(ROOT, "pages_hwcenter.py"), encoding="utf-8").read())
+    groups = next(ast.literal_eval(n.value) for n in tree.body
+                  if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "GROUPS")
+    flat = [s for _g, secs in groups for s in secs]
+    assert sorted(flat) == sorted(hwc_sections()) and len(flat) == len(set(flat))
+    assert len(groups) <= 7

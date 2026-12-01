@@ -35,6 +35,9 @@
   навіть без підключеної клавіатури) не показується поруч із USB-клавіатурою — лише на ноутбуці (є батарея) або
   коли інших клавіатур немає; записи з однаковою назвою й виробником (кабель і приймач, кілька інтерфейсів)
   об'єднуються.
+- **Hardware Center: замість 21 пункту вгорі — 6 груп** (Огляд, Компоненти, Тести й тюнінг, Периферія, Ігри,
+  Діагностика й звіти); розділи вибраної групи — другим рядком, група пам'ятає, де ви зупинились. Усі розділи й
+  посилання на них лишилися.
 - **Тест клавіатури з розкладкою.** Намальована повна клавіатура (104 клавіші) за скан-кодами — фізичне місце
   клавіші, тож мова розкладки не важлива. Натиснута зараз світиться, перевірена — зелена рамка; «перевірено N з
   104», скільки клавіш затиснуто разом і максимум (чи не губить клавіатура одночасні натискання), дребезг — повторне
@@ -85,6 +88,10 @@ snapshots the profile mode, DPI and rate from before OptimaX (later changes keep
 onboard profile is switched to host mode — the profile itself isn't rewritten, so Restore just turns it back on.
 The value is read back after writing; a mismatch is "partial", not "done". If the mouse is unplugged the record stays
 in the journal. OptimaX-Rescue.cmd leaves the mouse alone and keeps the record for OptimaX.
+
+**Changed — Hardware Center: 6 groups instead of 21 items at the top** (Overview, Components, Tests & tuning,
+Peripherals, Gaming, Diagnostics & reports); the selected group's sections form a second row, and each group
+remembers where you were. All sections and links to them remain.
 
 **Added — Keyboard test with a layout:** a full 104-key board drawn by scan code (the physical key, so the input
 language doesn't matter). The held key lights up, tested keys get a green outline; "tested N of 104", how many keys
