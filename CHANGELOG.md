@@ -35,7 +35,15 @@
   перевіряє. Журнал може записати лише за адресами частоти й ступенів DPI — жодної іншої пам'яті миші. Сенсор
   невідомий — DPI не змінюємо (лише частоту). Поки не підтримано (лишається OpenMouse): VXE R1 через приймач
   0x1085 і приймачі Compx (0x3554). На справжній миші ATK ще не перевірено.
-- **OpenMouse для мишей інших брендів.** Миша, яку OptimaX сама не налаштовує (Razer, Pulsar, Lamzu, MCHOSE,
+- **Миші Razer — поточний DPI і частота.** Протокол Razer (90-байтові звіти функції; команди звірено з
+  OpenRazer) перенесено з OpenMouse разом із його таблицею 111 моделей: свій transaction id для кожної, стеля DPI,
+  частота старою командою (дільник 1000) чи HyperPolling (дільник 8000, до 8000 Гц) з підтвердженням там, де
+  модель його вимагає. Миша «зайнята» — читаємо ще раз, зіпсований пакет — запит наново, чужий transaction id —
+  тиша, а не зміна. Як і для інших мишей — лише через журнал: знімок DPI й частоти до першої зміни, кожен запис і
+  відкат перевіряються читанням. Модель, яку в OpenMouse ще не перевіряли на справжній миші (перевірено: Viper V2
+  Pro, Viper V3 Pro, Viper V3 HyperSpeed, DeathAdder V3 Pro, Naga V2 Pro, Mouse Dock Pro, Diamondback Chroma), має
+  про це напис. Ступені DPI на кнопці миші не змінюються. Razer Synapse краще закрити — він тримає той самий канал.
+- **OpenMouse для мишей інших брендів.** Миша, яку OptimaX сама не налаштовує (Pulsar, Lamzu, MCHOSE,
   Endgame Gear, Finalmouse, VXE R1…), отримала на своїй сторінці кнопку «Налаштувати в OpenMouse» — відкритий
   браузерний центр керування (DPI, частота, кнопки, профілі) через WebHID. Відкривається в типовому браузері, якщо
   він на Chromium, інакше в Edge, і без прав адміністратора; зміни, зроблені там, не потрапляють у журнал відкату
@@ -86,7 +94,9 @@ Rust (~0.4 µs vs ~5 µs per event), checked against Python on the same events; 
 **Mice:** ATK / VXE mice (VID 0x373B) — polling rate and active-stage DPI read and written natively, protocol
 ported from OpenMouse (AGPL-3.0); per-sensor DPI encoding checked against OpenMouse's own vectors; raw-byte snapshot
 in the journal before the first change, every write and the restore verified by reading back; DPI is left alone
-when the sensor is unknown. Not yet tested on real ATK hardware. Other brands get a button that opens OpenMouse.
+when the sensor is unknown. Not yet tested on real ATK hardware. Razer mice (111 models from OpenMouse's table, per-model
+transaction id): current DPI and polling rate (legacy or HyperPolling up to 8000 Hz), snapshot before the first
+change, every write and the restore read back. Other brands get a button that opens OpenMouse.
 High priority for all games via IFEO PerfOptions, through the journal.
 
 **Changed:** the licence is now GNU AGPL-3.0-or-later (7.3 and earlier stay MIT); faster start — the logo is decoded once and the second-instance server opens after the first frame.

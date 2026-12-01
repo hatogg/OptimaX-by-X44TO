@@ -9,6 +9,7 @@ OptimaX — підключені миші: назва, виробник, пот�
   IRoot.getFeature, DeviceName (0x0005), AdjustableDPI.getSensorDpi (0x2201), ReportRate.getReportRate (0x8060).
   Відповідь з помилкою чи тиша — поле лишається порожнім, а не вигаданим.
 • Миші ATK / VXE (VID 0x373B) — їхній протокол пам'яті (EEPROM), перенесений з OpenMouse: mouse_atk.py.
+• Миші Razer (VID 0x1532) — 90-байтові звіти функції, теж з OpenMouse: mouse_razer.py.
 • Інші миші: DPI пристрій без фірмового протоколу не повідомляє — «—»; частоту можна виміряти тестом Raw Input
   (розділ «Частота опитування»), і тоді вона показується як «виміряно».
 Зміна DPI й частоти (7.4) — лише через журнал відкату (change_tweak → E.apply_tweaks): спершу знімок того, що є
@@ -23,6 +24,7 @@ import time
 
 import engine as E
 import mouse_atk as ATK
+import mouse_razer as RZ
 
 # коди виробників USB (VID), у яких ми певні; решта — рядок виробника з самого пристрою
 VENDORS = {0x046D: "Logitech", 0x1532: "Razer", 0x1038: "SteelSeries", 0x1B1C: "Corsair", 0x0951: "HyperX",
@@ -49,7 +51,7 @@ class HidppError(Exception):
     pass
 
 
-PROTOCOLS = ("hidpp", "atk")  # 7.4: миші, які OptimaX читає й налаштовує сама
+PROTOCOLS = ("hidpp", "atk", "razer")  # 7.4: миші, які OptimaX читає й налаштовує сама
 
 
 # ───────────────────────── HID++ 2.0 (поверх будь-якого транспорту) ─────────────────────────
@@ -251,6 +253,8 @@ def _win():
     hid.HidD_GetPreparsedData.argtypes = [W.HANDLE, ctypes.POINTER(ctypes.c_void_p)]
     hid.HidD_FreePreparsedData.argtypes = [ctypes.c_void_p]
     hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
+    hid.HidD_SetFeature.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
+    hid.HidD_GetFeature.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
     g = GUID()
     ctypes.oledll.ole32.CLSIDFromString(GUID_HID, ctypes.byref(g))
     return dict(W=W, GUID=GUID, IFD=SP_DEVICE_INTERFACE_DATA, ATTR=HIDD_ATTRIBUTES, CAPS=HIDP_CAPS, OV=OVERLAPPED,
@@ -319,7 +323,8 @@ def _info(api, h) -> dict:
         buf = ctypes.create_unicode_buffer(128)
         return buf.value.strip() if fn(h, buf, ctypes.sizeof(buf)) else ""
     return dict(vid=a.VendorID, pid=a.ProductID, page=caps.UsagePage, usage=caps.Usage,
-                out_len=caps.OutputReportByteLength, product=s(hid.HidD_GetProductString),
+                out_len=caps.OutputReportByteLength, feat_len=caps.FeatureReportByteLength,
+                product=s(hid.HidD_GetProductString),
                 maker=s(hid.HidD_GetManufacturerString))
 
 
@@ -362,6 +367,43 @@ class WinTransport:
         self.api["k"].CloseHandle(self.h)
 
 
+class FeatureTransport:
+    """7.4: звіти функції (feature reports) з ідентифікатором 0 — канал керування мишей Razer. Колекцію миші Windows
+    віддає лише без прав читання/запису, а HidD_SetFeature / HidD_GetFeature такого дескриптора й потребують."""
+
+    def __init__(self, api, h, feat_len: int = 0):
+        self.api, self.h = api, h
+        self.n = max(int(feat_len or 0), RZ.PACKET + 1)  # + байт ідентифікатора звіту
+
+    def set_feature(self, pkt: bytes) -> None:
+        buf = ctypes.create_string_buffer((b"\x00" + pkt).ljust(self.n, b"\x00"), self.n)
+        if not self.api["hid"].HidD_SetFeature(self.h, buf, self.n):
+            raise RZ.RazerError(f"HidD_SetFeature failed ({ctypes.get_last_error()})")
+
+    def get_feature(self):
+        buf = ctypes.create_string_buffer(self.n)
+        if not self.api["hid"].HidD_GetFeature(self.h, buf, self.n):
+            raise RZ.RazerError(f"HidD_GetFeature failed ({ctypes.get_last_error()})")
+        return buf.raw[1:1 + RZ.PACKET]
+
+    def close(self) -> None:
+        self.api["k"].CloseHandle(self.h)
+
+
+def _razer_open(api, paths: list, pid: int):
+    """Перша колекція, що відповіла протоколом Razer: (transport, Razer) або (None, None)."""
+    for path, feat_len in paths:
+        h = _open(api, path)  # доступ 0: колекцію миші тримає Windows
+        if not h:
+            continue
+        t = FeatureTransport(api, h, feat_len)
+        dev = RZ.Razer(t, pid)
+        if dev.probe():
+            return t, dev
+        t.close()
+    return None, None
+
+
 def _device_key(path: str) -> str:
     """Один фізичний пристрій — кілька колекцій (mi_00 миша, mi_01 службова…) з різними шляхами: об'єднуємо за
     VID/PID (дві однакові миші одночасно — рідкість, тоді вони покажуться однією карткою)."""
@@ -388,7 +430,7 @@ def _scan_windows() -> dict:
             continue
         key = _device_key(path)
         d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], cols=[], name="", maker="",
-                                      hidpp=[], atk=[], dpi=None, hz=None, source=""))
+                                      hidpp=[], atk=[], razer=[], dpi=None, hz=None, source=""))
         d["cols"].append((_interface(path), inf["page"], inf["usage"]))
         d["name"] = d["name"] or inf["product"]
         d["maker"] = d["maker"] or inf["maker"]
@@ -396,6 +438,8 @@ def _scan_windows() -> dict:
             d["hidpp"].append(path)
         if ATK.supported(inf["vid"], inf["pid"], inf["page"], inf["usage"], inf["out_len"]):
             d["atk"].append((path, inf["out_len"]))
+        if RZ.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"]):
+            d["razer"].append((path, inf["feat_len"]))
     out = {"mice": [], "keyboards": []}
     for d in devs.values():
         if not any(page == 0x01 and usage in (0x02, 0x06) for _mi, page, usage in d["cols"]):
@@ -419,6 +463,9 @@ def _scan_windows() -> dict:
         atk = d.pop("atk", [])
         if d["source"] != "hidpp" and atk:
             _read_atk(api, d, *atk[0])
+        razer = d.pop("razer", [])
+        if not d["source"] and razer:
+            _read_razer(api, d, razer)
         what = classify(d["cols"], d["name"], kind)
         if what == "mouse":
             out["mice"].append(_finish(d))
@@ -445,6 +492,22 @@ def _read_atk(api, d: dict, path: str, out_len: int) -> None:
         t.close()
     d.update(name=st["name"] or d["name"], dpi=st["dpi"], hz=st["hz"], source="atk", dpis=st["dpis"],
              rates=st["rates"] if st["hz"] else [])
+
+
+def _read_razer(api, d: dict, paths: list) -> None:
+    """7.4: миша Razer — модель, поточний DPI і частота. Не відповіла (Synapse тримає канал, миша спить) —
+    лишається звичайною HID."""
+    t, dev = _razer_open(api, paths, d["pid"])
+    if dev is None:
+        return
+    try:
+        st = dev.status()
+    except RZ.RazerError:
+        return
+    finally:
+        t.close()
+    d.update(name=st["name"], dpi=st["dpi"], hz=st["hz"], source="razer", dpis=st["dpis"], rates=st["rates"],
+             vendor="Razer", verified=st["verified"])
 
 
 def _interface(path: str):
@@ -483,7 +546,7 @@ def _finish(d: dict, kind: str = "mouse") -> dict:
     return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
                 dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb",
                 index=d.get("index"), mode=d.get("mode"), dpis=list(d.get("dpis") or []),
-                rates=sorted(d.get("rates") or []))
+                rates=sorted(d.get("rates") or []), verified=d.get("verified"))
 
 
 # ───────────────────────── клавіатури не з USB (вбудовані PS/2 ноутбуків) ─────────────────────────
@@ -638,6 +701,8 @@ class _Opened:
     def __enter__(self):
         if self.proto == "atk":
             return self._atk()
+        if self.proto == "razer":
+            return self._razer()
         if not E.IS_WIN:
             return _DemoDev()
         api = _win()
@@ -692,6 +757,30 @@ class _Opened:
                 return ATK.Atk(self.t, self.vid, self.pid, inf["out_len"], inf["product"])
         raise ATK.AtkError("not connected")
 
+    def _razer(self):
+        """7.4: канал керування цієї миші Razer (колекція, що відповіла на читання прошивки)."""
+        if not E.IS_WIN:
+            raise RZ.RazerError("not connected")
+        api = _win()
+        want = f"{self.vid:04x}:{self.pid:04x}"
+        paths = []
+        for path in _paths(api):
+            if _device_key(path) != want:
+                continue
+            h = _open(api, path)
+            if not h:
+                continue
+            try:
+                inf = _info(api, h)
+            finally:
+                api["k"].CloseHandle(h)
+            if inf and RZ.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"]):
+                paths.append((path, inf["feat_len"]))
+        self.t, dev = _razer_open(api, paths, self.pid)
+        if dev is None:
+            raise RZ.RazerError("not connected")
+        return dev
+
     def __exit__(self, *_a):
         if self.t is not None:
             self.t.close()
@@ -703,9 +792,9 @@ def open_device(vid: int, pid: int, index: int = WIRED, proto: str = "hidpp"):
 
 
 # ───────────────────────── 7.4: OpenMouse ─────────────────────────
-# Для мишей, яких OptimaX сама не налаштовує (Razer, Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse, VXE R1…), —
+# Для мишей, яких OptimaX сама не налаштовує (Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse, VXE R1…), —
 # відкритий браузерний центр керування OpenMouse (github.com/OpenMouse-Project/openmouse) у браузері на Chromium
-# (потрібен WebHID). Протокол ATK звідти вже перенесено в OptimaX (mouse_atk.py, обидва під AGPL-3.0).
+# (потрібен WebHID). Протоколи ATK і Razer звідти вже в OptimaX (mouse_atk.py, mouse_razer.py; AGPL-3.0).
 OPENMOUSE_URL = "https://control.openmouse.app/"
 CHROMIUM_PROGIDS = ("chromehtml", "msedgehtm", "bravehtml", "operastable", "operagxstable", "vivaldihtm",
                     "yandexhtml", "chromiumhtm", "thorium")
@@ -757,6 +846,8 @@ def valid_rec(rec: dict) -> bool:
     """Запис відкату миші з журналу: лише числа в межах (журнал — дані, а не команди)."""
     if isinstance(rec, dict) and rec.get("t") == "atk":  # 7.4: ATK — свої правила (адреси лише ступенів DPI)
         return ATK.valid_rec(rec)
+    if isinstance(rec, dict) and rec.get("t") == "razer":  # 7.4: Razer — відома модель, DPI й частота в межах
+        return RZ.valid_rec(rec)
 
     def num(k, lo, hi):
         v = rec.get(k)
@@ -825,18 +916,56 @@ def _atk_op(m: dict, ctx, dpi, hz) -> None:
         ctx.fail("ATK")
 
 
+def _razer_op(m: dict, ctx, dpi, hz) -> None:
+    """7.4: зміна в миші Razer. Знімок (DPI X/Y і частота) — у журналі до запису; кожен запис перевіряється
+    читанням."""
+    from i18n import tr
+    try:
+        with open_device(m["vid"], m["pid"], proto="razer") as dev:
+            rec = dev.snapshot(f"{m['vid']:04x}:{m['pid']:04x}")
+            prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
+                         if isinstance(u, dict) and u.get("t") == "razer"), None)
+            if hz is not None and (prev or rec).get("hz") is None:
+                ctx.log(tr("mouse.set.err", err="no snapshot: rate"))  # не прочиталася — відкат її не поверне
+                ctx.fail("Razer")
+                return
+            ctx.undo.append(rec)  # знімок — у журналі до зміни
+            if dpi is not None:
+                got = dev.set_dpi(int(dpi))
+                if got != (int(dpi), int(dpi)):
+                    ctx.log(tr("mouse.set.mismatch", what="DPI", want=dpi, got=got[0]))
+                    ctx.fail("DPI")
+                else:
+                    ctx.log(tr("mouse.set.ok", what="DPI", v=got[0]))
+            if hz is not None:
+                got = dev.set_hz(int(hz))
+                if got != int(hz):
+                    ctx.log(tr("mouse.set.mismatch", what=tr("mouse.dev.hz_unit"), want=hz, got=got or "?"))
+                    ctx.fail("rate")
+                else:
+                    ctx.log(tr("mouse.set.ok", what=tr("mouse.dev.hz_unit"), v=got))
+    except (HidppError, RZ.RazerError) as e:
+        ctx.log(tr("mouse.set.err", err=str(e)))
+        ctx.fail("Razer")
+
+
 def change_tweak(m: dict, dpi: int = None, hz: int = None):
     """Зміна DPI і/або частоти як запис журналу (E.Tweak custom). Перша зміна знімає, що було; повторні — журнал
     лишає найперший знімок (той самий ключ запису), тож «повернути» завжди веде до стану до OptimaX."""
     from i18n import tr
-    atk = m.get("source") == "atk"
+    src = m.get("source")
+    atk = src == "atk"
+    proto = {"atk": "ATK", "razer": "Razer"}.get(src, "HID++")
 
     def op(ctx):
         if E.DRY_RUN and E.IS_WIN:  # --dry-run на справжній Windows: у мишу не пишемо
-            ctx.log(f"  [dry-run] {'ATK' if atk else 'HID++'} {m['name']}: dpi={dpi} hz={hz}")
+            ctx.log(f"  [dry-run] {proto} {m['name']}: dpi={dpi} hz={hz}")
             return
         if atk:
             _atk_op(m, ctx, dpi, hz)
+            return
+        if src == "razer":
+            _razer_op(m, ctx, dpi, hz)
             return
         try:
             with open_device(m["vid"], m["pid"], m.get("index") or WIRED) as dev:
@@ -871,7 +1000,7 @@ def change_tweak(m: dict, dpi: int = None, hz: int = None):
         except HidppError as e:
             ctx.log(tr("mouse.set.err", err=str(e)))
             ctx.fail("HID++")
-    op.cmd = f"{'ATK' if atk else 'HID++'} {m['vid']:04x}:{m['pid']:04x}"
+    op.cmd = f"{proto} {m['vid']:04x}:{m['pid']:04x}"
     t = E.Tweak(tweak_id(m), "system", [E.F(op)], custom=True)
     t._title = tr("mouse.set.title", name=m["name"])
     return t
@@ -892,12 +1021,12 @@ def restore(rec: dict, log) -> None:
     if E.DRY_RUN and E.IS_WIN:
         log(f"  [dry-run] undo {rec['t']} {rec['p']}")
         return
-    if rec["t"] == "atk":  # 7.4: сирі байти назад у пам'ять миші, з перевіркою читанням
+    if rec["t"] in ("atk", "razer"):  # 7.4: ATK — сирі байти; Razer — DPI й частота; обидва з перевіркою
         try:
-            with open_device(vid, pid, proto="atk") as dev:
+            with open_device(vid, pid, proto=rec["t"]) as dev:
                 dev.restore(rec)
             log(tr("mouse.set.restored"))
-        except (HidppError, ATK.AtkError) as e:
+        except (HidppError, ATK.AtkError, RZ.RazerError) as e:
             raise RuntimeError(tr("mouse.set.absent", err=str(e))) from None
         return
     try:

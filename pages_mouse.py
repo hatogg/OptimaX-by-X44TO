@@ -823,6 +823,9 @@ def open_device(page, m: dict) -> None:
         side.addWidget(label(tr("mouse.dev.readonly"), "muted", wrap=True))
     elif m.get("source") == "atk":  # 7.4: протокол ATK / VXE — значення в пам'яті миші
         side.addWidget(label(tr("mouse.atk.note") if can["dpi"] else tr("mouse.atk.no_sensor"), "muted", wrap=True))
+    elif m.get("source") == "razer":  # 7.4: протокол Razer; модель, якої OpenMouse ще не перевіряв, — так і кажемо
+        side.addWidget(label(tr("mouse.razer.note") if m.get("verified") else tr("mouse.razer.untested"), "muted",
+                             wrap=True))
     else:
         side.addWidget(label(tr("mouse.set.mode_host") if m.get("mode") == MC.HOST else
                              tr("mouse.set.mode_onboard"), "muted", wrap=True))
@@ -849,7 +852,8 @@ def open_openmouse() -> None:
 
 
 def can_write(m: dict) -> dict:
-    """Що можна змінювати: миша з HID++ чи ATK (7.4), яка назвала підтримувані значення (ATK — коли відомий сенсор)."""
+    """Що можна змінювати: миша з HID++, ATK чи Razer (7.4), яка назвала підтримувані значення (ATK — коли відомий
+    сенсор)."""
     ok = m.get("source") in MC.PROTOCOLS
     return {"dpi": bool(ok and m.get("dpi") and m.get("dpis")), "hz": bool(ok and m.get("hz") and m.get("rates"))}
 

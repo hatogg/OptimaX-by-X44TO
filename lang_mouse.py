@@ -268,6 +268,23 @@ STRINGS = {
                             "DPI не меняем — без него кодировка была бы догадкой.",
                             "ATK / VXE protocol: the polling rate can be changed. This model's sensor is unknown, "
                             "so DPI is left alone — its encoding would be a guess."),
+    "mouse.razer.note": ("Протокол Razer (з OpenMouse): поточний DPI і частота, кожна зміна перевіряється читанням. "
+                         "Ступені DPI кнопки миші не змінюються. Razer Synapse краще закрити — він тримає той самий "
+                         "канал.",
+                         "Протокол Razer (из OpenMouse): текущий DPI и частота, каждое изменение проверяется чтением. "
+                         "Ступени DPI кнопки мыши не меняются. Razer Synapse лучше закрыть — он держит тот же канал.",
+                         "Razer protocol (from OpenMouse): current DPI and polling rate, each change checked by "
+                         "reading back. The DPI button stages are left as they are. Close Razer Synapse — it holds the "
+                         "same channel."),
+    "mouse.razer.untested": ("Протокол Razer (з OpenMouse). Цю модель там ще не перевіряли на справжній миші: команди "
+                             "ті самі, що й у перевірених, і кожна зміна перевіряється читанням, але якщо миша не "
+                             "відповідає — значить, вона говорить інакше. Razer Synapse краще закрити.",
+                             "Протокол Razer (из OpenMouse). Эту модель там ещё не проверяли на настоящей мыши: "
+                             "команды те же, что у проверенных, и каждое изменение проверяется чтением, но если мышь "
+                             "не отвечает — значит, она говорит иначе. Razer Synapse лучше закрыть.",
+                             "Razer protocol (from OpenMouse). This model has not been tested on real hardware there: "
+                             "the commands are the same as on tested ones and every change is read back, but a mouse "
+                             "that does not answer speaks differently. Close Razer Synapse."),
     "rs.mouse": ("Налаштування миші (DPI, частота) повертаються в самій OptimaX: «Миша» → «Повернути як було».",
                  "Настройки мыши (DPI, частота) возвращаются в самой OptimaX: «Мышь» → «Вернуть как было».",
                  "Mouse settings (DPI, rate) are restored in OptimaX itself: Mouse → Restore."),
