@@ -216,7 +216,8 @@ class ExecStats:
         self.cpu_rt = {}                   # 7.3: (ядро, процедура) -> [кількість, сума мкс, макс. мкс]
         # 7.3: точний час кожного ядра в DPC/ISR інших драйверів (не відеокарти): вкладені виклики (переривання
         # посеред DPC) не рахуються двічі — береться об'єднання проміжків; по секундах і з гістограмою тривалостей
-        self.gpu_of = None                 # процедура -> True, якщо це драйвер відеокарти; None — не рахувати
+        self.gpu_of = None                 # процедура -> True, якщо це драйвер самого пристрою; None — не рахувати
+        self.own = "gpu"                   # 7.4: чий це вимір — «gpu» (відеокарта) чи «usb» (контролер миші)
         self.horizon = CORE_HORIZON_US / self.k
         self.core_iv = {}                  # ядро -> відкриті (ще можуть злитися) проміжки [початок, кінець], тіки
         self.core_busy = {}                # ядро -> мкс
@@ -327,14 +328,14 @@ class ExecStats:
         self.core_iv = {}
 
     def cores(self, dmap: DriverMap) -> list:
-        """7.3: DPC/ISR кожного логічного процесора — усього й окремо драйверів відеокарти (для вибору ядра, куди
-        прив'язати переривання відеокарти: її власне навантаження переїде разом із нею, тож його не рахуємо)."""
+        """7.3: DPC/ISR кожного логічного процесора — усього й окремо драйверів самого пристрою (own_*: відеокарти
+        чи, 7.4, USB): для вибору ядра, куди прив'язати його переривання — власне навантаження переїде разом із ним."""
         agg, kinds = {}, {}
         for (cpu, routine), (n, s, mx) in self.cpu_rt.items():
             name = dmap.lookup(routine) or "?"
             gpu = kinds.get(name)
             if gpu is None:
-                gpu = kinds[name] = driver_kind(name) == "gpu"
+                gpu = kinds[name] = driver_kind(name) == self.own
             a = agg.setdefault(cpu, [0, 0.0, 0.0, 0, 0.0, 0.0])
             j = 3 if gpu else 0
             a[j] += n
@@ -345,8 +346,8 @@ class ExecStats:
         for c in sorted(set(agg) | set(self.core_busy)):
             a = agg.get(c, [0, 0.0, 0.0, 0, 0.0, 0.0])
             secs = self.core_sec.get(c, {})
-            rows.append(dict(cpu=c, n=a[0], sum=round(a[1]), max=round(a[2], 1), gpu_n=a[3], gpu_sum=round(a[4]),
-                             gpu_max=round(a[5], 1), busy=round(self.core_busy.get(c, 0.0), 1),
+            rows.append(dict(cpu=c, n=a[0], sum=round(a[1]), max=round(a[2], 1), own_n=a[3], own_sum=round(a[4]),
+                             own_max=round(a[5], 1), busy=round(self.core_busy.get(c, 0.0), 1),
                              series=[round(secs.get(i, 0.0), 1) for i in range(n_sec)],
                              hist=sorted(self.core_hist.get(c, {}).items())))
         return rows
@@ -636,12 +637,13 @@ def etw_child(a: dict, out: str) -> None:
     dmap = DriverMap(kernel_modules())
     if irq:
         gpu_cache = {}
+        stats.own = own = a.get("own") if a.get("own") in ("gpu", "usb") else "gpu"
 
         def gpu_of(routine: int) -> bool:
             g = gpu_cache.get(routine)
             if g is None:
                 name = dmap.lookup(routine)
-                g = bool(name) and driver_kind(name) == "gpu"
+                g = bool(name) and driver_kind(name) == own
                 if name:  # невідома поки адреса — перевіримо знову, коли модуль з'явиться в списку
                     gpu_cache[routine] = g
             return g
@@ -884,8 +886,8 @@ def demo_cores(t: float) -> list:
         hist = sorted({fine_bucket(3.0): int(n * 0.6), fine_bucket(8.0 + per_s / 4): int(n * 0.38),
                        fine_bucket(mx): max(1, n - int(n * 0.6) - int(n * 0.38))}.items())
         rows.append(dict(cpu=c, n=n, sum=round(per_s * 100 * t), max=mx,
-                         gpu_n=int(900 * t) if c == 0 else 0, gpu_sum=round(4000 * t) if c == 0 else 0,
-                         gpu_max=180.0 if c == 0 else 0.0, busy=round(sum(series), 1), series=series, hist=hist))
+                         own_n=int(900 * t) if c == 0 else 0, own_sum=round(4000 * t) if c == 0 else 0,
+                         own_max=180.0 if c == 0 else 0.0, busy=round(sum(series), 1), series=series, hist=hist))
     return rows
 
 

@@ -439,7 +439,8 @@ class CheckRow(QFrame):
 IRQ_MEASURE_CHOICES = (30, 120, 300)
 IRQ_MEASURE_S = 120
 IRQ_LOST_MAX = 0.5  # % загублених подій ETW, після якого результат не пропонуємо застосувати
-IRQ_CLASSES = ("Display",)  # мережеві карти розкидають переривання по ядрах самі (RSS) — одне ядро їм шкодить
+# мережеві карти розкидають переривання по ядрах самі (RSS) — одне ядро їм шкодить; 7.4: + USB-контролери (миша)
+IRQ_CLASSES = ("Display", "USB")
 
 
 def _dur(s: int) -> str:
@@ -457,8 +458,12 @@ class MsiRow(QFrame):
         top = hbox(spacing=8)
         top.addWidget(label(d["name"], "rowTitle"))
         top.addWidget(badge(tr(f"msi.cls.{d['cls']}"), "muted"))
-        state = "default" if d["msi"] is None else "on" if d["msi"] else "off"
-        top.addWidget(badge(tr(f"msi.{state}"), "ok" if state == "on" else "muted"))
+        msi_ok = d.get("msi_ok", True)  # 7.4: USB-контролер — лише прив'язка до ядра, без перемикача MSI
+        if msi_ok:
+            state = "default" if d["msi"] is None else "on" if d["msi"] else "off"
+            top.addWidget(badge(tr(f"msi.{state}"), "ok" if state == "on" else "muted"))
+        if d.get("mouse"):
+            top.addWidget(badge(tr("irq.mouse"), "ok"))
         top.addStretch()
         v.addLayout(top)
         self.irq = None
@@ -469,6 +474,7 @@ class MsiRow(QFrame):
         self.sw.set_quiet(bool(d["msi"]))
         self.sw.clicked.connect(lambda on: page.set_msi(self, on))
         h.addWidget(self.sw)
+        self.sw.setVisible(msi_ok)
 
     def _irq_line(self, d: dict, page):
         """7.3: прив'язка переривань пристрою до ядра (Interrupt Affinity Policy)."""
@@ -476,7 +482,7 @@ class MsiRow(QFrame):
         line.addWidget(label(tr("irq.label"), "sub"))
         cb = QComboBox()
         cb.addItem(tr("irq.auto"), None)
-        rec = H.irq_recommended(page.cpus)
+        rec = H.irq_recommended([c for c in page.cpus if c["cpu"] not in (d.get("others") or [])])
         for c in page.cpus:
             text = tr("irq.cpu", cpu=c["cpu"], core=c["core"])
             if c["kind"]:
@@ -491,7 +497,7 @@ class MsiRow(QFrame):
                 cb.addItem(tr("irq.custom", cpus=", ".join(map(str, cur))), "keep")
                 i = cb.count() - 1
             cb.setCurrentIndex(i)
-        cb.setToolTip(tr("irq.tip"))
+        cb.setToolTip(tr("irq.tip_usb" if d["cls"] == "USB" else "irq.tip"))
         cb.activated.connect(lambda i: page.set_irq(self, cb.itemData(i)))
         self.irq = cb
         line.addWidget(cb)
@@ -580,7 +586,10 @@ class BuildCheck:
         self.msi_load.setText(tr("msi.reload"))
         clear_layout(self.msi_box)
         self.msi_rows = []
-        for d in devs if isinstance(devs, list) else []:
+        devs = devs if isinstance(devs, list) else []
+        for d in devs:  # 7.4: ядра, уже зайняті іншими пристроями, — щоб не радити те саме ядро відеокарті й миші
+            d["others"] = [c for o in devs if o is not d for c in (o.get("irq") or [])]
+        for d in devs:
             r = MsiRow(d, self)
             self.msi_box.addWidget(r)
             self.msi_rows.append(r)
@@ -626,7 +635,7 @@ class BuildCheck:
         if E.IS_WIN and not E.is_admin():
             Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin"))
             return
-        args = dict(seconds=seconds, purpose="irq")
+        args = dict(seconds=seconds, purpose="irq", own="usb" if row.d["cls"] == "USB" else "gpu")
         e_cpus = [c["cpu"] for c in self.cpus if c["kind"] == "E"]
         if e_cpus:
             args["pin"] = e_cpus[-1]
@@ -660,8 +669,10 @@ class BuildCheck:
                 r.pick.setEnabled(True)
                 r.pick.setText(tr("irq.pick"))
         lost = int(st.get("events_lost") or 0) + int(st.get("buffers_lost") or 0) * 1000
+        # 7.4: ядра, до яких уже прив'язано інший пристрій (відеокарта ↔ миша), — в кінець списку
+        avoid = [c for r in self.msi_rows if r is not row and getattr(r, "irq", None) for c in (r.d.get("irq") or [])]
         res = H.irq_rank(self.cpus, st.get("cores") or [], float(st.get("t") or st.get("seconds") or 0),
-                         lost=lost, events=int(st.get("events") or 0))
+                         lost=lost, events=int(st.get("events") or 0), avoid=avoid)
         rank = res["rank"]
         if state != "done" or not rank:
             err = st.get("error") or state
@@ -672,9 +683,10 @@ class BuildCheck:
             f"CPU {r['cpu']} {r['share']:.4f}±{r['err']:.4f} % p99.9 {r['p999']} max {r['max_us']}" for r in rank))
         best = rank[0]
         lines = [tr("irq.rank_row", cpu=r["cpu"], core=r["core"], pct=f"{r['share']:.3f}", err=f"{r['err']:.3f}",
-                    p=round(r["p999"]), mx=round(r["max_us"])) for r in rank[:5]]
+                    p=round(r["p999"]), mx=round(r["max_us"])) + (" · " + tr("irq.taken") if r.get("taken") else "")
+                 for r in rank[:5]]
         why = tr("irq.sure") if res["confident"] else tr("irq.tie", cpus=", ".join(map(str, res["tie"])))
-        text = tr("irq.pick_d", cpu=best["cpu"]) + "\n\n" + "\n".join(lines) + "\n\n" + why
+        text = tr("irq.pick_d", cpu=best["cpu"], dev=row.d["name"]) + "\n\n" + "\n".join(lines) + "\n\n" + why
         if res["lost_pct"] > IRQ_LOST_MAX:  # частину подій загублено — результат неповний, не пропонуємо
             Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.lost", p=res["lost_pct"]))
             return

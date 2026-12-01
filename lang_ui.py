@@ -655,7 +655,7 @@ STRINGS = {
     "irq.lost_few": ("Загублено {p} % подій — на результат майже не впливає.",
                      "Потеряно {p} % событий — на результат почти не влияет.",
                      "{p} % of events were dropped — hardly affects the result."),
-    "irq.pick_t": ("Ядро для переривань відеокарти", "Ядро для прерываний видеокарты", "Core for GPU interrupts"),
+    "irq.pick_t": ("Ядро для переривань", "Ядро для прерываний", "Core for interrupts"),
     "irq.measuring": ("Вимір DPC/ISR… {t}/{n} с", "Замер DPC/ISR… {t}/{n} с", "Measuring DPC/ISR… {t}/{n} s"),
     "irq.need_admin": ("Для виміру DPC/ISR OptimaX має працювати від імені адміністратора.",
                        "Для замера DPC/ISR OptimaX должна работать от имени администратора.",
@@ -666,15 +666,28 @@ STRINGS = {
                       "LatencyMon, WPR, xperf.",
                       "Could not measure DPC/ISR ({e}). Another program may hold the kernel event log — LatencyMon, "
                       "WPR, xperf."),
-    "irq.pick_d": ("Найменше DPC і переривань інших драйверів — на CPU {cpu}. Власні DPC відеокарти не рахуються: "
-                   "вони переїдуть разом із нею; вкладені виклики не рахуються двічі. Частка часу ядра (± похибка), "
-                   "тривалість 99.9 % викликів і найдовший:",
-                   "Меньше всего DPC и прерываний других драйверов — на CPU {cpu}. Собственные DPC видеокарты не "
-                   "учитываются: они переедут вместе с ней; вложенные вызовы не считаются дважды. Доля времени ядра "
-                   "(± погрешность), длительность 99.9 % вызовов и самый долгий:",
-                   "CPU {cpu} has the least DPC and interrupt time from other drivers. The GPU's own DPCs are not "
-                   "counted — they move with it; nested calls are not counted twice. Share of core time (± error), "
-                   "99.9 % call duration and the longest:"),
+    "irq.pick_d": ("{dev}: найменше DPC і переривань інших драйверів — на CPU {cpu}. Власні DPC цього пристрою не "
+                   "рахуються: вони переїдуть разом із ним; вкладені виклики не рахуються двічі. Частка часу ядра "
+                   "(± похибка), тривалість 99.9 % викликів і найдовший:",
+                   "{dev}: меньше всего DPC и прерываний других драйверов — на CPU {cpu}. Собственные DPC этого "
+                   "устройства не учитываются: они переедут вместе с ним; вложенные вызовы не считаются дважды. Доля "
+                   "времени ядра (± погрешность), длительность 99.9 % вызовов и самый долгий:",
+                   "{dev}: CPU {cpu} has the least DPC and interrupt time from other drivers. This device's own DPCs "
+                   "are not counted — they move with it; nested calls are not counted twice. Share of core time "
+                   "(± error), 99.9 % call duration and the longest:"),
+    "irq.taken": ("уже зайняте іншим пристроєм", "уже занято другим устройством", "already used by another device"),
+    "irq.mouse": ("Миша", "Мышь", "Mouse"),
+    "irq.tip_usb": ("Драйвер USB-контролера обслуговуватиме переривання й DPC на вибраному ядрі — краще не на тому, "
+                    "де відеокарта. Позначка «Миша» — контролер, до якого підключена миша. Ефект залежить від "
+                    "системи — порівняйте «Тест затримки» до й після. Потрібне перезавантаження; «Авто» повертає як "
+                    "було.",
+                    "Драйвер USB-контроллера будет обслуживать прерывания и DPC на выбранном ядре — лучше не на том, "
+                    "где видеокарта. Отметка «Мышь» — контроллер, к которому подключена мышь. Эффект зависит от "
+                    "системы — сравните «Тест задержки» до и после. Нужна перезагрузка; «Авто» возвращает как было.",
+                    "The USB controller driver will service its interrupts and DPCs on the chosen core — preferably "
+                    "not the GPU's. The Mouse tag marks the controller your mouse is connected to. The effect depends "
+                    "on the system — compare the Latency test before and after. A restart is required; Auto restores "
+                    "the original."),
     "irq.rank_row": ("CPU {cpu} (ядро {core}): {pct} ± {err} %, 99.9 % ≤ {p} мкс, макс. {mx} мкс",
                      "CPU {cpu} (ядро {core}): {pct} ± {err} %, 99.9 % ≤ {p} мкс, макс. {mx} мкс",
                      "CPU {cpu} (core {core}): {pct} ± {err} %, 99.9 % ≤ {p} µs, max {mx} µs"),

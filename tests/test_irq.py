@@ -179,7 +179,7 @@ def test_exec_stats_core_time_is_exact():
     c = {int(k): v for k, v in _run(RANK)["cores"].items()}
     c0, c2, c4 = c[0], c[2], c[4]
     assert c0["busy"] == 110.0, "10 × 10 мкс мережі + 10 мкс у другій секунді; 50 мкс відеокарти не входять"
-    assert c0["gpu_n"] == 10 and c0["gpu_sum"] == 500 and c0["n"] == 11
+    assert c0["own_n"] == 10 and c0["own_sum"] == 500 and c0["n"] == 11
     assert c0["series"] == [100.0, 10.0], "по секундах"
     assert c2["busy"] == 30.0 and c2["n"] == 10
     assert c4["busy"] == 200.0, "DPC 20 мкс з вкладеним ISR 5 мкс — 20 мкс, а не 25"
@@ -234,3 +234,60 @@ def test_irq_pick_flow():
     assert "CPU 6" in text and ok == "Прив'язати до CPU 6" and text.count("\n") >= 6
     assert "± " in text and "99.9 %" in text and "вибір надійний" in text
     assert r["text"] == "Підібрати за DPC/ISR"
+
+
+USB = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+from PyQt6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+import engine as E
+E.IS_WIN = False
+import hardware as H, latencytest as LT, pages_tools as PT
+devs = H.msi_devices()
+usb = [d for d in devs if d["cls"] == "USB"][0]
+gpu = [d for d in devs if d["cls"] == "Display"][0]
+class Page:
+    pass
+pg = Page()
+pg.cpus = H.irq_cpus()
+pg.set_msi = pg.set_irq = lambda *a: None
+gpu["irq"] = [2]
+usb["others"] = [2]
+row = PT.MsiRow(usb, pg)
+rec = [row.irq.itemData(i) for i in range(row.irq.count()) if "рекомендовано" in row.irq.itemText(i)]
+cpus = H.irq_cpus()
+st = LT.demo_state("latency_etw", 30, 30, True)
+free = H.irq_rank(cpus, st["cores"], 30)
+taken = H.irq_rank(cpus, st["cores"], 30, avoid=[6])
+print("RESULT " + json.dumps({"usb": {k: usb[k] for k in ("msi_ok", "mouse", "irq")}, "sw": row.sw.isVisibleTo(row),
+                              "has_irq": row.irq is not None, "rec": rec, "free": free["rank"][0]["cpu"],
+                              "taken": [taken["rank"][0]["cpu"], taken["rank"][-1]["cpu"], taken["rank"][-1]["taken"]],
+                              "order": [d["cls"] for d in devs]}, ensure_ascii=False))
+"""
+
+
+def test_irq_usb_mouse_controller():
+    if not has_qt():
+        skip("PyQt6 не встановлено")
+    r = _run(USB)
+    assert r["usb"] == {"msi_ok": False, "mouse": True, "irq": None}
+    assert r["order"][-1] == "USB" and "USB" in r["order"]
+    assert r["sw"] is False and r["has_irq"], "USB: лише прив'язка до ядра, без перемикача MSI"
+    assert r["rec"] == [4], "CPU 2 зайняте відеокартою — радимо наступне P-ядро"
+    assert r["free"] == 6 and r["taken"] == [10, 6, True], "ядро відеокарти — в кінці, позначене"
+
+
+def test_mouse_controllers_on_windows():
+    """Справжній ланцюжок «миша → … → PCI-контролер» (на сервері CI миші може не бути — тоді порожньо)."""
+    if sys.platform != "win32":
+        skip("PnP — лише Windows")
+    code = ("import json,sys\nsys.argv=['x']\nimport hardware as H\nm=H.mouse_controllers()\n"
+            "d=H.msi_devices()\nprint('RESULT '+json.dumps([sorted(m), [x['cls'] for x in d]]))")
+    p = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, timeout=120)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, tail(out)
+    mice, classes = json.loads(line[7:])
+    assert all(m.upper().startswith("PCI\\") for m in mice), mice
+    assert set(classes) <= {"Display", "Net", "MEDIA", "USB"}, classes

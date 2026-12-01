@@ -1094,18 +1094,43 @@ def trim_disabled() -> bool:
 # Лише відеокарти, мережа і звук. Контролери дисків (HDC, SCSIAdapter: SATA, NVMe) і USB прибрано: змінений
 # режим переривань на них може зробити Windows такою, що не завантажується, або вимкнути USB-клавіатуру й мишу.
 MSI_CLASSES = ("Display", "Net", "MEDIA")
+# 7.4: USB-контролери — лише прив'язка переривань до ядра (режим MSI їм не перемикаємо, див. вище): та, що змінює
+# лише ядро, на якому драйвер обробляє переривання, не може вимкнути USB чи завадити завантаженню
+IRQ_ONLY_CLASSES = ("USB",)
+
+
+def mouse_controllers() -> set:
+    """PCI-ідентифікатори USB-контролерів, до яких підключено миші (ланцюжок батьківських пристроїв від миші)."""
+    if not E.IS_WIN:
+        return {d["id"] for d in E.pnp_devices(("USB",))}
+    data = E.ps_json(
+        "$r=@{}; Get-PnpDevice -PresentOnly -Class Mouse -ErrorAction SilentlyContinue | ForEach-Object { "
+        "$id=$_.InstanceId; for($i=0; $i -lt 12 -and $id; $i++){ "
+        "$p=(Get-PnpDeviceProperty -InstanceId $id -KeyName DEVPKEY_Device_Parent "
+        "-ErrorAction SilentlyContinue).Data; if($p -like 'PCI\\*'){ $r[$p]=1; break }; $id=$p } }; "
+        "@($r.Keys) | ConvertTo-Json -Compress", 40)
+    return {str(x) for x in E.as_list(data) if isinstance(x, str) and x.upper().startswith("PCI\\")}
 
 
 def msi_devices() -> list:
     """-> [{id, name, cls, msi: True | False | None (значення за замовчуванням драйвера)}]"""
     res = []
-    for d in E.pnp_devices(MSI_CLASSES):
+    mice = None
+    for d in E.pnp_devices(MSI_CLASSES + IRQ_ONLY_CLASSES):
+        if d.get("cls") in IRQ_ONLY_CLASSES:
+            if mice is None:
+                try:
+                    mice = mouse_controllers()
+                except Exception:  # ланцюжок не прочитався — контролер без позначки «миша», прив'язка однаково є
+                    mice = set()
+            res.append(dict(d, msi=None, msi_ok=False, mouse=d["id"] in mice, irq=irq_state(d["id"])))
+            continue
         v = E.reg_get(E.msi_key(d["id"]), "MSISupported")
         msi = None if v is None else bool(v[1])
         if E.JOURNAL.has("msi:" + d["id"]) and not E.IS_WIN:
             msi = True
         res.append(dict(d, msi=msi, irq=irq_state(d["id"])))
-    order = {c: i for i, c in enumerate(MSI_CLASSES)}
+    order = {c: i for i, c in enumerate(MSI_CLASSES + IRQ_ONLY_CLASSES)}
     return sorted(res, key=lambda d: (order.get(d["cls"], 9), d["name"]))
 
 
@@ -1193,7 +1218,7 @@ def _hist_pct(hist: list, q: float) -> float:
     return LT.FINE_STEP ** (max(b for b, _ in hist) + 1)
 
 
-def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int = 0) -> dict:
+def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int = 0, avoid=()) -> dict:
     """7.3: вибір ядра для переривань відеокарти за виміром DPC/ISR (ETW, як LatencyMon).
     Для кожного фізичного ядра (обидва потоки SMT разом; E-ядра не пропонуються; DPC/ISR самої відеокарти не
     рахуються — вони переїдуть разом із нею):
@@ -1202,7 +1227,10 @@ def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int
       p99 / p999 — 99 % і 99.9 % викликів не довші за стільки мкс; max — найдовший.
     Найкраще — з найменшою часткою, якщо різниця з наступним більша за похибку; якщо кілька ядер рівні в межах
     похибки — з них те, де найдовші виклики (99.9 %) коротші.
+    avoid — логічні процесори, зайняті іншим пристроєм (7.4: відеокарта й миша — на різних ядрах): їхні ядра
+    в кінці списку з позначкою taken.
     -> {rank: [...] (вибране першим), confident, tie: [cpu], lost_pct}"""
+    avoid = {int(x) for x in avoid or ()}
     by_cpu = {int(c["cpu"]): c for c in cores if isinstance(c, dict) and isinstance(c.get("cpu"), int)}
     out = {"rank": [], "confident": False, "tie": [], "lost_pct": 0.0}
     if not by_cpu or seconds <= 0:
@@ -1230,15 +1258,18 @@ def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int
         hp = sorted(hist.items())
         mx = max((float(r.get("max") or 0) for r in rows), default=0.0)
         cap = (lambda v: min(v, mx)) if mx > 0 else (lambda v: v)  # межа кошика не може бути більша за найдовший
-        rank.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], share=round(mean / 1e4, 4),
+        rank.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], taken=any(c["mask"] >> i & 1 for i in avoid),
+                         share=round(mean / 1e4, 4),
                          err=round(err / 1e4, 4), p99=round(cap(_hist_pct(hp, 0.99)), 1),
                          p999=round(cap(_hist_pct(hp, 0.999)), 1), max_us=mx,
                          n=sum(int(r.get("n") or 0) for r in rows), mean_us=mean, err_us=err))
     if not rank:
         return out
-    rank.sort(key=lambda r: (r["mean_us"], r["p999"], r["cpu"]))
+    all_taken = all(r["taken"] for r in rank)  # (під час sort список порожній для key — рахуємо заздалегідь)
+    rank.sort(key=lambda r: (r["taken"] and not all_taken, r["mean_us"], r["p999"], r["cpu"]))
     best = rank[0]
-    tie = [r for r in rank if r["mean_us"] - best["mean_us"] <= (best["err_us"] ** 2 + r["err_us"] ** 2) ** 0.5]
+    tie = [r for r in rank if r["taken"] == best["taken"]
+           and r["mean_us"] - best["mean_us"] <= (best["err_us"] ** 2 + r["err_us"] ** 2) ** 0.5]
     if len(tie) > 1:
         pick = min(tie, key=lambda r: (r["p999"], r["max_us"], r["mean_us"], r["cpu"]))
         rank.remove(pick)
