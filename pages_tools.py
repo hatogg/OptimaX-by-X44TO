@@ -10,7 +10,7 @@ import webbrowser
 from datetime import datetime
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QFileDialog, QMenu, QSpinBox, QStackedWidget
+from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QFileDialog, QMenu, QSpinBox, QStackedWidget, QComboBox
 
 import engine as E
 import features as F
@@ -420,6 +420,9 @@ class CheckRow(QFrame):
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
 
 
+IRQ_CLASSES = ("Display",)  # мережеві карти розкидають переривання по ядрах самі (RSS) — одне ядро їм шкодить
+
+
 class MsiRow(QFrame):
     def __init__(self, d: dict, page):
         super().__init__()
@@ -435,11 +438,42 @@ class MsiRow(QFrame):
         top.addWidget(badge(tr(f"msi.{state}"), "ok" if state == "on" else "muted"))
         top.addStretch()
         v.addLayout(top)
+        self.irq = None
+        if d["cls"] in IRQ_CLASSES and page.cpus:
+            v.addLayout(self._irq_line(d, page))
         h.addLayout(v, 1)
         self.sw = Switch()
         self.sw.set_quiet(bool(d["msi"]))
         self.sw.clicked.connect(lambda on: page.set_msi(self, on))
         h.addWidget(self.sw)
+
+    def _irq_line(self, d: dict, page):
+        """7.3: прив'язка переривань пристрою до ядра (Interrupt Affinity Policy)."""
+        line = hbox(spacing=8)
+        line.addWidget(label(tr("irq.label"), "sub"))
+        cb = QComboBox()
+        cb.addItem(tr("irq.auto"), None)
+        rec = H.irq_recommended(page.cpus)
+        for c in page.cpus:
+            text = tr("irq.cpu", cpu=c["cpu"], core=c["core"])
+            if c["kind"]:
+                text += f" · {c['kind']}"
+            if c["cpu"] == rec:
+                text += " · " + tr("irq.rec")
+            cb.addItem(text, c["cpu"])
+        cur = d.get("irq")
+        if cur:
+            i = cb.findData(cur[0]) if len(cur) == 1 else -1
+            if i < 0:  # прив'язка не нашою рукою (кілька ядер чи другий потік SMT) — показуємо як є
+                cb.addItem(tr("irq.custom", cpus=", ".join(map(str, cur))), "keep")
+                i = cb.count() - 1
+            cb.setCurrentIndex(i)
+        cb.setToolTip(tr("irq.tip"))
+        cb.activated.connect(lambda i: page.set_irq(self, cb.itemData(i)))
+        self.irq = cb
+        line.addWidget(cb)
+        line.addStretch()
+        return line
 
 
 class BuildCheck:
@@ -481,6 +515,7 @@ class BuildCheck:
         ov.addLayout(bh)
         v.addWidget(oc)
         self.msi_rows = []
+        self.cpus = []
         self.msi_loaded = False
         if main.hw:
             self.set_hw(main.hw, main.checks or [])
@@ -508,9 +543,12 @@ class BuildCheck:
     def load_msi(self):
         self.msi_loaded = True
         self.msi_load.setEnabled(False)
-        self.main.run_quick("MSI Mode", lambda log, p: H.msi_devices(), silent=True, on_done=self._fill_msi)
+        self.main.run_quick("MSI Mode", lambda log, p: {"devs": H.msi_devices(), "cpus": H.irq_cpus()}, silent=True,
+                            on_done=self._fill_msi)
 
-    def _fill_msi(self, devs):
+    def _fill_msi(self, res):
+        devs = res.get("devs") if isinstance(res, dict) else res
+        self.cpus = (res.get("cpus") or []) if isinstance(res, dict) else []
         self.msi_load.setEnabled(True)
         self.msi_load.setText(tr("msi.reload"))
         clear_layout(self.msi_box)
@@ -535,6 +573,12 @@ class BuildCheck:
                     return {"ok": 1, "reboot": True}
             return E.apply_tweaks([H.msi_tweak(row.d, on)], log, header=False)
         self.main.run_quick(row.d["name"], job, ok_msg=tr("msi.changed"), on_done=lambda _r: self.load_msi())
+
+    def set_irq(self, row: MsiRow, cpu):
+        if cpu == "keep" or [cpu] == (row.d.get("irq") or [None]):
+            return  # вибрано те, що й так стоїть
+        self.main.run_quick(row.d["name"], lambda log, p: H.set_irq(row.d, cpu, log), ok_msg=tr("irq.changed"),
+                            on_done=lambda _r: self.load_msi())
 
     def open_afterburner(self):
         cands = [os.path.join(APP_DIR, d, "MSIAfterburner.exe") for d in ("MSI", "msi")]
@@ -910,7 +954,7 @@ class BackupRow(QFrame):
         top = hbox(spacing=8)
         top.addWidget(label(self.title, "rowTitle"))
         t = E.BY_ID.get(tid)
-        if (t and t.reboot) or tid.startswith("msi:"):
+        if (t and t.reboot) or tid.startswith(("msi:", "irq:")):
             top.addWidget(badge(tr("b.reboot"), "muted"))
         if t and t.retired:  # 6.9: OptimaX цю зміну більше не пропонує — радимо відкотити
             rb = badge(tr("b.retired"), "bad")

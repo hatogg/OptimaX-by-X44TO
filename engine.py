@@ -3945,7 +3945,7 @@ def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = 
         if not admin and any(_admin_record(r) for r in entry.get("undo", [])):
             log(tr("e.need_admin"))
             continue
-        reboot = reboot or bool(t and t.reboot) or tid.startswith("msi:")
+        reboot = reboot or bool(t and t.reboot) or tid.startswith(("msi:", "irq:"))
         res = undo_one(tid, log, deferred)
         if res == "partial":
             partial += 1

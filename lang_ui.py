@@ -609,6 +609,23 @@ STRINGS = {
                 "Меняйте только то, что понимаете; нужна перезагрузка.",
                 "Message-signaled interrupts (MSI) instead of line-based ones — lower latency for the GPU, network "
                 "and USB. Change only what you understand; a restart is required."),
+    # 7.3: прив'язка переривань відеокарти до ядра
+    "irq.label": ("Переривання на ядрі:", "Прерывания на ядре:", "Interrupts on core:"),
+    "irq.auto": ("Авто (вирішує Windows)", "Авто (решает Windows)", "Auto (Windows decides)"),
+    "irq.cpu": ("CPU {cpu} (ядро {core})", "CPU {cpu} (ядро {core})", "CPU {cpu} (core {core})"),
+    "irq.rec": ("рекомендовано", "рекомендуется", "recommended"),
+    "irq.custom": ("Інша прив'язка: CPU {cpus}", "Другая привязка: CPU {cpus}", "Other binding: CPU {cpus}"),
+    "irq.tip": ("Драйвер відеокарти обслуговуватиме переривання й DPC на вибраному ядрі. Ядро 0 і так зайняте "
+                "службами Windows, тому радимо друге продуктивне ядро. Ефект залежить від системи — порівняйте "
+                "«Тест затримки» до й після. Потрібне перезавантаження; «Авто» повертає як було.",
+                "Драйвер видеокарты будет обслуживать прерывания и DPC на выбранном ядре. Ядро 0 и так занято "
+                "службами Windows, поэтому советуем второе производительное ядро. Эффект зависит от системы — "
+                "сравните «Тест задержки» до и после. Нужна перезагрузка; «Авто» возвращает как было.",
+                "The GPU driver will service its interrupts and DPCs on the chosen core. Core 0 is already busy with "
+                "Windows services, so the second performance core is recommended. The effect depends on the system — "
+                "compare the Latency test before and after. A restart is required; Auto restores the original."),
+    "irq.changed": ("Прив'язку змінено — перезавантажте ПК", "Привязка изменена — перезагрузите ПК",
+                    "Binding changed — restart the PC"),
     "msi.load": ("Показати пристрої", "Показать устройства", "Show devices"),
     "msi.reload": ("Оновити список", "Обновить список", "Refresh list"),
     "msi.none": ("PCI-пристроїв не знайдено.", "PCI-устройств не найдено.", "No PCI devices found."),

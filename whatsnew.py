@@ -10,7 +10,8 @@ import features as F
 # версія -> ключі рядків (lang_life.py); у вікні — у такому порядку
 NOTES = {
     # 7.3.0 — миші й клавіатури, Rust, оверлей, «що реально дало», winget + виправлення 7.2.2
-    "7.3.0": ["wn.740.mice", "wn.740.mouse_set", "wn.740.keys", "wn.740.rust", "wn.730.real", "wn.730.profile", "wn.722.legion", "wn.722.cfg"],
+    "7.3.0": ["wn.740.mice", "wn.740.mouse_set", "wn.740.keys", "wn.730.irq", "wn.740.rust", "wn.730.real",
+              "wn.730.profile", "wn.722.legion", "wn.722.cfg"],
     # 7.2.1 — портативні консолі (ROG Ally та інші) і повернення з простого вигляду
     "7.2.1": ["wn.721.handheld", "wn.721.simple"],
     # 7.2.0 — GPU-Z, датчики, профілі ігор, миша, winget, канал оновлень

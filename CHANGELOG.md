@@ -42,6 +42,14 @@
   104», скільки клавіш затиснуто разом і максимум (чи не губить клавіатура одночасні натискання), дребезг — повторне
   спрацювання швидше за 30 мс, скан-код останньої клавіші. Esc, Tab, Space і Enter — клавіші тесту, а не кнопки
   вікна; PrtSc зараховується й за відпусканням.
+- **Прив'язка переривань відеокарти до ядра.** «Перевірка збірки» → MSI Mode: у рядку відеокарти — «Переривання на
+  ядрі: Авто / CPU N». Драйвер обслуговує переривання й DPC на вибраному ядрі (Interrupt Affinity Policy:
+  `DevicePolicy` = 4 і маска `AssignmentSetOverride` у `Device Parameters\Interrupt Management\Affinity Policy`).
+  У списку — перше логічне ядро кожного фізичного (без другого потоку SMT), P / E на гібридних Intel; рекомендовано
+  друге продуктивне ядро, бо ядро 0 і так зайняте Windows. Через журнал: «Авто» відкочує до початкового стану, а
+  прив'язку від іншої програми теж прибирає з можливістю повернути. Не в профілях — ефект залежить від системи,
+  порада виміряти «Тестом затримки» до й після. Мережевих карт не стосується (у них RSS — одне ядро шкодить);
+  > 64 логічних процесорів — не пропонується. Потрібне перезавантаження.
 - **optimax-native.exe (Rust, папка `native/`)** — швидкі фонові процеси з тим самим інтерфейсом, що й Python-версії
   (`--hw-test=<тест> --out=<json>`), тож програма лише вибирає, який exe запустити. Без сторонніх залежностей: лише
   стандартна бібліотека Rust і функції Windows, оголошені вручну. Інсталятор збирає його через cargo (немає cargo чи
@@ -132,6 +140,13 @@ language doesn't matter). The held key lights up, tested keys get a green outlin
 are held at once and the maximum (does the keyboard drop simultaneous presses), chatter — a repeat faster than
 30 ms — and the last key's scan code. Esc, Tab, Space and Enter are test keys, not dialog buttons; PrtSc also counts
 on release.
+
+**Added — GPU interrupt affinity:** Build check → MSI Mode now has "Interrupts on core: Auto / CPU N" on the GPU
+row (Interrupt Affinity Policy: `DevicePolicy` = 4 plus an `AssignmentSetOverride` mask). The list holds the first
+logical CPU of each physical core, P / E on hybrid Intel; the second performance core is recommended because core 0
+is already busy with Windows. Goes through the journal: Auto rolls back to the original state, and a binding set by
+another tool is removed reversibly too. Not in profiles — the effect depends on the system, so measure with the
+Latency test before and after. Not offered for network cards (RSS) or on > 64 logical CPUs. Restart required.
 
 **Added — optimax-native.exe (Rust, `native/`):** fast background processes with the same interface as the Python
 ones (`--hw-test=<test> --out=<json>`), so the app only picks which exe to start. No third-party crates — the Rust

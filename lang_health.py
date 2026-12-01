@@ -60,6 +60,15 @@ STRINGS = {
                     "работает одновременно, и двойные срабатывания (дребезг).",
                     "The keyboard test now shows a drawn layout: the pressed key lights up, you see how many keys "
                     "work at once, and double presses (chatter)."),
+    "wn.730.irq": ("Переривання відеокарти можна прив'язати до ядра: «Перевірка збірки» → MSI Mode → «Переривання "
+                   "на ядрі». Рекомендоване — друге продуктивне ядро; «Авто» повертає як було. Порівняйте «Тест "
+                   "затримки» до й після.",
+                   "Прерывания видеокарты можно привязать к ядру: «Проверка сборки» → MSI Mode → «Прерывания на "
+                   "ядре». Рекомендуемое — второе производительное ядро; «Авто» возвращает как было. Сравните "
+                   "«Тест задержки» до и после.",
+                   "GPU interrupts can now be bound to a core: Build check → MSI Mode → Interrupts on core. The "
+                   "second performance core is recommended; Auto restores the original. Compare the Latency test "
+                   "before and after."),
     "wn.740.rust": ("«Затримка системи» в Hardware Center тепер міряє зупинки програмою на Rust: вимірювач "
                     "у кілька разів «тихіший», тож у результаті менше його власних пауз. Якщо Rust-файлу немає "
                     "(портативна версія) чи він не пройшов перевірку — тест іде на Python, як раніше.",
