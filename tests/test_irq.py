@@ -125,34 +125,74 @@ E.IS_WIN = False
 import hardware as H, latencytest as LT
 cpus = H.irq_cpus()
 st = LT.demo_state("latency_etw", 30, 30, True)
-rank = H.irq_rank(cpus, st["cores"], 30)
-# справжня агрегація ExecStats: ті самі процедури на різних ядрах, відеокарта окремо
+res = H.irq_rank(cpus, st["cores"], 30)
+# справжня агрегація ExecStats (частота 10 МГц: 1 тік = 0.1 мкс)
 s = LT.ExecStats(10_000_000)
+NAMES = {1: "nvlddmkm.sys", 2: "ndis.sys", 3: "storport.sys", 4: "ACPI.sys"}
 class DM:
     def lookup(self, a):
-        return {1: "nvlddmkm.sys", 2: "ndis.sys", 3: "storport.sys"}[a]
+        return NAMES[a]
+s.gpu_of = lambda r: NAMES[r] == "nvlddmkm.sys"
+T0 = 10_000_000
 for i in range(10):
-    s.add(False, 1_000_000 + i * 1000, 1_000_000 + i * 1000 - 500, 1, 0)   # відеокарта на ядрі 0: 50 мкс
-    s.add(False, 2_000_000 + i * 1000, 2_000_000 + i * 1000 - 100, 2, 0)   # мережа на ядрі 0: 10 мкс
-    s.add(True, 3_000_000 + i * 1000, 3_000_000 + i * 1000 - 30, 3, 2)     # диск на ядрі 2: 3 мкс
-cores = s.cores(DM())
+    base = T0 + i * 10_000                                 # кожну 1 мс
+    s.add(False, base + 500, base, 1, 0)                   # відеокарта на ядрі 0: 50 мкс — не рахується в зайнятості
+    s.add(False, base + 2100, base + 2000, 2, 0)           # мережа на ядрі 0: 10 мкс
+    s.add(True, base + 3030, base + 3000, 3, 2)            # диск на ядрі 2: 3 мкс
+    # ACPI DPC 20 мкс на ядрі 4, посеред нього переривання диска 5 мкс: подія ISR приходить першою (закінчилась раніше)
+    s.add(True, base + 4150, base + 4100, 3, 4)
+    s.add(False, base + 4200, base + 4000, 4, 4)
+# друга секунда: ще один DPC мережі на ядрі 0
+s.add(False, T0 + 12_000_100, T0 + 12_000_000, 2, 0)
+s.finish()
+cores = {c["cpu"]: c for c in s.cores(DM())}
 running = LT.demo_state("latency_etw", 5, 30, False)["cores"]
-print("RESULT " + json.dumps({"rank": rank, "cores": cores, "running": running,
-                              "e": [r for r in rank if r["kind"] == "E"], "empty": H.irq_rank(cpus, [], 30)}))
+# нічия: два ядра з однаковою часткою, у другого — коротші найдовші виклики
+two = [dict(cpu=0, core=0, kind="", mask=1), dict(cpu=1, core=1, kind="", mask=2)]
+fb = LT.fine_bucket
+tie = H.irq_rank(two, [dict(cpu=0, busy=100.0, series=[10.0] * 10, hist=[[fb(5), 99], [fb(400), 1]], max=400, n=100),
+                       dict(cpu=1, busy=100.0, series=[11.0, 9.0] * 5, hist=[[fb(5), 99], [fb(30), 1]], max=30,
+                            n=100)], 10)
+sure = H.irq_rank(two, [dict(cpu=0, busy=1000.0, series=[100.0] * 10, hist=[], max=9, n=1),
+                        dict(cpu=1, busy=10.0, series=[1.0] * 10, hist=[], max=9, n=1)], 10, lost=5, events=995)
+print("RESULT " + json.dumps({"res": res, "cores": cores, "running": running, "tie": tie, "sure": sure,
+                              "e": [r for r in res["rank"] if r["kind"] == "E"],
+                              "empty": H.irq_rank(cpus, [], 30)}))
 """
 
 
 def test_irq_rank_by_dpc_isr():
     r = _run(RANK)
-    rank = r["rank"]
+    res = r["res"]
+    rank = res["rank"]
     assert rank[0]["cpu"] == 6 and rank[0]["kind"] == "P", "найтихіше P-ядро (демо — як у LatencyMon-прикладі)"
+    assert res["confident"] and res["tie"] == [6]
     assert rank[-1]["cpu"] == 0, "ядро 0 зайняте службами Windows — останнє"
-    assert len(rank) == 8 and r["e"] == [] and r["empty"] == []
-    assert abs(rank[0]["pct"] - 0.01) < 1e-9, "обидва потоки SMT ядра 3 (CPU 6 і 7) рахуються"
-    c0, c2 = r["cores"]
-    assert c0["cpu"] == 0 and c0["n"] == 10 and c0["sum"] == 100 and c0["gpu_n"] == 10 and c0["gpu_sum"] == 500
-    assert c2["cpu"] == 2 and c2["n"] == 10 and c2["sum"] == 30 and c2["gpu_n"] == 0
+    assert len(rank) == 8 and r["e"] == [] and r["empty"]["rank"] == []
+    assert abs(rank[0]["share"] - 0.01) < 0.002, "обидва потоки SMT ядра 3 (CPU 6 і 7) рахуються"
+    assert rank[0]["err"] > 0 and rank[0]["p999"] >= rank[0]["p99"] > 0
     assert r["running"] == []
+
+
+def test_exec_stats_core_time_is_exact():
+    """Зайнятість ядра — об'єднання проміжків: вкладене переривання не рахується двічі, відеокарта — окремо."""
+    c = {int(k): v for k, v in _run(RANK)["cores"].items()}
+    c0, c2, c4 = c[0], c[2], c[4]
+    assert c0["busy"] == 110.0, "10 × 10 мкс мережі + 10 мкс у другій секунді; 50 мкс відеокарти не входять"
+    assert c0["gpu_n"] == 10 and c0["gpu_sum"] == 500 and c0["n"] == 11
+    assert c0["series"] == [100.0, 10.0], "по секундах"
+    assert c2["busy"] == 30.0 and c2["n"] == 10
+    assert c4["busy"] == 200.0, "DPC 20 мкс з вкладеним ISR 5 мкс — 20 мкс, а не 25"
+    assert c4["sum"] == 250, "сума тривалостей (як у LatencyMon) — окремо, з вкладеними"
+    assert sum(n for _, n in c4["hist"]) == 20
+
+
+def test_irq_rank_tie_and_loss():
+    r = _run(RANK)
+    tie, sure = r["tie"], r["sure"]
+    assert not tie["confident"] and sorted(tie["tie"]) == [0, 1]
+    assert tie["rank"][0]["cpu"] == 1, "рівні частки — перемагає ядро з коротшими найдовшими викликами"
+    assert sure["confident"] and sure["rank"][0]["cpu"] == 1 and sure["lost_pct"] == 0.5
 
 
 PICK = r"""
@@ -172,7 +212,8 @@ bc.set_irq = lambda row, cpu: bound.append(cpu)
 gpu = [d for d in H.msi_devices() if d["cls"] == "Display"][0]
 row = PT.MsiRow(gpu, bc)
 bc.msi_rows = [row]
-bc.pick_irq(row)
+bc.irq_seconds = 0
+bc.pick_irq(row, 30)
 busy = [row.pick.isEnabled(), row.pick.text()]
 t0 = time.time()
 while bc.irq_run and time.time() - t0 < 10:
@@ -190,5 +231,6 @@ def test_irq_pick_flow():
     assert r["busy"][0] is False and "Замір" not in r["busy"][1]
     assert r["bound"] == [6] and len(r["asked"]) == 1
     text, ok = r["asked"][0]
-    assert "CPU 6" in text and ok == "Прив'язати до CPU 6" and text.count("\n") >= 4
+    assert "CPU 6" in text and ok == "Прив'язати до CPU 6" and text.count("\n") >= 6
+    assert "± " in text and "99.9 %" in text and "вибір надійний" in text
     assert r["text"] == "Підібрати за DPC/ISR"

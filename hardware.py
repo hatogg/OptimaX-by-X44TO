@@ -1179,25 +1179,74 @@ def irq_recommended(cpus: list):
     return good[1]["cpu"] if len(good) >= 2 else None
 
 
-def irq_rank(cpus: list, cores: list, seconds: float) -> list:
-    """7.3: ядра за навантаженням DPC/ISR з виміру latencytest (ETW), як вибирають за LatencyMon. Рахуються всі
-    логічні процесори фізичного ядра (і другий потік SMT); DPC/ISR самої відеокарти не рахуються — вони переїдуть
-    разом із нею. E-ядра не пропонуються. -> [{cpu, core, kind, pct, max_us, n}] від найтихішого."""
+def _hist_pct(hist: list, q: float) -> float:
+    """Перцентиль тривалості з гістограми [(кошик, кількість)] — верхня межа кошика (похибка до 10 %)."""
+    import latencytest as LT
+    total = sum(n for _, n in hist)
+    if not total:
+        return 0.0
+    need, acc = q * total, 0
+    for b, n in sorted(hist):
+        acc += n
+        if acc >= need:
+            return LT.FINE_STEP ** (b + 1)
+    return LT.FINE_STEP ** (max(b for b, _ in hist) + 1)
+
+
+def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int = 0) -> dict:
+    """7.3: вибір ядра для переривань відеокарти за виміром DPC/ISR (ETW, як LatencyMon).
+    Для кожного фізичного ядра (обидва потоки SMT разом; E-ядра не пропонуються; DPC/ISR самої відеокарти не
+    рахуються — вони переїдуть разом із нею):
+      share — середня частка часу ядра в DPC/ISR без подвійного рахунку вкладених, %, і її похибка (2 σ середнього
+              за посекундними замірами);
+      p99 / p999 — 99 % і 99.9 % викликів не довші за стільки мкс; max — найдовший.
+    Найкраще — з найменшою часткою, якщо різниця з наступним більша за похибку; якщо кілька ядер рівні в межах
+    похибки — з них те, де найдовші виклики (99.9 %) коротші.
+    -> {rank: [...] (вибране першим), confident, tie: [cpu], lost_pct}"""
     by_cpu = {int(c["cpu"]): c for c in cores if isinstance(c, dict) and isinstance(c.get("cpu"), int)}
+    out = {"rank": [], "confident": False, "tie": [], "lost_pct": 0.0}
     if not by_cpu or seconds <= 0:
-        return []
-    res = []
+        return out
+    out["lost_pct"] = round(100.0 * lost / max(1, lost + events), 3) if lost else 0.0
+    rank = []
     for c in cpus:
         if c["kind"] == "E":
             continue
         rows = [by_cpu[i] for i in range(64) if c["mask"] >> i & 1 and i in by_cpu]
-        s = sum(float(r.get("sum") or 0) for r in rows)
-        res.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], pct=round(s / seconds / 1e4, 3),
-                        max_us=max((float(r.get("max") or 0) for r in rows), default=0.0),
-                        n=sum(int(r.get("n") or 0) for r in rows)))
-    # частка часу — головне; різниця в соті частки відсотка — шум, тоді вирішує найдовший DPC/ISR
-    res.sort(key=lambda r: (round(r["pct"], 2), r["max_us"], r["cpu"]))
-    return res
+        if any(isinstance(r.get("series"), list) for r in rows):
+            n = max(len(r.get("series") or []) for r in rows) or 1
+            series = [sum(float((r.get("series") or [])[i]) if i < len(r.get("series") or []) else 0.0
+                          for r in rows) for i in range(n)]
+            busy = sum(float(r.get("busy") or 0) for r in rows)
+            mean = busy / n
+            sd = (sum((x - mean) ** 2 for x in series) / (n - 1)) ** 0.5 if n > 1 else mean
+            err = 2 * sd / n ** 0.5
+        else:  # старий формат (без посекундних даних) — лише сума
+            mean, err = sum(float(r.get("sum") or 0) for r in rows) / seconds, 0.0
+        hist = {}
+        for r in rows:
+            for b, k in r.get("hist") or []:
+                hist[int(b)] = hist.get(int(b), 0) + int(k)
+        hp = sorted(hist.items())
+        rank.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], share=round(mean / 1e4, 4),
+                         err=round(err / 1e4, 4), p99=round(_hist_pct(hp, 0.99), 1),
+                         p999=round(_hist_pct(hp, 0.999), 1),
+                         max_us=max((float(r.get("max") or 0) for r in rows), default=0.0),
+                         n=sum(int(r.get("n") or 0) for r in rows), mean_us=mean, err_us=err))
+    if not rank:
+        return out
+    rank.sort(key=lambda r: (r["mean_us"], r["p999"], r["cpu"]))
+    best = rank[0]
+    tie = [r for r in rank if r["mean_us"] - best["mean_us"] <= (best["err_us"] ** 2 + r["err_us"] ** 2) ** 0.5]
+    if len(tie) > 1:
+        pick = min(tie, key=lambda r: (r["p999"], r["max_us"], r["mean_us"], r["cpu"]))
+        rank.remove(pick)
+        rank.insert(0, pick)
+    for r in rank:
+        r.pop("mean_us")
+        r.pop("err_us")
+    out.update(rank=rank, confident=len(tie) == 1, tie=[r["cpu"] for r in tie])
+    return out
 
 
 def irq_state(dev_id: str):

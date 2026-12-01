@@ -46,10 +46,17 @@
   ядрі: Авто / CPU N». Драйвер обслуговує переривання й DPC на вибраному ядрі (Interrupt Affinity Policy:
   `DevicePolicy` = 4 і маска `AssignmentSetOverride` у `Device Parameters\Interrupt Management\Affinity Policy`).
   У списку — перше логічне ядро кожного фізичного (без другого потоку SMT), P / E на гібридних Intel; рекомендовано
-  друге продуктивне ядро, бо ядро 0 і так зайняте Windows. **«Підібрати за DPC/ISR»** — 30 с слухає журнал подій
-  ядра (ETW, той самий вимір, що в «Тесті затримки», як LatencyMon), рахує частку часу й найдовший DPC/ISR кожного
-  фізичного ядра (обидва потоки SMT) без власних DPC відеокарти, бо вони переїдуть разом із нею, і пропонує
-  найтихіше P-ядро — п'ять найкращих зі значеннями й кнопка «Прив'язати до CPU N». Через журнал: «Авто» відкочує до початкового стану, а
+  друге продуктивне ядро, бо ядро 0 і так зайняте Windows. **«Підібрати за DPC/ISR»** (30 с / 2 хв / 5 хв) слухає
+  журнал подій ядра (ETW, як LatencyMon; власна сесія «OptimaX IRQ» з буферами до 64 МБ, тож «Тест затримки» не
+  зупиняється) і для кожного фізичного ядра (обидва потоки SMT) рахує:
+  - точну частку часу в DPC/ISR — об'єднання проміжків, тож переривання посеред DPC не рахується двічі; власні DPC
+    відеокарти окремо, бо вони переїдуть разом із нею;
+  - похибку — 2 σ середнього за посекундними замірами;
+  - тривалість 99 % і 99.9 % викликів (гістограма з кроком 10 %) і найдовший виклик.
+
+  Найкраще ядро — з найменшою часткою, якщо різниця з наступним більша за похибку; якщо кілька рівні — те, де 99.9 %
+  викликів коротші, і так і пише. Процес виміру на гібридних Intel працює на останньому E-ядрі, щоб не заважати
+  виміру P-ядер. Загублено понад 0.5 % подій ETW — прив'язку не пропонує, радить повторити. Через журнал: «Авто» відкочує до початкового стану, а
   прив'язку від іншої програми теж прибирає з можливістю повернути. Не в профілях — ефект залежить від системи,
   порада виміряти «Тестом затримки» до й після. Мережевих карт не стосується (у них RSS — одне ядро шкодить);
   > 64 логічних процесорів — не пропонується. Потрібне перезавантаження.
@@ -147,10 +154,13 @@ on release.
 **Added — GPU interrupt affinity:** Build check → MSI Mode now has "Interrupts on core: Auto / CPU N" on the GPU
 row (Interrupt Affinity Policy: `DevicePolicy` = 4 plus an `AssignmentSetOverride` mask). The list holds the first
 logical CPU of each physical core, P / E on hybrid Intel; the second performance core is recommended because core 0
-is already busy with Windows. **Pick by DPC/ISR** listens to the kernel event log for 30 s (ETW, the same probe as the
-Latency test, like LatencyMon), sums the time share and longest DPC/ISR per physical core (both SMT threads) without
-the GPU's own DPCs, since those move with it, and offers the quietest P-core with a "Bind to CPU N" button. Goes
-through the journal: Auto rolls back to the original state, and a binding set by
+is already busy with Windows. **Pick by DPC/ISR** (30 s / 2 min / 5 min) listens to the kernel event log (ETW, like
+LatencyMon; its own "OptimaX IRQ" session with up to 64 MB of buffers) and per physical core (both SMT threads)
+computes the exact DPC/ISR time share (interval union, so an interrupt inside a DPC is not counted twice; the GPU's own
+DPCs apart, since they move with it), its error (2 σ of per-second samples), 99 % / 99.9 % call duration and the
+longest call. The winner has the lowest share if the gap exceeds the error; on a tie, the shortest 99.9 % calls — and
+it says so. On hybrid Intel the probe runs on the last E-core. Over 0.5 % lost ETW events — no binding is offered.
+Goes through the journal: Auto rolls back to the original state, and a binding set by
 another tool is removed reversibly too. Not in profiles — the effect depends on the system, so measure with the
 Latency test before and after. Not offered for network cards (RSS) or on > 64 logical CPUs. Restart required.
 

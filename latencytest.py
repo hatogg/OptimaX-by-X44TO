@@ -20,6 +20,7 @@ from __future__ import annotations
 import bisect
 import gc
 import json
+import math
 import os
 import struct
 import threading
@@ -42,6 +43,12 @@ BUCKETS_US = (10, 25, 50, 100, 250, 500, 1000, 2000, 4000, 8000)  # межі г�
 TOP_DRIVERS = 8
 SESSION = "OptimaX Latency"
 SESSION_GUID = uuid.UUID("5b0f3d2a-6c41-4f7e-9a8e-0b7d3c2e1f64")
+# 7.3: вимір для вибору ядра переривань відеокарти — окрема сесія, щоб не зупиняти «Тест затримки», якщо він іде
+IRQ_SESSION = "OptimaX IRQ"
+IRQ_SESSION_GUID = uuid.UUID("8c2a6e19-47d3-4b5f-a1e0-3d9b7f6c2a58")
+BIG_BUFFERS = False
+CORE_HORIZON_US = 50_000        # вкладені DPC/ISR одного ядра зводимо в межах 50 мс (довших DPC не буває)
+FINE_STEP = 1.1                 # кошики тривалості для перцентилів на ядро: крок 10 %
 KERNEL_SESSION = "NT Kernel Logger"
 KERNEL_GUID = uuid.UUID("9e814aad-3204-11d2-9a82-006008a86939")  # SystemTraceControlGuid
 
@@ -207,6 +214,14 @@ class ExecStats:
         self.burst_max = 0.0
         self.core_burst = {}
         self.cpu_rt = {}                   # 7.3: (ядро, процедура) -> [кількість, сума мкс, макс. мкс]
+        # 7.3: точний час кожного ядра в DPC/ISR інших драйверів (не відеокарти): вкладені виклики (переривання
+        # посеред DPC) не рахуються двічі — береться об'єднання проміжків; по секундах і з гістограмою тривалостей
+        self.gpu_of = None                 # процедура -> True, якщо це драйвер відеокарти; None — не рахувати
+        self.horizon = CORE_HORIZON_US / self.k
+        self.core_iv = {}                  # ядро -> відкриті (ще можуть злитися) проміжки [початок, кінець], тіки
+        self.core_busy = {}                # ядро -> мкс
+        self.core_sec = {}                 # ядро -> {секунда: мкс}
+        self.core_hist = {}                # ядро -> {кошик FINE_STEP: кількість}
 
     def add(self, isr: bool, ts: int, initial: int, routine: int, cpu: int) -> None:
         us = (ts - initial) * self.k
@@ -221,6 +236,8 @@ class ExecStats:
         # зараховується поточній секунді
         if sec > self.sec:
             self._close_second(sec)
+        if self.gpu_of is not None and not self.gpu_of(routine):
+            self._core_add(cpu, initial, ts, us)
         kind = "isr" if isr else "dpc"
         self.count[kind] += 1
         if us > self.max[kind]:
@@ -259,6 +276,39 @@ class ExecStats:
             if dur > self.core_burst.get(cpu, 0.0):
                 self.core_burst[cpu] = dur
 
+    def _core_add(self, cpu: int, a: int, b: int, us: float) -> None:
+        h = self.core_hist.setdefault(cpu, {})
+        fb = fine_bucket(us)
+        h[fb] = h.get(fb, 0) + 1
+        iv = self.core_iv.setdefault(cpu, [])
+        # проміжки не перетинаються й відсортовані; ті, що закінчуються після початку нового, — у кінці списку
+        j = len(iv)
+        while j > 0 and iv[j - 1][1] >= a:
+            j -= 1
+        k = j
+        while k < len(iv) and iv[k][0] <= b:
+            if iv[k][0] < a:
+                a = iv[k][0]
+            if iv[k][1] > b:
+                b = iv[k][1]
+            k += 1
+        iv[j:k] = [[a, b]]
+        lim = iv[-1][1] - self.horizon
+        n = 0
+        while n < len(iv) - 1 and iv[n][1] < lim:
+            n += 1
+        if n:
+            for s, e in iv[:n]:
+                self._core_close(cpu, s, e)
+            del iv[:n]
+
+    def _core_close(self, cpu: int, s: int, e: int) -> None:
+        us = (e - s) * self.k
+        self.core_busy[cpu] = self.core_busy.get(cpu, 0.0) + us
+        sec = max(0, int((e - (self.t0 or e)) * self.k / 1e6))
+        d = self.core_sec.setdefault(cpu, {})
+        d[sec] = d.get(sec, 0.0) + us
+
     def _close_second(self, sec: int) -> None:
         if self.sec >= 0:
             self.series_max.append(round(self.sec_max, 1))
@@ -271,6 +321,10 @@ class ExecStats:
     def finish(self) -> None:
         if self.sec >= 0:
             self._close_second(self.sec + 1)
+        for cpu, iv in self.core_iv.items():
+            for s, e in iv:
+                self._core_close(cpu, s, e)
+        self.core_iv = {}
 
     def cores(self, dmap: DriverMap) -> list:
         """7.3: DPC/ISR кожного логічного процесора — усього й окремо драйверів відеокарти (для вибору ядра, куди
@@ -286,8 +340,16 @@ class ExecStats:
             a[j] += n
             a[j + 1] += s
             a[j + 2] = max(a[j + 2], mx)
-        return [dict(cpu=c, n=a[0], sum=round(a[1]), max=round(a[2], 1), gpu_n=a[3], gpu_sum=round(a[4]),
-                     gpu_max=round(a[5], 1)) for c, a in sorted(agg.items())]
+        n_sec = max([len(self.series_max)] + [max(d) + 1 for d in self.core_sec.values() if d])  # закриті секунди
+        rows = []
+        for c in sorted(set(agg) | set(self.core_busy)):
+            a = agg.get(c, [0, 0.0, 0.0, 0, 0.0, 0.0])
+            secs = self.core_sec.get(c, {})
+            rows.append(dict(cpu=c, n=a[0], sum=round(a[1]), max=round(a[2], 1), gpu_n=a[3], gpu_sum=round(a[4]),
+                             gpu_max=round(a[5], 1), busy=round(self.core_busy.get(c, 0.0), 1),
+                             series=[round(secs.get(i, 0.0), 1) for i in range(n_sec)],
+                             hist=sorted(self.core_hist.get(c, {}).items())))
+        return rows
 
     def drivers(self, dmap: DriverMap, top: int = TOP_DRIVERS) -> list:
         """Найгірші драйвери: назва, вид, ISR (кількість, макс., сума мкс), DPC (те саме)."""
@@ -303,6 +365,11 @@ class ExecStats:
                      dpc_n=a[3], dpc_max=round(a[4], 1), dpc_sum=round(a[5])) for n, a in agg.items()]
         rows.sort(key=lambda d: max(d["isr_max"], d["dpc_max"]), reverse=True)
         return rows[:top]
+
+
+def fine_bucket(us: float) -> int:
+    """Кошик тривалості з кроком 10 %: кошик b — до FINE_STEP ** (b + 1) мкс."""
+    return int(math.floor(math.log(max(us, 0.05)) / math.log(FINE_STEP)))
 
 
 def decode_header(rec: bytes):
@@ -515,8 +582,8 @@ def _etw_api():
         pr.p.Wnode.ClientContext = 1              # часові мітки — QPC (як у InitialTime подій DPC/ISR)
         pr.p.Wnode.Guid = guid(KERNEL_GUID if kernel else SESSION_GUID)
         pr.p.BufferSize = 128                     # КБ
-        pr.p.MinimumBuffers = 16
-        pr.p.MaximumBuffers = 64
+        pr.p.MinimumBuffers = 64 if BIG_BUFFERS else 16
+        pr.p.MaximumBuffers = 512 if BIG_BUFFERS else 64  # 7.3: вимір для ядер — до 64 МБ запасу на піки
         pr.p.FlushTimer = 1
         # EVENT_TRACE_REAL_TIME_MODE | EVENT_TRACE_SYSTEM_LOGGER_MODE
         pr.p.LogFileMode = 0x00000100 if kernel else 0x00000100 | 0x02000000
@@ -535,29 +602,50 @@ ERROR_WMI_INSTANCE_NOT_FOUND = 4201
 FLAG_IMAGE_LOAD, FLAG_DPC, FLAG_INTERRUPT = 0x4, 0x20, 0x40
 
 
-def stop_leftover() -> bool:
-    """Зупинити сесію «OptimaX Latency», якщо її лишив тест, що аварійно завершився. True — сесія була."""
+def stop_leftover(name: str = "") -> bool:
+    """Зупинити сесію «OptimaX Latency» (чи name), якщо її лишив тест, що аварійно завершився. True — сесія була."""
     if not E.IS_WIN:
         return False
     try:
         ctypes, adv, props, _L, _C = _etw_api()
         pr = props()
-        return adv.ControlTraceW(0, SESSION, ctypes.byref(pr), 1) == 0  # EVENT_TRACE_CONTROL_STOP
+        return adv.ControlTraceW(0, name or SESSION, ctypes.byref(pr), 1) == 0  # EVENT_TRACE_CONTROL_STOP
     except Exception:
         return False
 
 
 def etw_child(a: dict, out: str) -> None:
     """DPC/ISR з журналу подій ядра: власна системна сесія в реальному часі, події обробляє окремий потік."""
+    global SESSION, SESSION_GUID, BIG_BUFFERS
     seconds = float(a.get("seconds") or 60)
+    irq = a.get("purpose") == "irq"
+    if irq:  # 7.3: власна сесія й більші буфери — щоб жодна подія не загубилася
+        SESSION, SESSION_GUID, BIG_BUFFERS = IRQ_SESSION, IRQ_SESSION_GUID, True
     if not E.is_admin():
         HT._write(out, dict(kind="latency_etw", state="error", error="admin"))
         return
     ctypes, adv, props, LOGFILE, CALLBACK = _etw_api()
+    pin = str(a.get("pin") or "")
+    if pin.isdigit() and int(pin) < 64:
+        # процес виміру — на E-ядрі, яке й так не пропонуємо: його робота не потрапить у вимір продуктивних ядер
+        ctypes.windll.kernel32.SetProcessAffinityMask(ctypes.windll.kernel32.GetCurrentProcess(),
+                                                      ctypes.c_size_t(1 << int(pin)))
     freq = ctypes.c_int64()
     ctypes.windll.kernel32.QueryPerformanceFrequency(ctypes.byref(freq))
     stats = ExecStats(freq.value)
     dmap = DriverMap(kernel_modules())
+    if irq:
+        gpu_cache = {}
+
+        def gpu_of(routine: int) -> bool:
+            g = gpu_cache.get(routine)
+            if g is None:
+                name = dmap.lookup(routine)
+                g = bool(name) and driver_kind(name) == "gpu"
+                if name:  # невідома поки адреса — перевіримо знову, коли модуль з'явиться в списку
+                    gpu_cache[routine] = g
+            return g
+        stats.gpu_of = gpu_of
     seen = {"events": 0}
 
     def on_event(ptr):
@@ -787,11 +875,17 @@ def demo_cores(t: float) -> list:
     n_cpu = 2 if E.DEMO == "old" else 16 if E.DEMO == "laptop" else 24
     load = {0: 40.0, 1: 6.0, 2: 9.0, 3: 2.0, 4: 7.0, 5: 3.0, 6: 0.6, 7: 0.4}
     rows = []
+    secs = max(1, int(t))
     for c in range(n_cpu):
         per_s = load.get(c, 1.5 + (c * 7) % 5)  # мкс DPC/ISR інших драйверів за секунду, ×100
-        rows.append(dict(cpu=c, n=int(per_s * 20 * t), sum=round(per_s * 100 * t), max=round(20 + per_s * 4, 1),
+        series = [round(per_s * 100 * (1 + 0.3 * math.sin(i * 1.7 + c)), 1) for i in range(secs)]
+        n = int(per_s * 20 * t)
+        mx = round(20 + per_s * 4, 1)
+        hist = sorted({fine_bucket(3.0): int(n * 0.6), fine_bucket(8.0 + per_s / 4): int(n * 0.38),
+                       fine_bucket(mx): max(1, n - int(n * 0.6) - int(n * 0.38))}.items())
+        rows.append(dict(cpu=c, n=n, sum=round(per_s * 100 * t), max=mx,
                          gpu_n=int(900 * t) if c == 0 else 0, gpu_sum=round(4000 * t) if c == 0 else 0,
-                         gpu_max=180.0 if c == 0 else 0.0))
+                         gpu_max=180.0 if c == 0 else 0.0, busy=round(sum(series), 1), series=series, hist=hist))
     return rows
 
 

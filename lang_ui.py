@@ -625,14 +625,36 @@ STRINGS = {
                 "Windows services, so the second performance core is recommended. The effect depends on the system — "
                 "compare the Latency test before and after. A restart is required; Auto restores the original."),
     "irq.pick": ("Підібрати за DPC/ISR", "Подобрать по DPC/ISR", "Pick by DPC/ISR"),
-    "irq.pick_tip": ("{n} с слухає журнал подій ядра (як LatencyMon) і шукає продуктивне ядро з найменшими DPC і "
-                     "перериваннями інших драйверів. Найточніше — коли в цей час іде гра чи звичне навантаження.",
-                     "{n} с слушает журнал событий ядра (как LatencyMon) и ищет производительное ядро с наименьшими "
-                     "DPC и прерываниями других драйверов. Точнее всего — если в это время идёт игра или обычная "
-                     "нагрузка.",
-                     "Listens to the kernel event log for {n} s (like LatencyMon) and finds the performance core with "
-                     "the least DPC and interrupt time from other drivers. Most accurate with a game or your usual "
-                     "load running meanwhile."),
+    "irq.pick_tip": ("Від 30 с до 5 хв слухає журнал подій ядра (як LatencyMon) і шукає продуктивне ядро з "
+                     "найменшими DPC і перериваннями інших драйверів. Найточніше — коли в цей час іде гра чи "
+                     "звичне навантаження.",
+                     "От 30 с до 5 мин слушает журнал событий ядра (как LatencyMon) и ищет производительное ядро "
+                     "с наименьшими DPC и прерываниями других драйверов. Точнее всего — если в это время идёт игра "
+                     "или обычная нагрузка.",
+                     "Listens to the kernel event log for 30 s to 5 min (like LatencyMon) and finds the performance "
+                     "core with the least DPC and interrupt time from other drivers. Most accurate with a game or "
+                     "your usual load running meanwhile."),
+    "irq.dur": ("Виміряти {t}", "Замерить {t}", "Measure {t}"),
+    "irq.dur_rec": ("Виміряти {t} — рекомендовано", "Замерить {t} — рекомендуется", "Measure {t} — recommended"),
+    "irq.dur_best": ("Виміряти {t} — найточніше", "Замерить {t} — точнее всего", "Measure {t} — most accurate"),
+    "irq.sure": ("Різниця з наступними ядрами більша за похибку виміру — вибір надійний.",
+                 "Разница со следующими ядрами больше погрешности замера — выбор надёжный.",
+                 "The gap to the next cores exceeds the measurement error — the choice is reliable."),
+    "irq.tie": ("CPU {cpus} рівні в межах похибки — вибрано те, де найдовші виклики (99.9 %) коротші. Для чіткішої "
+                "різниці виміряйте довше або під час гри.",
+                "CPU {cpus} равны в пределах погрешности — выбрано то, где самые долгие вызовы (99.9 %) короче. Для "
+                "более чёткой разницы замерьте дольше или во время игры.",
+                "CPU {cpus} are equal within the error — picked the one with the shortest long calls (99.9 %). "
+                "Measure longer or during a game for a clearer difference."),
+    "irq.lost": ("Журнал подій ядра загубив {p} % подій — дані неповні, тому прив'язку не пропонуємо. Закрийте "
+                 "важкі програми й повторіть.",
+                 "Журнал событий ядра потерял {p} % событий — данные неполные, поэтому привязку не предлагаем. "
+                 "Закройте тяжёлые программы и повторите.",
+                 "The kernel event log dropped {p} % of events — the data is incomplete, so no binding is offered. "
+                 "Close heavy programs and try again."),
+    "irq.lost_few": ("Загублено {p} % подій — на результат майже не впливає.",
+                     "Потеряно {p} % событий — на результат почти не влияет.",
+                     "{p} % of events were dropped — hardly affects the result."),
     "irq.pick_t": ("Ядро для переривань відеокарти", "Ядро для прерываний видеокарты", "Core for GPU interrupts"),
     "irq.measuring": ("Вимір DPC/ISR… {t}/{n} с", "Замер DPC/ISR… {t}/{n} с", "Measuring DPC/ISR… {t}/{n} s"),
     "irq.need_admin": ("Для виміру DPC/ISR OptimaX має працювати від імені адміністратора.",
@@ -645,14 +667,17 @@ STRINGS = {
                       "Could not measure DPC/ISR ({e}). Another program may hold the kernel event log — LatencyMon, "
                       "WPR, xperf."),
     "irq.pick_d": ("Найменше DPC і переривань інших драйверів — на CPU {cpu}. Власні DPC відеокарти не рахуються: "
-                   "вони переїдуть разом із нею. Частка часу ядра й найдовший виклик:",
+                   "вони переїдуть разом із нею; вкладені виклики не рахуються двічі. Частка часу ядра (± похибка), "
+                   "тривалість 99.9 % викликів і найдовший:",
                    "Меньше всего DPC и прерываний других драйверов — на CPU {cpu}. Собственные DPC видеокарты не "
-                   "учитываются: они переедут вместе с ней. Доля времени ядра и самый долгий вызов:",
+                   "учитываются: они переедут вместе с ней; вложенные вызовы не считаются дважды. Доля времени ядра "
+                   "(± погрешность), длительность 99.9 % вызовов и самый долгий:",
                    "CPU {cpu} has the least DPC and interrupt time from other drivers. The GPU's own DPCs are not "
-                   "counted — they move with it. Share of core time and longest call:"),
-    "irq.rank_row": ("CPU {cpu} (ядро {core}): {pct} %, макс. {mx} мкс",
-                     "CPU {cpu} (ядро {core}): {pct} %, макс. {mx} мкс",
-                     "CPU {cpu} (core {core}): {pct} %, max {mx} µs"),
+                   "counted — they move with it; nested calls are not counted twice. Share of core time (± error), "
+                   "99.9 % call duration and the longest:"),
+    "irq.rank_row": ("CPU {cpu} (ядро {core}): {pct} ± {err} %, 99.9 % ≤ {p} мкс, макс. {mx} мкс",
+                     "CPU {cpu} (ядро {core}): {pct} ± {err} %, 99.9 % ≤ {p} мкс, макс. {mx} мкс",
+                     "CPU {cpu} (core {core}): {pct} ± {err} %, 99.9 % ≤ {p} µs, max {mx} µs"),
     "irq.already": ("Відеокарту вже прив'язано до цього ядра.", "Видеокарта уже привязана к этому ядру.",
                     "The GPU is already bound to this core."),
     "irq.bind": ("Прив'язати до CPU {cpu}", "Привязать к CPU {cpu}", "Bind to CPU {cpu}"),

@@ -28,7 +28,7 @@ from i18n import tr
 from pages_optimize import TweakRow
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, bottom_bar,
                     clear_layout, section_card, Switch, Check, Ring, OptionCard, Segmented, chip, Ask, RunDialog,
-                    LogView, png_icon, APP_DIR)
+                    LogView, png_icon, APP_DIR, LOG)
 
 AFTERBURNER_URL = "https://www.msi.com/Landing/afterburner/graphics-cards"
 
@@ -420,8 +420,15 @@ class CheckRow(QFrame):
             h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
 
 
-IRQ_MEASURE_S = 30  # вимір DPC/ISR для вибору ядра: досить, щоб побачити фонові драйвери, і не довго чекати
+# вимір DPC/ISR для вибору ядра: що довше, то точніше (рідкісні піки Wi-Fi, ACPI, USB встигають з'явитися)
+IRQ_MEASURE_CHOICES = (30, 120, 300)
+IRQ_MEASURE_S = 120
+IRQ_LOST_MAX = 0.5  # % загублених подій ETW, після якого результат не пропонуємо застосувати
 IRQ_CLASSES = ("Display",)  # мережеві карти розкидають переривання по ядрах самі (RSS) — одне ядро їм шкодить
+
+
+def _dur(s: int) -> str:
+    return tr("u.sec_n", n=s) if s < 60 else tr("u.min_n", n=s // 60)
 
 
 class MsiRow(QFrame):
@@ -473,8 +480,8 @@ class MsiRow(QFrame):
         cb.activated.connect(lambda i: page.set_irq(self, cb.itemData(i)))
         self.irq = cb
         line.addWidget(cb)
-        self.pick = button(tr("irq.pick"), "ghost", lambda: page.pick_irq(self))
-        self.pick.setToolTip(tr("irq.pick_tip", n=IRQ_MEASURE_S))
+        self.pick = button(tr("irq.pick"), "ghost", lambda: page.pick_menu(self))
+        self.pick.setToolTip(tr("irq.pick_tip"))
         line.addWidget(self.pick)
         line.addStretch()
         return line
@@ -585,7 +592,18 @@ class BuildCheck:
         self.main.run_quick(row.d["name"], lambda log, p: H.set_irq(row.d, cpu, log), ok_msg=tr("irq.changed"),
                             on_done=lambda _r: self.load_msi())
 
-    def pick_irq(self, row: MsiRow):
+    def pick_menu(self, row: MsiRow):
+        """Тривалість виміру: 30 с — швидко, 2 хв — рекомендовано, 5 хв — найточніше."""
+        if self.irq_run:
+            return
+        m = QMenu(row.pick)
+        for s in IRQ_MEASURE_CHOICES:
+            key = "irq.dur_rec" if s == IRQ_MEASURE_S else "irq.dur_best" if s == max(IRQ_MEASURE_CHOICES) \
+                else "irq.dur"
+            m.addAction(tr(key, t=_dur(s)), lambda s=s: self.pick_irq(row, s))
+        m.exec(row.pick.mapToGlobal(row.pick.rect().bottomLeft()))
+
+    def pick_irq(self, row: MsiRow, seconds: int = IRQ_MEASURE_S):
         """7.3: виміряти DPC/ISR кожного ядра (ETW, як у «Тесті затримки») і запропонувати найтихіше."""
         import hwtests as HT
         if self.irq_run:
@@ -593,8 +611,13 @@ class BuildCheck:
         if E.IS_WIN and not E.is_admin():
             Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin"))
             return
-        proc = HT.start("latency_etw", dict(seconds=IRQ_MEASURE_S))
+        args = dict(seconds=seconds, purpose="irq")
+        e_cpus = [c["cpu"] for c in self.cpus if c["kind"] == "E"]
+        if e_cpus:
+            args["pin"] = e_cpus[-1]
+        proc = HT.start("latency_etw", args)
         timer = QTimer(self.page)
+        self.irq_seconds = seconds
         self.irq_run = (proc, row, timer)
         for r in self.msi_rows:
             if getattr(r, "pick", None):
@@ -609,7 +632,7 @@ class BuildCheck:
         state = st.get("state")
         if state in (None, "starting", "running"):
             try:
-                row.pick.setText(tr("irq.measuring", t=int(st.get("t") or 0), n=IRQ_MEASURE_S))
+                row.pick.setText(tr("irq.measuring", t=int(st.get("t") or 0), n=self.irq_seconds))
             except RuntimeError:  # список MSI перебудовано під час виміру — старий рядок уже видалено
                 pass
             return
@@ -621,16 +644,27 @@ class BuildCheck:
             if getattr(r, "pick", None):
                 r.pick.setEnabled(True)
                 r.pick.setText(tr("irq.pick"))
-        rank = H.irq_rank(self.cpus, st.get("cores") or [], float(st.get("t") or st.get("seconds") or 0))
+        lost = int(st.get("events_lost") or 0) + int(st.get("buffers_lost") or 0) * 1000
+        res = H.irq_rank(self.cpus, st.get("cores") or [], float(st.get("t") or st.get("seconds") or 0),
+                         lost=lost, events=int(st.get("events") or 0))
+        rank = res["rank"]
         if state != "done" or not rank:
             err = st.get("error") or state
             Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin") if err == "admin" else
                      tr("irq.pick_fail", e=err))
             return
+        LOG.write(f"[IRQ] {self.irq_seconds} s, lost {res['lost_pct']} %: " + "; ".join(
+            f"CPU {r['cpu']} {r['share']:.4f}±{r['err']:.4f} % p99.9 {r['p999']} max {r['max_us']}" for r in rank))
         best = rank[0]
-        lines = [tr("irq.rank_row", cpu=r["cpu"], core=r["core"], pct=f"{r['pct']:.3f}", mx=round(r["max_us"]))
-                 for r in rank[:5]]
-        text = tr("irq.pick_d", cpu=best["cpu"]) + "\n\n" + "\n".join(lines)
+        lines = [tr("irq.rank_row", cpu=r["cpu"], core=r["core"], pct=f"{r['share']:.3f}", err=f"{r['err']:.3f}",
+                    p=round(r["p999"]), mx=round(r["max_us"])) for r in rank[:5]]
+        why = tr("irq.sure") if res["confident"] else tr("irq.tie", cpus=", ".join(map(str, res["tie"])))
+        text = tr("irq.pick_d", cpu=best["cpu"]) + "\n\n" + "\n".join(lines) + "\n\n" + why
+        if res["lost_pct"] > IRQ_LOST_MAX:  # частину подій загублено — результат неповний, не пропонуємо
+            Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.lost", p=res["lost_pct"]))
+            return
+        if res["lost_pct"]:
+            text += "\n" + tr("irq.lost_few", p=res["lost_pct"])
         if [best["cpu"]] == (row.d.get("irq") or [None]):
             Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.already"))
             return
