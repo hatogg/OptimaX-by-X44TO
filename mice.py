@@ -696,11 +696,24 @@ def _snapshot(m: dict, dev) -> dict:
     rec = {"t": "hidpp", "p": f"{m['vid']:04x}:{m['pid']:04x}", "n": "mouse", "i": m.get("index") or WIRED,
            "mode": None, "dpi": None, "rate": None}
     for k, fn in (("mode", dev.mode), ("dpi", dev.dpi), ("rate", dev.rate_ms)):
-        try:
-            rec[k] = fn()
-        except (HidppError, IndexError):
-            pass
+        for _attempt in range(2):  # 7.3: одна відповідь HID++ могла загубитися (бездротова миша) — ще раз
+            try:
+                rec[k] = fn()
+                break
+            except (HidppError, IndexError):
+                pass
     return rec
+
+
+def _unrestorable(m: dict, rec: dict, dpi, hz) -> list:
+    """7.3: що з того, що змінюємо, відкат не зможе повернути: значення не прочиталося ні зараз, ні в першому
+    знімку журналу (журнал лишає найперший). У режимі профілів миші (onboard) повертає сам режим — тоді все гаразд."""
+    prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
+                 if isinstance(u, dict) and u.get("t") == "hidpp"), None)
+    base = prev or rec
+    if base.get("mode") == ONBOARD:
+        return []
+    return [k for k, want in (("dpi", dpi), ("rate", hz)) if want is not None and base.get(k) is None]
 
 
 def change_tweak(m: dict, dpi: int = None, hz: int = None):
@@ -715,6 +728,11 @@ def change_tweak(m: dict, dpi: int = None, hz: int = None):
         try:
             with open_device(m["vid"], m["pid"], m.get("index") or WIRED) as dev:
                 rec = _snapshot(m, dev)
+                lost = _unrestorable(m, rec, dpi, hz)
+                if lost:  # не змінюємо те, що потім не повернемо, — і не кажемо «готово»
+                    ctx.log(tr("mouse.set.err", err="no snapshot: " + ", ".join(lost)))
+                    ctx.fail("HID++")
+                    return
                 ctx.undo.append(rec)  # знімок — у журналі до зміни
                 if rec["mode"] == ONBOARD:
                     ctx.log(tr("mouse.set.host"))

@@ -93,6 +93,7 @@ fn main() {
             let own = match a.get("own").map(String::as_str) {
                 Some("usb") => Some("usb"),
                 Some("gpu") => Some("gpu"),
+                Some("none") => Some("none"),
                 _ => None,
             };
             let opts = etwwin::Opts {

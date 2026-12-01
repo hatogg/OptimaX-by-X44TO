@@ -18,6 +18,8 @@ ev = [dict(id=100, t=NOW - 10 * D, boot="30000", main="20000", post="10000"),
       dict(id=100, t=NOW - 8 * D, boot="26000", main="16000", post="10000"),
       dict(id=100, t=NOW - 2 * D, boot="20000", main="12000", post="8000"),
       dict(id=100, t=NOW - 1 * D, boot="18000", main="10000", post="8000"),
+      dict(id=100, t=NOW - 3 * D + 600, start=NOW - 3 * D, boot="22000", main="14000", post="8000"),  # «після» за
+      dict(id=100, t=NOW - 4 * D, boot="90000", main="60000", post="30000", upd="true"),  # після оновлення
       dict(id=100, t=NOW - 3 * D, boot="", main="1", post="1"),           # без BootTime — пропускаємо
       dict(id=100, t=NOW - 4 * D, boot="-5", main=None),                  # сміття
       dict(id=101, t=NOW - 3 * D, name="OneDrive.exe", fname="Microsoft OneDrive", total="3000", degr="2000"),
@@ -26,11 +28,18 @@ ev = [dict(id=100, t=NOW - 10 * D, boot="30000", main="20000", post="10000"),
       dict(id=102, t=NOW - 40 * D, name="old.sys", fname="Old", total="9000", degr="9000"),   # старше 30 днів
       dict(id=999, t=NOW, name="x")]
 a = BT.analyze(ev, changed_at=NOW - 5 * D, now=NOW)
-one = BT.analyze(ev[:4], changed_at=NOW - 5 * D, now=NOW)
+one = BT.analyze(ev[:5], changed_at=NOW - 5 * D, now=NOW)
+late = BT.analyze([dict(id=100, t=NOW + 300, start=NOW - 60, boot="5000", main="3000")], changed_at=NOW, now=NOW + 400)
+nomain = BT.analyze([dict(id=100, t=NOW, boot="5000", main="")], now=NOW)
+E.IS_WIN, old = True, E.ps_json
+E.ps_json = lambda *a, **k: None
+psfail = BT.analyze(BT.read_events(), now=NOW)
+E.IS_WIN, E.ps_json = False, old
 err = BT.analyze([dict(error="Access denied")], now=NOW)
 empty = BT.analyze([], now=NOW)
 demo = BT.collect()
-print("RESULT " + json.dumps(dict(a=a, one=one, err=err, empty=empty,
+print("RESULT " + json.dumps(dict(a=a, one=one, err=err, empty=empty, late=late["boots"][0]["t"] - NOW,
+                                  nomain=[nomain["median"], nomain["main_median"]], psfail=psfail["error"],
                                   demo=dict(n=len(demo["boots"]), b=demo["before"], a=demo["after"],
                                             slow=len(demo["slow"])))))
 """
@@ -47,12 +56,14 @@ def _run(code):
 def test_boot_analyze():
     r = _run(SCRIPT)
     a = r["a"]
-    assert [b["total"] for b in a["boots"]] == [18000, 20000, 26000, 28000, 30000], "новіші першими, сміття — геть"
-    assert a["last"]["main"] == 10000 and a["median"] == 26000 and a["main_median"] == 16000
-    assert (a["before"], a["after"], a["n_before"], a["n_after"]) == (18000, 11000, 3, 2)
+    assert [b["total"] for b in a["boots"]] == [18000, 20000, 22000, 90000, 26000, 28000, 30000], "новіші першими"
+    assert a["last"]["main"] == 10000 and a["median"] == 24000 and a["main_median"] == 15000, "без перезавантаження"
+    assert (a["before"], a["after"], a["n_before"], a["n_after"]) == (18000, 12000, 3, 3)
+    assert r["late"] == -60, "час — початок завантаження (BootStartTime), не запис події"
+    assert r["nomain"] == [5000, None] and r["psfail"] == "powershell"
     assert [(s["name"], s["n"], s["degr_avg"]) for s in a["slow"]] == [("Microsoft OneDrive", 2, 3000),
                                                                         ("SysMain", 1, 1000)]
-    assert r["one"]["before"] is None, "після змін лише одне завантаження — без висновків"
+    assert r["one"]["before"] is None, "після змін менше трьох завантажень — без висновків"
     assert r["err"]["error"] == "Access denied" and r["err"]["last"] is None
     assert r["empty"]["boots"] == [] and r["empty"]["error"] is None
     d = r["demo"]

@@ -11,6 +11,7 @@ from PyQt6.QtGui import QColor, QPainter, QPixmap, QLinearGradient, QFont
 from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider
 
 import engine as E
+import secfs as SF
 import fpstest as FT
 import gameprof as GP
 import library as LB
@@ -341,7 +342,9 @@ class LibraryPage(QWidget):
 
     def open_folder(self):
         if self.sel and E.IS_WIN and not E.DRY_RUN:
-            os.startfile(self.sel["dir"])  # лише Windows
+            d = str(self.sel.get("dir") or "")  # 7.3: з settings.json — лише справжня папка, обробником користувача
+            if os.path.isdir(d) and not SF.is_reparse(d):
+                SF.open_external(d)
 
     def open_mining(self):
         if not self.sel:

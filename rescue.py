@@ -509,6 +509,16 @@ def _cut(cmd: str, n: int = 150) -> str:
     return s
 
 
+def _pinned_path() -> list:
+    """7.3: reg, sc, powershell… — лише із системних папок. PATH і PATHEXT користувача може переписати будь-яка його
+    програма (powercfg.bat у папці з його PATH), а скрипт виконується з правами адміністратора."""
+    wd, sd = (SF.windows_dir(), SF.system_dir()) if E.IS_WIN else ("C:\\Windows", "C:\\Windows\\System32")
+    dirs = [sd, wd, sd + "\\Wbem", sd + "\\WindowsPowerShell\\v1.0"]
+    if not all(_cmd_safe(d) for d in dirs):  # не-ASCII шлях Windows — лишаємо як є, ніж зламати скрипт
+        return []
+    return [f'set "PATH={";".join(_q(d) for d in dirs)}"', f'set "PATHEXT={SF.PATHEXT}"']
+
+
 def build_script(journal: E.Journal = None) -> str:
     j = journal or E.JOURNAL
     groups = batches(j)
@@ -516,7 +526,7 @@ def build_script(journal: E.Journal = None) -> str:
     last = groups[0] if groups else []
     when = time.strftime("%d.%m.%Y %H:%M", time.localtime(j.get(last[0]).get("ts", 0))) if last else "—"
     # DisableDelayedExpansion: інакше (параметр DelayedExpansion у реєстрі) «!» у шляхах і значеннях розгорталися б
-    L = ["@echo off", "setlocal EnableExtensions DisableDelayedExpansion", "chcp 65001 >nul",
+    L = ["@echo off", "setlocal EnableExtensions DisableDelayedExpansion"] + _pinned_path() + ["chcp 65001 >nul",
          f"rem {E.APP_TITLE} {E.VERSION}: emergency rollback, generated {time.strftime('%Y-%m-%d %H:%M')}.",
          "rem Reverts changes from the OptimaX journal without starting the program (also in Safe Mode).",
          "rem Without a menu: OptimaX-Rescue.cmd /last (last batch) or /all (everything); exit code = failed steps.",

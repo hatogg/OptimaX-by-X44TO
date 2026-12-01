@@ -23,7 +23,6 @@ DEFAULTS = {
     "games": [],  # [{path, prio, dgpu, fso, boost, cores}]
     "booster": {"services": True, "kill": True, "purge": True, "power": True, "timer": True, "auto": True,
                 "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False},
-    "balance_lowered": [],  # 7.4: приглушені балансувальником процеси — повернути після аварійного завершення
     "booster_state": None,
     "cleaner": {"enabled": False, "standby_mb": 1024, "free_mb": 1024},
     "timer_hold": False,
@@ -212,6 +211,11 @@ class Config:
                 # зі знімком на диску, а не старе значення з новим: списки й словники часто змінюють на місці
                 if skip_same and text == getattr(self, "_saved_text", None) and os.path.exists(self.path):
                     return True
+                # 7.3: OptimaX працює з правами адміністратора, а папку налаштувань може підмінити будь-яка програма
+                # користувача: посилання на місці папки чи файлу — і запис/перейменування пішли б у чужий файл
+                if E.IS_WIN and any(E.SF.is_reparse(p) for p in (os.path.dirname(self.path), self.path,
+                                                                self.path + ".tmp", self.bak)):
+                    raise OSError("settings folder is a link")
                 snap = json.loads(text)
                 tmp = self.path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
@@ -336,14 +340,18 @@ class GameBooster:
             old = E.active_scheme()
             new, _ = E.ensure_ultimate(log) if E.IS_WIN else (E.HIGH_PERF, False)
             if new != old:
-                E.run(f"powercfg -setactive {new}", 15, log)
+                # 7.3: що повертати — у файл ДО зміни (як записи журналу): аварійне завершення посеред режиму гри
+                # інакше лишало б «Максимальну продуктивність» назавжди
                 state["plan"] = old
+                self.cfg["booster_state"] = state
+                E.run(f"powercfg -setactive {new}", 15, log)
                 log(tr("g.plan"))
         if opt.get("services"):
             for s in BOOST_SERVICES:
                 if service_running(s):
-                    E.run(f"net stop {s} /y", 30, log)
                     state["services"].append(s)
+                    self.cfg["booster_state"] = state
+                    E.run(f"net stop {s} /y", 30, log)
             log(tr("g.services", n=len(state["services"])))
         if opt.get("kill"):
             names = {n.lower() for _, n in E.processes()}
@@ -363,6 +371,7 @@ class GameBooster:
         if opt.get("dnd"):
             cur = E.reg_get(NOTIF_KEY, NOTIF_VAL)
             state["dnd"] = cur[1] if cur else -1
+            self.cfg["booster_state"] = state
             _set_toasts(0)
             log(tr("g.dnd"))
         if opt.get("prio") and game:
@@ -371,8 +380,11 @@ class GameBooster:
             for pid, n in E.processes():
                 if (n or "").lower() == exe:
                     old = M._get_priority(pid) if E.IS_WIN else 0x20
-                    if old and old != HIGH_PRIORITY and (not E.IS_WIN or M._set_priority(pid, HIGH_PRIORITY)):
+                    if old and old != HIGH_PRIORITY:
                         state["prio"].append([pid, n, old])
+                        self.cfg["booster_state"] = state
+                        if E.IS_WIN and not M._set_priority(pid, HIGH_PRIORITY):
+                            state["prio"].pop()
             if state["prio"]:
                 log(tr("g.prio_high", n=len(state["prio"])))
         self.cfg["booster_state"] = state

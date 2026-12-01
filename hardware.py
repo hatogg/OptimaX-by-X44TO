@@ -1134,6 +1134,19 @@ def msi_devices() -> list:
     return sorted(res, key=lambda d: (order.get(d["cls"], 9), d["name"]))
 
 
+@E._serial  # 7.3: відкат і нове значення — одна зміна (між ними не вклиниться інша)
+def set_msi(dev: dict, on: bool, log) -> dict:
+    tid = "msi:" + dev["id"]
+    if E.JOURNAL.has(tid):  # спершу повертаємо початкове значення драйвера
+        E.undo_ids([tid], log)
+        if E.JOURNAL.has(tid):  # відкат не вдався — нове значення поверх не пишемо
+            return {"ok": 0, "partial": 1}
+        v = E.reg_get(E.msi_key(dev["id"]), "MSISupported")
+        if bool(v and v[1]) == on:
+            return {"ok": 1, "reboot": True}
+    return E.apply_tweaks([msi_tweak(dev, on)], log, header=False)
+
+
 def msi_tweak(dev: dict, on: bool) -> E.Tweak:
     t = E.Tweak("msi:" + dev["id"], "msi", [E.R(E.msi_key(dev["id"]), "MSISupported", 1 if on else 0)], reboot=True)
     t._title = f"MSI Mode: {dev['name']}"
@@ -1259,8 +1272,9 @@ def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int
         mx = max((float(r.get("max") or 0) for r in rows), default=0.0)
         cap = (lambda v: min(v, mx)) if mx > 0 else (lambda v: v)  # межа кошика не може бути більша за найдовший
         rank.append(dict(cpu=c["cpu"], core=c["core"], kind=c["kind"], taken=any(c["mask"] >> i & 1 for i in avoid),
-                         share=round(mean / 1e4, 4),
-                         err=round(err / 1e4, 4), p99=round(cap(_hist_pct(hp, 0.99)), 1),
+                         # 7.4: середнє на логічний процесор ядра (два потоки SMT по 80 % — 80 %, а не 160 %)
+                         share=round(mean / 1e4 / max(1, bin(c["mask"]).count("1")), 4),
+                         err=round(err / 1e4 / max(1, bin(c["mask"]).count("1")), 4), p99=round(cap(_hist_pct(hp, 0.99)), 1),
                          p999=round(cap(_hist_pct(hp, 0.999)), 1), max_us=mx,
                          n=sum(int(r.get("n") or 0) for r in rows), mean_us=mean, err_us=err))
     if not rank:
@@ -1277,7 +1291,9 @@ def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int
     for r in rank:
         r.pop("mean_us")
         r.pop("err_us")
-    out.update(rank=rank, confident=len(tie) == 1, tie=[r["cpu"] for r in tie])
+    # 7.4: єдине незайняте ядро «надійним» не називаємо — порівнювати не було з чим
+    free = sum(1 for r in rank if not r["taken"]) if not all_taken else len(rank)
+    out.update(rank=rank, confident=len(tie) == 1 and free > 1, tie=[r["cpu"] for r in tie])
     return out
 
 

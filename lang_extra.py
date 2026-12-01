@@ -68,15 +68,15 @@ STRINGS = {
                     "Windows notifications don't pop up over the game."),
     "g.opt.balance_always": ("Балансувальник фону завжди", "Балансировщик фона всегда", "Background balancer always"),
     "g.opt.balance_always.d": ("І поза режимом гри: коли процесор зайнятий понад 60 %, фонова програма, що забирає "
-                               "його найбільше, тимчасово отримує нижчий пріоритет (на Windows 11 — ще й режим "
-                               "ефективності). Активне вікно не чіпається; заспокоїлась — усе повертається.",
+                               "понад 15 % усього процесора, тимчасово отримує нижчий пріоритет (на Windows 11 — ще й режим "
+                               "ефективності). Активна програма (з усіма її процесами) не чіпається; заспокоїлась — усе повертається.",
                                "И вне игрового режима: когда процессор занят больше чем на 60 %, фоновая программа, "
-                               "которая забирает его больше всех, временно получает пониженный приоритет (на "
-                               "Windows 11 — ещё и режим эффективности). Активное окно не трогается; успокоилась — "
-                               "всё возвращается.",
-                               "Outside game mode too: when the CPU is over 60 % busy, a background app hogging it "
-                               "temporarily gets a lower priority (plus efficiency mode on Windows 11). The active "
-                               "window is never touched; once it calms down, everything is restored."),
+                               "которая забирает больше 15 % всего процессора, временно получает пониженный приоритет (на "
+                               "Windows 11 — ещё и режим эффективности). Активная программа (со всеми её процессами) не "
+                               "трогается; успокоилась — всё возвращается.",
+                               "Outside game mode too: when the CPU is over 60 % busy, a background app taking over "
+                               "15 % of the whole CPU temporarily gets a lower priority (plus efficiency mode on Windows 11). The active "
+                               "app (all its processes) is never touched; once it calms down, everything is restored."),
     "g.opt.balance": ("Балансувальник фону", "Балансировщик фона", "Background balancer"),
     "g.opt.balance.d": ("Програма, що раптово забирає процесор, тимчасово отримує нижчий пріоритет.",
                         "Программа, которая внезапно нагружает процессор, временно получает низкий приоритет.",

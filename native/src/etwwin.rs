@@ -228,6 +228,14 @@ mod imp {
     const FLAGS: u32 = 0x4 | 0x20 | 0x40; // IMAGE_LOAD | DPC | INTERRUPT
     const INVALID_TRACE: u64 = u64::MAX;
 
+    // 7.4: розміри структур — як у Windows SDK (x64) і в latencytest._etw_api; інша розрядність — не збирається
+    #[cfg(not(target_pointer_width = "64"))]
+    compile_error!("optimax-native: лише x64 (розміщення EVENT_RECORD і структур ETW)");
+    const _: () = assert!(std::mem::size_of::<PropsBuf>() == 384);
+    const _: () = assert!(std::mem::size_of::<EventTrace>() == 88);
+    const _: () = assert!(std::mem::size_of::<TraceLogfileHeader>() == 280);
+    const _: () = assert!(std::mem::size_of::<EventTraceLogfileW>() == 448);
+
     struct Shared {
         stats: ExecStats,
         dmap: DriverMap,
@@ -267,7 +275,7 @@ mod imp {
         if rc != 0 {
             return None;
         }
-        Some((pr.p.events_lost, pr.p.real_time_buffers_lost + pr.p.log_buffers_lost))
+        Some((pr.p.events_lost, pr.p.real_time_buffers_lost.saturating_add(pr.p.log_buffers_lost)))
     }
 
     unsafe extern "system" fn on_event(rec: *mut u8) {
@@ -441,16 +449,29 @@ mod imp {
         // SAFETY: lf і lname живуть до кінця функції (CloseTrace нижче)
         let th = unsafe { OpenTraceW(&mut lf) };
         if th == INVALID_TRACE {
+            let code = std::io::Error::last_os_error().raw_os_error().unwrap_or(0); // до stop(): він змінить код
             stop(name, kernel);
-            write_error(out, &format!("open:{}", std::io::Error::last_os_error().raw_os_error().unwrap_or(0)), None);
+            write_error(out, &format!("open:{code}"), None);
             return;
         }
         let tr = SendTrace(th);
-        let worker = std::thread::spawn(move || {
+        // 7.4: не spawn (паніка = аварійне завершення з увімкненою сесією), а Builder: не вдалося — зупиняємо сесію
+        let worker = match std::thread::Builder::new().spawn(move || {
             let t = tr;
             // SAFETY: дійсний дескриптор з OpenTraceW
             unsafe { ProcessTrace(&t.0, 1, std::ptr::null(), std::ptr::null()) }
-        });
+        }) {
+            Ok(w) => w,
+            Err(e) => {
+                stop(name, kernel);
+                // SAFETY: дескриптор з OpenTraceW
+                unsafe {
+                    CloseTrace(th);
+                }
+                write_error(out, &format!("thread:{e}"), None);
+                return;
+            }
+        };
         let start = Instant::now();
         let stop_file = format!("{out}.stop");
         let state;
@@ -470,7 +491,9 @@ mod imp {
             }
             snapshot(out, "running", el, o.seconds, 3, &[]);
         }
-        let lost = stop(name, kernel);
+        // «NT Kernel Logger» один на систему: якщо наша сесія вже закінчилась сама (хтось її зупинив), ім'я могла
+        // зайняти інша програма — тоді не зупиняємо
+        let lost = if kernel && state == "error" { None } else { stop(name, kernel) };
         let t0 = Instant::now();
         while !worker.is_finished() && t0.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(20));

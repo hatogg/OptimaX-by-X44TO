@@ -5,7 +5,6 @@ OptimaX — сторінки «Бенчмарки» (власний GPU-тест
 from __future__ import annotations
 
 import time
-import webbrowser
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPixmap
@@ -14,6 +13,7 @@ from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QProgressBar, 
 import adblock as AB
 import benchtools as BT
 import engine as E
+import secfs as SF
 import features as F
 import gpubench as GB
 import gpuselect as GS
@@ -875,7 +875,7 @@ class AdblockPage(QWidget):
         iv = vbox(ib, (18, 12, 18, 12), 4)
         iv.addWidget(label(tr("ab.yt_t"), "h3"))
         iv.addWidget(label(tr("ab.yt_d"), "desc", wrap=True))
-        iv.addWidget(button(tr("ab.yt_btn"), "ghost", lambda: webbrowser.open("https://ublockorigin.com/")), 0,
+        iv.addWidget(button(tr("ab.yt_btn"), "ghost", lambda: SF.open_external("https://ublockorigin.com/")), 0,
                      Qt.AlignmentFlag.AlignLeft)
         v.addWidget(ib)
         v.addStretch()

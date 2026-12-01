@@ -691,8 +691,17 @@ STRINGS = {
     "irq.rank_row": ("CPU {cpu} (ядро {core}): {pct} ± {err} %, 99.9 % ≤ {p} мкс, макс. {mx} мкс",
                      "CPU {cpu} (ядро {core}): {pct} ± {err} %, 99.9 % ≤ {p} мкс, макс. {mx} мкс",
                      "CPU {cpu} (core {core}): {pct} ± {err} %, 99.9 % ≤ {p} µs, max {mx} µs"),
-    "irq.already": ("Відеокарту вже прив'язано до цього ядра.", "Видеокарта уже привязана к этому ядру.",
-                    "The GPU is already bound to this core."),
+    "irq.already": ("{dev} уже прив'язано до цього ядра.", "{dev} уже привязано к этому ядру.",
+                    "{dev} is already bound to this core."),
+    "irq.pick_d_usb": ("{dev}: найменше DPC і переривань — на CPU {cpu}. Враховано всі драйвери, разом з USB: "
+                       "контролери USB працюють через спільний драйвер, тож навантаження саме цього від інших не "
+                       "відрізнити. Частка часу ядра (± похибка), тривалість 99.9 % викликів і найдовший:",
+                       "{dev}: меньше всего DPC и прерываний — на CPU {cpu}. Учтены все драйверы, вместе с USB: "
+                       "контроллеры USB работают через общий драйвер, поэтому нагрузку именно этого от других не "
+                       "отличить. Доля времени ядра (± погрешность), длительность 99.9 % вызовов и самый долгий:",
+                       "{dev}: CPU {cpu} has the least DPC and interrupt time. All drivers are counted, USB included: "
+                       "USB controllers share one driver, so this controller's own load cannot be told apart. Share "
+                       "of core time (± error), 99.9 % call duration and the longest:"),
     "irq.bind": ("Прив'язати до CPU {cpu}", "Привязать к CPU {cpu}", "Bind to CPU {cpu}"),
     "irq.changed": ("Прив'язку змінено — перезавантажте ПК", "Привязка изменена — перезагрузите ПК",
                     "Binding changed — restart the PC"),

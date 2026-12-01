@@ -173,6 +173,28 @@ def explorer_exe() -> str:
     return os.path.join(windows_dir(), "explorer.exe")
 
 
+def open_external(target: str) -> bool:
+    """7.3: адреса, папка чи документ — через explorer.exe, тобто обробником самого користувача, без прав
+    адміністратора. os.startfile / webbrowser / QDesktopServices з процесу OptimaX (адміністратор) беруть обробник
+    і з HKCU\\Software\\Classes, який може переписати будь-яка програма користувача (так обходять UAC через
+    ms-settings:), — і запустили б його з правами адміністратора. -> чи вдалося запустити."""
+    target = str(target or "").strip()
+    if not target or "\x00" in target:
+        return False
+    if not IS_WIN:
+        import webbrowser
+        url = target if ":" in target.split("/", 1)[0] else "file://" + os.path.abspath(target)
+        try:
+            return bool(webbrowser.open(url))
+        except Exception:
+            return False
+    try:
+        subprocess.Popen([explorer_exe(), target])
+        return True
+    except OSError:
+        return False
+
+
 def ps_module_path() -> str:
     """Лише системні модулі PowerShell. Типовий PSModulePath починається з Documents\\WindowsPowerShell\\Modules
     користувача — модуль, підкинутий туди, PowerShell з правами адміністратора завантажив би сам."""
@@ -180,6 +202,21 @@ def ps_module_path() -> str:
     for pf in program_files_dirs()[:1]:
         parts.append(os.path.join(pf, "WindowsPowerShell", "Modules"))
     return ";".join(parts)
+
+
+PATHEXT = ".COM;.EXE;.BAT;.CMD"
+
+
+def _system_path() -> list:
+    """Системний PATH з HKLM (без PATH користувача), зі змінними, розгорнутими вже за справжніми значеннями."""
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment") as k:
+            val, _t = winreg.QueryValueEx(k, "Path")
+        return [winreg.ExpandEnvironmentStrings(p.strip()) for p in str(val).split(";") if p.strip()]
+    except OSError:
+        return []
 
 
 def pin_environment() -> None:
@@ -207,8 +244,12 @@ def pin_environment() -> None:
         if val:
             env[name] = val
     front = [sd, wd, os.path.join(sd, "Wbem"), os.path.join(sd, _PS_DIR)]
-    rest = [p for p in (env.get("PATH") or "").split(os.pathsep) if p and p not in front]
+    # 7.3: лише системний PATH (HKLM) і стандартний PATHEXT. PATH і PATHEXT користувача (HKCU\Environment) пише
+    # будь-яка його програма: «.BAT» у PATHEXT і powercfg.bat у %LOCALAPPDATA%\Microsoft\WindowsApps (вона в PATH
+    # користувача) — і cmd.exe чи PowerShell запустили б цей файл замість powercfg.exe з правами адміністратора
+    rest = [p for p in _system_path() if p and p not in front]
     env["PATH"] = os.pathsep.join(front + rest)
+    env["PATHEXT"] = PATHEXT
 
 
 def pin_temp() -> str:

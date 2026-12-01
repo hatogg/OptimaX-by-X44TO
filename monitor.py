@@ -7,6 +7,8 @@ OptimaX — живий моніторинг: лічильники Windows (PDH),
 from __future__ import annotations
 
 import ctypes
+import json
+import os
 import random
 import sys
 import time
@@ -679,30 +681,36 @@ class Balancer:
             return
         shares = self.sampler.sample()
         total = sum(s for _, s in shares.values())
+        # 7.4: активне вікно — це й інші процеси тієї самої програми (вкладки Chrome/Edge, Electron, UWP)
+        fg_name = (shares.get(fg_pid) or ("",))[0].lower() if fg_pid else ""
         changed = False
         for pid, (name, share) in shares.items():
             low = name.lower()
+            fg = pid == fg_pid or (fg_name and low == fg_name)
             if pid in self.lowered:
                 rec = self.lowered[pid]
-                rec[2] = rec[2] + 1 if share < self.LOW or pid == fg_pid else 0
-                if rec[2] >= self.QUIET_TICKS or pid == fg_pid:  # заспокоївся або користувач перейшов у нього
+                rec[2] = rec[2] + 1 if share < self.LOW or fg else 0
+                if rec[2] >= self.QUIET_TICKS or fg:  # заспокоївся або користувач перейшов у нього
                     self._restore(pid, log)
                     changed = True
                 continue
-            if pid == fg_pid or share < self.HIGH or low in PROTECTED or low in games:
+            if fg or share < self.HIGH or low in PROTECTED or low in games:
                 continue
             if busy_only and total < self.BUSY:
                 continue
             old = _get_priority(pid)
             t = _proc_times(pid)
-            if old and t and old not in (BELOW_NORMAL, 0x40) and _set_priority(pid, BELOW_NORMAL):
+            if old in LOWER_FROM and t and _set_priority(pid, BELOW_NORMAL):
                 self.lowered[pid] = [name, old, 0, t[0], _set_eco(pid, True)]
                 self.count += 1
                 changed = True
                 log(tr("bal.lowered", name=name, pct=round(share * 100)))
         for pid in [p for p in self.lowered if p not in shares]:
-            self.lowered.pop(pid, None)  # процес завершився — повертати нічого
-            changed = True
+            # 7.3: процес справді завершився? Збій знімка процесів (порожній список) не привід забути приглушений —
+            # інакше пріоритет лишився б зниженим, а повернути його вже не було б кому
+            if _proc_times(pid) is None:
+                self.lowered.pop(pid, None)
+                changed = True
         if changed:
             self._save()
 
@@ -730,7 +738,7 @@ class Balancer:
         for item in saved or []:
             try:
                 pid, name, old, ct, eco = int(item[0]), str(item[1]), int(item[2]), int(item[3]), bool(item[4])
-            except (TypeError, ValueError, IndexError):
+            except (TypeError, ValueError, IndexError, KeyError):
                 continue
             if old not in PRIORITY_OK or not E.IS_WIN or not _same_process(pid, ct):
                 continue
@@ -742,7 +750,34 @@ class Balancer:
         return n
 
 
-PRIORITY_OK = (0x40, 0x4000, 0x20, 0x8000, 0x80)  # IDLE, BELOW_NORMAL, NORMAL, ABOVE_NORMAL, HIGH (не REALTIME)
+PRIORITY_OK = (0x40, 0x4000, 0x20, 0x8000, 0x80)
+LOWER_FROM = (0x20, 0x8000)  # приглушуємо лише NORMAL і ABOVE_NORMAL: HIGH / REALTIME хтось поставив свідомо
+
+
+def _lowered_path() -> str:
+    """7.4: список приглушених — у захищеній папці (%ProgramData%\\OptimaX\\state), а не в settings.json: його
+    читає процес з правами адміністратора і змінює за ним пріоритети, а settings.json пише будь-яка програма."""
+    return os.path.join(E.admin_dir("state"), "balancer.json")
+
+
+def save_lowered(items: list) -> None:
+    try:
+        path = _lowered_path()
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(list(items), f)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def load_lowered() -> list:
+    try:
+        with open(_lowered_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []  # IDLE, BELOW_NORMAL, NORMAL, ABOVE_NORMAL, HIGH (не REALTIME)
 
 
 def _same_process(pid: int, create_time: int) -> bool:
@@ -763,6 +798,11 @@ def _set_eco(pid: int, on: bool) -> bool:
     if not h:
         return False
     try:
+        if on:  # 7.4: програма сама вже керує EcoQoS — не чіпаємо (і потім не скидаємо її власне рішення)
+            cur = _PowerThrottling(1, 0, 0)
+            k32.GetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+            if k32.GetProcessInformation(h, 4, ctypes.byref(cur), ctypes.sizeof(cur)) and cur.ControlMask & 0x1:
+                return False
         # PROCESS_POWER_THROTTLING_EXECUTION_SPEED; вимкнення — ControlMask 0: рішення знову за Windows, як було
         st = _PowerThrottling(1, 0x1 if on else 0, 0x1 if on else 0)
         k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]

@@ -20,6 +20,7 @@ from __future__ import annotations
 import os
 import re
 import struct
+import subprocess
 import time
 
 import engine as E
@@ -295,7 +296,7 @@ def start_memtest(log) -> dict:
         return {"ok": 1}
     exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "mdsched.exe")
     try:
-        os.startfile(exe)  # лише Windows
+        subprocess.Popen([exe])  # 7.3: сам exe, не через обробник exefile з HKCU
         return {"ok": 1}
     except OSError as e:
         return {"error": str(e)}

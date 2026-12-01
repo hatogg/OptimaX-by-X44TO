@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import os
 import subprocess
-import webbrowser
 from datetime import datetime
 
 from PyQt6.QtCore import Qt, QTimer
@@ -597,18 +596,18 @@ class BuildCheck:
             lb = label(tr("msi.none"), "sub")
             lb.setContentsMargins(14, 4, 14, 8)
             self.msi_box.addWidget(lb)
+        if self.irq_run:  # 7.3: список перебудовано посеред виміру — вимір веде новий рядок того самого пристрою
+            proc, old, timer = self.irq_run
+            new = next((r for r in self.msi_rows if r.d["id"] == old.d["id"] and getattr(r, "pick", None)), None)
+            if new is not None:
+                self.irq_run = (proc, new, timer)
+            for r in self.msi_rows:
+                if getattr(r, "pick", None):
+                    r.pick.setEnabled(False)
 
     def set_msi(self, row: MsiRow, on: bool):
-        tid = "msi:" + row.d["id"]
-
-        def job(log, p):
-            if E.JOURNAL.has(tid):  # спершу повертаємо початкове значення драйвера
-                E.undo_ids([tid], log)
-                v = E.reg_get(E.msi_key(row.d["id"]), "MSISupported")
-                if bool(v and v[1]) == on:
-                    return {"ok": 1, "reboot": True}
-            return E.apply_tweaks([H.msi_tweak(row.d, on)], log, header=False)
-        self.main.run_quick(row.d["name"], job, ok_msg=tr("msi.changed"), on_done=lambda _r: self.load_msi())
+        self.main.run_quick(row.d["name"], lambda log, p: H.set_msi(row.d, on, log), ok_msg=tr("msi.changed"),
+                            on_done=lambda _r: self.load_msi())
 
     def set_irq(self, row: MsiRow, cpu):
         if cpu == "keep" or [cpu] == (row.d.get("irq") or [None]):
@@ -635,7 +634,8 @@ class BuildCheck:
         if E.IS_WIN and not E.is_admin():
             Ask.info(self.page, tr("irq.pick_t"), tr("irq.need_admin"))
             return
-        args = dict(seconds=seconds, purpose="irq", own="usb" if row.d["cls"] == "USB" else "gpu")
+        # 7.4: для USB-контролера власних DPC не виключаємо — usbxhci спільний для всіх контролерів (див. latencytest)
+        args = dict(seconds=seconds, purpose="irq", own="none" if row.d["cls"] == "USB" else "gpu")
         e_cpus = [c["cpu"] for c in self.cpus if c["kind"] == "E"]
         if e_cpus:
             args["pin"] = e_cpus[-1]
@@ -686,14 +686,14 @@ class BuildCheck:
                     p=round(r["p999"]), mx=round(r["max_us"])) + (" · " + tr("irq.taken") if r.get("taken") else "")
                  for r in rank[:5]]
         why = tr("irq.sure") if res["confident"] else tr("irq.tie", cpus=", ".join(map(str, res["tie"])))
-        text = tr("irq.pick_d", cpu=best["cpu"], dev=row.d["name"]) + "\n\n" + "\n".join(lines) + "\n\n" + why
+        text = tr("irq.pick_d_usb" if row.d["cls"] == "USB" else "irq.pick_d", cpu=best["cpu"], dev=row.d["name"]) + "\n\n" + "\n".join(lines) + "\n\n" + why
         if res["lost_pct"] > IRQ_LOST_MAX:  # частину подій загублено — результат неповний, не пропонуємо
             Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.lost", p=res["lost_pct"]))
             return
         if res["lost_pct"]:
             text += "\n" + tr("irq.lost_few", p=res["lost_pct"])
         if [best["cpu"]] == (row.d.get("irq") or [None]):
-            Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.already"))
+            Ask.info(self.page, tr("irq.pick_t"), text + "\n\n" + tr("irq.already", dev=row.d["name"]))
             return
         if Ask.ask(self.page, tr("irq.pick_t"), text, tr("irq.bind", cpu=best["cpu"])):
             self.set_irq(row, best["cpu"])
@@ -710,13 +710,13 @@ class BuildCheck:
         for c in cands:
             if os.path.isfile(c):
                 try:
-                    os.startfile(c)  # лише Windows
+                    subprocess.Popen([c])  # 7.3: сам exe, не через обробник із реєстру (startfile)
                     self.main.toast(tr("oc.ab_start"))
                 except Exception as e:
                     Ask.info(self.page, tr("oc.ab_fail"), str(e))
                 return
         if Ask.ask(self.page, tr("oc.ab_none_t"), tr("oc.ab_none_d"), tr("oc.ab_open")):
-            webbrowser.open(AFTERBURNER_URL)
+            SF.open_external(AFTERBURNER_URL)
 
 
 # ───────────────────────── Ноутбук ─────────────────────────
@@ -892,7 +892,7 @@ class LaptopPage(QWidget):
         # 7.1.1: powercfg /batteryreport (до 40 с) — фоном, а не в потоці інтерфейсу після натискання
         def done(path):
             if isinstance(path, str) and os.path.exists(path):
-                os.startfile(path)  # лише Windows
+                SF.open_external(path)
         self.main.run_quick(tr("lp.full_report"), lambda log, p: H.battery_html_report(), busy=self.btn_full_report,
                             silent=True, on_done=done)
 
@@ -1681,6 +1681,6 @@ class SettingsPage(QWidget):
     def open_data(self):
         os.makedirs(E.DATA_DIR, exist_ok=True)
         if E.IS_WIN:
-            os.startfile(E.DATA_DIR)  # лише Windows
+            SF.open_external(E.DATA_DIR)
         else:
             self.main.toast(E.DATA_DIR)

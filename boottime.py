@@ -15,6 +15,7 @@ LOG = "Microsoft-Windows-Diagnostics-Performance/Operational"
 SLOW_KINDS = {101: "app", 102: "driver", 103: "service", 106: "background", 109: "device"}
 DAYS = 30
 MAX_BOOTS = 15
+MIN_SIDE = 3  # завантажень з кожного боку для порівняння «до / після»
 
 SCRIPT = r"""
 $r=@()
@@ -23,7 +24,11 @@ try {
   foreach($e in $ev){
     $x=[xml]$e.ToXml(); $d=@{}
     foreach($n in $x.Event.EventData.Data){ $d[$n.Name]=$n.'#text' }
-    $r+=@{id=$e.Id; t=[int64](($e.TimeCreated.ToUniversalTime()-[datetime]'1970-01-01').TotalSeconds);
+    $bs=$null
+    if ($d['BootStartTime']) { try { $bs=[int64](([datetime]::Parse($d['BootStartTime'])).ToUniversalTime()-
+      [datetime]'1970-01-01').TotalSeconds } catch {} }
+    $r+=@{id=$e.Id; t=[int64](($e.TimeCreated.ToUniversalTime()-[datetime]'1970-01-01').TotalSeconds); start=$bs;
+          upd=$d['BootIsRebootAfterInstall'];
           boot=$d['BootTime']; main=$d['MainPathBootTime']; post=$d['BootPostBootTime']; name=$d['Name'];
           fname=$d['FriendlyName']; total=$d['TotalTime']; degr=$d['DegradationTime']}
   }
@@ -68,6 +73,8 @@ def read_events() -> list:
     if not E.IS_WIN:
         return _demo_events(int(time.time()))
     data = E.ps_json(SCRIPT, 60)
+    if data is None:  # 7.4: PowerShell не відповів чи впав — це помилка, а не «завантажень немає»
+        return [{"error": "powershell"}]
     return [d for d in E.as_list(data) if isinstance(d, dict)]
 
 
@@ -89,17 +96,23 @@ def analyze(events: list, changed_at: int = 0, now: int = None) -> dict:
         total, main, post = _int(e.get("boot")), _int(e.get("main")), _int(e.get("post"))
         if not total:
             continue
-        boots.append(dict(t=_ts(e.get("t")), total=total, main=main, post=post))
+        # 7.4: перезавантаження після встановлення оновлень Windows — довше саме по собі, з іншими не порівнюємо
+        upd = str(e.get("upd") or "").strip().lower() in ("true", "1")
+        # 7.4: час — початок завантаження (BootStartTime): подія 100 пишеться через кілька хвилин після нього, і
+        # завантаження перед змінами OptimaX опинялося б «після»
+        boots.append(dict(t=_ts(e.get("start")) or _ts(e.get("t")), total=total, main=main, post=post, upd=upd))
     boots.sort(key=lambda b: -b["t"])
     boots = boots[:MAX_BOOTS]
+    usual = [b for b in boots if not b["upd"]]
+    mains = [b["main"] for b in usual if b["main"]]
     res = dict(boots=boots, last=boots[0] if boots else None, error=err if not boots else None,
-               median=statistics.median([b["total"] for b in boots]) if boots else None,
-               main_median=statistics.median([b["main"] for b in boots if b["main"]]) if boots else None,
+               median=statistics.median([b["total"] for b in usual]) if usual else None,
+               main_median=statistics.median(mains) if mains else None,
                before=None, after=None, changed_at=changed_at or 0)
     if changed_at:
-        pre = [b["main"] for b in boots if b["t"] < changed_at and b["main"]]
-        post = [b["main"] for b in boots if b["t"] >= changed_at and b["main"]]
-        if len(pre) >= 2 and len(post) >= 2:  # з одного завантаження висновків не робимо
+        pre = [b["main"] for b in usual if b["t"] < changed_at and b["main"]]
+        post = [b["main"] for b in usual if b["t"] >= changed_at and b["main"]]
+        if len(pre) >= MIN_SIDE and len(post) >= MIN_SIDE:  # з одного-двох завантажень висновків не робимо
             res.update(before=statistics.median(pre), after=statistics.median(post), n_before=len(pre),
                        n_after=len(post))
     slow = {}

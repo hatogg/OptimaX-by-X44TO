@@ -293,3 +293,13 @@ def test_etw_rust_session_on_windows(exe, tmp_path):
     r = LT.latency_result({"stall": {"state": "done", "engine": "rust", "max_us": 300, "series": [1], "t": 4},
                            "etw": st})
     assert r["drivers"]
+
+
+def test_etw_rust_driver_ties_keep_python_order(exe, tmp_path):
+    """Рівні за найдовшим викликом драйвери — у порядку появи, як у Python (раніше порядок HashMap — випадковий)."""
+    mods = [(0x1000 * (i + 1), f"drv{i}.sys", 0x800) for i in range(12)]
+    ev = [(False, 50_000_000 + i * 1000, 50_000_000 + i * 1000 - 500, 0x1000 * (i + 1) + 0x10, 0) for i in range(12)]
+    py = json.loads(json.dumps(_py_state(mods, ev, None)))
+    for _ in range(3):
+        rs = _rs_state(exe, mods, ev, None, str(tmp_path))
+        assert [d["name"] for d in rs["drivers"]] == [d["name"] for d in py["drivers"]], rs["drivers"]

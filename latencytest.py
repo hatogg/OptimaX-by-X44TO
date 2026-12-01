@@ -637,7 +637,9 @@ def etw_child(a: dict, out: str) -> None:
     dmap = DriverMap(kernel_modules())
     if irq:
         gpu_cache = {}
-        stats.own = own = a.get("own") if a.get("own") in ("gpu", "usb") else "gpu"
+        # «none» (7.4, USB-контролер миші): виключати нічого — драйвер usbxhci спільний для всіх USB-контролерів, тож
+        # «власне» навантаження цього контролера від інших не відрізнити; рахуємо все
+        stats.own = own = a.get("own") if a.get("own") in ("gpu", "usb", "none") else "gpu"
 
         def gpu_of(routine: int) -> bool:
             g = gpu_cache.get(routine)

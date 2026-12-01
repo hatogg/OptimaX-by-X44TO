@@ -111,11 +111,21 @@ fn str_into(s: &mut String, t: &str) {
 }
 
 /// Як hwtests._write: помилка запису не зупиняє тест (програма покаже «процес зник без підсумку»).
+/// 7.3: на Windows заміна не вдається, поки OptimaX саме читає файл, — тоді ще раз (підсумок — до ~2 с), інакше
+/// «done» губився б, а тест виглядав як збій.
 pub fn write_atomic(path: &str, obj: &Obj) {
     let tmp = format!("{path}.tmp");
-    let ok = fs::File::create(&tmp).and_then(|mut f| f.write_all(obj.render().as_bytes()));
-    if ok.is_ok() {
-        let _ = fs::rename(&tmp, path);
+    let text = obj.render();
+    let ok = fs::File::create(&tmp).and_then(|mut f| f.write_all(text.as_bytes()));
+    if ok.is_err() {
+        return;
+    }
+    let tries = if text.contains("\"state\": \"running\"") { 3 } else { 100 };
+    for _ in 0..tries {
+        if fs::rename(&tmp, path).is_ok() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 

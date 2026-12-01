@@ -231,7 +231,7 @@ impl DriverMap {
             return "";
         }
         let (name, size) = &self.items[i - 1];
-        if *size != 0 && addr >= self.bases[i - 1] + size {
+        if *size != 0 && addr >= self.bases[i - 1].saturating_add(*size) {
             return "";
         }
         name
@@ -242,6 +242,7 @@ impl DriverMap {
 #[derive(Default, Clone, Copy)]
 struct Routine {
     v: [f64; 6], // isr_n, isr_max, isr_sum, dpc_n, dpc_max, dpc_sum
+    seq: u64,    // порядок появи — як порядок словника в Python: рівні драйвери в тому самому порядку
 }
 
 pub struct ExecStats {
@@ -322,7 +323,7 @@ impl ExecStats {
     }
 
     pub fn add(&mut self, isr: bool, ts: i64, initial: i64, routine: u64, cpu: u32, dmap: &DriverMap) {
-        let us = (ts - initial) as f64 * self.k;
+        let us = ts.wrapping_sub(initial) as f64 * self.k;
         if !(0.0..=1e6).contains(&us) {
             self.bad += 1;
             return;
@@ -348,7 +349,8 @@ impl ExecStats {
             }
             self.hist_dpc[bucket(us)] += 1;
         }
-        let r = self.routines.entry(routine).or_default();
+        let seq = self.routines.len() as u64;
+        let r = self.routines.entry(routine).or_insert(Routine { v: [0.0; 6], seq });
         let j = if isr { 0 } else { 3 };
         r.v[j] += 1.0;
         if us > r.v[j + 1] {
@@ -458,7 +460,9 @@ impl ExecStats {
     pub fn drivers(&self, dmap: &DriverMap, top: usize) -> Vec<V> {
         let mut agg: Vec<(String, [f64; 6])> = Vec::new();
         let mut idx: HashMap<String, usize> = HashMap::new();
-        for (addr, r) in &self.routines {
+        let mut order: Vec<(&u64, &Routine)> = self.routines.iter().collect();
+        order.sort_by_key(|(_, r)| r.seq);
+        for (addr, r) in order {
             let mut name = dmap.lookup(*addr).to_string();
             if name.is_empty() {
                 name = "?".into();
@@ -670,6 +674,7 @@ pub fn replay(text: &str) -> (ExecStats, DriverMap, u64) {
                 stats.own = match p.get(2) {
                     Some(&"gpu") => Some("gpu"),
                     Some(&"usb") => Some("usb"),
+                    Some(&"none") => Some("none"),
                     _ => None,
                 };
             }

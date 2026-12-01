@@ -169,7 +169,7 @@ def test_irq_rank_by_dpc_isr():
     assert res["confident"] and res["tie"] == [6]
     assert rank[-1]["cpu"] == 0, "ядро 0 зайняте службами Windows — останнє"
     assert len(rank) == 8 and r["e"] == [] and r["empty"]["rank"] == []
-    assert abs(rank[0]["share"] - 0.01) < 0.002, "обидва потоки SMT ядра 3 (CPU 6 і 7) рахуються"
+    assert abs(rank[0]["share"] - 0.005) < 0.001, "обидва потоки SMT ядра 3 (CPU 6 і 7), середнє на потік"
     assert rank[0]["err"] > 0 and rank[0]["max_us"] >= rank[0]["p999"] >= rank[0]["p99"] > 0
     assert r["running"] == []
 
@@ -291,3 +291,12 @@ def test_mouse_controllers_on_windows():
     mice, classes = json.loads(line[7:])
     assert all(m.upper().startswith("PCI\\") for m in mice), mice
     assert set(classes) <= {"Display", "Net", "MEDIA", "USB"}, classes
+
+
+def test_irq_rank_single_free_core_not_confident():
+    r = _run("import json,sys\nsys.argv=['x','--dry-run']\nimport engine as E\nE.IS_WIN=False\nimport hardware as H\n"
+             "two=[dict(cpu=0,core=0,kind='',mask=1),dict(cpu=2,core=1,kind='',mask=4)]\n"
+             "c=[dict(cpu=0,busy=4000.0,series=[400.0]*10,hist=[],max=9,n=1),"
+             "dict(cpu=2,busy=10.0,series=[1.0]*10,hist=[],max=9,n=1)]\n"
+             "print('RESULT '+json.dumps(H.irq_rank(two,c,10,avoid=[2])))")
+    assert r["rank"][0]["cpu"] == 0 and not r["confident"], "одне незайняте ядро — не «надійно»"

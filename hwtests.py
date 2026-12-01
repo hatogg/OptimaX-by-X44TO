@@ -94,13 +94,21 @@ def save(cfg, res: dict, keep: int = 60) -> dict:
 
 
 def _write(path: str, data: dict) -> None:
+    """Стан тесту «через тимчасовий файл». 7.3: на Windows заміна не вдається, поки OptimaX саме читає файл
+    (open() не дає ділити видалення), — тоді ще раз; раніше підсумок «done» тихо губився, і тест виглядав як збій."""
     try:
         tmp = path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, path)
     except OSError:
-        pass
+        return
+    final = data.get("state") not in ("running", "starting")
+    for _ in range(100 if final else 3):  # підсумок — до ~2 с; проміжний стан не тримає тест
+        try:
+            os.replace(tmp, path)
+            return
+        except OSError:
+            time.sleep(0.02)
 
 
 def _args(argv) -> dict:
@@ -154,6 +162,7 @@ class TestProc:
     def __init__(self, kind: str, args: dict):
         import gpubench as GB
         self.kind = kind
+        self.args = dict(args)
         self.out = os.path.join(tempfile.gettempdir(), f"optimax-hw{kind}-{os.getpid()}-{int(time.time() * 1000)}.json")
         import native as NV
         # 7.4: тест, що вже є на Rust, — optimax-native.exe (той самий інтерфейс); немає чи не пройшов перевірку —
@@ -182,9 +191,14 @@ class TestProc:
         rc = self.proc.poll()
         if rc is not None and data.get("state") not in ("done", "error", "cancelled"):
             data = dict(data, state="cancelled" if self.stopped else "crash", exit_code=rc)
-        if self.native and data.get("state") in ("crash", "error"):
+        if self.native and (data.get("state") == "crash" or (data.get("state") == "error"
+                                                               and data.get("error") not in ("admin", "busy"))):
             import native as NV
-            NV.mark_bad(self.kind)  # 7.4: Rust-версія впала — наступний запуск тесту вже на Python
+            NV.mark_bad(self.kind)  # 7.4: Rust-версія впала — наступний запуск тесту вже на Python (не через права)
+        if self.kind == "latency_etw" and data.get("state") == "crash" and not getattr(self, "_etw_clean", False):
+            self._etw_clean = True  # 7.4: процес зник — його сесія журналу ядра лишилася б увімкненою
+            import latencytest as LT
+            LT.stop_leftover(LT.IRQ_SESSION if self.args.get("purpose") == "irq" else LT.SESSION)
         return data
 
     @property

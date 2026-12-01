@@ -78,6 +78,16 @@ CT.update({20: 5, 21: 6, 22: 7})
 n = M.Balancer.recover([[20, "a.exe", 0x20, 5, True], [21, "b.exe", 0x20, 999, False], [22, "c.exe", 0x20, 7, False],
                         [23, "gone.exe", 0x20, 1, False], ["bad"], [24, "rt.exe", 0x100, 1, False]], log.append)
 R["recover"] = [n, PRIO[20], ECO.get(20), PRIO[21], PRIO[22]]
+# 8) інші процеси активної програми (вкладки браузера) і HIGH / REALTIME — не чіпаємо
+b2 = M.Balancer()
+b2.sampler = S()
+PRIO.update({30: 0x20, 31: 0x20, 32: 0x80, 33: 0x8000})
+CT.update({30: 30, 31: 31, 32: 32, 33: 33})
+SHARES.clear()
+SHARES.update({30: ("msedge.exe", 0.02), 31: ("msedge.exe", 0.30), 32: ("render.exe", 0.30),
+               33: ("bg.exe", 0.30)})
+b2.tick(set(), log.append, fg_pid=30, busy_only=True)
+R["family"] = sorted(b2.lowered)
 R["count"] = b.count
 print("RESULT " + json.dumps(R))
 """
@@ -100,3 +110,4 @@ def test_balancer():
     assert r["game"] == [10]
     assert r["recover"] == [1, 0x20, False, 0x4000, 0x20]
     assert r["count"] == 4
+    assert r["family"] == [33], "вкладка активного браузера й HIGH-процес — без змін; ABOVE_NORMAL фон — так"

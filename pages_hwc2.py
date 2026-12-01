@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import time
-import webbrowser
 
 from PyQt6.QtCore import Qt, QPointF, QRectF
 from PyQt6.QtGui import QColor, QPainter, QPen
@@ -501,16 +500,21 @@ def compare_reports(page):
     open_file(path)
 
 
+DOC_EXT = (".html", ".htm", ".pdf", ".json", ".csv", ".txt")
+
+
 def open_file(path: str):
+    """7.3: шлях може прийти з settings.json (історія звітів, сесії оверлея) — відкриваємо лише справжній документ,
+    не exe і не посилання, і лише обробником користувача (SF.open_external), не з правами адміністратора."""
+    path = str(path or "")
     if not path:
         return
     if not E.IS_WIN:
         LOG.write(f"  [demo] {path}")
         return
-    try:
-        os.startfile(path)  # лише Windows
-    except OSError:
-        webbrowser.open("file:///" + path.replace("\\", "/"))
+    if (not path.lower().endswith(DOC_EXT) or not os.path.isfile(path) or SF.is_reparse(path)
+            or not SF.open_external(path)):
+        LOG.write(tr("e.err", err=os.path.basename(path)))
 
 
 # ───────────────────────── FPS-оверлей ─────────────────────────
@@ -755,7 +759,9 @@ def fill_boot(page, res):
     else:
         parts = [tr("boot.last", total=_sec(last["total"]), main=_sec(last.get("main")), post=_sec(last.get("post")),
                     when=time.strftime("%d.%m %H:%M", time.localtime(last["t"])))]
-        parts.append(tr("boot.median", n=len(res["boots"]), total=_sec(res["median"]), main=_sec(res["main_median"])))
+        if res.get("median") and res.get("main_median"):
+            parts.append(tr("boot.median", n=len(res["boots"]), total=_sec(res["median"]),
+                            main=_sec(res["main_median"])))
         if res.get("before") and res.get("after"):
             d = res["after"] - res["before"]
             parts.append(tr("boot.cmp", before=_sec(res["before"]), after=_sec(res["after"]), nb=res["n_before"],
