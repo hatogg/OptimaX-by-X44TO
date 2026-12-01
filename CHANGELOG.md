@@ -19,6 +19,13 @@
   миші» (тест частоти). Змінювати DPI й частоту ще не можна — лише показ. Клавіатури з «мишачою» колекцією для
   макросів мишами не вважаються: Logitech каже тип сама (HID++ getDeviceType), інакше вирішує перший інтерфейс і
   назва.
+- **Зміна DPI й частоти миші Logitech (HID++).** Повзунок DPI (значення — лише ті, що миша сама назвала в
+  getSensorDpiList) і кнопки частоти (з getReportRateList). Кожна зміна — запис журналу: перша знімає режим
+  профілю, DPI й частоту ДО OptimaX (повторні знімок не перезаписують). Миша з профілем у своїй пам'яті
+  переводиться в режим «від програми» — сам профіль не переписується, тож «Повернути як було» просто вмикає його
+  назад. Після запису значення читається з миші: не збіглося — «частково», а не «готово». Миша не під'єднана —
+  запис лишається в журналі. OptimaX-Rescue.cmd мишу не чіпає (без Python протоколом не поговорити) і лишає запис
+  для OptimaX.
 - **«Миша й клавіатура» → «Клавіатури».** Картки підключених клавіатур: назва з пристрою, виробник, USB чи
   вбудована PS/2 (ноутбуки — через клас пристроїв Keyboard, без RDP і програмних), частота — лише якщо клавіатура
   каже сама (Logitech, HID++). Клік — перевірка клавіш. Миша з «клавіатурою» для макрокнопок лишається мишею.
@@ -55,6 +62,13 @@ OptimaX sends read requests only (IRoot.getFeature, DeviceName, AdjustableDPI.ge
 so nothing in the mouse changes; mice behind a receiver (indexes 1–6) work too. Other mice don't expose DPI without
 the maker's app — shown as "—" — and the rate comes from the Raw Input test when there's a single mouse. The icon is
 our own drawing, not a maker photo.
+
+**Added — Logitech mouse DPI and rate (HID++):** a DPI slider (only values the mouse lists in
+getSensorDpiList) and rate buttons (from getReportRateList). Every change is a journal record: the first one
+snapshots the profile mode, DPI and rate from before OptimaX (later changes keep that snapshot). A mouse on its
+onboard profile is switched to host mode — the profile itself isn't rewritten, so Restore just turns it back on.
+The value is read back after writing; a mismatch is "partial", not "done". If the mouse is unplugged the record stays
+in the journal. OptimaX-Rescue.cmd leaves the mouse alone and keeps the record for OptimaX.
 
 **Added — optimax-native.exe (Rust, `native/`):** fast background processes with the same interface as the Python
 ones (`--hw-test=<test> --out=<json>`), so the app only picks which exe to start. No third-party crates — the Rust

@@ -48,6 +48,12 @@ STRINGS = {
                     "Mouse in Hardware Center lists connected mice with the name the device reports and its maker. "
                     "For Logitech mice it also shows the current DPI and polling rate read from the mouse (nothing in "
                     "it is changed)."),
+    "wn.740.mouse_set": ("Миші Logitech: DPI і частоту опитування можна змінити повзунком і кнопками. Кожна зміна "
+                         "йде в журнал, а «Повернути як було» вмикає назад профіль із пам'яті миші.",
+                         "Мыши Logitech: DPI и частоту опроса можно изменить ползунком и кнопками. Каждое изменение "
+                         "идёт в журнал, а «Вернуть как было» включает обратно профиль из памяти мыши.",
+                         "Logitech mice: change DPI and polling rate with the slider and buttons. Every change goes "
+                         "into the journal, and Restore turns the mouse's onboard profile back on."),
     "wn.740.rust": ("«Затримка системи» в Hardware Center тепер міряє зупинки програмою на Rust: вимірювач "
                     "у кілька разів «тихіший», тож у результаті менше його власних пауз. Якщо Rust-файлу немає "
                     "(портативна версія) чи він не пройшов перевірку — тест іде на Python, як раніше.",

@@ -197,4 +197,46 @@ STRINGS = {
                  "Gaming mice often include a \"keyboard\" for macro buttons and keyboards a \"mouse\" for macros: "
                  "OptimaX lists each device as what it really is. The polling rate is shown only when the keyboard "
                  "reports it itself (Logitech, HID++)."),
+    # 7.4: зміна DPI й частоти
+    "mouse.set.title": ("Миша {name}: DPI і частота", "Мышь {name}: DPI и частота", "Mouse {name}: DPI and rate"),
+    "mouse.set.host": ("  Миша працювала з профілем у своїй пам'яті — перемикаю на налаштування від програми "
+                       "(профіль у миші не змінюється).",
+                       "  Мышь работала с профилем в своей памяти — переключаю на настройки от программы (профиль в "
+                       "мыши не меняется).",
+                       "  The mouse used its onboard profile — switching to host settings (the onboard profile isn't "
+                       "changed)."),
+    "mouse.set.ok": ("  ✓ {what}: {v}", "  ✓ {what}: {v}", "  ✓ {what}: {v}"),
+    "mouse.set.mismatch": ("  ✗ {what}: просили {want}, миша каже {got}", "  ✗ {what}: просили {want}, мышь "
+                           "говорит {got}", "  ✗ {what}: asked {want}, the mouse reports {got}"),
+    "mouse.set.err": ("  ✗ Миша не відповіла: {err}", "  ✗ Мышь не ответила: {err}", "  ✗ The mouse didn't answer: "
+                      "{err}"),
+    "mouse.set.restored_onboard": ("  Миша знову працює з профілем у своїй пам'яті — як до OptimaX.",
+                                   "  Мышь снова работает с профилем в своей памяти — как до OptimaX.",
+                                   "  The mouse is back on its onboard profile — as before OptimaX."),
+    "mouse.set.restored": ("  DPI й частоту миші повернуто.", "  DPI и частота мыши возвращены.",
+                           "  Mouse DPI and rate restored."),
+    "mouse.set.absent": ("Миша не під'єднана ({err}) — поверну, коли під'єднаєте.",
+                         "Мышь не подключена ({err}) — верну, когда подключите.",
+                         "The mouse isn't connected ({err}) — will restore once it's plugged in."),
+    "mouse.set.revert": ("Повернути як було", "Вернуть как было", "Restore"),
+    "mouse.set.applying": ("Застосовую…", "Применяю…", "Applying…"),
+    "mouse.set.done": ("Застосовано. «Повернути як було» — профіль миші як до OptimaX.",
+                       "Применено. «Вернуть как было» — профиль мыши как до OptimaX.",
+                       "Applied. Restore brings back the mouse's own profile."),
+    "mouse.set.failed": ("Не вдалося — деталі в журналі дій.", "Не удалось — детали в журнале действий.",
+                         "Failed — see the activity log."),
+    "mouse.set.drag": ("Тягніть повзунок — DPI застосується, коли відпустите.",
+                       "Тяните ползунок — DPI применится, когда отпустите.",
+                       "Drag the slider — DPI applies when you let go."),
+    "mouse.set.mode_host": ("Налаштування: від OptimaX (у пам'яті миші — свій профіль, він не змінюється). Зазвичай "
+                            "після перепідключення миша повертається до свого профілю.",
+                            "Настройки: от OptimaX (в памяти мыши — свой профиль, он не меняется). Обычно "
+                            "после переподключения мышь возвращается к своему профилю.",
+                            "Settings: from OptimaX (the mouse's onboard profile is unchanged). Replugging "
+                            "usually returns the mouse to its own profile."),
+    "mouse.set.mode_onboard": ("Налаштування: профіль у пам'яті миші.", "Настройки: профиль в памяти мыши.",
+                               "Settings: the mouse's onboard profile."),
+    "rs.mouse": ("Налаштування миші (DPI, частота) повертаються в самій OptimaX: «Миша» → «Повернути як було».",
+                 "Настройки мыши (DPI, частота) возвращаются в самой OptimaX: «Мышь» → «Вернуть как было».",
+                 "Mouse settings (DPI, rate) are restored in OptimaX itself: Mouse → Restore."),
 }

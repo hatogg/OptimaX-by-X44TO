@@ -26,6 +26,9 @@ class FakeMouse:
         self.features = dict(FEATURES if features is None else features)
         self.broken = set(broken)  # індекси функцій, що відповідають помилкою
         self.sent, self.queue = [], []
+        self.mode_v = MC.ONBOARD
+        self.dpi_list = bytes([0, 200 >> 8, 200 & 0xFF, 0xE0, 50, 8000 >> 8, 8000 & 0xFF, 0, 0])
+        self.rate_mask = 0b10001011
 
     def write(self, data: bytes) -> None:
         assert len(data) == MC.LONG_LEN and data[0] == MC.REPORT_LONG
@@ -49,10 +52,25 @@ class FakeMouse:
             out = self.name[p[0]:p[0] + 16]
         elif feat == self.features.get(MC.F_NAME) and fn == 2:
             out = bytes([self.kind])
+        elif feat == self.features.get(MC.F_DPI) and fn == 1:
+            out = self.dpi_list
         elif feat == self.features.get(MC.F_DPI) and fn == 2:
             out = bytes([0, self.dpi >> 8, self.dpi & 0xFF, 0x03, 0x20])
+        elif feat == self.features.get(MC.F_DPI) and fn == 3:
+            self.dpi = (p[1] << 8) | p[2]
+            out = p[:3]
+        elif feat == self.features.get(MC.F_RATE) and fn == 0:
+            out = bytes([self.rate_mask])
         elif feat == self.features.get(MC.F_RATE) and fn == 1:
             out = bytes([self.rate_ms])
+        elif feat == self.features.get(MC.F_RATE) and fn == 2:
+            self.rate_ms = p[0]
+            out = b""
+        elif feat == self.features.get(MC.F_ONBOARD) and fn == 2:
+            out = bytes([self.mode_v])
+        elif feat == self.features.get(MC.F_ONBOARD) and fn == 1:
+            self.mode_v = p[0]
+            out = b""
         else:
             out = b""
         self.queue.append(bytes([0x11, idx, feat, fnsw]) + out.ljust(16, b"\x00"))
@@ -69,9 +87,13 @@ class FakeMouse:
 def test_reads_name_dpi_rate():
     m = FakeMouse()
     r = MC.read_hidpp(m)
-    assert r == {"name": "G102 LIGHTSYNC Gaming Mouse", "dpi": 800, "hz": 1000, "index": MC.WIRED, "type": 3}
-    # лише читання: DeviceName 0/1/2, getSensorDpi (2), getReportRate (1) — жодних set*
-    assert m.functions() <= {(MC.F_NAME, 0), (MC.F_NAME, 1), (MC.F_NAME, 2), (MC.F_DPI, 2), (MC.F_RATE, 1)}
+    assert {k: r[k] for k in ("name", "dpi", "hz", "index", "type")} == {
+        "name": "G102 LIGHTSYNC Gaming Mouse", "dpi": 800, "hz": 1000, "index": MC.WIRED, "type": 3}
+    assert r["dpis"] == [(200, 8000, 50)] and r["rates"] == [125, 250, 500, 1000] and r["mode"] is None
+    # сканування — лише читання: DeviceName 0/1/2, getSensorDpiList (1), getSensorDpi (2), getReportRateList (0),
+    # getReportRate (1), getOnboardMode (2) — жодних set*
+    assert m.functions() <= {(MC.F_NAME, 0), (MC.F_NAME, 1), (MC.F_NAME, 2), (MC.F_DPI, 1), (MC.F_DPI, 2),
+                             (MC.F_RATE, 0), (MC.F_RATE, 1), (MC.F_ONBOARD, 2)}
 
 
 def test_rates_and_bad_values():
@@ -200,3 +222,73 @@ def test_one_card_per_device():
     m1 = dict(key="a", kind="mouse", name="G102 LIGHTSYNC Gaming Mouse", vendor="Logitech", source="hidpp")
     m2 = dict(m1, key="b", source="hid")
     assert MC.dedupe({"mice": [m2, m1]}, laptop=False)["mice"] == [m1]
+
+
+def test_dpi_list_rates_and_mode():
+    """getSensorDpiList з діапазоном «від, 0xE000|крок, до», getReportRateList (біт n — n+1 мс), режим профілю."""
+    m = FakeMouse(features={**FEATURES, MC.F_ONBOARD: 11})
+    m.dpi_list = bytes([0, 200 >> 8, 200 & 0xFF, 0xE0, 50, 8000 >> 8, 8000 & 0xFF, 0, 0])
+    m.rate_mask = 0b10001011  # 1, 2, 4, 8 мс
+    h = MC.Hidpp(m)
+    assert h.dpi_list() == [(200, 8000, 50)]
+    assert h.rates_ms() == [1, 2, 4, 8]
+    assert h.mode() == MC.ONBOARD
+    h.set_mode(MC.HOST)
+    h.set_dpi(1600)
+    h.set_rate_ms(2)
+    assert (h.mode(), h.dpi(), h.rate_ms()) == (MC.HOST, 1600, 2)
+    r = MC.read_hidpp(m)
+    assert r["dpis"] == [(200, 8000, 50)] and r["rates"] == [125, 250, 500, 1000] and r["mode"] == MC.HOST
+
+
+def test_snap_and_valid_record():
+    m = {"dpis": [(200, 8000, 50)]}
+    assert MC.snap_dpi(m, 830) == 850 and MC.snap_dpi(m, 50) == 200 and MC.snap_dpi(m, 99999) == 8000
+    assert MC.snap_dpi({"dpis": [(400, 400, 1), (800, 800, 1), (1600, 1600, 1)]}, 1100) == 800
+    good = {"t": "hidpp", "p": "046d:c092", "n": "mouse", "i": 255, "mode": 1, "dpi": 800, "rate": 1}
+    assert MC.valid_rec(good)
+    for bad in (dict(good, p="046d:c092 & calc"), dict(good, n="x"), dict(good, i=0), dict(good, mode=3),
+                dict(good, dpi="800"), dict(good, rate=9), dict(good, dpi=True), dict(good, i=None)):
+        assert not MC.valid_rec(bad), bad
+
+
+JOURNAL = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+import engine as E
+E.IS_WIN = False
+import mice as MC, rescue as RS
+m = MC.scan_all()["mice"][0]
+R = {"before": (MC.DEMO_STATE["mode"], MC.DEMO_STATE["dpi"], MC.DEMO_STATE["ms"])}
+log = lambda *a: None
+r1 = MC.apply_change(m, log, dpi=1600)
+r2 = MC.apply_change(m, log, hz=500)
+R["res"] = [bool(r1["ok"]) and not r1["fail"], bool(r2["ok"]) and not r2["fail"]]
+R["after"] = (MC.DEMO_STATE["mode"], MC.DEMO_STATE["dpi"], MC.DEMO_STATE["ms"])
+undo = E.JOURNAL.get(MC.tweak_id(m))["undo"]
+R["undo"] = undo
+R["valid"] = all(E.valid_undo(u) for u in undo)
+R["rescue"] = [RS.undo_lines(u) for u in undo]
+R["revert"] = E.undo_ids([MC.tweak_id(m)], log)
+R["restored"] = (MC.DEMO_STATE["mode"], MC.DEMO_STATE["dpi"], MC.DEMO_STATE["ms"])
+R["left"] = E.JOURNAL.has(MC.tweak_id(m))
+print("RESULT " + json.dumps(R, ensure_ascii=False))
+"""
+
+
+def test_change_goes_through_journal_and_reverts():
+    """Зміна DPI й частоти — запис журналу зі знімком ДО першої зміни; повторна зміна знімок не перезаписує;
+    «повернути» вмикає профіль із пам'яті миші; аварійний .cmd миші не чіпає, а лишає запис для OptimaX."""
+    import json
+    import subprocess
+    p = subprocess.run([sys.executable, "-c", JOURNAL], cwd=ROOT, env=env_for("gaming"), capture_output=True,
+                       timeout=120)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, tail(out)
+    r = json.loads(line[7:])
+    assert r["before"] == [MC.ONBOARD, 800, 1]
+    assert r["res"] == [True, True] and r["after"] == [MC.HOST, 1600, 2]
+    assert r["undo"] == [{"t": "hidpp", "p": "046d:c092", "n": "mouse", "i": 255, "mode": 1, "dpi": 800, "rate": 1}]
+    assert r["valid"] and all(x[0].startswith("rem ") for x in r["rescue"])
+    assert r["revert"]["undone"] == 1 and r["restored"] == [MC.ONBOARD, 800, 1] and r["left"] is False

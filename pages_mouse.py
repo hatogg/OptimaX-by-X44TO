@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdi
 
 import engine as E
 import mousetools as MT
+import mice as MC
 from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, FlowLayout
 
@@ -478,11 +479,48 @@ class DpiRuler(QWidget):
     """Шкала DPI 50…8000 (логарифмічна, як у програмах мишей) з позначкою поточного значення."""
     MARKS = (50, 400, 800, 1600, 3200, 8000)  # 6400 і 8000 на логарифмічній шкалі злипаються
 
-    def __init__(self, dpi=None):
+    def __init__(self, dpi=None, snap=None, on_move=None, on_release=None):
         super().__init__()
         self.dpi = dpi
+        self.snap, self.on_move, self.on_release = snap, on_move, on_release  # 7.4: повзунок, якщо миша дозволяє
         self.setFixedHeight(56)
         self.setMinimumWidth(320)
+        if snap:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def _value(self, x: float) -> int:
+        import math
+        lo, hi = math.log(50), math.log(8000)
+        f = min(max((x - 10) / max(1, self.width() - 20), 0.0), 1.0)
+        return self.snap(math.exp(lo + f * (hi - lo)))
+
+    def mousePressEvent(self, e):
+        self.mouseMoveEvent(e)
+
+    def mouseMoveEvent(self, e):
+        if self.snap and e.buttons() & Qt.MouseButton.LeftButton:
+            self.dpi = self._value(e.position().x())
+            self.update()
+            if self.on_move:
+                self.on_move(self.dpi)
+
+    def mouseReleaseEvent(self, e):
+        if self.snap and e.button() == Qt.MouseButton.LeftButton and self.on_release:
+            self.on_release(self.dpi)
+
+    def keyPressEvent(self, e):
+        """Стрілки — крок за кроком (без миші, яку саме налаштовують)."""
+        if not self.snap or not self.dpi:
+            return super().keyPressEvent(e)
+        d = {Qt.Key.Key_Left: -50, Qt.Key.Key_Down: -50, Qt.Key.Key_Right: 50, Qt.Key.Key_Up: 50}.get(e.key())
+        if d is None:
+            return super().keyPressEvent(e)
+        self.dpi = self.snap(self.dpi + d)
+        self.update()
+        if self.on_move:
+            self.on_move(self.dpi)
+        if self.on_release:
+            self.on_release(self.dpi)
 
     def _x(self, v: float) -> float:
         import math
@@ -669,9 +707,17 @@ def open_device(page, m: dict) -> None:
     body = hbox(spacing=18)
     body.addWidget(TrailPad(), 3)
     side = vbox(spacing=10)
+    can = can_write(m)
     side.addWidget(label(tr("mouse.dev.dpi_t"), "muted"))
-    side.addWidget(DpiRuler(m.get("dpi")))
-    side.addWidget(label(tr("mouse.dev.dpi", v=m["dpi"]) if m.get("dpi") else tr("mouse.dev.dpi_na"), "h3"))
+    dpi_lb = label(tr("mouse.dev.dpi", v=m["dpi"]) if m.get("dpi") else tr("mouse.dev.dpi_na"), "h3")
+    ruler = DpiRuler(m.get("dpi"), snap=(lambda v: MC.snap_dpi(m, v)) if can["dpi"] else None,
+                     on_move=lambda v: dpi_lb.setText(tr("mouse.dev.dpi", v=v)),
+                     on_release=lambda v: change(page, m, dpi=v))
+    ruler.setFocusPolicy(Qt.FocusPolicy.StrongFocus if can["dpi"] else Qt.FocusPolicy.NoFocus)
+    side.addWidget(ruler)
+    side.addWidget(dpi_lb)
+    if can["dpi"]:
+        side.addWidget(label(tr("mouse.set.drag"), "muted", wrap=True))
     side.addSpacing(10)
     side.addWidget(label(tr("mouse.dev.poll_t"), "muted"))
     hz = m.get("hz") or _measured(page)
@@ -684,14 +730,30 @@ def open_device(page, m: dict) -> None:
     hzrow.addStretch()
     side.addLayout(hzrow)
     chips = hbox(spacing=6)
-    for rate in (125, 250, 500, 1000):
-        chips.addWidget(badge(f"{rate}", "acc" if rate == m.get("hz") else "muted"))
+    for rate in (m.get("rates") if can["hz"] else None) or (125, 250, 500, 1000):
+        if can["hz"]:  # 7.4: частоти, які миша сама назвала підтримуваними
+            # поточна — акцентна (клік по ній нічого не робить: change() пропускає те саме значення)
+            chips.addWidget(button(f"{rate}", None if rate == m.get("hz") else "ghost",
+                                   lambda r=rate: change(page, m, hz=r)))
+        else:
+            chips.addWidget(badge(f"{rate}", "acc" if rate == m.get("hz") else "muted"))
     chips.addStretch()
     side.addLayout(chips)
     side.addWidget(label(tr("mouse.dev.higher"), "desc", wrap=True))
     side.addSpacing(10)
-    side.addWidget(label(tr("mouse.dev.readonly") if m.get("source") == "hidpp" else tr("mouse.dev.no_protocol"),
-                         "muted", wrap=True))
+    ms["set_status"] = label(ms.pop("set_msg", ""), "desc", wrap=True)  # підсумок останньої зміни — і після
+    # перечитування миші (сторінка перебудовується)
+    side.addWidget(ms["set_status"])
+    if m.get("source") != "hidpp":
+        side.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))
+    elif not (can["dpi"] or can["hz"]):
+        side.addWidget(label(tr("mouse.dev.readonly"), "muted", wrap=True))
+    else:
+        side.addWidget(label(tr("mouse.set.mode_host") if m.get("mode") == MC.HOST else
+                             tr("mouse.set.mode_onboard"), "muted", wrap=True))
+    if E.JOURNAL.has(MC.tweak_id(m)):
+        side.addWidget(button(tr("mouse.set.revert"), "ghost", lambda: revert(page, m)), 0,
+                       Qt.AlignmentFlag.AlignLeft)
     side.addStretch()
     sw = QWidget()
     sw.setLayout(side)
@@ -700,6 +762,43 @@ def open_device(page, m: dict) -> None:
     body.addWidget(sw, 2)
     box.addLayout(body)
     ms["stack"].setCurrentIndex(1)
+
+
+def can_write(m: dict) -> dict:
+    """Що можна змінювати: лише миша з HID++, яка назвала підтримувані значення."""
+    ok = m.get("source") == "hidpp"
+    return {"dpi": bool(ok and m.get("dpi") and m.get("dpis")), "hz": bool(ok and m.get("hz") and m.get("rates"))}
+
+
+def _after_change(page, res) -> None:
+    ms = page.ms
+    if not isinstance(res, dict):
+        ok = False
+    elif "undone" in res:  # відкат: undo_ids
+        ok = bool(res.get("undone")) and not res.get("partial")
+    else:  # apply_tweaks
+        ok = bool(res.get("ok")) and not res.get("fail") and not res.get("partial") and not res.get("error")
+    ms["set_msg"] = tr("mouse.set.done") if ok else tr("mouse.set.failed")
+    if ms.get("set_status") is not None:
+        try:
+            ms["set_status"].setText(ms["set_msg"])
+        except RuntimeError:  # сторінку вже перебудовано
+            pass
+    refresh_devices(page)  # перечитати з миші: показуємо те, що в ній насправді
+
+
+def change(page, m: dict, dpi: int = None, hz: int = None) -> None:
+    """7.4: зміна DPI / частоти — у фоні, через журнал (одна зміна за раз — CHANGE_LOCK в apply_tweaks)."""
+    if (dpi is None or dpi == m.get("dpi")) and (hz is None or hz == m.get("hz")):
+        return
+    ms = page.ms
+    if ms.get("set_status") is not None:
+        ms["set_status"].setText(tr("mouse.set.applying"))
+    page.run_bg(lambda log, p: MC.apply_change(m, log, dpi=dpi, hz=hz), lambda res: _after_change(page, res))
+
+
+def revert(page, m: dict) -> None:
+    page.run_bg(lambda log, p: E.undo_ids([MC.tweak_id(m)], log), lambda res: _after_change(page, res))
 
 
 def close_device(page) -> None:

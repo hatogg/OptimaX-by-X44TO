@@ -441,6 +441,8 @@ def undo_lines(rec: dict) -> list:
                       f'powercfg /getactivescheme 2>nul | "{_find_exe()}" /i "{rec["g"]}" >nul')]
     if t == "file":  # копія, яку OptimaX поклала поруч із грою (Mesa), і файл, що лежав там раніше
         return [_ps_line(_file_undo_ps(rec))]
+    if t == "hidpp":  # 7.4: миша — без Python її протоколом не поговорити; запис лишається для OptimaX
+        return [f"rem {_echo(tr('rs.mouse'))}"]
     return []  # live: оновлення Провідника — в кінці; решта діє після перезавантаження
 
 

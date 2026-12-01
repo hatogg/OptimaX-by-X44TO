@@ -10,7 +10,9 @@ OptimaX — підключені миші: назва, виробник, пот�
   Відповідь з помилкою чи тиша — поле лишається порожнім, а не вигаданим.
 • Інші миші: DPI пристрій без фірмового протоколу не повідомляє — «—»; частоту можна виміряти тестом Raw Input
   (розділ «Частота опитування»), і тоді вона показується як «виміряно».
-Записів у мишу (DPI, частота) тут немає: зміна налаштувань пристрою — окремий крок із журналом і відкатом.
+Зміна DPI й частоти (7.4) — лише через журнал відкату (change_tweak → E.apply_tweaks): спершу знімок того, що є
+(режим профілю, DPI, частота), потім зміна. Миша з профілем у собі (onboard) переводиться в режим «від програми»
+(host) — збережений у ній профіль не переписується, і «повернути» просто вмикає його назад.
 """
 from __future__ import annotations
 
@@ -31,7 +33,9 @@ REPORT_SHORT, REPORT_LONG = 0x10, 0x11
 LONG_LEN = 20
 SW_ID = 0x0A  # «хто питає» в HID++: відповідь із тим самим номером — наша
 WIRED = 0xFF  # індекс пристрою, підключеного кабелем; через приймач — 1…6
-F_ROOT, F_NAME, F_DPI, F_RATE = 0x0000, 0x0005, 0x2201, 0x8060
+F_ROOT, F_NAME, F_DPI, F_RATE, F_ONBOARD = 0x0000, 0x0005, 0x2201, 0x8060, 0x8100
+ONBOARD, HOST = 1, 2  # OnboardProfiles: профіль із пам'яті миші / налаштування від програми
+DPI_MIN, DPI_MAX = 50, 64000
 TIMEOUT = 0.25  # с на одну відповідь HID++
 MAX_NAME = 64
 POINTER_TYPES = (3, 4, 5)  # HID++ DeviceName.getDeviceType: миша, тачпад, трекбол
@@ -104,11 +108,67 @@ class Hidpp:
         return v if 50 <= v <= 64000 else None
 
     def rate_hz(self):
+        ms = self.rate_ms()
+        return 1000 // ms if ms else None
+
+    def rate_ms(self):
         idx = self.feature(F_RATE)
         if not idx:
             return None
         ms = self.call(idx, 1)[0]  # getReportRate -> мс між звітами
-        return 1000 // ms if 1 <= ms <= 8 else None
+        return ms if 1 <= ms <= 8 else None
+
+    # ── 7.4: що можна поставити й запис ──
+    def dpi_list(self) -> list:
+        """getSensorDpiList: значення або діапазони «від, 0xE000|крок, до». -> [(від, до, крок)]."""
+        idx = self.feature(F_DPI)
+        if not idx:
+            return []
+        r = self.call(idx, 1, b"\x00")[1:]
+        vals = [(r[i] << 8) | r[i + 1] for i in range(0, len(r) - 1, 2)]
+        out, prev, i = [], None, 0
+        while i < len(vals) and vals[i]:
+            v = vals[i]
+            if v >> 13 == 0b111 and prev is not None and i + 1 < len(vals) and vals[i + 1]:
+                step, hi = v & 0x1FFF, vals[i + 1]
+                out[-1] = (prev, hi, max(step, 1))
+                prev, i = hi, i + 2
+                continue
+            out.append((v, v, 1))
+            prev, i = v, i + 1
+        return [x for x in out if DPI_MIN <= x[0] <= x[1] <= DPI_MAX]
+
+    def rates_ms(self) -> list:
+        """getReportRateList: біт n — підтримується (n+1) мс."""
+        idx = self.feature(F_RATE)
+        if not idx:
+            return []
+        mask = self.call(idx, 0)[0]
+        return [n + 1 for n in range(8) if mask >> n & 1]
+
+    def mode(self):
+        idx = self.feature(F_ONBOARD)
+        if not idx:
+            return None
+        m = self.call(idx, 2)[0]  # getOnboardMode
+        return m if m in (ONBOARD, HOST) else None
+
+    def set_mode(self, m: int) -> None:
+        idx = self.feature(F_ONBOARD)
+        if idx:
+            self.call(idx, 1, bytes([m]))  # setOnboardMode
+
+    def set_dpi(self, v: int) -> None:
+        idx = self.feature(F_DPI)
+        if not idx:
+            raise HidppError("no AdjustableDPI")
+        self.call(idx, 3, bytes([0, v >> 8, v & 0xFF]))  # setSensorDpi(сенсор 0)
+
+    def set_rate_ms(self, ms: int) -> None:
+        idx = self.feature(F_RATE)
+        if not idx:
+            raise HidppError("no ReportRate")
+        self.call(idx, 2, bytes([ms]))  # setReportRate
 
 
 def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
@@ -121,8 +181,10 @@ def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
             continue
         if not name:
             continue
-        out = {"name": name, "dpi": None, "hz": None, "index": index, "type": None}
-        for key, fn in (("type", h.device_type), ("dpi", h.dpi), ("hz", h.rate_hz)):
+        out = {"name": name, "dpi": None, "hz": None, "index": index, "type": None, "mode": None, "dpis": [],
+               "rates": []}
+        for key, fn in (("type", h.device_type), ("dpi", h.dpi), ("hz", h.rate_hz), ("mode", h.mode),
+                        ("dpis", h.dpi_list), ("rates", lambda: sorted(1000 // m for m in h.rates_ms()))):
             try:
                 out[key] = fn()
             except (HidppError, IndexError):
@@ -342,7 +404,8 @@ def _scan_windows() -> dict:
             finally:
                 t.close()
             if r:
-                d.update(name=r["name"] or d["name"], dpi=r["dpi"], hz=r["hz"], source="hidpp")
+                d.update(name=r["name"] or d["name"], dpi=r["dpi"], hz=r["hz"], source="hidpp", index=r["index"],
+                         mode=r["mode"], dpis=r["dpis"], rates=r["rates"])
                 kind = r.get("type")
                 break
         d.pop("hidpp", None)
@@ -392,7 +455,9 @@ def _finish(d: dict, kind: str = "mouse") -> dict:
     name = re.sub(r"\s+", " ", d.get("name") or "").strip() or default
     vendor = d.get("vendor") or vendor_name(d.get("vid") or 0, d.get("maker", ""))
     return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
-                dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb")
+                dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb",
+                index=d.get("index"), mode=d.get("mode"), dpis=list(d.get("dpis") or []),
+                rates=sorted(d.get("rates") or []))
 
 
 # ───────────────────────── клавіатури не з USB (вбудовані PS/2 ноутбуків) ─────────────────────────
@@ -451,8 +516,10 @@ def _ps2_keyboards() -> list:
 
 def _scan_demo() -> dict:
     """Звичайний набір: одна миша й одна клавіатура; PS/2 — лише на демо-ноутбуці (dedupe)."""
+    st = DEMO_STATE
     return {"mice": [_finish(dict(key="046d:c092", vid=0x046D, pid=0xC092, name="G102 LIGHTSYNC Gaming Mouse",
-                                  dpi=800, hz=1000, source="hidpp"))],
+                                  dpi=st["dpi"], hz=1000 // st["ms"], source="hidpp", index=WIRED, mode=st["mode"],
+                                  dpis=[(200, 8000, 50)], rates=[125, 250, 500, 1000]))],
             "keyboards": [_finish(dict(key="1038:1622", vid=0x1038, pid=0x1622, name="Apex 3 TKL"), "keyboard"),
                           _finish(dict(key="ps2:acpi\\ven_msft&dev_0001", name="Standard PS/2 Keyboard",
                                        vendor="Standard keyboards", source="ps2", bus="ps2"), "keyboard")]}
@@ -504,6 +571,194 @@ def dedupe(res: dict, laptop: bool) -> dict:
                 keep = [d for d in keep if d.get("bus") != "ps2" or d is first]
         out[kind] = keep
     return out
+
+
+# ───────────────────────── 7.4: зміна DPI й частоти (лише через журнал) ─────────────────────────
+DEMO_STATE = {"mode": ONBOARD, "dpi": 800, "ms": 1}  # демо-миша поза Windows (в пам'яті, нічого не змінюється)
+_KEY_RE = re.compile(r"^[0-9a-f]{4}:[0-9a-f]{4}$")
+
+
+class _DemoDev:
+    """Hidpp-подібна демо-миша для режиму без Windows: ті самі виклики, стан у DEMO_STATE."""
+
+    def mode(self):
+        return DEMO_STATE["mode"]
+
+    def set_mode(self, m):
+        DEMO_STATE["mode"] = m
+        if m == ONBOARD:  # профіль із пам'яті миші
+            DEMO_STATE.update(dpi=800, ms=1)
+
+    def dpi(self):
+        return DEMO_STATE["dpi"]
+
+    def set_dpi(self, v):
+        DEMO_STATE["dpi"] = v
+
+    def rate_ms(self):
+        return DEMO_STATE["ms"]
+
+    def set_rate_ms(self, ms):
+        DEMO_STATE["ms"] = ms
+
+
+class _Opened:
+    """with open_device(vid, pid, index) as h: … — службова колекція HID++ цієї миші (Windows) або демо-миша."""
+
+    def __init__(self, vid: int, pid: int, index: int):
+        self.vid, self.pid, self.index = vid, pid, index
+        self.t = None
+
+    def __enter__(self):
+        if not E.IS_WIN:
+            return _DemoDev()
+        api = _win()
+        want = f"{self.vid:04x}:{self.pid:04x}"
+        for path in _paths(api):
+            if _device_key(path) != want:
+                continue
+            h = _open(api, path)
+            if not h:
+                continue
+            try:
+                inf = _info(api, h)
+            finally:
+                api["k"].CloseHandle(h)
+            if not (inf and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN):
+                continue
+            h = _open(api, path, GENERIC_RW, overlapped=True)
+            if not h:
+                continue
+            self.t = WinTransport(api, h)
+            dev = Hidpp(self.t, self.index)
+            try:
+                if dev.name():
+                    return dev
+            except HidppError:
+                pass
+            self.t.close()
+            self.t = None
+        raise HidppError("not connected")
+
+    def __exit__(self, *_a):
+        if self.t is not None:
+            self.t.close()
+        return False
+
+
+def open_device(vid: int, pid: int, index: int = WIRED):
+    return _Opened(vid, pid, index)
+
+
+def tweak_id(m: dict) -> str:
+    return f"mouse_{m['vid']:04x}{m['pid']:04x}"
+
+
+def snap_dpi(m: dict, v: int) -> int:
+    """Найближче значення, яке миша приймає (getSensorDpiList); без списку — кратне 50 у межах."""
+    v = int(v)
+    best = None
+    for lo, hi, step in m.get("dpis") or [(DPI_MIN, 26000, 50)]:
+        c = min(max(v, lo), hi)
+        c = lo + round((c - lo) / step) * step if step > 1 else c
+        c = min(c, hi)
+        if best is None or abs(c - v) < abs(best - v):
+            best = c
+    return best
+
+
+def valid_rec(rec: dict) -> bool:
+    """Запис відкату миші з журналу: лише числа в межах (журнал — дані, а не команди)."""
+    def num(k, lo, hi):
+        v = rec.get(k)
+        return v is None or (isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi)
+    return (isinstance(rec.get("p"), str) and bool(_KEY_RE.match(rec["p"])) and rec.get("n") == "mouse"
+            and num("i", 1, 255) and rec.get("i") is not None and rec.get("mode") in (None, ONBOARD, HOST)
+            and num("dpi", DPI_MIN, DPI_MAX) and num("rate", 1, 8))
+
+
+def _snapshot(m: dict, dev) -> dict:
+    rec = {"t": "hidpp", "p": f"{m['vid']:04x}:{m['pid']:04x}", "n": "mouse", "i": m.get("index") or WIRED,
+           "mode": None, "dpi": None, "rate": None}
+    for k, fn in (("mode", dev.mode), ("dpi", dev.dpi), ("rate", dev.rate_ms)):
+        try:
+            rec[k] = fn()
+        except (HidppError, IndexError):
+            pass
+    return rec
+
+
+def change_tweak(m: dict, dpi: int = None, hz: int = None):
+    """Зміна DPI і/або частоти як запис журналу (E.Tweak custom). Перша зміна знімає, що було; повторні — журнал
+    лишає найперший знімок (той самий ключ запису), тож «повернути» завжди веде до стану до OptimaX."""
+    from i18n import tr
+
+    def op(ctx):
+        if E.DRY_RUN and E.IS_WIN:  # --dry-run на справжній Windows: у мишу не пишемо
+            ctx.log(f"  [dry-run] HID++ {m['name']}: dpi={dpi} hz={hz}")
+            return
+        try:
+            with open_device(m["vid"], m["pid"], m.get("index") or WIRED) as dev:
+                rec = _snapshot(m, dev)
+                ctx.undo.append(rec)  # знімок — у журналі до зміни
+                if rec["mode"] == ONBOARD:
+                    ctx.log(tr("mouse.set.host"))
+                    dev.set_mode(HOST)
+                if dpi is not None:
+                    dev.set_dpi(int(dpi))
+                    got = dev.dpi()
+                    if got != int(dpi):
+                        ctx.log(tr("mouse.set.mismatch", what="DPI", want=dpi, got=got))
+                        ctx.fail("DPI")
+                    else:
+                        ctx.log(tr("mouse.set.ok", what="DPI", v=got))
+                if hz is not None:
+                    ms = max(1, min(8, round(1000 / int(hz))))
+                    dev.set_rate_ms(ms)
+                    got = dev.rate_ms()
+                    if got != ms:
+                        ctx.log(tr("mouse.set.mismatch", what=tr("mouse.dev.hz_unit"), want=hz,
+                                   got=1000 // got if got else "?"))
+                        ctx.fail("rate")
+                    else:
+                        ctx.log(tr("mouse.set.ok", what=tr("mouse.dev.hz_unit"), v=1000 // got))
+        except HidppError as e:
+            ctx.log(tr("mouse.set.err", err=str(e)))
+            ctx.fail("HID++")
+    op.cmd = f"HID++ {m['vid']:04x}:{m['pid']:04x}"
+    t = E.Tweak(tweak_id(m), "system", [E.F(op)], custom=True)
+    t._title = tr("mouse.set.title", name=m["name"])
+    return t
+
+
+def apply_change(m: dict, log, dpi: int = None, hz: int = None) -> dict:
+    return E.apply_tweaks([change_tweak(m, dpi, hz)], log, header=False)
+
+
+def restore(rec: dict, log) -> None:
+    """Відкат запису миші: була «профіль у миші» — вмикаємо його назад (нічого в ньому не переписували); були
+    налаштування від програми — повертаємо DPI й частоту. Миші немає — помилка: запис лишиться в журналі й
+    повернеться, коли мишу під'єднають."""
+    from i18n import tr
+    if not valid_rec(rec):
+        raise ValueError(tr("e.undo_bad", what=str(rec)[:80]))
+    vid, pid = (int(x, 16) for x in rec["p"].split(":"))
+    if E.DRY_RUN and E.IS_WIN:
+        log(f"  [dry-run] undo HID++ {rec['p']}")
+        return
+    try:
+        with open_device(vid, pid, rec["i"]) as dev:
+            if rec.get("mode") == ONBOARD:
+                dev.set_mode(ONBOARD)
+                log(tr("mouse.set.restored_onboard"))
+                return
+            if rec.get("dpi"):
+                dev.set_dpi(rec["dpi"])
+            if rec.get("rate"):
+                dev.set_rate_ms(rec["rate"])
+            log(tr("mouse.set.restored"))
+    except HidppError as e:
+        raise RuntimeError(tr("mouse.set.absent", err=str(e))) from None
 
 
 def _sorted(items: list) -> list:
