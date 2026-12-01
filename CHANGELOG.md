@@ -44,6 +44,15 @@
   (на тестовій машині 33 нс проти 219 нс), без пауз інтерпретатора й збирача сміття, які в Python могли видаватися
   за зупинки системи. У результаті — рядок «Вимір: Rust / Python».
 
+### Виправлено
+
+- **FPS-оверлей показував «— FPS», хоча датчики працювали.** PresentMon слухав лише процес активного вікна
+  (`--process_id`), а в багатьох ігор вікно належить одному процесу, а кадри малює інший (лаунчер, окремий процес
+  рендеру). Тепер оверлей пише кадри всіх процесів і показує ті, що малює гра: процес вікна → процес із тим самим
+  exe → найактивніший процес, крім системних (DWM) і програм зі списку «ніколи» (браузери, Discord…); чужий процес
+  підписано «кадри: …». Помилку PresentMon (немає прав адміністратора, сесія не стартувала) видно прямо в оверлеї
+  замість мовчазного «—».
+
 ### Безпека й запасний шлях
 
 - Rust-exe запускається лише з Program Files поруч з OptimaX.exe (OptimaX працює як адміністратор, а exe з папки, куди
@@ -81,6 +90,12 @@ build — the installer ships without it).
 buckets, state format and `.stop` file. One probe loop iteration takes tens of nanoseconds instead of hundreds (33 ns
 vs 219 ns on the test machine), with no interpreter or garbage-collector pauses that Python could mistake for system
 stalls. The result shows "Measured by: Rust / Python".
+
+**Fixed — FPS overlay showed "— FPS" while sensors worked:** PresentMon only listened to the foreground window's
+process (`--process_id`), but many games own the window in one process and render in another (launcher, separate
+render process). The overlay now records all processes and shows the game's frames: window process → same exe →
+the busiest non-system process (never DWM, browsers, Discord…); a different process is labelled "frames: …".
+PresentMon errors (no admin rights, session failed to start) are shown in the overlay instead of a silent "—".
 
 **Safety and fallback:** the Rust exe runs only from Program Files next to OptimaX.exe (OptimaX runs as admin and
 never starts an exe from a user-writable folder) and only after its `--self-test` passes. The portable version always

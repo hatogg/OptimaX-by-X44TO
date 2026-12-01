@@ -177,11 +177,37 @@ def test_presentmon_stream_rows():
     rows = OV.CsvRows()
     assert rows.feed("Application,ProcessID,SwapChainAddress,PresentRuntime,PresentMode,MsBetweenPresents") is None
     assert rows.feed("cs2.exe,1234,0x1,DXGI,Hardware: Independent Flip,6.94") == (6.94, "Hardware: Independent Flip",
-                                                                                  "1234", "cs2.exe")
+                                                                                  "1234", "cs2.exe", "0x1")
     assert rows.feed("garbage") is None and rows.feed("") is None
     v2 = OV.CsvRows()
     v2.feed("Application,ProcessID,PresentMode,FrameTime")
     assert v2.feed("game.exe,9,Composed: Flip,16.6")[0] == 16.6
+
+
+def test_overlay_picks_the_process_that_draws():
+    """7.4: вікно гри — одного процесу, кадри — іншого (лаунчер, процес рендеру): раніше --process_id давав «— FPS»."""
+    import collections
+    now = 1000.0
+    def q(n, last=0.0):
+        return collections.deque((now - last - i * 0.01, 10.0) for i in range(n))
+    g = {(10, "launcher.exe", "0x1"): q(0), (11, "game-win64.exe", "0xA"): q(150), (11, "game-win64.exe", "0xB"): q(5),
+         (4, "dwm.exe", "0x2"): q(400), (5, "chrome.exe", "0x3"): q(300)}
+    assert OV.pick_source(g, 11, "game-win64.exe", now) == (11, "game-win64.exe", "0xA"), "own pid, busiest chain"
+    assert OV.pick_source(g, 99, "game-win64.exe", now) == (11, "game-win64.exe", "0xA"), "same exe, other pid"
+    assert OV.pick_source(g, 10, "launcher.exe", now) == (11, "game-win64.exe", "0xA"), \
+        "window owner draws nothing — the busiest non-system process"
+    assert OV.pick_source({(4, "dwm.exe", "0x2"): q(400)}, 10, "x.exe", now) is None, "never DWM / browsers"
+    assert OV.pick_source({(11, "g.exe", "0xA"): q(50, last=5)}, 11, "g.exe", now) is None, "stale frames don't count"
+
+
+def test_overlay_explains_missing_fps():
+    lines = OV.overlay_lines("minimal", {}, {}, {"pm_err": "admin"})
+    assert lines[0][0].startswith("—") and lines[1][1] == "warn" and "PresentMon" in lines[1][0]
+    lines = OV.overlay_lines("minimal", {}, {}, {"pm_err": "Error: failed to start trace session"})
+    assert "failed to start" in lines[1][0]
+    lines = OV.overlay_lines("minimal", {"fps": 144}, {}, {"source": "game-win64.exe"})
+    assert lines[0][0] == "144 FPS" and "game-win64.exe" in lines[1][0]
+    assert len(OV.overlay_lines("minimal", {"fps": 144}, {}, {})) == 1
 
 
 def test_present_modes():
@@ -251,3 +277,37 @@ def test_analyze_output_parsing():
     assert b["code"] == 0x3B and b["suspect"] == "" and b["probably"] == "ntkrnlmp.exe"
     assert DA.parse_analyze("")["code"] == 0
     assert "Debuggers" in DA.cdb_candidates()[3]
+
+
+def test_overlay_stream_end_to_end(tmp_path):
+    """Імітація PresentMon (усі процеси): вікно належить лаунчеру, малює інший процес — оверлей показує FPS гри;
+    PresentMon, що завершився з помилкою, дає пояснення замість мовчазного «—»."""
+    import pytest
+    import time as _t
+    if OV.E.IS_WIN:
+        pytest.skip("POSIX shell script stands in for PresentMon")
+    pm = tmp_path / "pm.sh"
+    pm.write_text("#!/bin/sh\necho 'Application,ProcessID,SwapChainAddress,PresentRuntime,PresentMode,FrameTime'\n"
+                  "i=0; while [ $i -lt 400 ]; do echo 'game.exe,22,0xA,DXGI,Hardware: Independent Flip,6.9'; "
+                  "echo 'dwm.exe,4,0x2,Other,Composed: Flip,16.6'; i=$((i+1)); sleep 0.007; done\n")
+    pm.chmod(0o755)
+    old = OV.NO_FRAMES_S
+    OV.NO_FRAMES_S = 0.3
+    try:
+        s = OV.Stream(str(pm), 11, "launcher.exe")
+        deadline = _t.time() + 5
+        while _t.time() < deadline and (s.stats().get("fps") or 0) < 100:  # fps — кадри за останню секунду
+            _t.sleep(0.1)
+        st = s.stats()
+        assert st.get("fps") and 100 < st["fps"] < 160, st
+        assert s.source == "game.exe" and s.mode == "Hardware: Independent Flip" and s.error == ""
+        s.stop()
+        bad = tmp_path / "bad.sh"
+        bad.write_text("#!/bin/sh\necho 'error: failed to start trace session' >&2\nexit 3\n")
+        bad.chmod(0o755)
+        b = OV.Stream(str(bad), 11, "launcher.exe")
+        b.proc.wait(timeout=5)
+        _t.sleep(0.3)
+        assert "failed to start trace session" in b.error or b.error == "admin"
+    finally:
+        OV.NO_FRAMES_S = old

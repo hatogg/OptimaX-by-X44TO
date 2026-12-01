@@ -645,6 +645,15 @@ STRINGS = {
     "ov.no_pm": ("Для FPS в оверлеї потрібен PresentMon — Hardware Center → FPS-оверлей.",
                  "Для FPS в оверлее нужен PresentMon — Hardware Center → FPS-оверлей.",
                  "The overlay needs PresentMon for FPS — Hardware Center → FPS overlay."),
+    # 7.4: чому FPS немає
+    "ov.err_admin": ("FPS: PresentMon потребує прав адміністратора — запустіть OptimaX від імені адміністратора",
+                     "FPS: PresentMon нужны права администратора — запустите OptimaX от имени администратора",
+                     "FPS: PresentMon needs admin rights — run OptimaX as administrator"),
+    "ov.err_pm": ("FPS: PresentMon — {err}", "FPS: PresentMon — {err}", "FPS: PresentMon — {err}"),
+    "ov.no_pm_short": ("немає PresentMon (Hardware Center → FPS-оверлей)", "нет PresentMon (Hardware Center → "
+                       "FPS-оверлей)", "no PresentMon (Hardware Center → FPS overlay)"),
+    "ov.waiting": ("чекаю на кадри гри…", "жду кадры игры…", "waiting for the game's frames…"),
+    "ov.source": ("кадри: {exe}", "кадры: {exe}", "frames: {exe}"),
     "ov.rec_on": ("Запис сесії почато", "Запись сессии начата", "Session recording started"),
     "ov.rec_no_game": ("Запис сесії — лише коли запущена гра.", "Запись сессии — только когда запущена игра.",
                        "Session recording works only while a game is running."),
