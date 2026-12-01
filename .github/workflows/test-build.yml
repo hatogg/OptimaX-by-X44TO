@@ -5,7 +5,7 @@ name: Test build (draft)
 
 on:
   push:
-    branches: ["rust-native"]
+    branches: ["rust-native", "perf-next"]
 
 permissions:
   contents: read

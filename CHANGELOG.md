@@ -2,6 +2,54 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.4.0-beta.1] — 2026-12-01
+
+Відзивчивість системи й швидкодія самого OptimaX: балансувальник фону працює й поза режимом гри, переривання миші
+(USB-контролера) — на окреме тихе ядро за виміром DPC/ISR, час завантаження Windows до й після змін, вимір DPC/ISR
+на Rust. Нове — як завжди: зміни системи лише через журнал, з відкатом.
+
+### Додано
+
+- **Балансувальник фону завжди** («Ігри» → режим гри → «Балансувальник фону завжди»). І поза режимом гри: коли
+  процесор зайнятий щонайменше на 60 %, фонова програма, що забирає понад 15 % усього процесора, тимчасово отримує
+  пріоритет «нижче звичайного», а на Windows 11 — ще й режим ефективності (EcoQoS). Активне вікно не чіпається
+  ніколи; користувач перейшов у приглушену програму чи вона 3 такти (12 с) спокійна — усе повертається. Пріоритет
+  повертається лише тому самому процесу (перевірка часу створення: номер процесу Windows може віддати іншому);
+  список приглушених зберігається, тож після аварійного завершення OptimaX пріоритети повертаються під час
+  наступного запуску. У реєстр нічого не пишеться. Типово вимкнено.
+- **Ядро для переривань USB-контролера миші.** У MSI Mode з'явилися USB-контролери — лише вибір ядра (режим MSI їм,
+  як і раніше, не перемикається), з позначкою «Миша» на контролері, до якого вона підключена (ланцюжок батьківських
+  пристроїв від миші до PCI). «Підібрати за DPC/ISR» не рахує власних DPC самого пристрою (відеокарти чи USB), а ядро,
+  уже зайняте іншим пристроєм, — у кінці списку з позначкою: відеокарта й миша опиняються на різних тихих ядрах.
+- **Час завантаження Windows** (Hardware Center → «Діагностика й звіти» → «Завантаження»). З журналу, який веде сама
+  Windows (Diagnostics-Performance): стовпчики «до робочого столу + після до спокою» за останні 15 завантажень,
+  пунктир — перша зміна OptimaX, медіани до й після неї (щонайменше по 2 завантаження з кожного боку), і що
+  сповільнює завантаження за 30 днів — програми, драйвери, служби, пристрої (події 101–109). Лише читання.
+- **Вимір DPC/ISR на Rust** (`optimax-native --hw-test=latency_etw`): ті самі обчислення, що в Python
+  (ExecStats, DriverMap), зокрема точна зайнятість ядер, але ~0.4 мкс на подію замість ~5 мкс — менше впливу на
+  систему й менше втрачених подій під час піків. Тест порівнює результат Rust із Python на тих самих подіях
+  (`--etw-replay`); Rust-версія впала — далі Python, як і раніше. У «Тесті затримки» видно, чим міряли.
+
+### Змінено
+
+- Швидший запуск: логотип декодується й масштабується раз, а сервер для другої копії (QtNetwork) відкривається
+  після першого кадру; друга копія, запущена в цю мить, чекає до 4 с, а не відкриває ще одне вікно.
+
+<details>
+<summary>English</summary>
+
+**Added:** the background balancer can run outside game mode too (only when the CPU is ≥ 60 % busy; never touches
+the active window; EcoQoS on Windows 11; PID-reuse check; priorities restored after an OptimaX crash). USB
+controllers in MSI Mode get a core picker with a Mouse tag; Pick by DPC/ISR ignores the device's own DPCs and puts
+cores used by another device last, so the GPU and the mouse end up on different quiet cores. Windows boot time
+(Hardware Center → Diagnostics & reports → Boot): the last 15 boots split into to-desktop and post-boot, the first
+OptimaX change marked, before/after medians, and what slowed the boot in the last 30 days. DPC/ISR measurement in
+Rust (~0.4 µs vs ~5 µs per event), checked against Python on the same events; falls back to Python on failure.
+
+**Changed:** faster start — the logo is decoded once and the second-instance server opens after the first frame.
+
+</details>
+
 ## [7.3.0] — 2026-12-02
 
 Миші й клавіатури в Hardware Center (DPI і частота для Logitech, тест клавіатури з розкладкою), перші фонові

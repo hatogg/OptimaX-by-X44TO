@@ -60,6 +60,28 @@ STRINGS = {
                     "работает одновременно, и двойные срабатывания (дребезг).",
                     "The keyboard test now shows a drawn layout: the pressed key lights up, you see how many keys "
                     "work at once, and double presses (chatter)."),
+    "wn.740b.balance": ("Балансувальник фону може працювати й поза режимом гри: коли процесора не вистачає, фонова "
+                        "програма-ненажера тимчасово отримує нижчий пріоритет. Активне вікно — ніколи.",
+                        "Балансировщик фона может работать и вне игрового режима: когда процессора не хватает, "
+                        "фоновая программа-обжора временно получает пониженный приоритет. Активное окно — никогда.",
+                        "The background balancer can run outside game mode too: when the CPU is short, a hungry "
+                        "background app temporarily gets a lower priority. Never the active window."),
+    "wn.740b.usb": ("Переривання USB-контролера миші можна прив'язати до окремого тихого ядра — за тим самим виміром "
+                    "DPC/ISR, не на ядро відеокарти.",
+                    "Прерывания USB-контроллера мыши можно привязать к отдельному тихому ядру — по тому же замеру "
+                    "DPC/ISR, не на ядро видеокарты.",
+                    "The mouse's USB controller interrupts can go to their own quiet core — by the same DPC/ISR "
+                    "measurement, not the GPU's core."),
+    "wn.740b.boot": ("Hardware Center → «Завантаження»: скільки вантажиться Windows до й після змін OptimaX і що її "
+                     "гальмує.",
+                     "Hardware Center → «Загрузка»: сколько грузится Windows до и после изменений OptimaX и что её "
+                     "тормозит.",
+                     "Hardware Center → Boot: how long Windows takes to boot before and after OptimaX changes, and "
+                     "what slows it."),
+    "wn.740b.etw": ("Вимір DPC/ISR тепер на Rust — у ~12 разів швидше обробляє події, тож менше впливає на систему.",
+                    "Замер DPC/ISR теперь на Rust — обрабатывает события в ~12 раз быстрее, поэтому меньше влияет на "
+                    "систему.",
+                    "DPC/ISR measurement now runs in Rust — ~12× faster per event, so it disturbs the system less."),
     "wn.730.irq": ("Переривання відеокарти можна прив'язати до ядра: «Перевірка збірки» → MSI Mode → «Переривання "
                    "на ядрі». «Підібрати за DPC/ISR» за 30 с знаходить ядро з найменшими DPC і перериваннями інших "
                    "драйверів, як LatencyMon; «Авто» повертає як було.",
