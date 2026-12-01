@@ -12,6 +12,7 @@ pub enum V {
     Num(f64, usize), // значення і кількість знаків після коми (як round(x, n) у Python)
     Str(String),
     Arr(Vec<V>),
+    Obj(Obj),
 }
 
 pub struct Obj(Vec<(String, V)>);
@@ -31,18 +32,29 @@ impl Obj {
     }
 
     pub fn render(&self) -> String {
-        let mut s = String::from("{");
-        for (i, (k, v)) in self.0.iter().enumerate() {
-            if i > 0 {
-                s.push_str(", ");
-            }
-            str_into(&mut s, k);
-            s.push_str(": ");
-            val_into(&mut s, v);
-        }
-        s.push('}');
+        let mut s = String::new();
+        obj_into(&mut s, self);
         s
     }
+}
+
+impl Default for Obj {
+    fn default() -> Self {
+        Obj::new()
+    }
+}
+
+fn obj_into(s: &mut String, o: &Obj) {
+    s.push('{');
+    for (i, (k, v)) in o.0.iter().enumerate() {
+        if i > 0 {
+            s.push_str(", ");
+        }
+        str_into(s, k);
+        s.push_str(": ");
+        val_into(s, v);
+    }
+    s.push('}');
 }
 
 /// round(x, n) у Python для показу: Rust форматує точно за десятковим значенням, тож результат той самий з точністю
@@ -76,6 +88,7 @@ fn val_into(s: &mut String, v: &V) {
             }
             s.push(']');
         }
+        V::Obj(o) => obj_into(s, o),
     }
 }
 

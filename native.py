@@ -21,7 +21,7 @@ import threading
 import engine as E
 
 EXE = "optimax-native.exe" if E.IS_WIN else "optimax-native"
-KINDS = ("latency_stall",)  # тести, які вже є в Rust
+KINDS = ("latency_stall", "latency_etw")  # тести, які вже є в Rust
 SELF_TEST_TIMEOUT = 3  # звичайна самоперевірка — мілісекунди; завис — Python
 
 _lock = threading.Lock()

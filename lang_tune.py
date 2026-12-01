@@ -61,6 +61,9 @@ STRINGS = {
     "lat.engine.rust": ("Rust (optimax-native) — точніший", "Rust (optimax-native) — точнее",
                         "Rust (optimax-native) — more precise"),
     "lat.engine.python": ("Python", "Python", "Python"),
+    "lat.engine.mixed": ("Rust і Python (частина виміру — на запасному шляху)",
+                         "Rust и Python (часть замера — на запасном пути)",
+                         "Rust and Python (part of the measurement on the fallback path)"),
     "lat.f.stall": ("Програма стояла до {us}: процесор забирали переривання, драйвери чи інші процеси. Зупинок від "
                     "{lim}: {n}.",
                     "Программа стояла до {us}: процессор забирали прерывания, драйверы или другие процессы. Остановок "

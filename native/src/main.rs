@@ -4,7 +4,11 @@
 //!
 //!   optimax-native --self-test                                  — {"ok": true, "version": …, "tests": […]}
 //!   optimax-native --hw-test=latency_stall --out=<json> --seconds=60
+//!   optimax-native --hw-test=latency_etw --out=<json> --seconds=60 [--purpose=irq --own=gpu|usb --pin=N]
+//!   optimax-native --etw-replay=<події> --out=<json>             — перевірка обчислень DPC/ISR на будь-якій ОС
 
+mod etw;
+mod etwwin;
 mod json;
 mod stall;
 mod win;
@@ -14,6 +18,9 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(windows)]
+const TESTS: [&str; 2] = ["latency_stall", "latency_etw"];
+#[cfg(not(windows))]
 const TESTS: [&str; 1] = ["latency_stall"];
 
 fn args() -> HashMap<String, String> {
@@ -64,6 +71,13 @@ fn main() {
     if a.contains_key("self-test") {
         std::process::exit(self_test());
     }
+    if let Some(src) = a.get("etw-replay") {
+        let out = a.get("out").cloned().unwrap_or_else(|| "etw-replay.json".into());
+        let text = std::fs::read_to_string(src).unwrap_or_default();
+        let (stats, dmap, events) = etw::replay(&text);
+        json::write_atomic(&out, &stats.state(&dmap, events, "done", 0.0, 0.0, etw::TOP_DRIVERS));
+        return;
+    }
     let kind = a.get("hw-test").cloned().unwrap_or_default();
     let out = match a.get("out") {
         Some(p) if !p.is_empty() => p.clone(),
@@ -73,6 +87,21 @@ fn main() {
         "latency_stall" => {
             let seconds = a.get("seconds").and_then(|s| s.parse::<f64>().ok()).filter(|s| *s > 0.0).unwrap_or(60.0);
             stall::run(seconds, &out);
+        }
+        "latency_etw" => {
+            let seconds = a.get("seconds").and_then(|s| s.parse::<f64>().ok()).filter(|s| *s > 0.0).unwrap_or(60.0);
+            let own = match a.get("own").map(String::as_str) {
+                Some("usb") => Some("usb"),
+                Some("gpu") => Some("gpu"),
+                _ => None,
+            };
+            let opts = etwwin::Opts {
+                seconds,
+                irq: a.get("purpose").map(String::as_str) == Some("irq"),
+                own,
+                pin: a.get("pin").and_then(|s| s.parse::<u32>().ok()),
+            };
+            etwwin::run(opts, &out);
         }
         _ => {
             error(&out, &format!("unknown test {kind}"));
