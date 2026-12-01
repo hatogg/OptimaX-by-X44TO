@@ -13,10 +13,12 @@ from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdi
                              QStackedWidget)
 
 import engine as E
+import secfs as SF
 import mousetools as MT
 import mice as MC
 from i18n import tr
-from ui_kit import T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, FlowLayout
+from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, FlowLayout,
+                    LOG)
 
 
 # ───────────────────────── тест частоти опитування ─────────────────────────
@@ -814,6 +816,9 @@ def open_device(page, m: dict) -> None:
     side.addWidget(ms["set_status"])
     if m.get("source") != "hidpp":
         side.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))
+        # 7.4: інші бренди — відкритий браузерний центр OpenMouse (OptimaX лише відкриває сторінку)
+        side.addWidget(button(tr("mouse.om.open"), None, lambda: open_openmouse()), 0, Qt.AlignmentFlag.AlignLeft)
+        side.addWidget(label(tr("mouse.om.d"), "desc", wrap=True))
     elif not (can["dpi"] or can["hz"]):
         side.addWidget(label(tr("mouse.dev.readonly"), "muted", wrap=True))
     else:
@@ -830,6 +835,15 @@ def open_device(page, m: dict) -> None:
     body.addWidget(sw, 2)
     box.addLayout(body)
     ms["stack"].setCurrentIndex(1)
+
+
+def open_openmouse() -> None:
+    target = MC.openmouse_target()
+    if not E.IS_WIN:
+        LOG.write(f"  [demo] {target}")
+        return
+    if not SF.open_external(target):
+        LOG.write(tr("e.err", err=target))
 
 
 def can_write(m: dict) -> dict:

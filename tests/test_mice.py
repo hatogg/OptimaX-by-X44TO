@@ -328,3 +328,22 @@ def test_ruler_magnet():
     assert r["magnet"] == 800, "within a few pixels — snaps to 800"
     assert r["free"] % 50 == 0 and 950 <= r["free"] <= 1050
     assert r["far"] != 800 and r["far"] % 50 == 0
+
+
+def test_openmouse_target_needs_chromium():
+    """7.4: OpenMouse працює через WebHID — типовий браузер на Chromium, інакше Edge (є в кожній Windows)."""
+    import engine as E
+    import mice as MC
+    old = (E.IS_WIN, E.reg_get)
+    try:
+        E.IS_WIN = True
+        for prog, want in (("ChromeHTML", MC.OPENMOUSE_URL), ("MSEdgeHTM", MC.OPENMOUSE_URL),
+                           ("BraveHTML", MC.OPENMOUSE_URL), ("FirefoxURL-308046B0AF4A39CB", "microsoft-edge:"),
+                           (None, "microsoft-edge:")):
+            E.reg_get = lambda k, v, p=prog: (1, p) if p else None
+            assert MC.openmouse_target().startswith(want), prog
+    finally:
+        E.IS_WIN, E.reg_get = old
+    assert MC.OPENMOUSE_URL == "https://control.openmouse.app/"
+    src = open(os.path.join(ROOT, "pages_mouse.py"), encoding="utf-8").read()
+    assert 'tr("mouse.om.open")' in src and "SF.open_external(target)" in src

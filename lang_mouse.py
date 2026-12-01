@@ -239,6 +239,22 @@ STRINGS = {
                             "usually returns the mouse to its own profile."),
     "mouse.set.mode_onboard": ("Налаштування: профіль у пам'яті миші.", "Настройки: профиль в памяти мыши.",
                                "Settings: the mouse's onboard profile."),
+    "mouse.om.open": ("Налаштувати в OpenMouse", "Настроить в OpenMouse", "Configure in OpenMouse"),
+    "mouse.om.d": ("OpenMouse — відкритий центр керування мишами в браузері: DPI, частота, кнопки, профілі для ATK, "
+                   "VXE, Razer, Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse та інших. Відкриється в браузері на "
+                   "Chromium (Chrome, Edge, Brave) — там миша підключається через WebHID. Закрийте фірмову програму "
+                   "миші, щоб вона не займала пристрій. Зміни там робить OpenMouse, не OptimaX, тож у журналі "
+                   "відкату їх не буде.",
+                   "OpenMouse — открытый центр управления мышами в браузере: DPI, частота, кнопки, профили для ATK, "
+                   "VXE, Razer, Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse и других. Откроется в браузере на "
+                   "Chromium (Chrome, Edge, Brave) — там мышь подключается через WebHID. Закройте фирменную "
+                   "программу мыши, чтобы она не занимала устройство. Изменения там делает OpenMouse, не OptimaX, "
+                   "поэтому в журнале отката их не будет.",
+                   "OpenMouse is an open, browser-based mouse control panel: DPI, polling rate, buttons and profiles "
+                   "for ATK, VXE, Razer, Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse and more. It opens in a "
+                   "Chromium browser (Chrome, Edge, Brave), where the mouse connects over WebHID. Close the vendor "
+                   "app so it does not hold the device. Changes there are made by OpenMouse, not OptimaX, so they "
+                   "are not in the undo journal."),
     "rs.mouse": ("Налаштування миші (DPI, частота) повертаються в самій OptimaX: «Миша» → «Повернути як було».",
                  "Настройки мыши (DPI, частота) возвращаются в самой OptimaX: «Мышь» → «Вернуть как было».",
                  "Mouse settings (DPI, rate) are restored in OptimaX itself: Mouse → Restore."),

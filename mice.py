@@ -650,6 +650,25 @@ def open_device(vid: int, pid: int, index: int = WIRED):
     return _Opened(vid, pid, index)
 
 
+# ───────────────────────── 7.4: OpenMouse ─────────────────────────
+# Для мишей без HID++ (ATK, VXE, Razer, Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse…) — відкритий браузерний
+# центр керування OpenMouse (github.com/OpenMouse-Project/openmouse). Його код під AGPL-3.0, а OptimaX — MIT, тож
+# не вбудовуємо й не переносимо: лише відкриваємо сторінку в браузері на Chromium (потрібен WebHID).
+OPENMOUSE_URL = "https://control.openmouse.app/"
+CHROMIUM_PROGIDS = ("chromehtml", "msedgehtm", "bravehtml", "operastable", "operagxstable", "vivaldihtm",
+                    "yandexhtml", "chromiumhtm", "thorium")
+USERCHOICE = r"HKCU\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice"
+
+
+def openmouse_target() -> str:
+    """Адреса для відкриття: типовий браузер, якщо він на Chromium (WebHID), інакше — Edge (є в кожній Windows)."""
+    v = E.reg_get(USERCHOICE, "ProgId") if E.IS_WIN else None
+    prog = str(v[1]).lower() if v else ""
+    if not E.IS_WIN or any(prog.startswith(p) for p in CHROMIUM_PROGIDS):
+        return OPENMOUSE_URL
+    return "microsoft-edge:" + OPENMOUSE_URL
+
+
 def tweak_id(m: dict) -> str:
     return f"mouse_{m['vid']:04x}{m['pid']:04x}"
 
