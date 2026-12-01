@@ -63,7 +63,7 @@ def write_version_info() -> None:
         StringStruct('FileDescription', 'OptimaX by X44TO - Windows 10/11 optimizer'),
         StringStruct('FileVersion', '{s}'),
         StringStruct('InternalName', 'OptimaX'),
-        StringStruct('LegalCopyright', 'MIT License, X44TO'),
+        StringStruct('LegalCopyright', 'GNU AGPL-3.0-or-later, X44TO'),
         StringStruct('OriginalFilename', 'OptimaX.exe'),
         StringStruct('ProductName', 'OptimaX'),
         StringStruct('ProductVersion', '{s}')
@@ -119,7 +119,7 @@ PublisherUrl: https://github.com/{repo.split("/")[0]}
 PublisherSupportUrl: https://github.com/{repo}/issues
 PackageName: OptimaX
 PackageUrl: https://github.com/{repo}
-License: MIT
+License: AGPL-3.0-or-later
 LicenseUrl: https://github.com/{repo}/blob/main/LICENSE
 ReleaseNotesUrl: https://github.com/{repo}/releases/tag/v{v}
 ShortDescription: Windows 10/11 optimizer for gaming PCs, laptops, custom builds and old computers.
@@ -138,7 +138,7 @@ PackageVersion: {v}
 PackageLocale: uk-UA
 Publisher: X44TO
 PackageName: OptimaX
-License: MIT
+License: AGPL-3.0-or-later
 ShortDescription: Оптимізація Windows 10/11 для ігрових ПК, ноутбуків, нестандартних збірок і старих комп'ютерів.
 ManifestType: locale
 ManifestVersion: {MANIFEST_VERSION}

@@ -172,7 +172,7 @@ def head_block(lang: str, t: dict) -> str:
         "downloadUrl": REPO + "/releases/latest",
         "installUrl": REPO + "/releases/latest",
         "softwareHelp": f"{REPO}/blob/main/{t.get('docs') or 'docs/uk/guide.md'}",
-        "license": "https://opensource.org/licenses/MIT",
+        "license": "https://www.gnu.org/licenses/agpl-3.0.html",
         "isAccessibleForFree": True,
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
         "inLanguage": list(LANGS),

@@ -16,7 +16,7 @@ VSVersionInfo(
         StringStruct('FileDescription', 'OptimaX by X44TO - Windows 10/11 optimizer'),
         StringStruct('FileVersion', '7.4.0.1'),
         StringStruct('InternalName', 'OptimaX'),
-        StringStruct('LegalCopyright', 'MIT License, X44TO'),
+        StringStruct('LegalCopyright', 'GNU AGPL-3.0-or-later, X44TO'),
         StringStruct('OriginalFilename', 'OptimaX.exe'),
         StringStruct('ProductName', 'OptimaX'),
         StringStruct('ProductVersion', '7.4.0.1')

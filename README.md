@@ -7,7 +7,7 @@
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/actions/workflows/ci.yml"><img alt="Перевірка CI" src="https://img.shields.io/github/actions/workflow/status/hatogg/OptimaX-by-X44TO/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases"><img alt="Завантаження" src="https://img.shields.io/github/downloads/hatogg/OptimaX-by-X44TO/total?style=flat-square&label=%D0%B7%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B5%D0%BD%D1%8C&color=9B6BFF"></a>
   <img alt="Windows 10 і 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
-  <a href="LICENSE"><img alt="Ліцензія MIT" src="https://img.shields.io/badge/%D0%BB%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F-MIT-3DD68C?style=flat-square"></a>
+  <a href="LICENSE"><img alt="Ліцензія AGPL-3.0" src="https://img.shields.io/badge/%D0%BB%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F-AGPL--3.0-3DD68C?style=flat-square"></a>
 </p>
 
 <p align="center"><b>Українська</b> &nbsp;|&nbsp; <a href="README.en.md">English</a></p>
@@ -133,7 +133,7 @@ DNS-фільтр прямо на ПК: статистика, журнал зап
 - `OptimaX-Rescue.cmd` дублює журнал командами Windows: працює без програми, з безпечного режиму.
 - Перед кожним релізом GitHub Actions на чистих Windows Server 2022 і 2025 застосовує **кожен** твік, перевіряє, що він подіяв, відкочує й перевіряє, що все повернулося.
 - Режим перегляду `--dry-run` показує всі команди, нічого не змінюючи.
-- Увесь код відкритий, ліцензія MIT.
+- Увесь код відкритий, ліцензія GNU AGPL-3.0-or-later (до версії 7.3 — MIT).
 
 ## Встановлення
 
@@ -167,6 +167,6 @@ OptimaX безкоштовна, без реклами й платних функ
 
 ## Ліцензія
 
-[MIT](LICENSE) © X44TO
+[GNU AGPL-3.0-or-later](LICENSE) © X44TO. Протоколи мишей — на основі [OpenMouse](https://github.com/OpenMouse-Project/openmouse) (AGPL-3.0-or-later). Версії до 7.3 випущено під MIT.
 
 Безкоштовний підпис коду — [SignPath.io](https://signpath.io), сертифікат — [SignPath Foundation](https://signpath.org) (з першого підписаного релізу; [політика підпису](docs/uk/code-signing.md)).

@@ -7,7 +7,7 @@
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/hatogg/OptimaX-by-X44TO/ci.yml?branch=main&style=flat-square&label=CI"></a>
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/hatogg/OptimaX-by-X44TO/total?style=flat-square&label=downloads&color=9B6BFF"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3DD68C?style=flat-square"></a>
+  <a href="LICENSE"><img alt="AGPL-3.0 license" src="https://img.shields.io/badge/license-AGPL--3.0-3DD68C?style=flat-square"></a>
 </p>
 
 <p align="center"><a href="README.md">Українська</a> &nbsp;|&nbsp; <b>English</b></p>
@@ -133,7 +133,7 @@ Also: **PC health** (one Windows check-up with a 0–100 score: drives, crashes,
 - `OptimaX-Rescue.cmd` duplicates the journal as Windows commands: it works without the program, from Safe Mode.
 - Before every release, GitHub Actions on clean Windows Server 2022 and 2025 applies **every** tweak, checks that it worked, rolls it back and checks that everything returned.
 - Preview mode `--dry-run` shows every command without changing anything.
-- All the code is open, under the MIT license.
+- All the code is open, under the GNU AGPL-3.0-or-later license (MIT up to version 7.3).
 
 ## Installation
 
@@ -167,6 +167,6 @@ OptimaX is free, with no ads and no paid features. If it helped you, you can sup
 
 ## License
 
-[MIT](LICENSE) © X44TO
+[GNU AGPL-3.0-or-later](LICENSE) © X44TO. Mouse protocols are derived from [OpenMouse](https://github.com/OpenMouse-Project/openmouse) (AGPL-3.0-or-later). Versions up to 7.3 were released under MIT.
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org) (from the first signed release; [code signing policy](docs/en/code-signing.md)).
