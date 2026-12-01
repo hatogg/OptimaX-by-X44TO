@@ -26,11 +26,20 @@
   Windows), не загальні (launcher.exe, game.exe…), без шляху — IFEO діє на будь-який процес із цим ім'ям. Гра з
   «Моїх ігор» із власним «Високим пріоритетом» не дублюється. Самого FPS не додає — допомагає, коли поруч працюють
   важкі фонові програми.
-- **OpenMouse для мишей інших брендів.** Миша без протоколу HID++ (ATK, VXE, Razer, Pulsar, Lamzu, MCHOSE, Endgame
-  Gear, Finalmouse…) отримала на своїй сторінці кнопку «Налаштувати в OpenMouse» — відкритий браузерний центр
-  керування (DPI, частота, кнопки, профілі) через WebHID. Відкривається в типовому браузері, якщо він на Chromium,
-  інакше в Edge, і без прав адміністратора. Код OpenMouse під AGPL-3.0, тож у OptimaX (MIT) його не вбудовано й не
-  перенесено — лише посилання; зміни, зроблені там, не потрапляють у журнал відкату OptimaX (про це сказано).
+- **Миші ATK / VXE — DPI й частота прямо в OptimaX.** Протокол пам'яті миші (EEPROM, службова колекція HID
+  0xFF02) перенесено з OpenMouse (AGPL-3.0): назва моделі з каталогу ATK HUB (187 моделей) чи за відповіддю CID/MID,
+  частота опитування 125–8000 Гц (приймач 1K — до 1000 Гц) і DPI активного ступеня — з точною сіткою кожного сенсора
+  (PAW3950 / 3950 Ultra / 3395 / 3395 SE / 3955 / 3311 / 3315, CORE26K; кодування перевірено на еталонах самого
+  OpenMouse). Як і для Logitech — лише через журнал: до першої зміни в журнал іде знімок сирих байтів пари частоти
+  й усіх ступенів DPI, кожен запис перевіряється читанням, а «Повернути як було» записує ці байти назад і теж
+  перевіряє. Журнал може записати лише за адресами частоти й ступенів DPI — жодної іншої пам'яті миші. Сенсор
+  невідомий — DPI не змінюємо (лише частоту). Поки не підтримано (лишається OpenMouse): VXE R1 через приймач
+  0x1085 і приймачі Compx (0x3554). На справжній миші ATK ще не перевірено.
+- **OpenMouse для мишей інших брендів.** Миша, яку OptimaX сама не налаштовує (Razer, Pulsar, Lamzu, MCHOSE,
+  Endgame Gear, Finalmouse, VXE R1…), отримала на своїй сторінці кнопку «Налаштувати в OpenMouse» — відкритий
+  браузерний центр керування (DPI, частота, кнопки, профілі) через WebHID. Відкривається в типовому браузері, якщо
+  він на Chromium, інакше в Edge, і без прав адміністратора; зміни, зроблені там, не потрапляють у журнал відкату
+  OptimaX (про це сказано).
 - **Ядро для переривань USB-контролера миші.** У MSI Mode з'явилися USB-контролери — лише вибір ядра (режим MSI їм,
   як і раніше, не перемикається), з позначкою «Миша» на контролері, до якого вона підключена (ланцюжок батьківських
   пристроїв від миші до PCI). «Підібрати за DPC/ISR» для відеокарти не рахує її власних DPC, а для USB-контролера
@@ -58,6 +67,8 @@
 
 ### Змінено
 
+- **Ліцензія — GNU AGPL-3.0-or-later** (рішення автора, щоб перенести протоколи мишей з OpenMouse). Версії до 7.3
+  включно лишаються під MIT.
 - Швидший запуск: логотип декодується й масштабується раз, а сервер для другої копії (QtNetwork) відкривається
   після першого кадру; друга копія, запущена в цю мить, чекає до 4 с, а не відкриває ще одне вікно.
 
@@ -72,7 +83,13 @@ cores used by another device last, so the GPU and the mouse end up on different 
 OptimaX change marked, before/after medians, and what slowed the boot in the last 30 days. DPC/ISR measurement in
 Rust (~0.4 µs vs ~5 µs per event), checked against Python on the same events; falls back to Python on failure.
 
-**Changed:** faster start — the logo is decoded once and the second-instance server opens after the first frame.
+**Mice:** ATK / VXE mice (VID 0x373B) — polling rate and active-stage DPI read and written natively, protocol
+ported from OpenMouse (AGPL-3.0); per-sensor DPI encoding checked against OpenMouse's own vectors; raw-byte snapshot
+in the journal before the first change, every write and the restore verified by reading back; DPI is left alone
+when the sensor is unknown. Not yet tested on real ATK hardware. Other brands get a button that opens OpenMouse.
+High priority for all games via IFEO PerfOptions, through the journal.
+
+**Changed:** the licence is now GNU AGPL-3.0-or-later (7.3 and earlier stay MIT); faster start — the logo is decoded once and the second-instance server opens after the first frame.
 
 </details>
 

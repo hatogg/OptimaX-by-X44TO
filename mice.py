@@ -8,6 +8,7 @@ OptimaX — підключені миші: назва, виробник, пот�
   і libratbag) через окрему службову колекцію (UsagePage 0xFF00 / 0xFF43). Ми надсилаємо лише запити «прочитати»:
   IRoot.getFeature, DeviceName (0x0005), AdjustableDPI.getSensorDpi (0x2201), ReportRate.getReportRate (0x8060).
   Відповідь з помилкою чи тиша — поле лишається порожнім, а не вигаданим.
+• Миші ATK / VXE (VID 0x373B) — їхній протокол пам'яті (EEPROM), перенесений з OpenMouse: mouse_atk.py.
 • Інші миші: DPI пристрій без фірмового протоколу не повідомляє — «—»; частоту можна виміряти тестом Raw Input
   (розділ «Частота опитування»), і тоді вона показується як «виміряно».
 Зміна DPI й частоти (7.4) — лише через журнал відкату (change_tweak → E.apply_tweaks): спершу знімок того, що є
@@ -21,6 +22,7 @@ import re
 import time
 
 import engine as E
+import mouse_atk as ATK
 
 # коди виробників USB (VID), у яких ми певні; решта — рядок виробника з самого пристрою
 VENDORS = {0x046D: "Logitech", 0x1532: "Razer", 0x1038: "SteelSeries", 0x1B1C: "Corsair", 0x0951: "HyperX",
@@ -45,6 +47,9 @@ KEYBOARD_NAME = re.compile(r"keyboard|keypad|клавіат|клавиат|\bkb\
 
 class HidppError(Exception):
     pass
+
+
+PROTOCOLS = ("hidpp", "atk")  # 7.4: миші, які OptimaX читає й налаштовує сама
 
 
 # ───────────────────────── HID++ 2.0 (поверх будь-якого транспорту) ─────────────────────────
@@ -383,12 +388,14 @@ def _scan_windows() -> dict:
             continue
         key = _device_key(path)
         d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], cols=[], name="", maker="",
-                                      hidpp=[], dpi=None, hz=None, source=""))
+                                      hidpp=[], atk=[], dpi=None, hz=None, source=""))
         d["cols"].append((_interface(path), inf["page"], inf["usage"]))
         d["name"] = d["name"] or inf["product"]
         d["maker"] = d["maker"] or inf["maker"]
         if inf["vid"] == LOGITECH and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN:
             d["hidpp"].append(path)
+        if ATK.supported(inf["vid"], inf["pid"], inf["page"], inf["usage"], inf["out_len"]):
+            d["atk"].append((path, inf["out_len"]))
     out = {"mice": [], "keyboards": []}
     for d in devs.values():
         if not any(page == 0x01 and usage in (0x02, 0x06) for _mi, page, usage in d["cols"]):
@@ -409,6 +416,9 @@ def _scan_windows() -> dict:
                 kind = r.get("type")
                 break
         d.pop("hidpp", None)
+        atk = d.pop("atk", [])
+        if d["source"] != "hidpp" and atk:
+            _read_atk(api, d, *atk[0])
         what = classify(d["cols"], d["name"], kind)
         if what == "mouse":
             out["mice"].append(_finish(d))
@@ -419,6 +429,22 @@ def _scan_windows() -> dict:
     except OSError:
         pass
     return out
+
+
+def _read_atk(api, d: dict, path: str, out_len: int) -> None:
+    """7.4: миша ATK / VXE — назва моделі, частота й DPI з її пам'яті. Не відповіла — лишається звичайною HID."""
+    h = _open(api, path, GENERIC_RW, overlapped=True)
+    if not h:
+        return
+    t = WinTransport(api, h)
+    try:
+        st = ATK.Atk(t, d["vid"], d["pid"], out_len, d["name"]).status()
+    except (HidppError, ATK.AtkError):
+        return
+    finally:
+        t.close()
+    d.update(name=st["name"] or d["name"], dpi=st["dpi"], hz=st["hz"], source="atk", dpis=st["dpis"],
+             rates=st["rates"] if st["hz"] else [])
 
 
 def _interface(path: str):
@@ -556,7 +582,7 @@ def dedupe(res: dict, laptop: bool) -> dict:
     out = {}
     for kind, items in res.items():
         seen, keep = {}, []
-        for d in sorted(items, key=lambda m: m["source"] != "hidpp"):
+        for d in sorted(items, key=lambda m: m["source"] not in PROTOCOLS):
             k = (_norm(d["name"]), _norm(d["vendor"]))
             if k in seen:
                 continue
@@ -605,11 +631,13 @@ class _DemoDev:
 class _Opened:
     """with open_device(vid, pid, index) as h: … — службова колекція HID++ цієї миші (Windows) або демо-миша."""
 
-    def __init__(self, vid: int, pid: int, index: int):
-        self.vid, self.pid, self.index = vid, pid, index
+    def __init__(self, vid: int, pid: int, index: int, proto: str = "hidpp"):
+        self.vid, self.pid, self.index, self.proto = vid, pid, index, proto
         self.t = None
 
     def __enter__(self):
+        if self.proto == "atk":
+            return self._atk()
         if not E.IS_WIN:
             return _DemoDev()
         api = _win()
@@ -640,20 +668,44 @@ class _Opened:
             self.t = None
         raise HidppError("not connected")
 
+    def _atk(self):
+        """7.4: службова колекція ATK (0xFF02 / 0x0002) цієї миші."""
+        if not E.IS_WIN:
+            raise ATK.AtkError("not connected")
+        api = _win()
+        want = f"{self.vid:04x}:{self.pid:04x}"
+        for path in _paths(api):
+            if _device_key(path) != want:
+                continue
+            h = _open(api, path)
+            if not h:
+                continue
+            try:
+                inf = _info(api, h)
+            finally:
+                api["k"].CloseHandle(h)
+            if not (inf and ATK.supported(inf["vid"], inf["pid"], inf["page"], inf["usage"], inf["out_len"])):
+                continue
+            h = _open(api, path, GENERIC_RW, overlapped=True)
+            if h:
+                self.t = WinTransport(api, h)
+                return ATK.Atk(self.t, self.vid, self.pid, inf["out_len"], inf["product"])
+        raise ATK.AtkError("not connected")
+
     def __exit__(self, *_a):
         if self.t is not None:
             self.t.close()
         return False
 
 
-def open_device(vid: int, pid: int, index: int = WIRED):
-    return _Opened(vid, pid, index)
+def open_device(vid: int, pid: int, index: int = WIRED, proto: str = "hidpp"):
+    return _Opened(vid, pid, index, proto)
 
 
 # ───────────────────────── 7.4: OpenMouse ─────────────────────────
-# Для мишей без HID++ (ATK, VXE, Razer, Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse…) — відкритий браузерний
-# центр керування OpenMouse (github.com/OpenMouse-Project/openmouse). Його код під AGPL-3.0, а OptimaX — MIT, тож
-# не вбудовуємо й не переносимо: лише відкриваємо сторінку в браузері на Chromium (потрібен WebHID).
+# Для мишей, яких OptimaX сама не налаштовує (Razer, Pulsar, Lamzu, MCHOSE, Endgame Gear, Finalmouse, VXE R1…), —
+# відкритий браузерний центр керування OpenMouse (github.com/OpenMouse-Project/openmouse) у браузері на Chromium
+# (потрібен WebHID). Протокол ATK звідти вже перенесено в OptimaX (mouse_atk.py, обидва під AGPL-3.0).
 OPENMOUSE_URL = "https://control.openmouse.app/"
 CHROMIUM_PROGIDS = ("chromehtml", "msedgehtm", "bravehtml", "operastable", "operagxstable", "vivaldihtm",
                     "yandexhtml", "chromiumhtm", "thorium")
@@ -703,6 +755,9 @@ def dpi_step(m: dict, v: int, up: bool = True) -> int:
 
 def valid_rec(rec: dict) -> bool:
     """Запис відкату миші з журналу: лише числа в межах (журнал — дані, а не команди)."""
+    if isinstance(rec, dict) and rec.get("t") == "atk":  # 7.4: ATK — свої правила (адреси лише ступенів DPI)
+        return ATK.valid_rec(rec)
+
     def num(k, lo, hi):
         v = rec.get(k)
         return v is None or (isinstance(v, int) and not isinstance(v, bool) and lo <= v <= hi)
@@ -735,14 +790,53 @@ def _unrestorable(m: dict, rec: dict, dpi, hz) -> list:
     return [k for k, want in (("dpi", dpi), ("rate", hz)) if want is not None and base.get(k) is None]
 
 
+def _atk_op(m: dict, ctx, dpi, hz) -> None:
+    """7.4: зміна в миші ATK. Знімок (сирі байти частоти й ступенів DPI) — у журналі до запису; кожен запис
+    підтверджується читанням."""
+    from i18n import tr
+    try:
+        with open_device(m["vid"], m["pid"], proto="atk") as dev:
+            rec = dev.snapshot(f"{m['vid']:04x}:{m['pid']:04x}")
+            if dpi is not None:
+                prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
+                             if isinstance(u, dict) and u.get("t") == "atk"), None)
+                if dev.active_addr() not in {a for a, _d in (prev or rec)["rows"]}:
+                    # ступінь DPI, якого немає в першому знімку журналу, — відкат його не поверне
+                    ctx.log(tr("mouse.set.err", err="no snapshot: dpi"))
+                    ctx.fail("ATK")
+                    return
+            ctx.undo.append(rec)  # знімок — у журналі до зміни
+            if dpi is not None:
+                got = dev.set_dpi(int(dpi))
+                if got != (int(dpi), int(dpi)):
+                    ctx.log(tr("mouse.set.mismatch", what="DPI", want=dpi, got=got[0] if got else "?"))
+                    ctx.fail("DPI")
+                else:
+                    ctx.log(tr("mouse.set.ok", what="DPI", v=got[0]))
+            if hz is not None:
+                got = dev.set_hz(int(hz))
+                if got != int(hz):
+                    ctx.log(tr("mouse.set.mismatch", what=tr("mouse.dev.hz_unit"), want=hz, got=got or "?"))
+                    ctx.fail("rate")
+                else:
+                    ctx.log(tr("mouse.set.ok", what=tr("mouse.dev.hz_unit"), v=got))
+    except (HidppError, ATK.AtkError) as e:
+        ctx.log(tr("mouse.set.err", err=str(e)))
+        ctx.fail("ATK")
+
+
 def change_tweak(m: dict, dpi: int = None, hz: int = None):
     """Зміна DPI і/або частоти як запис журналу (E.Tweak custom). Перша зміна знімає, що було; повторні — журнал
     лишає найперший знімок (той самий ключ запису), тож «повернути» завжди веде до стану до OptimaX."""
     from i18n import tr
+    atk = m.get("source") == "atk"
 
     def op(ctx):
         if E.DRY_RUN and E.IS_WIN:  # --dry-run на справжній Windows: у мишу не пишемо
-            ctx.log(f"  [dry-run] HID++ {m['name']}: dpi={dpi} hz={hz}")
+            ctx.log(f"  [dry-run] {'ATK' if atk else 'HID++'} {m['name']}: dpi={dpi} hz={hz}")
+            return
+        if atk:
+            _atk_op(m, ctx, dpi, hz)
             return
         try:
             with open_device(m["vid"], m["pid"], m.get("index") or WIRED) as dev:
@@ -777,7 +871,7 @@ def change_tweak(m: dict, dpi: int = None, hz: int = None):
         except HidppError as e:
             ctx.log(tr("mouse.set.err", err=str(e)))
             ctx.fail("HID++")
-    op.cmd = f"HID++ {m['vid']:04x}:{m['pid']:04x}"
+    op.cmd = f"{'ATK' if atk else 'HID++'} {m['vid']:04x}:{m['pid']:04x}"
     t = E.Tweak(tweak_id(m), "system", [E.F(op)], custom=True)
     t._title = tr("mouse.set.title", name=m["name"])
     return t
@@ -796,7 +890,15 @@ def restore(rec: dict, log) -> None:
         raise ValueError(tr("e.undo_bad", what=str(rec)[:80]))
     vid, pid = (int(x, 16) for x in rec["p"].split(":"))
     if E.DRY_RUN and E.IS_WIN:
-        log(f"  [dry-run] undo HID++ {rec['p']}")
+        log(f"  [dry-run] undo {rec['t']} {rec['p']}")
+        return
+    if rec["t"] == "atk":  # 7.4: сирі байти назад у пам'ять миші, з перевіркою читанням
+        try:
+            with open_device(vid, pid, proto="atk") as dev:
+                dev.restore(rec)
+            log(tr("mouse.set.restored"))
+        except (HidppError, ATK.AtkError) as e:
+            raise RuntimeError(tr("mouse.set.absent", err=str(e))) from None
         return
     try:
         with open_device(vid, pid, rec["i"]) as dev:
@@ -814,7 +916,7 @@ def restore(rec: dict, log) -> None:
 
 
 def _sorted(items: list) -> list:
-    return sorted(items, key=lambda m: (m["source"] != "hidpp", m["source"] == "ps2", m["name"].lower()))
+    return sorted(items, key=lambda m: (m["source"] not in PROTOCOLS, m["source"] == "ps2", m["name"].lower()))
 
 
 def scan_all() -> dict:

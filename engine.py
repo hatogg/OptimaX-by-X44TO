@@ -961,7 +961,7 @@ def migratable_undo(rec) -> bool:
 
 
 # ── перевірка записів відкату ──
-_UNDO_TYPES = {"reg", "svc", "task", "cmd", "ps", "pw", "live", "file", "hidpp"}  # hidpp — DPI/частота миші (7.4)
+_UNDO_TYPES = {"reg", "svc", "task", "cmd", "ps", "pw", "live", "file", "hidpp", "atk"}  # hidpp, atk — миша (7.4)
 _HIVES = ("HKLM\\", "HKCU\\", "HKCR\\", "HKU\\")
 _SVC_NAME = re.compile(r"^[A-Za-z0-9_.$\-]{1,256}$")
 _SVC_START = {"auto", "demand", "disabled", "boot", "system", "delayed-auto"}
@@ -1007,7 +1007,7 @@ def valid_undo(rec) -> bool:
         return (isinstance(p, str) and (ntpath.isabs(p) or os.path.isabs(p)) and isinstance(sha, str)
                 and (not sha or _HEX64.match(sha))
                 and (bak is None or (isinstance(bak, str) and bak.startswith(p + ".optimax-bak"))))
-    if t == "hidpp":  # 7.4: знімок налаштувань миші — лише числа в межах
+    if t in ("hidpp", "atk"):  # 7.4: знімок налаштувань миші — лише числа в межах
         import mice
         return mice.valid_rec(rec)
     return False
@@ -1387,7 +1387,7 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
     if t == "live" and deferred is not None and rec.get("k") == "explorer":
         deferred.add("explorer")
         return
-    if t == "hidpp":  # 7.4: миша (поза Windows — демо-миша в пам'яті; --dry-run на Windows mice обробляє сам)
+    if t in ("hidpp", "atk"):  # 7.4: миша (поза Windows — демо-миша; --dry-run на Windows mice обробляє сам)
         import mice
         mice.restore(rec, log)
         return

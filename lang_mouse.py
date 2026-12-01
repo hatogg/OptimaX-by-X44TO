@@ -255,6 +255,19 @@ STRINGS = {
                    "Chromium browser (Chrome, Edge, Brave), where the mouse connects over WebHID. Close the vendor "
                    "app so it does not hold the device. Changes there are made by OpenMouse, not OptimaX, so they "
                    "are not in the undo journal."),
+    # 7.4: миші ATK / VXE — протокол перенесено з OpenMouse
+    "mouse.atk.note": ("Протокол ATK / VXE (з OpenMouse): значення пишуться в пам'ять миші й перевіряються "
+                       "читанням. «Повернути як було» записує назад те, що було в миші до OptimaX.",
+                       "Протокол ATK / VXE (из OpenMouse): значения пишутся в память мыши и проверяются "
+                       "чтением. «Вернуть как было» записывает обратно то, что было в мыши до OptimaX.",
+                       "ATK / VXE protocol (from OpenMouse): values are written to the mouse's memory and "
+                       "checked by reading back. Restore writes back what the mouse held before OptimaX."),
+    "mouse.atk.no_sensor": ("Протокол ATK / VXE: частоту можна змінити. Сенсор цієї моделі невідомий, тому DPI "
+                            "не змінюємо — без нього кодування було б здогадкою.",
+                            "Протокол ATK / VXE: частоту можно изменить. Сенсор этой модели неизвестен, поэтому "
+                            "DPI не меняем — без него кодировка была бы догадкой.",
+                            "ATK / VXE protocol: the polling rate can be changed. This model's sensor is unknown, "
+                            "so DPI is left alone — its encoding would be a guess."),
     "rs.mouse": ("Налаштування миші (DPI, частота) повертаються в самій OptimaX: «Миша» → «Повернути як було».",
                  "Настройки мыши (DPI, частота) возвращаются в самой OptimaX: «Мышь» → «Вернуть как было».",
                  "Mouse settings (DPI, rate) are restored in OptimaX itself: Mouse → Restore."),

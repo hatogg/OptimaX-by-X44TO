@@ -335,7 +335,7 @@ def device_lines(m: dict, measured=None) -> tuple:
         hz = tr("mouse.dev.measured", hz=fmt_hz(measured))
     else:
         hz = tr("mouse.dev.hz_na")
-    tip = tr("mouse.dev.from_device") if m.get("source") == "hidpp" else tr("mouse.dev.no_protocol")
+    tip = tr("mouse.dev.from_device") if m.get("source") in MC.PROTOCOLS else tr("mouse.dev.no_protocol")
     return dpi, hz, tip
 
 
@@ -814,13 +814,15 @@ def open_device(page, m: dict) -> None:
     ms["set_status"] = label(ms.pop("set_msg", ""), "desc", wrap=True)  # підсумок останньої зміни — і після
     # перечитування миші (сторінка перебудовується)
     side.addWidget(ms["set_status"])
-    if m.get("source") != "hidpp":
+    if m.get("source") not in MC.PROTOCOLS:
         side.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))
         # 7.4: інші бренди — відкритий браузерний центр OpenMouse (OptimaX лише відкриває сторінку)
         side.addWidget(button(tr("mouse.om.open"), None, lambda: open_openmouse()), 0, Qt.AlignmentFlag.AlignLeft)
         side.addWidget(label(tr("mouse.om.d"), "desc", wrap=True))
     elif not (can["dpi"] or can["hz"]):
         side.addWidget(label(tr("mouse.dev.readonly"), "muted", wrap=True))
+    elif m.get("source") == "atk":  # 7.4: протокол ATK / VXE — значення в пам'яті миші
+        side.addWidget(label(tr("mouse.atk.note") if can["dpi"] else tr("mouse.atk.no_sensor"), "muted", wrap=True))
     else:
         side.addWidget(label(tr("mouse.set.mode_host") if m.get("mode") == MC.HOST else
                              tr("mouse.set.mode_onboard"), "muted", wrap=True))
@@ -847,8 +849,8 @@ def open_openmouse() -> None:
 
 
 def can_write(m: dict) -> dict:
-    """Що можна змінювати: лише миша з HID++, яка назвала підтримувані значення."""
-    ok = m.get("source") == "hidpp"
+    """Що можна змінювати: миша з HID++ чи ATK (7.4), яка назвала підтримувані значення (ATK — коли відомий сенсор)."""
+    ok = m.get("source") in MC.PROTOCOLS
     return {"dpi": bool(ok and m.get("dpi") and m.get("dpis")), "hz": bool(ok and m.get("hz") and m.get("rates"))}
 
 
