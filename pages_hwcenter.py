@@ -27,14 +27,15 @@ from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot,
                     section_card, Segmented, Ask, Spark, Worker, LOG, chip, FlowLayout)
 
 SECTIONS = ("overview", "info", "sensors", "build", "cpu", "gpu", "vram", "ram", "storage", "display", "laptop",
-            "peripherals", "mouse", "stress", "latency", "gputune", "procs", "windiag", "inspect", "reports", "overlay")
+            "peripherals", "mouse", "stress", "latency", "gputune", "procs", "windiag", "boot", "inspect", "reports",
+            "overlay")
 # 7.4: 21 розділ одним рядком — забагато. Угорі — 6 груп, під ними — розділи вибраної групи
 GROUPS = (("overview", ("overview", "info", "sensors", "build")),
           ("parts", ("cpu", "gpu", "vram", "ram", "storage", "display", "laptop")),
           ("tests", ("stress", "latency", "gputune")),
           ("periph", ("mouse", "peripherals")),
           ("games", ("overlay", "procs")),
-          ("diag", ("windiag", "inspect", "reports")))
+          ("diag", ("windiag", "boot", "inspect", "reports")))
 GROUP_OF = {sec: g for g, secs in GROUPS for sec in secs}
 STATUS_KIND = {HT.PASS: "ok", HT.WARN: "warn", HT.FAIL: "bad", HT.SKIPPED: "muted", HT.NA: "muted"}
 LEVEL_COLOR = {HT.FAIL: "bad", HT.WARN: "warn", "info": "sub"}
@@ -1394,6 +1395,14 @@ class HwCenterPage(QWidget):
     def _show_procs(self):
         import pages_hwc2 as P2
         P2.show_procs(self)
+
+    def _build_boot(self, v):
+        import pages_hwc2 as P2
+        P2.build_boot(self, v)
+
+    def _show_boot(self):
+        import pages_hwc2 as P2
+        P2.show_boot(self)
 
     def _build_inspect(self, v):
         import pages_hwc2 as P2

@@ -660,4 +660,52 @@ STRINGS = {
     "ov.rec_short": ("Сесія закоротка для звіту.", "Сессия слишком короткая для отчёта.", "The session is too short for a report."),
     "ov.rec_saved": ("Сесію збережено: {fps} FPS, 1% low {low}.", "Сессия сохранена: {fps} FPS, 1% low {low}.",
                      "Session saved: {fps} FPS, 1% low {low}."),
+    # 7.4: час завантаження Windows
+    "boot.title": ("Час завантаження Windows", "Время загрузки Windows", "Windows boot time"),
+    "boot.sub": ("З журналу, який веде сама Windows: скільки до робочого столу й скільки після нього, доки система "
+                 "заспокоїться. Пунктир — перша зміна OptimaX, тож видно, що дали оптимізації автозапуску й служб.",
+                 "Из журнала, который ведёт сама Windows: сколько до рабочего стола и сколько после него, пока система "
+                 "не успокоится. Пунктир — первое изменение OptimaX, поэтому видно, что дали оптимизации "
+                 "автозагрузки и служб.",
+                 "From the log Windows keeps itself: time to the desktop and after it until the system settles. The "
+                 "dashed line is OptimaX's first change, so you can see what startup and service tweaks gave."),
+    "boot.main": ("до робочого столу", "до рабочего стола", "to desktop"),
+    "boot.post": ("після — до спокою", "после — до покоя", "after — until idle"),
+    "boot.refresh": ("Оновити", "Обновить", "Refresh"),
+    "boot.changes": ("зміни OptimaX", "изменения OptimaX", "OptimaX changes"),
+    "boot.none": ("Windows ще не записала жодного завантаження (журнал Diagnostics-Performance порожній або "
+                  "вимкнений). Зі «Швидким запуском» записуються не всі ввімкнення — лише перезавантаження.",
+                  "Windows ещё не записала ни одной загрузки (журнал Diagnostics-Performance пуст или выключен). Со "
+                  "«Быстрым запуском» записываются не все включения — только перезагрузки.",
+                  "Windows has not recorded any boot yet (the Diagnostics-Performance log is empty or off). With Fast "
+                  "Startup not every power-on is recorded — only restarts."),
+    "boot.last": ("Останнє ({when}): {total} — до робочого столу {main} + після {post}.",
+                  "Последняя ({when}): {total} — до рабочего стола {main} + после {post}.",
+                  "Last ({when}): {total} — {main} to the desktop + {post} after."),
+    "boot.median": ("Типово (медіана {n} завантажень): {total}, до робочого столу {main}.",
+                    "Типично (медиана {n} загрузок): {total}, до рабочего стола {main}.",
+                    "Typical (median of {n} boots): {total}, {main} to the desktop."),
+    "boot.cmp": ("До робочого столу до змін OptimaX — {before} ({nb} завантажень), після — {after} ({na}): {d}.",
+                 "До рабочего стола до изменений OptimaX — {before} ({nb} загрузок), после — {after} ({na}): {d}.",
+                 "To the desktop before OptimaX changes — {before} ({nb} boots), after — {after} ({na}): {d}."),
+    "boot.cmp_wait": ("Для порівняння «до / після змін» потрібно хоча б по два завантаження з обох боків.",
+                      "Для сравнения «до / после изменений» нужно хотя бы по две загрузки с обеих сторон.",
+                      "A before / after comparison needs at least two boots on each side."),
+    "boot.slow": ("Що сповільнює завантаження", "Что замедляет загрузку", "What slows the boot"),
+    "boot.slow_sub": ("За 30 днів: програми, драйвери, служби й пристрої, через які Windows завантажувалась довше "
+                      "за звичне, — за загальною затримкою.",
+                      "За 30 дней: программы, драйверы, службы и устройства, из-за которых Windows загружалась дольше "
+                      "обычного, — по общей задержке.",
+                      "Last 30 days: apps, drivers, services and devices that made Windows boot slower than usual, by "
+                      "total delay."),
+    "boot.slow_none": ("За 30 днів Windows не записала нічого, що сповільнювало б завантаження.",
+                       "За 30 дней Windows не записала ничего, что замедляло бы загрузку.",
+                       "Windows recorded nothing slowing the boot in the last 30 days."),
+    "boot.slow_row": ("{n}× · у середньому +{avg} · востаннє {when}", "{n}× · в среднем +{avg} · последний раз {when}",
+                      "{n}× · +{avg} on average · last {when}"),
+    "boot.kind.app": ("Програма", "Программа", "App"),
+    "boot.kind.driver": ("Драйвер", "Драйвер", "Driver"),
+    "boot.kind.service": ("Служба", "Служба", "Service"),
+    "boot.kind.background": ("Фонова дія", "Фоновое действие", "Background task"),
+    "boot.kind.device": ("Пристрій", "Устройство", "Device"),
 }

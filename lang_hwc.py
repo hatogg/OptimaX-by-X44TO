@@ -44,6 +44,7 @@ STRINGS = {
     "hwc.sec.stress": ("Стрес-тести", "Стресс-тесты", "Stress testing"),
     "hwc.sec.procs": ("Фонові процеси", "Фоновые процессы", "Background processes"),
     "hwc.sec.windiag": ("Діагностика Windows", "Диагностика Windows", "Windows diagnostics"),
+    "hwc.sec.boot": ("Завантаження", "Загрузка", "Boot time"),
     "hwc.sec.inspect": ("Перевірка перед покупкою", "Проверка перед покупкой", "Pre-purchase check"),
     "hwc.sec.reports": ("Звіти", "Отчёты", "Reports"),
     "hwc.sec.overlay": ("FPS-оверлей", "FPS-оверлей", "FPS overlay"),

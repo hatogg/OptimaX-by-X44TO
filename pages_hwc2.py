@@ -10,8 +10,9 @@ import os
 import time
 import webbrowser
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QFrame, QLineEdit, QFileDialog, QMenu
+from PyQt6.QtCore import Qt, QPointF, QRectF
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import QFrame, QLineEdit, QFileDialog, QMenu, QSizePolicy, QWidget
 
 import engine as E
 import features as F
@@ -19,7 +20,7 @@ import hwtests as HT
 import secfs as SF
 from i18n import tr
 from ui_kit import (label, button, vbox, hbox, badge, clear_layout, Segmented, Switch,
-                    Ask, LOG, Check)
+                    Ask, LOG, Check, T, make_font)
 
 
 def _row(parent_layout, title: str, sub: str = "", right=()):
@@ -634,3 +635,140 @@ def get_presentmon(page):
         return
     page.main.run_quick(tr("ov.get_pm"), lambda log, p: {"path": FT.download_presentmon(log)},
                         busy=page.ov_pm_btn, on_done=lambda _r: sync_overlay(page))
+
+
+# ───────────────────────── Час завантаження Windows (7.4) ─────────────────────────
+class BootBars(QWidget):
+    """Завантаження Windows: стовпчик = до робочого столу (акцент) + після нього до спокою (нейтральний);
+    пунктир — перша зміна OptimaX."""
+
+    def __init__(self, height: int = 170):
+        super().__init__()
+        self.setMinimumHeight(height)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.boots, self.changed_at = [], 0
+
+    def set_data(self, boots: list, changed_at: int = 0) -> None:
+        self.boots = sorted(boots or [], key=lambda b: b["t"])
+        self.changed_at = changed_at or 0
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.setPen(QPen(QColor(T["line"]), 1))
+        p.setBrush(QColor(T["logbg"]))
+        p.drawRoundedRect(r, 10, 10)
+        top = max([b["total"] for b in self.boots] or [0])
+        p.setFont(make_font(10))
+        if not top:
+            p.setPen(QColor(T["mute"]))
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, "—")
+            return
+        hi = top * 1.1 / 1000
+        pad_l, pad_r, pad_t, pad_b = 44, 12, 10, 24
+        w, h = r.width() - pad_l - pad_r, r.height() - pad_t - pad_b
+        for k in range(4):
+            y = pad_t + h * k / 3
+            p.setPen(QPen(QColor(T["line"]), 1, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(pad_l, y), QPointF(pad_l + w, y))
+            p.setPen(QColor(T["mute"]))
+            p.drawText(QRectF(4, y - 8, pad_l - 8, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                       tr("u.sec_n", n=f"{max(0.0, hi - hi * k / 3):.0f}"))
+        n = len(self.boots)
+        bw = w / n
+        main_c, post_c = QColor(T["acc"]), QColor(T["line3"])
+        line_x = None
+        for i, b in enumerate(self.boots):
+            x = pad_l + i * bw
+            gap = min(6.0, bw * 0.25)
+            main = (b.get("main") or b["total"]) / 1000
+            post = max(0.0, b["total"] / 1000 - main)
+            p.setPen(Qt.PenStyle.NoPen)
+            mh, ph = h * main / hi, h * post / hi
+            p.setBrush(main_c)
+            p.drawRoundedRect(QRectF(x + gap / 2, pad_t + h - mh, max(1.0, bw - gap), mh), 2, 2)
+            p.setBrush(post_c)
+            p.drawRoundedRect(QRectF(x + gap / 2, pad_t + h - mh - ph, max(1.0, bw - gap), ph), 2, 2)
+            if self.changed_at and line_x is None and b["t"] >= self.changed_at and i:
+                line_x = x
+            if n <= 8 or i % 2 == 0:
+                p.setPen(QColor(T["mute"]))
+                p.drawText(QRectF(x - 6, pad_t + h + 5, bw + 12, 14), Qt.AlignmentFlag.AlignCenter,
+                           time.strftime("%d.%m", time.localtime(b["t"])))
+        if line_x is not None:
+            p.setPen(QPen(QColor(T["text"]), 1.2, Qt.PenStyle.DashLine))
+            p.drawLine(QPointF(line_x, pad_t), QPointF(line_x, pad_t + h))
+            p.drawText(QRectF(line_x + 4, pad_t, 160, 14), Qt.AlignmentFlag.AlignLeft, tr("boot.changes"))
+
+
+def _sec(ms) -> str:
+    return tr("u.sec_n", n=f"{(ms or 0) / 1000:.1f}")
+
+
+def build_boot(page, v):
+    c, cv = page.section(v, tr("boot.title"), tr("boot.sub"))
+    page.boot_sum = label("", "sub", wrap=True)
+    page.boot_sum.setContentsMargins(14, 2, 14, 2)
+    cv.addWidget(page.boot_sum)
+    page.boot_bars = BootBars()
+    bw = QWidget()
+    bl = vbox(bw, (14, 4, 14, 4))
+    bl.addWidget(page.boot_bars)
+    legend = hbox(spacing=14)
+    legend.addWidget(label(f"<span style='color:{T['acc']}'>■</span> " + tr("boot.main"), "desc"))
+    legend.addWidget(label(f"<span style='color:{T['line3']}'>■</span> " + tr("boot.post"), "desc"))
+    legend.addStretch()
+    bl.addLayout(legend)
+    cv.addWidget(bw)
+    bh = hbox(margins=(14, 4, 14, 8), spacing=8)
+    page.boot_btn = button(tr("boot.refresh"), None, lambda: load_boot(page))
+    bh.addWidget(page.boot_btn)
+    bh.addStretch()
+    cv.addLayout(bh)
+    sc, scv = page.section(v, tr("boot.slow"), tr("boot.slow_sub"))
+    page.boot_slow = vbox(spacing=0)
+    scv.addLayout(page.boot_slow)
+    page.boot_loaded = False
+
+
+def show_boot(page):
+    if not page.boot_loaded:
+        load_boot(page)
+
+
+def load_boot(page):
+    import boottime as BT
+    page.boot_loaded = True
+    page.main.run_quick(tr("boot.title"), lambda log, p: BT.collect(), busy=page.boot_btn, silent=True,
+                        on_done=lambda res: fill_boot(page, res))
+
+
+def fill_boot(page, res):
+    if not isinstance(res, dict):
+        return
+    page.boot_bars.set_data(res.get("boots") or [], res.get("changed_at") or 0)
+    last = res.get("last")
+    if not last:
+        page.boot_sum.setText(tr("boot.none") + (f"\n{res['error']}" if res.get("error") else ""))
+    else:
+        parts = [tr("boot.last", total=_sec(last["total"]), main=_sec(last.get("main")), post=_sec(last.get("post")),
+                    when=time.strftime("%d.%m %H:%M", time.localtime(last["t"])))]
+        parts.append(tr("boot.median", n=len(res["boots"]), total=_sec(res["median"]), main=_sec(res["main_median"])))
+        if res.get("before") and res.get("after"):
+            d = res["after"] - res["before"]
+            parts.append(tr("boot.cmp", before=_sec(res["before"]), after=_sec(res["after"]), nb=res["n_before"],
+                            na=res["n_after"], d=("−" if d < 0 else "+") + _sec(abs(d))))
+        elif res.get("changed_at"):
+            parts.append(tr("boot.cmp_wait"))
+        page.boot_sum.setText("\n".join(parts))
+    clear_layout(page.boot_slow)
+    slow = res.get("slow") or []
+    if not slow:
+        page.boot_slow.addWidget(page._note(tr("boot.slow_none")))
+        return
+    for s in slow:
+        _row(page.boot_slow, s["name"], tr("boot.slow_row", n=s["n"], avg=_sec(s["degr_avg"]),
+                                            when=time.strftime("%d.%m", time.localtime(s["last"]))),
+             (badge(tr(f"boot.kind.{s['kind']}"), "muted"),))
