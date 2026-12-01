@@ -645,8 +645,7 @@ class KeyboardCard(QFrame):
 
 
 def _key_test(page) -> None:
-    from pages_hwcenter import KeyTest
-    KeyTest(page).exec()
+    KeyTestDialog(page).exec()
 
 
 def show_keyboards(page) -> None:
@@ -970,3 +969,216 @@ def build(page, v) -> None:
 def show(page) -> None:
     if getattr(page, "ms", None):
         sync_settings(page)  # налаштування могли змінити в Панелі керування, поки розділ був закритий
+
+
+# ───────────────────────── тест клавіатури з розкладкою (7.4) ─────────────────────────
+def _row(y, x, keys):
+    """keys — [(підпис, скан-код, ширина) | ширина-проміжок] -> [(x, y, w, h, підпис, код)] у клавішах-одиницях."""
+    out = []
+    for k in keys:
+        if isinstance(k, (int, float)):
+            x += k
+            continue
+        lab, sc, w = (k + (1,))[:3] if len(k) == 2 else k
+        out.append((x, y, w, 1, lab, sc))
+        x += w
+    return out
+
+
+def _layout() -> list:
+    """Повнорозмірна ANSI-клавіатура за скан-кодами (set 1; 0x100 — розширений E0). Скан-код — фізичне місце
+    клавіші, тож розкладка мови (UA/RU/EN) не важлива."""
+    keys = []
+    keys += _row(0, 0, [("Esc", 0x01), 1] + [(f"F{i}", 0x3A + i) for i in range(1, 5)] + [0.5] +
+                 [(f"F{i}", 0x3A + i) for i in range(5, 9)] + [0.5] + [("F9", 0x43), ("F10", 0x44), ("F11", 0x57),
+                 ("F12", 0x58), 0.5, ("PrtSc", 0x137), ("ScrLk", 0x46), ("Pause", 0x45)])
+    num = "1234567890"
+    keys += _row(1.5, 0, [("`", 0x29)] + [(c, 0x02 + i) for i, c in enumerate(num)] +
+                 [("-", 0x0C), ("=", 0x0D), ("Backspace", 0x0E, 2), 0.5, ("Ins", 0x152), ("Home", 0x147),
+                  ("PgUp", 0x149), 0.5, ("Num", 0x145), ("/", 0x135), ("*", 0x37), ("-", 0x4A)])
+    keys += _row(2.5, 0, [("Tab", 0x0F, 1.5)] + [(c, 0x10 + i) for i, c in enumerate("QWERTYUIOP")] +
+                 [("[", 0x1A), ("]", 0x1B), ("\\", 0x2B, 1.5), 0.5, ("Del", 0x153), ("End", 0x14F), ("PgDn", 0x151),
+                  0.5, ("7", 0x47), ("8", 0x48), ("9", 0x49)])
+    keys += _row(3.5, 0, [("Caps", 0x3A, 1.75)] + [(c, 0x1E + i) for i, c in enumerate("ASDFGHJKL")] +
+                 [(";", 0x27), ("'", 0x28), ("Enter", 0x1C, 2.25), 4, ("4", 0x4B), ("5", 0x4C), ("6", 0x4D)])
+    keys += _row(4.5, 0, [("Shift", 0x2A, 2.25)] + [(c, 0x2C + i) for i, c in enumerate("ZXCVBNM")] +
+                 [(",", 0x33), (".", 0x34), ("/", 0x35), ("Shift", 0x36, 2.75), 1.5, ("↑", 0x148), 1.5,
+                  ("1", 0x4F), ("2", 0x50), ("3", 0x51)])
+    keys += _row(5.5, 0, [("Ctrl", 0x1D, 1.25), ("Win", 0x15B, 1.25), ("Alt", 0x38, 1.25), ("", 0x39, 6.25),
+                          ("Alt", 0x138, 1.25), ("Win", 0x15C, 1.25), ("Menu", 0x15D, 1.25), ("Ctrl", 0x11D, 1.25),
+                          0.5, ("←", 0x14B), ("↓", 0x150), ("→", 0x14D), 0.5, ("0", 0x52, 2), (".", 0x53)])
+    keys.append((22, 2.5, 1, 2, "+", 0x4E))  # високі клавіші цифрового блоку
+    keys.append((22, 4.5, 1, 2, "Enter", 0x11C))
+    return keys
+
+
+KEYS = _layout()
+KEY_W, KEY_H = 23, 6.5  # розмір розкладки в клавішах
+CHATTER_MS = 30  # повторне натискання тієї самої клавіші швидше — «дребезг» контакту, а не людина
+
+# Поза Windows (демо, тести) скан-коду Windows немає — беремо за клавішею Qt
+_LETTERS = ([(c, 0x10 + i) for i, c in enumerate("QWERTYUIOP")] + [(c, 0x1E + i) for i, c in enumerate("ASDFGHJKL")]
+            + [(c, 0x2C + i) for i, c in enumerate("ZXCVBNM")] + [(d, 0x02 + i) for i, d in enumerate("1234567890")])
+_QT_SC = {**{getattr(Qt.Key, f"Key_{c}").value: sc for c, sc in _LETTERS},
+          Qt.Key.Key_Escape.value: 0x01, Qt.Key.Key_Space.value: 0x39, Qt.Key.Key_Return.value: 0x1C,
+          Qt.Key.Key_Tab.value: 0x0F, Qt.Key.Key_Backspace.value: 0x0E, Qt.Key.Key_Shift.value: 0x2A,
+          Qt.Key.Key_Control.value: 0x1D, Qt.Key.Key_Alt.value: 0x38, Qt.Key.Key_Left.value: 0x14B,
+          Qt.Key.Key_Right.value: 0x14D, Qt.Key.Key_Up.value: 0x148, Qt.Key.Key_Down.value: 0x150}
+
+
+def scan_code(e) -> int:
+    """Скан-код клавіші події Qt (Windows: nativeScanCode з бітом розширеної клавіші 0x100)."""
+    if E.IS_WIN:
+        sc = e.nativeScanCode() & 0x1FF
+        if sc:
+            return sc
+    return _QT_SC.get(e.key(), 0)
+
+
+class KeyState:
+    """Що натиснуто зараз, що вже перевірено, скільки клавіш одночасно (ghosting / N-key rollover) і дребезг."""
+
+    def __init__(self):
+        self.down: set = set()
+        self.tested: set = set()
+        self.max_down = 0
+        self.released_at: dict = {}
+        self.chatter: dict = {}  # код -> скільки разів
+        self.last = None
+
+    def press(self, sc: int, t: float) -> None:
+        if sc in self.down:
+            return  # автоповтор
+        rel = self.released_at.get(sc)
+        if rel is not None and (t - rel) * 1000 < CHATTER_MS:
+            self.chatter[sc] = self.chatter.get(sc, 0) + 1
+        self.down.add(sc)
+        self.tested.add(sc)
+        self.max_down = max(self.max_down, len(self.down))
+        self.last = sc
+
+    def release(self, sc: int, t: float) -> None:
+        self.down.discard(sc)
+        self.tested.add(sc)  # PrtSc: Windows програмам часто шле лише відпускання
+        self.released_at[sc] = t
+
+    def reset(self) -> None:
+        self.__init__()
+
+
+def key_label(sc: int) -> str:
+    return next((k[4] or "Space" for k in KEYS if k[5] == sc), f"0x{sc:X}")
+
+
+class KeyboardView(QWidget):
+    """Намальована клавіатура: натиснута зараз — акцентна, перевірена — зелена рамка, дребезг — попередження."""
+
+    def __init__(self, state: KeyState):
+        super().__init__()
+        self.st = state
+        self.setMinimumSize(760, 230)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def heightForWidth(self, w: int) -> int:
+        return int(w * KEY_H / KEY_W)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        u = min(self.width() / KEY_W, self.height() / KEY_H)
+        ox = (self.width() - u * KEY_W) / 2
+        gap = max(2.0, u * 0.08)
+        f = p.font()
+        f.setPixelSize(max(9, int(u * 0.28)))
+        p.setFont(f)
+        for x, y, w, h, lab, sc in KEYS:
+            r = QRectF(ox + x * u + gap / 2, y * u + gap / 2, w * u - gap, h * u - gap)
+            if sc in self.st.down:
+                bg, fg, edge = QColor(T["acc"]), QColor("#FFFFFF"), QColor(T["acc"])
+            elif sc in self.st.chatter:
+                bg, fg, edge = QColor(T["surf2"]), QColor(T["warn"]), QColor(T["warn"])
+            elif sc in self.st.tested:
+                bg, fg, edge = QColor(T["surf2"]), QColor(T["text"]), QColor(T["ok"])
+            else:
+                bg, fg, edge = QColor(T["surf2"]), QColor(T["sub"]), QColor(T["line2"])
+            p.setPen(QPen(edge, 1.6 if sc in self.st.tested or sc in self.st.down else 1))
+            p.setBrush(bg)
+            p.drawRoundedRect(r, u * 0.12, u * 0.12)
+            p.setPen(fg)
+            p.drawText(r, Qt.AlignmentFlag.AlignCenter, lab)
+        p.end()
+
+
+class KeyTestDialog(QDialog):
+    """Тест клавіатури: розкладка, натискання наживо, перевірено N з M, одночасні клавіші, дребезг, коди."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle(tr("hwc.per.keyboard"))
+        self.setMinimumSize(900, 470)
+        self.st = KeyState()
+        v = vbox(self, (22, 18, 22, 16), 10)
+        v.addWidget(label(tr("kbt.hint"), "desc", wrap=True))
+        self.view = KeyboardView(self.st)
+        v.addWidget(self.view, 1)
+        self.info = label("", "h3")
+        v.addWidget(self.info)
+        self.detail = label("", "muted", wrap=True)
+        v.addWidget(self.detail)
+        row = hbox(spacing=8)
+        row.addWidget(label(tr("kbt.note"), "muted", wrap=True), 1)
+        for text, fn in ((tr("kbt.reset"), self._reset), (tr("btn.ok"), self.accept)):
+            b = button(text, "ghost" if fn == self._reset else "primary", fn)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # Space / Enter — клавіші тесту, а не кнопки
+            b.setAutoDefault(False)
+            b.setDefault(False)
+            row.addWidget(b, 0, Qt.AlignmentFlag.AlignBottom)
+        v.addLayout(row)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self._sync()
+
+    def _reset(self):
+        self.st.reset()
+        self._sync()
+
+    def _sync(self):
+        total = len({k[5] for k in KEYS})
+        n = len(self.st.tested & {k[5] for k in KEYS})
+        self.info.setText(tr("kbt.count", n=n, total=total, now=len(self.st.down), max=self.st.max_down))
+        parts = []
+        if self.st.last is not None:
+            parts.append(tr("kbt.last", k=key_label(self.st.last), sc=f"0x{self.st.last:03X}"))
+        if self.st.chatter:
+            parts.append(tr("kbt.chatter", keys=", ".join(f"{key_label(k)} ×{c}" for k, c in self.st.chatter.items()),
+                            ms=CHATTER_MS))
+        self.detail.setText(" · ".join(parts))
+        self.view.update()
+
+    def event(self, e):
+        # Tab / Shift+Tab — теж клавіші тесту (інакше Qt перемикає ними фокус)
+        if e.type() == e.Type.KeyPress and e.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+            self.keyPressEvent(e)
+            return True
+        return super().event(e)
+
+    def keyPressEvent(self, e):
+        if e.isAutoRepeat():
+            return
+        sc = scan_code(e)
+        if sc:
+            self.st.press(sc, time.perf_counter())
+            self._sync()
+        # Esc не закриває вікно — це теж клавіша, яку перевіряють
+
+    def keyReleaseEvent(self, e):
+        if e.isAutoRepeat():
+            return
+        sc = scan_code(e)
+        if sc:
+            self.st.release(sc, time.perf_counter())
+            self._sync()
+
+    def focusOutEvent(self, e):
+        self.st.down.clear()  # Alt+Tab, Win: відпускання прийде вже іншій програмі — не лишаємо «залиплих» клавіш
+        self._sync()
+        super().focusOutEvent(e)

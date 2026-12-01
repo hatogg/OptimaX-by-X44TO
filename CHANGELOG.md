@@ -35,6 +35,11 @@
   навіть без підключеної клавіатури) не показується поруч із USB-клавіатурою — лише на ноутбуці (є батарея) або
   коли інших клавіатур немає; записи з однаковою назвою й виробником (кабель і приймач, кілька інтерфейсів)
   об'єднуються.
+- **Тест клавіатури з розкладкою.** Намальована повна клавіатура (104 клавіші) за скан-кодами — фізичне місце
+  клавіші, тож мова розкладки не важлива. Натиснута зараз світиться, перевірена — зелена рамка; «перевірено N з
+  104», скільки клавіш затиснуто разом і максимум (чи не губить клавіатура одночасні натискання), дребезг — повторне
+  спрацювання швидше за 30 мс, скан-код останньої клавіші. Esc, Tab, Space і Enter — клавіші тесту, а не кнопки
+  вікна; PrtSc зараховується й за відпусканням.
 - **optimax-native.exe (Rust, папка `native/`)** — швидкі фонові процеси з тим самим інтерфейсом, що й Python-версії
   (`--hw-test=<тест> --out=<json>`), тож програма лише вибирає, який exe запустити. Без сторонніх залежностей: лише
   стандартна бібліотека Rust і функції Windows, оголошені вручну. Інсталятор збирає його через cargo (немає cargo чи
@@ -80,6 +85,12 @@ snapshots the profile mode, DPI and rate from before OptimaX (later changes keep
 onboard profile is switched to host mode — the profile itself isn't rewritten, so Restore just turns it back on.
 The value is read back after writing; a mismatch is "partial", not "done". If the mouse is unplugged the record stays
 in the journal. OptimaX-Rescue.cmd leaves the mouse alone and keeps the record for OptimaX.
+
+**Added — Keyboard test with a layout:** a full 104-key board drawn by scan code (the physical key, so the input
+language doesn't matter). The held key lights up, tested keys get a green outline; "tested N of 104", how many keys
+are held at once and the maximum (does the keyboard drop simultaneous presses), chatter — a repeat faster than
+30 ms — and the last key's scan code. Esc, Tab, Space and Enter are test keys, not dialog buttons; PrtSc also counts
+on release.
 
 **Added — optimax-native.exe (Rust, `native/`):** fast background processes with the same interface as the Python
 ones (`--hw-test=<test> --out=<json>`), so the app only picks which exe to start. No third-party crates — the Rust

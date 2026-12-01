@@ -54,6 +54,12 @@ STRINGS = {
                          "идёт в журнал, а «Вернуть как было» включает обратно профиль из памяти мыши.",
                          "Logitech mice: change DPI and polling rate with the slider and buttons. Every change goes "
                          "into the journal, and Restore turns the mouse's onboard profile back on."),
+    "wn.740.keys": ("Тест клавіатури — з намальованою розкладкою: натиснута клавіша світиться, видно, скільки "
+                    "клавіш працює одночасно, і подвійні спрацювання (дребезг).",
+                    "Тест клавиатуры — с нарисованной раскладкой: нажатая клавиша светится, видно, сколько клавиш "
+                    "работает одновременно, и двойные срабатывания (дребезг).",
+                    "The keyboard test now shows a drawn layout: the pressed key lights up, you see how many keys "
+                    "work at once, and double presses (chatter)."),
     "wn.740.rust": ("«Затримка системи» в Hardware Center тепер міряє зупинки програмою на Rust: вимірювач "
                     "у кілька разів «тихіший», тож у результаті менше його власних пауз. Якщо Rust-файлу немає "
                     "(портативна версія) чи він не пройшов перевірку — тест іде на Python, як раніше.",

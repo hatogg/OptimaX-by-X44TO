@@ -242,4 +242,25 @@ STRINGS = {
     "rs.mouse": ("Налаштування миші (DPI, частота) повертаються в самій OptimaX: «Миша» → «Повернути як було».",
                  "Настройки мыши (DPI, частота) возвращаются в самой OptimaX: «Мышь» → «Вернуть как было».",
                  "Mouse settings (DPI, rate) are restored in OptimaX itself: Mouse → Restore."),
+    # 7.4: тест клавіатури з розкладкою
+    "kbt.hint": ("Натискайте клавіші: натиснута зараз світиться, перевірена — зелена рамка. Затисніть кілька разом, "
+                 "щоб побачити, скільки клавіатура передає одночасно.",
+                 "Нажимайте клавиши: нажатая сейчас светится, проверенная — зелёная рамка. Зажмите несколько сразу, "
+                 "чтобы увидеть, сколько клавиатура передаёт одновременно.",
+                 "Press keys: the one held now lights up, tested ones get a green outline. Hold several together to "
+                 "see how many the keyboard reports at once."),
+    "kbt.count": ("Перевірено {n} з {total} · затиснуто зараз {now} · одночасно максимум {max}",
+                  "Проверено {n} из {total} · зажато сейчас {now} · одновременно максимум {max}",
+                  "Tested {n} of {total} · held now {now} · most at once {max}"),
+    "kbt.last": ("Остання: {k} (скан-код {sc})", "Последняя: {k} (скан-код {sc})", "Last: {k} (scan code {sc})"),
+    "kbt.chatter": ("Дребезг (подвійне спрацювання швидше за {ms} мс): {keys}",
+                    "Дребезг (двойное срабатывание быстрее {ms} мс): {keys}",
+                    "Chatter (double press faster than {ms} ms): {keys}"),
+    "kbt.reset": ("Почати заново", "Начать заново", "Start over"),
+    "kbt.note": ("Fn Windows не бачить (вона працює всередині клавіатури). Win і Alt+Tab Windows забирає собі; "
+                 "PrtSc часто приходить лише відпусканням — його теж зараховано.",
+                 "Fn Windows не видит (она работает внутри клавиатуры). Win и Alt+Tab Windows забирает себе; "
+                 "PrtSc часто приходит только отпусканием — его тоже засчитано.",
+                 "Windows can't see Fn (it works inside the keyboard). Win and Alt+Tab are taken by Windows; PrtSc "
+                 "often arrives only as a release — that counts too."),
 }

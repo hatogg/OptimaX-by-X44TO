@@ -1070,7 +1070,8 @@ class HwCenterPage(QWidget):
 
     def periph(self, key: str):
         if key == "keyboard":
-            KeyTest(self).exec()
+            import pages_mouse as PMS
+            PMS.KeyTestDialog(self).exec()  # 7.4: розкладка з підсвіткою натискань
         elif key == "mouse":
             MouseTest(self).exec()
         elif key == "speakers":
@@ -1420,33 +1421,6 @@ class ColorTest(QDialog):
             self.step(-1)
         else:
             self.step(1)
-
-
-class KeyTest(QDialog):
-    """Натискайте клавіші — кожна з'являється в списку (з кодом), щоб побачити ті, що не спрацьовують."""
-
-    def __init__(self, parent):
-        super().__init__(parent)
-        self.setWindowTitle(tr("hwc.per.keyboard"))
-        self.setMinimumSize(620, 320)
-        v = vbox(self, (22, 20, 22, 16), 10)
-        v.addWidget(label(tr("hwc.per.keyboard_hint"), "sub", wrap=True))
-        self.count = label(tr("hwc.per.keys_n", n=0), "h2")
-        v.addWidget(self.count)
-        self.keys = label("", "mono", wrap=True)
-        v.addWidget(self.keys, 1)
-        v.addWidget(button(tr("btn.ok"), "primary", self.accept), 0, Qt.AlignmentFlag.AlignRight)
-        self.seen = []
-
-    def keyPressEvent(self, e):
-        name = e.text().strip() or f"#{e.key()}"
-        if e.key() == Qt.Key.Key_Escape:
-            self.accept()
-            return
-        if name not in self.seen:
-            self.seen.append(name)
-        self.count.setText(tr("hwc.per.keys_n", n=len(self.seen)))
-        self.keys.setText("  ".join(self.seen[-120:]))
 
 
 class MouseTest(QDialog):
