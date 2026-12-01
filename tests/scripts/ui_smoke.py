@@ -494,21 +494,32 @@ except Exception as e:  # noqa: BLE001 — звіт про причину в р�
 import mousetools as MT  # noqa: E402
 import pages_mouse as PM  # noqa: E402
 PM.PollDialog.SPEED = 200.0
-hc.show_section("mouse")
-ms = hc.ms
-PM.run_poll(hc)
+hc.show_section("mouse")  # 7.4: старе посилання веде на окремий пункт меню
+pump(timeout=0.2)
+mp = w.pages["mouse"]
+ms = mp.ms
+pump(lambda: not ms.get("dev_busy"), 30)
+mo0 = {"current": w.stack.currentWidget() is mp, "rows": ms["dev_box"].count(), "hero": ms["hero_box"].count(),
+       "cards": ms["detail_box"].count()}
+for i in range(4):
+    PM._tab(mp, i)
+mo0["tabs"] = [w_.isVisibleTo(mp) for w_ in ms["panes"]]
+shot(w, "mouse-page")
+PM.run_poll(mp)
 mo = {"poll": {k: (ms.get("poll") or {}).get(k) for k in ("ok", "nearest", "demo")},
       "notes": ms["poll_notes"].count(), "before": ms["settings"]["ok"]}
-PM.apply_rec(hc)
+PM.apply_rec(mp)
 pump(lambda: E.JOURNAL.has(MT.ACCEL_TWEAK) and ms["apply_btn"].text() == UK.tr("mouse.win.apply"), 30)
 mo["applied"] = [E.JOURNAL.has(MT.ACCEL_TWEAK), ms["settings"]["ok"], not ms["undo_btn"].isHidden()]
-PM.undo_rec(hc)
+PM.undo_rec(mp)
 pump(lambda: not E.JOURNAL.has(MT.ACCEL_TWEAK) and ms["undo_btn"].isHidden(), 30)
 mo["undone"] = [E.JOURNAL.has(MT.ACCEL_TWEAK), ms["settings"]["ok"]]
 ms["sens"].setText("2")
 ms["to"].setCurrentIndex(list(MT.GAMES).index("valorant"))
 mo["conv"] = ms["conv_out"].text()
+mo.update(mo0)
 hwc["mouse"] = mo
+w.go("hwcenter")
 hc.show_section("overview")
 hc.refresh_overview()
 hwc["tiles"] = hc.ov_grid.count()

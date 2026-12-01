@@ -444,6 +444,10 @@ def icon_pixmap(name: str, color: str, size: int = 20) -> QPixmap:
         path.addRoundedRect(QRectF(3.5, 4.5, 17, 15), 2.5, 2.5)
         path.moveTo(6, 12.5); path.lineTo(9, 12.5); path.lineTo(10.5, 9); path.lineTo(13, 16); path.lineTo(14.5, 12.5)
         path.lineTo(18, 12.5)
+    elif name == "mouse":  # 7.4: розділ «Миша» — корпус, розділ кнопок, колесо
+        path.addRoundedRect(QRectF(6.5, 3, 11, 18), 5.5, 5.5)
+        path.moveTo(12, 3); path.lineTo(12, 9.5); path.moveTo(6.5, 9.5); path.lineTo(17.5, 9.5)
+        path.moveTo(12, 5.5); path.lineTo(12, 7.2)
     elif name == "laptop":
         path.addRoundedRect(QRectF(5, 5, 14, 10), 1.5, 1.5)
         path.moveTo(2.5, 18.5); path.lineTo(21.5, 18.5)

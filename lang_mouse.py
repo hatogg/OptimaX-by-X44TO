@@ -1,8 +1,56 @@
-"""OptimaX — переклади розділу «Миша» в Hardware Center: частота опитування, налаштування вказівника Windows,
+"""OptimaX — переклади розділу «Миша» (7.4: окремий пункт меню): частота опитування, налаштування вказівника Windows,
 перерахунок чутливості між іграми."""
 
 STRINGS = {
     "hwc.sec.mouse": ("Миша й клавіатура", "Мышь и клавиатура", "Mouse & keyboard"),
+
+    # ── 7.4: окремий розділ «Миша» ──
+    "nav.mouse": ("Миша", "Мышь", "Mouse"),
+    "mouse.page.title": ("Миша", "Мышь", "Mouse"),
+    "mouse.page.sub": ("DPI і частота опитування просто з OptimaX — для Logitech, Razer, ATK і VXE, через журнал із "
+                       "відкатом. Тут же — перевірка миші, вказівник Windows і перерахунок чутливості між іграми.",
+                       "DPI и частота опроса прямо из OptimaX — для Logitech, Razer, ATK и VXE, через журнал с "
+                       "откатом. Здесь же — проверка мыши, указатель Windows и пересчёт чувствительности между "
+                       "играми.",
+                       "DPI and polling rate straight from OptimaX — for Logitech, Razer, ATK and VXE, through the "
+                       "journal with undo. Plus a mouse check, the Windows pointer and sensitivity conversion "
+                       "between games."),
+    "mouse.ui.yours": ("ВАШІ МИШІ", "ВАШИ МЫШИ", "YOUR MICE"),
+    "mouse.ui.kbds": ("КЛАВІАТУРИ", "КЛАВИАТУРЫ", "KEYBOARDS"),
+    "mouse.ui.none_t": ("Миші не знайдено", "Мышь не найдена", "No mouse found"),
+    "mouse.ui.crumb": ("Пристрої  ›  {name}", "Устройства  ›  {name}", "Devices  ›  {name}"),
+    "mouse.ui.connected": ("Підключено", "Подключено", "Connected"),
+    "mouse.ui.via_hid": ("звичайний USB HID", "обычный USB HID", "plain USB HID"),
+    "mouse.ui.via": ("протокол {p}", "протокол {p}", "{p} protocol"),
+    "mouse.ui.battery": ("батарея", "батарея", "battery"),
+    "mouse.ui.t_perf": ("Продуктивність", "Производительность", "Performance"),
+    "mouse.ui.t_test": ("Перевірка", "Проверка", "Check"),
+    "mouse.ui.t_win": ("Вказівник Windows", "Указатель Windows", "Windows pointer"),
+    "mouse.ui.t_conv": ("Чутливість в іграх", "Чувствительность в играх", "Game sensitivity"),
+    "mouse.ui.sens": ("Чутливість", "Чувствительность", "Sensitivity"),
+    "mouse.ui.sens_ro": ("Значення прочитано з самої миші; змінювати його ця миша OptimaX не дає.",
+                         "Значение прочитано из самой мыши; менять его эта мышь OptimaX не даёт.",
+                         "Read from the mouse itself; this mouse doesn't let OptimaX change it."),
+    "mouse.dev.dpi_na_d": ("DPI ця миша без програми виробника не повідомляє.",
+                           "DPI эта мышь без программы производителя не сообщает.",
+                           "This mouse doesn't report DPI without its vendor app."),
+    "mouse.ui.range": ("{lo}–{hi}", "{lo}–{hi}", "{lo}–{hi}"),
+    "mouse.ui.rate": ("Частота опитування", "Частота опроса", "Polling rate"),
+    "mouse.ui.rate_d": ("Вища частота — курсор оновлюється частіше й плавніше, але більше навантаження на процесор "
+                        "і швидше сідає батарея. Клік по стовпчику — змінити.",
+                        "Выше частота — курсор обновляется чаще и плавнее, но больше нагрузка на процессор и быстрее "
+                        "садится батарея. Клик по столбику — изменить.",
+                        "Higher rates update the cursor more often and more smoothly, at the cost of CPU load and "
+                        "battery. Click a bar to change it."),
+    "mouse.ui.rate_ro": ("Показано, що повідомила миша чи що виміряно; змінити частоту можна в програмі виробника.",
+                         "Показано, что сообщила мышь или что измерено; изменить частоту можно в программе "
+                         "производителя.",
+                         "Shows what the mouse reported or what was measured; change it in the vendor app."),
+    "mouse.ui.ctl": ("Зміни", "Изменения", "Changes"),
+    "mouse.ui.trail": ("Слід руху", "След движения", "Motion trail"),
+    "mouse.ui.trail_d": ("Рухайте мишею в полі: кожна точка — один звіт миші. Густий слід — висока частота.",
+                         "Двигайте мышью в поле: каждая точка — один отчёт мыши. Густой след — высокая частота.",
+                         "Move the mouse in the box: each dot is one report. A dense trail means a high rate."),
 
     # ── частота опитування ──
     "mouse.poll.title": ("Частота опитування", "Частота опроса", "Polling rate"),

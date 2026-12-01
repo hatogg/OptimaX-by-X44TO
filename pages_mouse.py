@@ -1,7 +1,7 @@
 """
-OptimaX — Hardware Center, розділ «Миша». Логіка — у mousetools.py; тут інтерфейс: тест частоти опитування (Raw Input
-через фільтр нативних подій Qt, у демо — імітований потік), налаштування вказівника Windows із рекомендацією для ігор
-і перерахунок чутливості між іграми. Змінюється система лише твіком disable_mouse_accel через журнал відкату.
+OptimaX — розділ «Миша» (7.4: окремий пункт меню під Hardware Center): підключені миші й клавіатури, DPI і частота
+(mice.py), тест частоти опитування (Raw Input через фільтр нативних подій Qt, у демо — імітований потік),
+налаштування вказівника Windows із рекомендацією для ігор і перерахунок чутливості між іграми (mousetools.py). Змінюється система лише твіком disable_mouse_accel через журнал відкату.
 """
 from __future__ import annotations
 
@@ -9,16 +9,15 @@ import time
 
 from PyQt6.QtCore import Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF
 from PyQt6.QtGui import QDoubleValidator, QPainter, QPen, QColor, QPainterPath
-from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame,
-                             QStackedWidget)
+from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel)
 
 import engine as E
 import secfs as SF
 import mousetools as MT
 import mice as MC
 from i18n import tr
-from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, FlowLayout,
-                    LOG)
+from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, card,
+                    section_card, Segmented, page_header, scroller, Worker, LOG)
 
 
 # ───────────────────────── тест частоти опитування ─────────────────────────
@@ -658,18 +657,121 @@ class KeyboardCard(QFrame):
             QTimer.singleShot(0, self.on_test)
 
 
+PROTO_NAME = {"hidpp": "HID++", "atk": "ATK", "razer": "Razer"}
+
+
+class DeviceRow(QFrame):
+    """7.4: рядок у переліку «Ваші пристрої»: малюнок, назва, коротко про стан; вибраний — з рамкою акценту."""
+
+    def __init__(self, title: str, line: str, glyph: QWidget, selected: bool, on_click):
+        super().__init__()
+        self.setObjectName("row")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.on_click = on_click
+        h = hbox(self, (10, 8, 10, 8), 10)
+        h.addWidget(glyph, 0, Qt.AlignmentFlag.AlignVCenter)
+        col = vbox(spacing=2)
+        name = label("", "rowTitle")
+        _elide(name, title, 180)
+        col.addWidget(name)
+        col.addWidget(label(line, "desc"))
+        h.addLayout(col, 1)
+        if selected:
+            self.setStyleSheet(f"QFrame#row{{border:1px solid {T['acc_line']};background:{T['hover']};}}")
+
+    def mouseReleaseEvent(self, e):
+        hit = e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint())
+        super().mouseReleaseEvent(e)
+        if hit:  # після обробки події: обробник перебудовує перелік разом із цим рядком
+            QTimer.singleShot(0, self.on_click)
+
+
+def short_hz(hz: int) -> str:
+    return f"{hz // 1000}K" if hz >= 1000 and hz % 1000 == 0 else str(hz)
+
+
+class RateBars(QWidget):
+    """7.4: частота опитування стовпчиками — що вищий, то частіше; поточна — акцентна. on_pick — клік змінює (лише
+    коли миша сама назвала свої частоти й уміє їх ставити), інакше — лише показ."""
+
+    def __init__(self, rates, current, on_pick=None):
+        super().__init__()
+        self.rates, self.cur, self.on_pick, self.hover = list(rates), current, on_pick, -1
+        self.setMinimumHeight(128)
+        self.setMouseTracking(True)
+        if on_pick:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
+
+    def _slot(self, i: int) -> QRectF:
+        w = self.width() / max(1, len(self.rates))
+        return QRectF(i * w, 0, w, self.height())
+
+    def _at(self, x: float) -> int:
+        n = len(self.rates)
+        return min(n - 1, max(0, int(x / max(1.0, self.width() / max(1, n))))) if n else -1
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        n, hh = len(self.rates), self.height()
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(T["surf2"]))
+        p.drawRoundedRect(QRectF(0, 0, self.width(), hh), 10, 10)
+        lab, top = 24, 12
+        room = hh - lab - top
+        for i, r in enumerate(self.rates):
+            s = self._slot(i)
+            on = r == self.cur
+            if on:
+                p.setBrush(QColor(T["hover"]))
+                p.drawRoundedRect(s.adjusted(5, 5, -5, -5), 8, 8)
+            bh = room * (0.2 + 0.8 * (i + 1) / n)
+            bw = min(30.0, s.width() * 0.36)
+            col = T["acc"] if on else (T["line3"] if i == self.hover and self.on_pick else T["line2"])
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(col))
+            p.drawRoundedRect(QRectF(s.center().x() - bw / 2, top + room - bh, bw, bh), 4, 4)
+            p.setPen(QColor(T["text"] if on else T["sub"]))
+            p.drawText(QRectF(s.left(), hh - lab, s.width(), lab - 4), Qt.AlignmentFlag.AlignCenter, short_hz(r))
+        p.end()
+
+    def mouseMoveEvent(self, e):
+        i = self._at(e.position().x())
+        if i != self.hover:
+            self.hover = i
+            self.update()
+
+    def leaveEvent(self, _e):
+        self.hover = -1
+        self.update()
+
+    def mouseReleaseEvent(self, e):
+        if not self.on_pick or e.button() != Qt.MouseButton.LeftButton or not self.rect().contains(
+                e.position().toPoint()):
+            return
+        i = self._at(e.position().x())
+        if 0 <= i < len(self.rates) and self.rates[i] != self.cur:
+            self.on_pick(self.rates[i])
+
+
 def _key_test(page) -> None:
     KeyTestDialog(page).exec()
 
 
 def show_keyboards(page) -> None:
+    """7.4: клавіатури — рядками в переліку «Ваші пристрої»; клік — тест клавіш із розкладкою."""
     ms = page.ms
     clear_layout(ms["kbd_box"])
     kbs = ms.get("keyboards") or []
     if not kbs:
         ms["kbd_box"].addWidget(label(tr("kbd.none"), "desc", wrap=True))
     for k in kbs:
-        ms["kbd_box"].addWidget(KeyboardCard(k, lambda: _key_test(page)))
+        line = tr("kbd.bus.ps2") if k.get("bus") == "ps2" else tr("kbd.bus.usb")
+        if k.get("hz"):
+            line += " · " + fmt_hz(k["hz"])
+        row = DeviceRow(k["name"], line, KeyboardGlyph(40), False, lambda: _key_test(page))
+        row.setToolTip(tr("kbd.click"))
+        ms["kbd_box"].addWidget(row)
 
 
 def _measured(page):
@@ -708,138 +810,211 @@ def refresh_devices(page) -> None:
 
 
 def show_devices(page) -> None:
+    """Перелік мишей у колонці «Ваші пристрої» і вибрана миша праворуч (за замовчуванням — перша)."""
     ms = page.ms
-    clear_layout(ms["dev_box"])
     mice = ms.get("devices") or []
+    cur = next((m for m in mice if m["key"] == ms.get("open_key")), mice[0] if mice else None)
+    ms["open_key"] = cur["key"] if cur else None
+    clear_layout(ms["dev_box"])
     if not mice:
         ms["dev_box"].addWidget(label(tr("mouse.dev.none"), "desc", wrap=True))
     for m in mice:
-        ms["dev_box"].addWidget(MouseCard(m, None if m.get("hz") else _measured(page), lambda d: open_device(page, d)))
-    if ms.get("open_key"):
-        cur = next((m for m in mice if m["key"] == ms["open_key"]), None)
-        if cur:
-            open_device(page, cur)
-        else:
-            close_device(page)
+        dpi, hz, tip = device_lines(m, None if m.get("hz") else _measured(page))
+        row = DeviceRow(m["name"], f"{hz} · {dpi}", MouseGlyph(28), m is cur, lambda d=m: open_device(page, d))
+        row.setToolTip(tip)
+        ms["dev_box"].addWidget(row)
+    if cur:
+        open_device(page, cur)
+    else:
+        _empty(page)
+
+
+def _empty(page) -> None:
+    ms = page.ms
+    for box in (ms["hero_box"], ms["detail_box"]):
+        clear_layout(box)
+    c = card("card")
+    v = vbox(c, (22, 22, 22, 22), 8)
+    v.addWidget(label(tr("mouse.ui.none_t"), "h2"))
+    v.addWidget(label(tr("mouse.dev.none"), "desc", wrap=True))
+    ms["hero_box"].addWidget(c)
 
 
 def open_device(page, m: dict) -> None:
+    """Вибрана миша: шапка (назва, стан, частота, DPI, батарея) і вкладка «Продуктивність» — чутливість, частота
+    опитування, стан змін."""
     ms = page.ms
-    ms["open_key"] = m["key"]
+    if ms.get("open_key") != m["key"]:
+        ms["open_key"] = m["key"]
+        show_devices(page)  # підсвітити вибрану в переліку
+        return
+    clear_layout(ms["hero_box"])
+    ms["hero_box"].addWidget(_hero(page, m))
     box = ms["detail_box"]
     clear_layout(box)
-    top = hbox(spacing=10)
-    top.addWidget(button(tr("mouse.dev.back"), "ghost", lambda: close_device(page)))
-    top.addStretch()
-    top.addWidget(button(tr("mouse.dev.check"), None, lambda: run_poll(page)))
-    box.addLayout(top)
-    head = hbox(spacing=10)
-    name = label("", "h1")
-    _elide(name, m["name"], 640)
-    head.addWidget(name)
-    head.addWidget(dot(T["ok"], 10), 0, Qt.AlignmentFlag.AlignVCenter)
-    head.addStretch()
-    box.addLayout(head)
-    body = hbox(spacing=18)
-    body.addWidget(TrailPad(), 3)
-    side = vbox(spacing=10)
     can = can_write(m)
-    side.addWidget(label(tr("mouse.dev.dpi_t"), "muted"))
-    if not can["dpi"]:
-        side.addWidget(DpiRuler(m.get("dpi")))
-        side.addWidget(label(tr("mouse.dev.dpi", v=m["dpi"]) if m.get("dpi") else tr("mouse.dev.dpi_na"), "h3"))
-    else:
-        # 7.4: точне налаштування — повзунок (прилипає до 400/800/1600/3200, Shift — по одному кроку), поле для
-        # точного числа й кнопки −/+ на один крок, який приймає миша
-        lo, hi = MC.dpi_range(m)
-        spin = QSpinBox()
-        spin.setRange(lo, hi)
-        spin.setSuffix(" DPI")
-        spin.setValue(m["dpi"])
-        spin.setKeyboardTracking(False)  # застосовуємо після Enter / виходу з поля, а не на кожну цифру
-        spin.setFixedWidth(140)
-        spin.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
-        pend = QTimer(spin)
-        pend.setSingleShot(True)
-        pend.setInterval(450)  # кілька натискань −/+ поспіль — одна зміна
+    box.addWidget(_sens_card(page, m, can))
+    box.addWidget(_rate_card(page, m, can))
+    box.addWidget(_control_card(page, m, can))
 
-        def set_val(v, apply_now=False):
-            v = MC.snap_dpi(m, v)
-            spin.blockSignals(True)
-            spin.setValue(v)
-            spin.blockSignals(False)
-            ruler.dpi = v
-            ruler.update()
-            if apply_now:
-                pend.stop()
-                change(page, m, dpi=v)
-            else:
-                pend.start()
-        pend.timeout.connect(lambda: change(page, m, dpi=spin.value()))
-        ruler = DpiRuler(m.get("dpi"), snap=lambda v: MC.snap_dpi(m, v), fine=lambda v, up: MC.dpi_step(m, v, up),
-                         on_move=lambda v: set_val(v) or pend.stop(), on_release=lambda v: set_val(v, True))
-        ruler.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        spin.valueChanged.connect(lambda v: set_val(v, True))
-        side.addWidget(ruler)
-        row = hbox(spacing=8)
-        row.addWidget(button("−", "ghost", lambda: set_val(MC.dpi_step(m, spin.value(), False))))
-        row.addWidget(spin)
-        row.addWidget(button("+", "ghost", lambda: set_val(MC.dpi_step(m, spin.value(), True))))
-        row.addStretch()
-        side.addLayout(row)
-        side.addWidget(label(tr("mouse.set.drag"), "muted", wrap=True))
-    side.addSpacing(10)
-    side.addWidget(label(tr("mouse.dev.poll_t"), "muted"))
+
+def _num(v) -> str:
+    return f"{v:,}".replace(",", " ")  # 1 600 — вузький нерозривний пробіл між тисячами
+
+
+def _stat(value: str, unit: str) -> QWidget:
+    w = QWidget()
+    h = hbox(w, (0, 0, 0, 0), 5)
+    h.addWidget(label(value, "h3"))
+    h.addWidget(label(unit, "muted"), 0, Qt.AlignmentFlag.AlignBottom)
+    return w
+
+
+def _hero(page, m: dict) -> QFrame:
+    c = card("card")
+    h = hbox(c, (20, 20, 20, 20), 22)
+    pic = QFrame()
+    pic.setObjectName("row")
+    pic.setFixedSize(176, 176)
+    ph = hbox(pic, (0, 0, 0, 0), 0)
+    ph.addStretch()
+    ph.addWidget(MouseGlyph(104), 0, Qt.AlignmentFlag.AlignVCenter)
+    ph.addStretch()
+    h.addWidget(pic, 0, Qt.AlignmentFlag.AlignTop)
+    col = vbox(spacing=8)
+    crumb = label("", "desc")
+    _elide(crumb, tr("mouse.ui.crumb", name=m["name"]), 560)
+    col.addWidget(crumb)
+    name = label("", "h1")
+    name.setStyleSheet("font-size:30px;font-weight:700;")
+    _elide(name, m["name"], 560)
+    col.addWidget(name)
+    st = hbox(spacing=8)
+    st.addWidget(dot(T["ok"], 8), 0, Qt.AlignmentFlag.AlignVCenter)
+    proto = PROTO_NAME.get(m.get("source"))
+    via = tr("mouse.ui.via", p=proto) if proto else tr("mouse.ui.via_hid")
+    st.addWidget(label(" · ".join((tr("mouse.ui.connected"), m["vendor"], via)), "sub"))
+    st.addStretch()
+    col.addLayout(st)
+    col.addSpacing(6)
+    stats = hbox(spacing=26)
     hz = m.get("hz") or _measured(page)
-    big = label(str(hz) if hz else "—", "h1")
-    big.setStyleSheet("font-size:64px;font-weight:700;")
-    hzrow = hbox(spacing=6)
-    hzrow.addWidget(big)
-    hzrow.addWidget(label(tr("mouse.dev.hz_unit") + ("" if m.get("hz") or not hz else " · " + tr("mouse.dev.meas")),
-                          "muted"), 0, Qt.AlignmentFlag.AlignBottom)
-    hzrow.addStretch()
-    side.addLayout(hzrow)
-    chips = hbox(spacing=6)
-    for rate in (m.get("rates") if can["hz"] else None) or (125, 250, 500, 1000):
-        if can["hz"]:  # 7.4: частоти, які миша сама назвала підтримуваними
-            # поточна — акцентна (клік по ній нічого не робить: change() пропускає те саме значення)
-            chips.addWidget(button(f"{rate}", None if rate == m.get("hz") else "ghost",
-                                   lambda r=rate: change(page, m, hz=r)))
+    stats.addWidget(_stat(("" if m.get("hz") or not hz else "≈") + (_num(hz) if hz else "—"),
+                          tr("mouse.dev.hz_unit")))
+    stats.addWidget(_stat(_num(m["dpi"]) if m.get("dpi") else "—", "DPI"))
+    if m.get("battery") is not None:
+        stats.addWidget(_stat(f"{m['battery']} %", tr("mouse.ui.battery")))
+    stats.addStretch()
+    col.addLayout(stats)
+    col.addStretch()
+    h.addLayout(col, 1)
+    return c
+
+
+def _card_head(title: str, big: QLabel, unit: str = "") -> tuple:
+    c = card("card")
+    v = vbox(c, (20, 18, 20, 18), 12)
+    hd = hbox(spacing=10)
+    hd.addWidget(label(title, "h2"), 0, Qt.AlignmentFlag.AlignVCenter)
+    hd.addStretch()
+    big.setStyleSheet("font-size:30px;font-weight:700;")
+    hd.addWidget(big, 0, Qt.AlignmentFlag.AlignVCenter)
+    if unit:
+        u = label(unit, "muted")
+        u.setStyleSheet(f"color:{T['acc_h']};font-weight:600;")
+        hd.addWidget(u, 0, Qt.AlignmentFlag.AlignBottom)
+    v.addLayout(hd)
+    return c, v
+
+
+def _sens_card(page, m: dict, can: dict) -> QFrame:
+    big = label(_num(m["dpi"]) if m.get("dpi") else "—", "h1")
+    c, v = _card_head(tr("mouse.ui.sens"), big, "DPI")
+    if not can["dpi"]:
+        v.addWidget(DpiRuler(m.get("dpi")))
+        v.addWidget(label(tr("mouse.ui.sens_ro") if m.get("dpi") else tr("mouse.dev.dpi_na_d"), "desc", wrap=True))
+        return c
+    # точне налаштування — повзунок (прилипає до 400/800/1600/3200, Shift — по одному кроку), поле для точного
+    # числа й кнопки −/+ на один крок, який приймає миша
+    lo, hi = MC.dpi_range(m)
+    spin = QSpinBox()
+    spin.setRange(lo, hi)
+    spin.setSuffix(" DPI")
+    spin.setValue(m["dpi"])
+    spin.setKeyboardTracking(False)  # застосовуємо після Enter / виходу з поля, а не на кожну цифру
+    spin.setFixedWidth(140)
+    spin.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+    pend = QTimer(spin)
+    pend.setSingleShot(True)
+    pend.setInterval(450)  # кілька натискань −/+ поспіль — одна зміна
+
+    def set_val(val, apply_now=False):
+        val = MC.snap_dpi(m, val)
+        spin.blockSignals(True)
+        spin.setValue(val)
+        spin.blockSignals(False)
+        ruler.dpi = val
+        ruler.update()
+        big.setText(_num(val))
+        if apply_now:
+            pend.stop()
+            change(page, m, dpi=val)
         else:
-            chips.addWidget(badge(f"{rate}", "acc" if rate == m.get("hz") else "muted"))
-    chips.addStretch()
-    side.addLayout(chips)
-    side.addWidget(label(tr("mouse.dev.higher"), "desc", wrap=True))
-    side.addSpacing(10)
-    ms["set_status"] = label(ms.pop("set_msg", ""), "desc", wrap=True)  # підсумок останньої зміни — і після
-    # перечитування миші (сторінка перебудовується)
-    side.addWidget(ms["set_status"])
+            pend.start()
+    pend.timeout.connect(lambda: change(page, m, dpi=spin.value()))
+    ruler = DpiRuler(m.get("dpi"), snap=lambda x: MC.snap_dpi(m, x), fine=lambda x, up: MC.dpi_step(m, x, up),
+                     on_move=lambda x: set_val(x) or pend.stop(), on_release=lambda x: set_val(x, True))
+    ruler.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+    spin.valueChanged.connect(lambda x: set_val(x, True))
+    v.addWidget(ruler)
+    row = hbox(spacing=8)
+    row.addWidget(button("−", "ghost", lambda: set_val(MC.dpi_step(m, spin.value(), False))))
+    row.addWidget(spin)
+    row.addWidget(button("+", "ghost", lambda: set_val(MC.dpi_step(m, spin.value(), True))))
+    row.addStretch()
+    row.addWidget(label(tr("mouse.ui.range", lo=_num(lo), hi=_num(hi)), "muted"), 0, Qt.AlignmentFlag.AlignVCenter)
+    v.addLayout(row)
+    v.addWidget(label(tr("mouse.set.drag"), "desc", wrap=True))
+    return c
+
+
+def _rate_card(page, m: dict, can: dict) -> QFrame:
+    hz = m.get("hz") or _measured(page)
+    big = label(_num(hz) if hz else "—", "h1")
+    unit = tr("mouse.dev.hz_unit") + ("" if m.get("hz") or not hz else " · " + tr("mouse.dev.meas"))
+    c, v = _card_head(tr("mouse.ui.rate"), big, unit)
+    rates = (m.get("rates") if can["hz"] else None) or (125, 250, 500, 1000)
+    # 7.4: стовпчики — частоти, які миша сама назвала; клік змінює (через журнал), поточна — акцентна
+    v.addWidget(RateBars(rates, m.get("hz") or hz, (lambda r: change(page, m, hz=r)) if can["hz"] else None))
+    v.addWidget(label(tr("mouse.ui.rate_d") if can["hz"] else tr("mouse.ui.rate_ro"), "desc", wrap=True))
+    return c
+
+
+def _control_card(page, m: dict, can: dict) -> QFrame:
+    c = card("card")
+    v = vbox(c, (20, 16, 20, 16), 8)
+    v.addWidget(label(tr("mouse.ui.ctl"), "h3"))
+    page.ms["set_status"] = label(page.ms.pop("set_msg", ""), "desc", wrap=True)  # підсумок останньої зміни —
+    # і після перечитування миші (картку перебудовано)
+    v.addWidget(page.ms["set_status"])
     if m.get("source") not in MC.PROTOCOLS:
-        side.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))
-        # 7.4: інші бренди — відкритий браузерний центр OpenMouse (OptimaX лише відкриває сторінку)
-        side.addWidget(button(tr("mouse.om.open"), None, lambda: open_openmouse()), 0, Qt.AlignmentFlag.AlignLeft)
-        side.addWidget(label(tr("mouse.om.d"), "desc", wrap=True))
+        v.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))
+        # інші бренди — відкритий браузерний центр OpenMouse (OptimaX лише відкриває сторінку)
+        v.addWidget(button(tr("mouse.om.open"), None, lambda: open_openmouse()), 0, Qt.AlignmentFlag.AlignLeft)
+        v.addWidget(label(tr("mouse.om.d"), "desc", wrap=True))
     elif not (can["dpi"] or can["hz"]):
-        side.addWidget(label(tr("mouse.dev.readonly"), "muted", wrap=True))
-    elif m.get("source") == "atk":  # 7.4: протокол ATK / VXE — значення в пам'яті миші
-        side.addWidget(label(tr("mouse.atk.note") if can["dpi"] else tr("mouse.atk.no_sensor"), "muted", wrap=True))
-    elif m.get("source") == "razer":  # 7.4: протокол Razer; модель, якої OpenMouse ще не перевіряв, — так і кажемо
-        side.addWidget(label(tr("mouse.razer.note") if m.get("verified") else tr("mouse.razer.untested"), "muted",
-                             wrap=True))
+        v.addWidget(label(tr("mouse.dev.readonly"), "muted", wrap=True))
+    elif m.get("source") == "atk":  # протокол ATK / VXE — значення в пам'яті миші
+        v.addWidget(label(tr("mouse.atk.note") if can["dpi"] else tr("mouse.atk.no_sensor"), "muted", wrap=True))
+    elif m.get("source") == "razer":  # протокол Razer; модель, якої OpenMouse ще не перевіряв, — так і кажемо
+        v.addWidget(label(tr("mouse.razer.note") if m.get("verified") else tr("mouse.razer.untested"), "muted",
+                          wrap=True))
     else:
-        side.addWidget(label(tr("mouse.set.mode_host") if m.get("mode") == MC.HOST else
-                             tr("mouse.set.mode_onboard"), "muted", wrap=True))
+        v.addWidget(label(tr("mouse.set.mode_host") if m.get("mode") == MC.HOST else
+                          tr("mouse.set.mode_onboard"), "muted", wrap=True))
     if E.JOURNAL.has(MC.tweak_id(m)):
-        side.addWidget(button(tr("mouse.set.revert"), "ghost", lambda: revert(page, m)), 0,
-                       Qt.AlignmentFlag.AlignLeft)
-    side.addStretch()
-    sw = QWidget()
-    sw.setLayout(side)
-    sw.setMinimumWidth(340)
-    sw.setMaximumWidth(460)
-    body.addWidget(sw, 2)
-    box.addLayout(body)
-    ms["stack"].setCurrentIndex(1)
+        v.addWidget(button(tr("mouse.set.revert"), "ghost", lambda: revert(page, m)), 0, Qt.AlignmentFlag.AlignLeft)
+    return c
 
 
 def open_openmouse() -> None:
@@ -889,40 +1064,65 @@ def revert(page, m: dict) -> None:
     page.run_bg(lambda log, p: E.undo_ids([MC.tweak_id(m)], log), lambda res: _after_change(page, res))
 
 
-def close_device(page) -> None:
-    page.ms["open_key"] = None
-    page.ms["stack"].setCurrentIndex(0)
-    clear_layout(page.ms["detail_box"])
+def _tab(page, i: int) -> None:
+    ms = page.ms
+    ms["tab"] = i
+    ms["tabs"].select(i)
+    for j, w in enumerate(ms["panes"]):
+        w.setVisible(j == i)
 
 
 def build(page, v) -> None:
-    ms = page.ms = {}
-    # підключені миші: перелік карток → клік → сторінка миші (як у програмах мишей)
-    c, cv = page.section(v, tr("mouse.dev.title"), tr("mouse.dev.sub"))
-    ms["stack"] = QStackedWidget()
-    lst = QWidget()
-    lv = vbox(lst, (14, 4, 14, 4), 8)
-    ms["dev_box"] = FlowLayout(None, 16, 16)  # кілька мишей — з перенесенням рядка
-    lv.addLayout(ms["dev_box"])
-    br = hbox(spacing=8)
-    br.addWidget(label(tr("mouse.dev.note"), "muted", wrap=True), 1)
+    """7.4: окремий розділ «Миша»: ліворуч — ваші пристрої (миші й клавіатури), праворуч — вибрана миша з
+    вкладками «Продуктивність» (DPI, частота), «Перевірка» (слід і тест частоти), «Windows» (вказівник) і
+    «Чутливість в іграх» (перерахунок)."""
+    ms = page.ms = {"tab": 0}
+    row = hbox(spacing=18)
+    rail = card("card")
+    rail.setFixedWidth(290)
+    rv = vbox(rail, (14, 16, 14, 16), 8)
+    rv.addWidget(label(tr("mouse.ui.yours"), "micro"))
+    ms["dev_box"] = vbox(spacing=6)
+    rv.addLayout(ms["dev_box"])
+    rv.addSpacing(10)
+    rv.addWidget(label(tr("mouse.ui.kbds"), "micro"))
+    ms["kbd_box"] = vbox(spacing=6)
+    rv.addLayout(ms["kbd_box"])
+    rv.addSpacing(10)
     ms["dev_btn"] = button(tr("mouse.dev.refresh"), "ghost", lambda: refresh_devices(page))
-    br.addWidget(ms["dev_btn"], 0, Qt.AlignmentFlag.AlignTop)
-    lv.addLayout(br)
-    det = QWidget()
-    ms["detail_box"] = vbox(det, (14, 4, 14, 8), 12)
-    ms["stack"].addWidget(lst)
-    ms["stack"].addWidget(det)
-    cv.addWidget(ms["stack"])
-    # 7.4: клавіатури — у тому самому скануванні
-    kc, kcv = page.section(v, tr("kbd.title"), tr("kbd.sub"))
-    kw = QWidget()
-    kl = vbox(kw, (14, 4, 14, 4), 8)
-    ms["kbd_box"] = FlowLayout(None, 16, 16)
-    kl.addLayout(ms["kbd_box"])
-    kl.addWidget(label(tr("kbd.note"), "muted", wrap=True))
-    kcv.addWidget(kw)
+    rv.addWidget(ms["dev_btn"], 0, Qt.AlignmentFlag.AlignLeft)
+    rv.addWidget(label(tr("mouse.dev.note"), "desc", wrap=True))
+    row.addWidget(rail, 0, Qt.AlignmentFlag.AlignTop)
+    right = vbox(spacing=16)
+    ms["hero_box"] = vbox(spacing=0)
+    right.addLayout(ms["hero_box"])
+    ms["tabs"] = Segmented([tr(f"mouse.ui.t_{k}") for k in ("perf", "test", "win", "conv")])
+    ms["tabs"].changed.connect(lambda i: _tab(page, i))
+    right.addWidget(ms["tabs"], 0, Qt.AlignmentFlag.AlignLeft)
+    panes = []
+    for fill in (None, _build_test, _build_win, _build_conv):
+        w = QWidget()
+        pv = vbox(w, (0, 0, 0, 0), 16)
+        if fill is None:
+            ms["detail_box"] = pv
+        else:
+            fill(page, pv)
+        right.addWidget(w)
+        panes.append(w)
+    ms["panes"] = panes
+    right.addStretch()
+    row.addLayout(right, 1)
+    v.addLayout(row)
+    _tab(page, 0)
     refresh_devices(page)
+
+
+def _build_test(page, v) -> None:
+    ms = page.ms
+    c, cv = page.section(v, tr("mouse.ui.trail"), tr("mouse.ui.trail_d"))
+    pad = hbox(margins=(14, 4, 14, 10))
+    pad.addWidget(TrailPad(), 1)
+    cv.addLayout(pad)
     # частота опитування
     c, cv = page.section(v, tr("mouse.poll.title"), tr("mouse.poll.sub"))
     head = hbox(margins=(14, 4, 14, 4), spacing=14)
@@ -945,7 +1145,9 @@ def build(page, v) -> None:
     ms["poll_notes"] = vbox(margins=(14, 2, 14, 4), spacing=4)
     cv.addLayout(ms["poll_notes"])
 
-    # налаштування Windows
+
+def _build_win(page, v) -> None:
+    ms = page.ms
     c, cv = page.section(v, tr("mouse.win.title"), tr("mouse.win.sub"))
     for key in ("speed", "accel"):
         row = vbox(margins=(14, 4, 14, 4), spacing=2)
@@ -971,7 +1173,9 @@ def build(page, v) -> None:
     cv.addLayout(br)
     sync_settings(page)
 
-    # перерахунок чутливості
+
+def _build_conv(page, v) -> None:
+    ms = page.ms
     c, cv = page.section(v, tr("mouse.conv.title"), tr("mouse.conv.sub"))
     g = _grid()
     ms["dpi"] = QSpinBox()
@@ -1006,6 +1210,44 @@ def build(page, v) -> None:
 def show(page) -> None:
     if getattr(page, "ms", None):
         sync_settings(page)  # налаштування могли змінити в Панелі керування, поки розділ був закритий
+
+
+class MousePage(QWidget):
+    """7.4: «Миша» — окремий пункт меню під Hardware Center (раніше — розділ усередині нього)."""
+
+    def __init__(self, main):
+        super().__init__()
+        self.main = main
+        outer = vbox(self)
+        body = QWidget()
+        v = vbox(body, (32, 0, 32, 24), 16)
+        v.addWidget(page_header(tr("mouse.page.title"), tr("mouse.page.sub")))
+        v.itemAt(0).widget().layout().setContentsMargins(0, 24, 0, 0)
+        build(self, v)
+        v.addStretch()
+        outer.addWidget(scroller(body), 1)
+
+    def section(self, v, title: str, sub: str = None):
+        c, cv = section_card(title, sub)
+        v.addWidget(c)
+        return c, cv
+
+    def _note(self, text: str):
+        n = label(text, "desc", wrap=True)
+        n.setContentsMargins(14, 0, 14, 4)
+        return n
+
+    def run_bg(self, job, done) -> Worker:
+        w = Worker(job)
+        w.log.connect(LOG.write)
+        w.result.connect(done)
+        self.main._workers.add(w)
+        w.finished.connect(lambda: self.main._workers.discard(w))
+        w.start()
+        return w
+
+    def on_show(self):
+        show(self)
 
 
 # ───────────────────────── тест клавіатури з розкладкою (7.4) ─────────────────────────

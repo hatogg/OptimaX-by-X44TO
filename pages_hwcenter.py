@@ -28,13 +28,13 @@ from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot,
                     section_card, Segmented, Ask, Spark, Worker, LOG, chip, FlowLayout)
 
 SECTIONS = ("overview", "info", "sensors", "build", "cpu", "gpu", "vram", "ram", "storage", "display", "laptop",
-            "peripherals", "mouse", "stress", "latency", "gputune", "procs", "windiag", "boot", "inspect", "reports",
+            "peripherals", "stress", "latency", "gputune", "procs", "windiag", "boot", "inspect", "reports",
             "overlay")
 # 7.4: 21 розділ одним рядком — забагато. Угорі — 6 груп, під ними — розділи вибраної групи
 GROUPS = (("overview", ("overview", "info", "sensors", "build")),
           ("parts", ("cpu", "gpu", "vram", "ram", "storage", "display", "laptop")),
           ("tests", ("stress", "latency", "gputune")),
-          ("periph", ("mouse", "peripherals")),
+          ("periph", ("peripherals",)),  # 7.4: «Миша» — окремий пункт меню
           ("games", ("overlay", "procs")),
           ("diag", ("windiag", "boot", "inspect", "reports")))
 GROUP_OF = {sec: g for g, secs in GROUPS for sec in secs}
@@ -328,6 +328,9 @@ class HwCenterPage(QWidget):
         self.show_section(self.last_in.get(gid) or secs[0])
 
     def show_section(self, key: str) -> None:
+        if key == "mouse":  # 7.4: розділ став окремим пунктом меню — старі посилання ведуть туди
+            self.main.go("mouse")
+            return
         gid = GROUP_OF.get(key, "overview")
         self.last_in[gid] = key
         for g_, c in self.group_chips.items():
@@ -1381,14 +1384,6 @@ class HwCenterPage(QWidget):
         self.main.run_quick(tr(f"hwc.wd.{key}"), lambda log, p: DA.repair(key, log))
 
     # ── розділи наступних етапів (процеси, перевірка перед покупкою, звіти, оверлей) підключаються нижче ──
-    def _build_mouse(self, v):
-        import pages_mouse as PM
-        PM.build(self, v)
-
-    def _show_mouse(self):
-        import pages_mouse as PM
-        PM.show(self)
-
     def _build_procs(self, v):
         import pages_hwc2 as P2
         P2.build_procs(self, v)

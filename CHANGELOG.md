@@ -26,6 +26,10 @@
   Windows), не загальні (launcher.exe, game.exe…), без шляху — IFEO діє на будь-який процес із цим ім'ям. Гра з
   «Моїх ігор» із власним «Високим пріоритетом» не дублюється. Самого FPS не додає — допомагає, коли поруч працюють
   важкі фонові програми.
+- **«Миша» — окремий пункт меню** (під Hardware Center; старі посилання з Hardware Center ведуть туди). Ліворуч —
+  ваші миші й клавіатури, праворуч — вибрана миша: шапка з назвою, станом, протоколом, частотою, DPI і батареєю
+  (Razer), вкладки «Продуктивність» (чутливість — повзунок, поле й −/+; частота — стовпчики, клік змінює),
+  «Перевірка» (слід руху й тест частоти), «Вказівник Windows» і «Чутливість в іграх».
 - **Миші ATK / VXE — DPI й частота прямо в OptimaX.** Протокол пам'яті миші (EEPROM, службова колекція HID
   0xFF02) перенесено з OpenMouse (AGPL-3.0): назва моделі з каталогу ATK HUB (187 моделей) чи за відповіддю CID/MID,
   частота опитування 125–8000 Гц (приймач 1K — до 1000 Гц) і DPI активного ступеня — з точною сіткою кожного сенсора
@@ -98,6 +102,10 @@ when the sensor is unknown. Not yet tested on real ATK hardware. Razer mice (111
 transaction id): current DPI and polling rate (legacy or HyperPolling up to 8000 Hz), snapshot before the first
 change, every write and the restore read back. Other brands get a button that opens OpenMouse.
 High priority for all games via IFEO PerfOptions, through the journal.
+
+**Mouse page:** Mouse is now its own menu item under Hardware Center — device list on the left, the selected
+mouse on the right with a header (state, protocol, rate, DPI, battery) and Performance / Check / Windows pointer /
+Game sensitivity tabs; polling rate as clickable bars.
 
 **Changed:** the licence is now GNU AGPL-3.0-or-later (7.3 and earlier stay MIT); faster start — the logo is decoded once and the second-instance server opens after the first frame.
 

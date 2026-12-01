@@ -78,6 +78,7 @@ from i18n import tr
 from pages_extra import DiagnosePage, NetworkPage, AppsPage
 from pages_lab import BenchPage, AdblockPage
 from pages_hwcenter import HwCenterPage
+from pages_mouse import MousePage
 import sharecard as SC
 import smart_ui as SM
 from pages_optimize import OptimizePage, HomePage
@@ -101,7 +102,9 @@ NAV = [
     # «Ноутбук» видно лише на ноутбуках (nav_visible); мережа й блок реклами — інструменти, а не головне;
     # перемикачі колишньої сторінки «Вигляд» — у групі «Вигляд» експертного меню
     # «Залізо» (перевірка збірки, MSI Mode, розгін) — тепер розділ Hardware Center
-    ("nav.g.device", [("hwcenter", "hwc", "nav.hwc"), ("laptop", "laptop", "nav.laptop")]),
+    # 7.4: «Миша» — окремим пунктом під Hardware Center (раніше — розділ усередині нього)
+    ("nav.g.device", [("hwcenter", "hwc", "nav.hwc"), ("mouse", "mouse", "nav.mouse"),
+                      ("laptop", "laptop", "nav.laptop")]),
     ("nav.g.tools", [("cleanup", "broom", "nav.cleanup"), ("startup", "rocket", "nav.startup"),
                      ("apps", "box", "nav.apps"), ("network", "globe", "nav.network"),
                      ("adblock", "block", "nav.adblock")]),
@@ -227,7 +230,8 @@ class Main(QWidget):
             ("home", HomePage), ("optimize", OptimizePage), ("memory", MemoryPage), ("library", LibraryPage),
             ("games", GamesPage),
             ("diagnose", DiagnosePage), ("bench", BenchPage), ("hwcenter", HwCenterPage),
-            ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage), ("adblock", AdblockPage),
+            ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
+            ("adblock", AdblockPage),
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),
             ("settings", SettingsPage)))
         self.pages["home"]  # головна — одразу; решта добудовується після показу вікна (_build_pages)

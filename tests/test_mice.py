@@ -171,7 +171,7 @@ def test_real_windows_scan_does_not_fail():
     mice = MC.scan()
     assert isinstance(mice, list)
     for m in mice:
-        assert m["name"] and m["vendor"] and m["source"] in ("hid", "hidpp")
+        assert m["name"] and m["vendor"] and m["source"] in ("hid",) + MC.PROTOCOLS
 
 
 def test_keyboard_with_mouse_collection_is_not_a_mouse():

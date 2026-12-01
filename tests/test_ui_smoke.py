@@ -81,6 +81,9 @@ def check_hwc(st: dict) -> None:
     assert mo["applied"] == [True, True, True], ("speed 10 + no acceleration goes through the rollback journal", mo)
     assert mo["undone"] == [False, mo["before"]], ("the rollback returns the previous values", mo)
     assert "0.629" in mo["conv"], mo  # CS2 2.0 → Valorant: 2 × 0.022 / 0.07
+    # 7.4: «Миша» — окремий пункт меню; старе посилання з Hardware Center веде туди, демо-миша вибрана одразу
+    assert mo["current"] and mo["rows"] >= 1 and mo["hero"] == 1 and mo["cards"] == 3, mo
+    assert mo["tabs"] == [False, False, False, True], ("one tab at a time", mo)
     g = h["gputune"]
     assert g["off"] == [True, False, False], ("test mode: the driver must not be touched until turned on", g)
     assert g["enabled"] and g["name"] and g["caps"] == 5 and g["fans"], g

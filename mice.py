@@ -507,7 +507,7 @@ def _read_razer(api, d: dict, paths: list) -> None:
     finally:
         t.close()
     d.update(name=st["name"], dpi=st["dpi"], hz=st["hz"], source="razer", dpis=st["dpis"], rates=st["rates"],
-             vendor="Razer", verified=st["verified"])
+             vendor="Razer", verified=st["verified"], battery=st["battery"])
 
 
 def _interface(path: str):
@@ -546,7 +546,7 @@ def _finish(d: dict, kind: str = "mouse") -> dict:
     return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
                 dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb",
                 index=d.get("index"), mode=d.get("mode"), dpis=list(d.get("dpis") or []),
-                rates=sorted(d.get("rates") or []), verified=d.get("verified"))
+                rates=sorted(d.get("rates") or []), verified=d.get("verified"), battery=d.get("battery"))
 
 
 # ───────────────────────── клавіатури не з USB (вбудовані PS/2 ноутбуків) ─────────────────────────
