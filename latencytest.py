@@ -599,6 +599,8 @@ def _etw_api():
 ERROR_ALREADY_EXISTS = 183
 ERROR_ACCESS_DENIED = 5
 ERROR_NO_SYSTEM_RESOURCES = 1450
+ERROR_INVALID_PARAMETER = 87
+ERROR_NOT_SUPPORTED = 50
 ERROR_WMI_INSTANCE_NOT_FOUND = 4201
 FLAG_IMAGE_LOAD, FLAG_DPC, FLAG_INTERRUPT = 0x4, 0x20, 0x40
 
@@ -678,9 +680,10 @@ def etw_child(a: dict, out: str) -> None:
     if rc == ERROR_ALREADY_EXISTS:
         stop_leftover()
         rc = adv.StartTraceW(ctypes.byref(handle), name, ctypes.byref(props(flags)))
-    if rc and rc not in (ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS):
+    if rc in (ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED):
         # системна сесія недоступна (стара збірка Windows) — класичний журнал ядра; якщо він уже працює, це чужа
-        # програма (LatencyMon, WPR, xperf), її не чіпаємо
+        # програма (LatencyMon, WPR, xperf), її не чіпаємо. 7.4: лише тоді (як optimax-native) — «усі місця
+        # зайняті» (1450) не привід брати єдиний на систему журнал ядра
         name, kernel = KERNEL_SESSION, True
         rc = adv.StartTraceW(ctypes.byref(handle), name, ctypes.byref(props(flags, kernel=True)))
     if rc:
@@ -715,7 +718,8 @@ def etw_child(a: dict, out: str) -> None:
                 break
             HT._write(out, _etw_state(stats, dmap, seen, "running", el, seconds, top=3))
     finally:
-        lost = _stop(adv, ctypes, props, name, kernel)
+        # 7.4: журнал ядра — за дескриптором: чужу сесію з тим самим ім'ям не зупинимо
+        lost = _stop(adv, ctypes, props, name, kernel, handle.value if kernel else 0)
         worker.join(10)
         adv.CloseTrace(th)
     stats.finish()
@@ -727,9 +731,9 @@ def etw_child(a: dict, out: str) -> None:
     HT._write(out, st)
 
 
-def _stop(adv, ctypes, props, name: str = SESSION, kernel: bool = False) -> dict:
+def _stop(adv, ctypes, props, name: str = SESSION, kernel: bool = False, handle: int = 0) -> dict:
     pr = props(kernel=kernel)
-    rc = adv.ControlTraceW(0, name, ctypes.byref(pr), 1)
+    rc = adv.ControlTraceW(handle, None if handle else name, ctypes.byref(pr), 1)
     if rc:
         return {}
     return dict(events_lost=int(pr.p.EventsLost), buffers_lost=int(pr.p.RealTimeBuffersLost + pr.p.LogBuffersLost))

@@ -39,6 +39,7 @@ class OverlayWindow(QWidget):
         self.scale = 1.0
         self.opacity = 0.85
         self.styled = False
+        self.anchor = None  # (ширина, висота) -> (x, y) для вибраного кута екрана
 
     def apply_styles(self) -> None:
         """Стилі Windows поверх прапорців Qt: пропускати кліки, не активуватися, не бути в Alt+Tab."""
@@ -73,6 +74,8 @@ class OverlayWindow(QWidget):
         h = int(12 * self.scale) * 2 + fm_h * len(lines) + (int(46 * self.scale) if graph else 0)
         if (self.width(), self.height()) != (w, h):
             self.resize(w, h)
+            if self.anchor:  # 7.4: у нижніх кутах вікно росте вгору, а не з'їжджає за край екрана
+                self.move(*self.anchor(w, h))
         self.update()
 
     def paintEvent(self, _):
@@ -92,7 +95,10 @@ class OverlayWindow(QWidget):
             p.setFont(f)
             p.setPen(COLORS.get(kind, COLORS["dim"]))
             h = 19 * self.scale
-            p.drawText(QRectF(pad, y, r.width() - 2 * pad, h), int(Qt.AlignmentFlag.AlignVCenter), text)
+            box = QRectF(pad, y, r.width() - 2 * pad - (14 * self.scale if i == 0 and self.rec else 0), h)
+            # 7.4: оверлей фіксованої ширини — довгий рядок скорочуємо «…», а не обрізаємо посеред слова
+            text = p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(box.width()))
+            p.drawText(box, int(Qt.AlignmentFlag.AlignVCenter), text)
             y += h
         if self.rec:
             p.setBrush(QColor("#FF4D5E"))
@@ -140,6 +146,7 @@ class OverlayController(QObject):
         self.notify.connect(lambda text, kind: self.main.toast(text, kind))
         self.known = set()
         self.known_ts = 0.0
+        self.restarts = 0
 
     @property
     def cfg(self) -> dict:
@@ -203,14 +210,18 @@ class OverlayController(QObject):
             self.known, self.known_ts = OV.known_games(), time.time()
         fg = OV.foreground() if E.IS_WIN else (self.game or {})
         game = fg if fg and OV.is_game(fg, self.known, c) else {}
+        if self.rec is not None and self.stream and not self.stream.game_alive():
+            # 7.4: гру закрили — запис сесії зупиняємо й зберігаємо (PresentMon тепер не завершується разом із грою)
+            self.toggle_record()
         if not game:
             if self.game and (not fg or fg.get("pid") != self.game.get("pid")):
-                if self.rec and not (self.stream and self.stream.alive):
-                    self.toggle_record()
                 self.hide(keep_stream=bool(self.rec))
             return
         if game.get("pid") != self.game.get("pid"):
+            if self.rec is not None:  # 7.4: запущено іншу гру — спершу зберегти сесію першої, а не загубити її
+                self.toggle_record()
             self.switch(game)
+        self._revive()
         if time.time() >= self.next_sensor:
             self.next_sensor = time.time() + OV.SENSOR_S
             self.last_s = self.sensors.sample(1.0) if self.sensors else {}
@@ -253,15 +264,34 @@ class OverlayController(QObject):
             extra.update(pm_err=self.stream.error, source=self.stream.source,
                          waiting=time.time() - self.seen_since < OV.NO_FRAMES_S + 1)
         elif E.IS_WIN:
-            extra["pm_err"] = tr("ov.no_pm_short")
+            extra["pm_err"] = "nopm"
         lines = OV.overlay_lines(c.get("mode", "standard"), st, self.last_s, extra)
         graph = self.stream.series(160) if (self.stream and c.get("mode") == "extended") else []
         self.win.set_content(lines, graph, self.rec is not None)
         self.win.keep_on_top()
 
+    def _revive(self) -> None:
+        """7.4: PresentMon завершився посеред гри — запустити знову (не частіше ніж раз на 10 с, до 3 разів на гру);
+        запис сесії переходить у новий потік."""
+        s = self.stream
+        if not isinstance(s, OV.Stream) or s.alive or self.restarts >= 3 or time.time() - s.started < 10:
+            return
+        self.restarts += 1
+        try:
+            new = OV.Stream(s.pm, s.pid, s.exe)
+        except OSError as e:
+            LOG.write(tr("e.err", err=e))
+            return
+        with s.lock:
+            rec, s.recording = s.recording, None
+        new.recording = rec
+        s.stop()
+        self.stream = new
+
     def switch(self, game: dict) -> None:
         self.hide()
         self.game = game
+        self.restarts = 0
         self.seen_since = time.time()
         self.mode_before = ""
         self.gpu_name = ""
@@ -285,13 +315,17 @@ class OverlayController(QObject):
             self.win = OverlayWindow()
         self.win.scale = max(0.6, min(2.0, (c.get("size") or 100) / 100))
         self.win.opacity = max(0.2, min(1.0, (c.get("opacity") or 85) / 100))
-        self.win.set_content(OV.overlay_lines(c.get("mode", "standard"), {}, {}, {}), [], False)
         geo = self._screen_geo(game.get("monitor"))
         margin = int(14 * self.win.scale)
         corner = c.get("corner", "tl")
-        x = geo.left() + margin if corner in ("tl", "bl") else geo.right() - self.win.width() - margin
-        y = geo.top() + margin if corner in ("tl", "tr") else geo.bottom() - self.win.height() - margin
-        self.win.move(x, y)
+
+        def anchor(w, h):
+            x = geo.left() + margin if corner in ("tl", "bl") else geo.right() - w - margin
+            y = geo.top() + margin if corner in ("tl", "tr") else geo.bottom() - h - margin
+            return x, y
+        self.win.anchor = anchor
+        self.win.set_content(OV.overlay_lines(c.get("mode", "standard"), {}, {}, {}), [], False)
+        self.win.move(*anchor(self.win.width(), self.win.height()))
         self.win.show()
         self.win.apply_styles()
 

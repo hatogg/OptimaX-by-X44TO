@@ -642,16 +642,14 @@ STRINGS = {
                 "Если это важно, отключите оверлей в этой игре.",
                 "{game}: after the overlay appeared the game moved from Independent Flip to Composed, adding a little "
                 "latency. If that matters, turn the overlay off for this game."),
-    "ov.no_pm": ("Для FPS в оверлеї потрібен PresentMon — Hardware Center → FPS-оверлей.",
-                 "Для FPS в оверлее нужен PresentMon — Hardware Center → FPS-оверлей.",
-                 "The overlay needs PresentMon for FPS — Hardware Center → FPS overlay."),
+    "ov.no_pm": ("Для FPS в оверлеї потрібен PresentMon — Hardware Center → Ігри → FPS-оверлей.",
+                 "Для FPS в оверлее нужен PresentMon — Hardware Center → Игры → FPS-оверлей.",
+                 "The overlay needs PresentMon for FPS — Hardware Center → Gaming → FPS overlay."),
     # 7.4: чому FPS немає
-    "ov.err_admin": ("FPS: PresentMon потребує прав адміністратора — запустіть OptimaX від імені адміністратора",
-                     "FPS: PresentMon нужны права администратора — запустите OptimaX от имени администратора",
-                     "FPS: PresentMon needs admin rights — run OptimaX as administrator"),
-    "ov.err_pm": ("FPS: PresentMon — {err}", "FPS: PresentMon — {err}", "FPS: PresentMon — {err}"),
-    "ov.no_pm_short": ("немає PresentMon (Hardware Center → FPS-оверлей)", "нет PresentMon (Hardware Center → "
-                       "FPS-оверлей)", "no PresentMon (Hardware Center → FPS overlay)"),
+    "ov.err_admin": ("FPS: потрібні права адміністратора", "FPS: нужны права администратора",
+                     "FPS: needs admin rights"),
+    "ov.err_pm": ("FPS: {err}", "FPS: {err}", "FPS: {err}"),
+    "ov.no_pm_short": ("FPS: немає PresentMon", "FPS: нет PresentMon", "FPS: no PresentMon"),
     "ov.waiting": ("чекаю на кадри гри…", "жду кадры игры…", "waiting for the game's frames…"),
     "ov.source": ("кадри: {exe}", "кадры: {exe}", "frames: {exe}"),
     "ov.rec_on": ("Запис сесії почато", "Запись сессии начата", "Session recording started"),

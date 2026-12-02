@@ -225,6 +225,8 @@ mod imp {
     const ERROR_ALREADY_EXISTS: u32 = 183;
     const ERROR_ACCESS_DENIED: u32 = 5;
     const ERROR_NO_SYSTEM_RESOURCES: u32 = 1450;
+    const ERROR_INVALID_PARAMETER: u32 = 87;
+    const ERROR_NOT_SUPPORTED: u32 = 50;
     const FLAGS: u32 = 0x4 | 0x20 | 0x40; // IMAGE_LOAD | DPC | INTERRUPT
     const INVALID_TRACE: u64 = u64::MAX;
 
@@ -272,6 +274,18 @@ mod imp {
         let n = wide(name);
         // SAFETY: структура з місцем під назву сесії, як вимагає ControlTraceW
         let rc = unsafe { ControlTraceW(0, n.as_ptr(), &mut *pr, 1) };
+        if rc != 0 {
+            return None;
+        }
+        Some((pr.p.events_lost, pr.p.real_time_buffers_lost.saturating_add(pr.p.log_buffers_lost)))
+    }
+
+    /// 7.4: зупинити сесію за її дескриптором — лише нашу: якщо «NT Kernel Logger» уже зупинили й запустила інша
+    /// програма (LatencyMon, WPR), у неї інший дескриптор, і Windows відмовить, а не зупинить чужу сесію.
+    fn stop_handle(handle: u64, kernel: bool) -> Option<(u32, u32)> {
+        let mut pr = props(KERNEL_SESSION, if kernel { KERNEL_GUID } else { Guid::default() }, kernel, false);
+        // SAFETY: структура з місцем під назву сесії; назву не передаємо — сесію визначає дескриптор
+        let rc = unsafe { ControlTraceW(handle, std::ptr::null(), &mut *pr, 1) };
         if rc != 0 {
             return None;
         }
@@ -422,8 +436,10 @@ mod imp {
             // SAFETY: як вище
             rc = unsafe { StartTraceW(&mut handle, n.as_ptr(), &mut *props(sess, guid, false, o.irq)) };
         }
-        if rc != 0 && rc != ERROR_ACCESS_DENIED && rc != ERROR_ALREADY_EXISTS {
-            // стара збірка Windows без системних сесій — класичний журнал ядра (якщо він не зайнятий іншою програмою)
+        if rc == ERROR_INVALID_PARAMETER || rc == ERROR_NOT_SUPPORTED {
+            // стара збірка Windows без системних сесій — класичний журнал ядра (якщо він не зайнятий іншою програмою).
+            // 7.4: лише тоді; «усі місця для сесій зайняті» (1450) та інші відмови — «зайнято», а не єдиний на всю
+            // систему журнал ядра, який після аварійного завершення лишився б увімкненим до перезавантаження
             name = KERNEL_SESSION;
             kernel = true;
             let kn = wide(KERNEL_SESSION);
@@ -440,6 +456,13 @@ mod imp {
             write_error(out, &err, Some(rc));
             return;
         }
+        // 7.4: зупинка саме нашої сесії — за дескриптором для журналу ядра, за власною назвою для системної
+        let end = move || if kernel { stop_handle(handle, true) } else { stop(name, false) };
+        // panic = "abort" не викликає Drop, але гачок паніки спрацьовує: сесія не лишається до перезавантаження
+        std::panic::set_hook(Box::new(move |info| {
+            eprintln!("{info}");
+            let _ = end();
+        }));
         let mut lname = wide(name);
         // SAFETY: нульова структура — дійсний початковий стан для OpenTraceW (як ctypes LOGFILE())
         let mut lf: EventTraceLogfileW = unsafe { std::mem::zeroed() };
@@ -450,7 +473,7 @@ mod imp {
         let th = unsafe { OpenTraceW(&mut lf) };
         if th == INVALID_TRACE {
             let code = std::io::Error::last_os_error().raw_os_error().unwrap_or(0); // до stop(): він змінить код
-            stop(name, kernel);
+            end();
             write_error(out, &format!("open:{code}"), None);
             return;
         }
@@ -463,7 +486,7 @@ mod imp {
         }) {
             Ok(w) => w,
             Err(e) => {
-                stop(name, kernel);
+                end();
                 // SAFETY: дескриптор з OpenTraceW
                 unsafe {
                     CloseTrace(th);
@@ -491,9 +514,9 @@ mod imp {
             }
             snapshot(out, "running", el, o.seconds, 3, &[]);
         }
-        // «NT Kernel Logger» один на систему: якщо наша сесія вже закінчилась сама (хтось її зупинив), ім'я могла
-        // зайняти інша програма — тоді не зупиняємо
-        let lost = if kernel && state == "error" { None } else { stop(name, kernel) };
+        // «NT Kernel Logger» один на систему: якщо нашу сесію вже хтось зупинив і ім'я зайняла інша програма, її
+        // дескриптор інший — stop_handle її не зачепить (7.4: раніше в стані «error» не зупиняли зовсім)
+        let lost = end();
         let t0 = Instant::now();
         while !worker.is_finished() && t0.elapsed() < Duration::from_secs(10) {
             std::thread::sleep(Duration::from_millis(20));

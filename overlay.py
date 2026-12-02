@@ -71,7 +71,9 @@ def window_stats(frames, now: float = None) -> dict:
     w1 = s[:max(1, len(s) // 100)]
     w01 = s[:max(1, len(s) // 1000)]
     span = sum(ms_all) / 1000
-    return dict(fps=round(len(last) if last else 1000 / ms_all[-1], 0), avg=round(len(ms_all) / span, 1) if span else 0.0,
+    # 7.4: за останню секунду кадрів немає (гра зависла, екран завантаження, PresentMon зупинився) — 0, а не
+    # «застигле» число з останнього кадру
+    return dict(fps=float(len(last)), avg=round(len(ms_all) / span, 1) if span else 0.0,
                 low1=round(1000 / (sum(w1) / len(w1)), 1), low01=round(1000 / (sum(w01) / len(w01)), 1),
                 ft=round(ms_all[-1], 2))
 
@@ -122,7 +124,7 @@ PICK_EVERY_S = 0.5
 NO_FRAMES_S = 3.0  # стільки без кадрів від вікна гри — шукаємо, хто насправді малює
 
 
-def pick_source(groups: dict, pid: int, exe: str, now: float) -> tuple:
+def pick_source(groups: dict, pid: int, exe: str, now: float, related=None) -> tuple:
     """7.4: чиї кадри показувати. groups — {(pid, ім'я, ланцюжок): deque[(t, мс)]}.
     1) процес вікна гри (найактивніший його ланцюжок показу); 2) процес із тим самим ім'ям exe (гра перезапустила
     себе, другий процес рендеру); 3) найактивніший процес за останні секунди, крім системних і програм зі списку
@@ -134,7 +136,9 @@ def pick_source(groups: dict, pid: int, exe: str, now: float) -> tuple:
         keys = [k for k in groups if test(k) and live(k)]
         if keys:
             return max(keys, key=live)
-    keys = [k for k in groups if k[1] not in IGNORE_SOURCES and live(k) >= 10]
+    # 7.4: лише «рідні» процеси гри (related: з її теки) — інакше над грою, що на мить перестала малювати,
+    # з'являлися кадри Spotify, WebView чи шпалер
+    keys = [k for k in groups if k[1] not in IGNORE_SOURCES and live(k) >= 10 and (related is None or related(k[0]))]
     return max(keys, key=live) if keys else None
 
 
@@ -143,8 +147,18 @@ class Stream:
     вікно гри часто належить одному процесу, а кадри — іншому (лаунчер, окремий процес рендеру), і тоді
     --process_id давав порожнє «— FPS». Помилку PresentMon (немає прав, сесія не стартувала) видно в self.error."""
 
+    _n = 0
+
     def __init__(self, pm: str, pid: int, exe: str = ""):
-        self.pid, self.exe = pid, (exe or "").lower()
+        self.pid, self.exe, self.pm = pid, (exe or "").lower(), pm
+        # 7.4: своя назва ETW-сесії для кожного потоку — закриття сесії старого потоку у фоні не зачепить нового
+        Stream._n += 1
+        self.session = f"OptimaXOverlay{os.getpid() % 100000}_{Stream._n}"
+        self.game_dir = ""
+        if E.IS_WIN:
+            path = E.process_path(pid) or ""
+            self.game_dir = os.path.dirname(path).lower() if path else ""
+        self._paths: dict = {}
         self.groups: dict = {}
         self.key = None
         self.frames = collections.deque()
@@ -156,7 +170,7 @@ class Stream:
         self.started = time.time()
         self.proc = subprocess.Popen(
             [pm, "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name",
-             "OptimaXOverlay"],
+             self.session],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=E.CREATE_NO_WINDOW if E.IS_WIN else 0)
         self.thread = threading.Thread(target=self._read, name="OptimaX overlay frames", daemon=True)
         self.thread.start()
@@ -207,11 +221,25 @@ class Stream:
         own = any(k[0] == self.pid and v and now - v[-1][0] <= 2.0 for k, v in self.groups.items())
         if not own and now - self.started < NO_FRAMES_S:
             return  # перші секунди чекаємо саме гру — не хапаємо кадри сторонньої програми
-        key = pick_source(self.groups, self.pid, self.exe, now)
+        key = pick_source(self.groups, self.pid, self.exe, now, self._related if self.game_dir else None)
         if key is not None and key != self.key:
             self.key = key
             self.frames = self.groups[key]
             self.mode = ""
+
+    def _related(self, pid: int) -> bool:
+        """Процес із теки гри (чи її підтеки): лаунчер тримає вікно, а малює дочірній процес рендеру."""
+        if pid not in self._paths:
+            path = (E.process_path(pid) or "").lower()
+            self._paths[pid] = bool(path) and (os.path.dirname(path) + os.sep).startswith(self.game_dir + os.sep)
+        return self._paths[pid]
+
+    def game_alive(self) -> bool:
+        """7.4: чи гра ще працює (PresentMon тепер не завершується разом із грою — стежить за всіма процесами)."""
+        if not E.IS_WIN:
+            return True
+        path = E.process_path(self.pid)
+        return bool(path) and (not self.exe or os.path.basename(path).lower() == self.exe)
 
     @property
     def source(self) -> str:
@@ -221,9 +249,8 @@ class Stream:
 
     @property
     def error(self) -> str:
-        """Чому кадрів немає: PresentMon завершився (з його повідомленням) або не має прав. "" — усе гаразд."""
-        if self.frames:
-            return ""
+        """Чому кадрів немає: PresentMon завершився (з його повідомленням) або не має прав. "" — усе гаразд.
+        7.4: PresentMon завершився — це помилка, навіть якщо в черзі ще лишилися старі кадри."""
         rc = self.proc.poll()
         if rc is not None:
             msg = next((x for x in self.err_lines if "error" in x.lower()), None) or \
@@ -231,16 +258,27 @@ class Stream:
             if "access" in msg.lower() or "denied" in msg.lower() or not E.is_admin():
                 return "admin"
             return msg
+        if self.frames:
+            return ""
         if not E.is_admin() and time.time() - self.started > NO_FRAMES_S:
             return "admin"
         return ""
 
+    def _trim(self, now: float) -> None:
+        # 7.4: черга кадрів чиститься лише з новими кадрами того самого процесу — без них старі кадри лишались
+        # і оверлей показував «застиглий» FPS
+        while self.frames and now - self.frames[0][0] > WINDOW_S:
+            self.frames.popleft()
+
     def stats(self) -> dict:
+        now = time.time()
         with self.lock:
-            return window_stats(self.frames, time.time())
+            self._trim(now)
+            return window_stats(self.frames, now)
 
     def series(self, n: int = 240) -> list:
         with self.lock:
+            self._trim(time.time())
             return [ms for _t, ms in list(self.frames)[-n:]]
 
     @property
@@ -256,6 +294,11 @@ class Stream:
                 self.proc.kill()
             except Exception:
                 pass
+        # 7.4: TerminateProcess зупиняє лише PresentMon, а його ETW-сесія реального часу лишається в системі до
+        # перезавантаження — закриваємо її тим самим PresentMon, у фоні (як fpstest)
+        import fpstest as FT
+        threading.Thread(target=FT._end_session, args=(self.pm, self.session), name="OptimaX overlay ETW",
+                         daemon=True).start()
 
 
 class DemoStream:
@@ -296,6 +339,9 @@ class DemoStream:
         return [ms for _t, ms in list(self.frames)[-n:]]
 
     alive = True
+
+    def game_alive(self) -> bool:
+        return True
 
     def stop(self) -> None:
         pass
@@ -385,9 +431,10 @@ def overlay_lines(mode: str, st: dict, s: dict, extra: dict) -> list:
         return "—" if v is None else fmt.format(v)
     fps = st.get("fps")
     out = [(f"{n(fps)} FPS", "main")]
-    if fps is None and extra.get("pm_err"):  # 7.4: чому FPS немає — замість мовчазного «—»
+    if extra.get("pm_err"):  # 7.4: чому FPS немає (чи чому він більше не оновлюється) — замість мовчазного «—»
         err = extra["pm_err"]
-        out.append((tr("ov.err_admin") if err == "admin" else tr("ov.err_pm", err=err[:60]), "warn"))
+        out.append((tr("ov.err_admin") if err == "admin" else tr("ov.no_pm_short") if err == "nopm"
+                    else tr("ov.err_pm", err=err[:60]), "warn"))
     elif fps is None and extra.get("waiting"):
         out.append((tr("ov.waiting"), "dim"))
     if extra.get("source"):

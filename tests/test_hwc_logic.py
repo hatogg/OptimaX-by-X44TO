@@ -202,7 +202,12 @@ def test_overlay_picks_the_process_that_draws():
 
 def test_overlay_explains_missing_fps():
     lines = OV.overlay_lines("minimal", {}, {}, {"pm_err": "admin"})
-    assert lines[0][0].startswith("—") and lines[1][1] == "warn" and "PresentMon" in lines[1][0]
+    assert lines[0][0].startswith("—") and lines[1][1] == "warn" and "admin" in lines[1][0].lower()
+    lines = OV.overlay_lines("minimal", {}, {}, {"pm_err": "nopm"})  # 7.4: без «PresentMon — немає PresentMon»
+    assert lines[1][0].count("PresentMon") == 1
+    # 7.4: PresentMon помер, а в черзі ще старі кадри — помилку видно, і FPS не «застигає»
+    lines = OV.overlay_lines("minimal", {"fps": 0.0}, {}, {"pm_err": "exit 1"})
+    assert lines[1][1] == "warn" and "exit 1" in lines[1][0]
     lines = OV.overlay_lines("minimal", {}, {}, {"pm_err": "Error: failed to start trace session"})
     assert "failed to start" in lines[1][0]
     lines = OV.overlay_lines("minimal", {"fps": 144}, {}, {"source": "game-win64.exe"})
@@ -312,3 +317,21 @@ def test_overlay_stream_end_to_end(tmp_path):
         assert "failed to start trace session" in b.error or b.error == "admin"
     finally:
         OV.NO_FRAMES_S = old
+
+
+def test_overlay_fps_does_not_freeze():
+    """7.4: гра перестала малювати (завантаження, PresentMon зупинився) — FPS за останню секунду 0, а не число
+    з останнього кадру."""
+    frames = [(100.0 + i * 0.01, 10.0) for i in range(100)]
+    assert OV.window_stats(frames, 101.0)["fps"] == 100
+    assert OV.window_stats(frames, 105.0)["fps"] == 0
+
+
+def test_overlay_third_source_only_from_game_folder():
+    """7.4: крок 3 (вікно гри не малює) — лише процеси з теки гри, не Spotify / WebView / шпалери."""
+    import collections
+    now = 1000.0
+    q = lambda n: collections.deque((now - i * 0.01, 10.0) for i in range(n))  # noqa: E731
+    g = {(10, "launcher.exe", "0x1"): q(0), (20, "spotify.exe", "0x2"): q(300), (21, "render.exe", "0x3"): q(100)}
+    assert OV.pick_source(g, 10, "launcher.exe", now, related=lambda pid: pid == 21) == (21, "render.exe", "0x3")
+    assert OV.pick_source(g, 10, "launcher.exe", now, related=lambda pid: False) is None
