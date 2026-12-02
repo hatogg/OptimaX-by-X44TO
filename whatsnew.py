@@ -10,10 +10,10 @@ import features as F
 # версія -> ключі рядків (lang_life.py); у вікні — у такому порядку
 NOTES = {
     # 7.3.0 — миші й клавіатури, Rust, оверлей, «що реально дало», winget + виправлення 7.2.2
-    # 7.4.0-beta.1 — відзивчивість: балансувальник завжди, ядро для миші, час завантаження, DPC/ISR на Rust
+    # 7.4.0 (бета 7.4.0-beta.1 — того ж дня): балансувальник, ядро для миші, час завантаження, DPC/ISR на Rust
     # 7.3.0 окремо не випускалася: її новини теж тут, інакше з 7.2.1 їх не побачив би ніхто
-    "7.4.0-beta.1": ["wn.740b.mice3", "wn.740b.prio", "wn.740b.balance", "wn.730.irq", "wn.740b.usb", "wn.740b.boot",
-                     "wn.740b.amd", "wn.740b.overlay", "wn.740.keys", "wn.730.real", "wn.740b.license"],
+    "7.4.0": ["wn.740b.mice3", "wn.740b.prio", "wn.740b.balance", "wn.730.irq", "wn.740b.usb", "wn.740b.boot",
+              "wn.740b.amd", "wn.740b.overlay", "wn.740.keys", "wn.730.real", "wn.740b.license"],
     "7.3.0": ["wn.740.mice", "wn.740.mouse_set", "wn.740.keys", "wn.730.irq", "wn.740.rust", "wn.730.real",
               "wn.730.profile", "wn.722.legion", "wn.722.cfg"],
     # 7.2.1 — портативні консолі (ROG Ally та інші) і повернення з простого вигляду
