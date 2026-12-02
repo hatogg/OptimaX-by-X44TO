@@ -82,6 +82,19 @@ STRINGS = {
                     "Замер DPC/ISR теперь на Rust — обрабатывает события в ~12 раз быстрее, поэтому меньше влияет на "
                     "систему.",
                     "DPC/ISR measurement now runs in Rust — ~12× faster per event, so it disturbs the system less."),
+    # ── «Що нового» 7.4.1 ──
+    "wn.741.irq": ("Переривання (Hardware Center → «Перевірка збірки» → MSI Mode): відеокарті й USB-контролеру миші "
+                   "тепер радяться різні ядра одразу; ядро 0 і енергоощадні E-ядра більше не пропонуються й не "
+                   "ставляться; на процесорах із менш ніж 4 продуктивними ядрами лишається «Авто». Якщо прив'язане "
+                   "ядро зникло (вимкнули ядра чи SMT у BIOS), OptimaX попередить.",
+                   "Прерывания (Hardware Center → «Проверка сборки» → MSI Mode): видеокарте и USB-контроллеру мыши "
+                   "теперь советуются разные ядра сразу; ядро 0 и энергоэффективные E-ядра больше не предлагаются и "
+                   "не ставятся; на процессорах с менее чем 4 производительными ядрами остаётся «Авто». Если "
+                   "привязанное ядро пропало (выключили ядра или SMT в BIOS), OptimaX предупредит.",
+                   "Interrupts (Hardware Center → Build check → MSI Mode): the GPU and the mouse's USB controller now "
+                   "get different recommended cores right away; core 0 and efficiency E-cores are no longer offered "
+                   "or set; CPUs with fewer than 4 performance cores keep Auto. If a bound core disappears (cores or "
+                   "SMT disabled in BIOS), OptimaX warns you."),
     # ── «Що нового» 7.4.0 (разом із 7.3.0, яка окремо не випускалася) ──
     "wn.740b.mice3": ("«Миша» — окремий пункт меню: миші Logitech, Razer, ASUS ROG / TUF і ATK / VXE — DPI і частота "
                       "опитування прямо в OptimaX, через журнал із «Повернути як було». Інші бренди — кнопка "

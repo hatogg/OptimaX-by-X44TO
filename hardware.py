@@ -1198,23 +1198,89 @@ def _cores() -> list:
     return cores
 
 
+IRQ_MIN_CORES = 4  # 7.4.1: менше фізичних P-ядер — прив'язку не радимо й не ставимо (ядро під 100 % — вузьке місце)
+
+
 def irq_cpus() -> list:
-    """Фізичні ядра, до яких можна прив'язати переривання: [{cpu, core, kind}].
-    cpu — перший логічний процесор ядра (без другого потоку SMT); kind — 'P', 'E' або '' (не гібрид)."""
+    """Фізичні ядра, до яких можна прив'язати переривання: [{cpu, core, kind, mask, ok}].
+    cpu — перший логічний процесор ядра (без другого потоку SMT); kind — 'P', 'E' або '' (не гібрид);
+    ok — 7.4.1: ядро годиться для переривань: не ядро 0 (воно й так обслуговує більшість переривань і служб
+    Windows; обидва його потоки SMT) і не енергоощадне E-ядро."""
     try:
         cores = sorted((c for c in _cores() if c[1]), key=lambda c: c[1] & -c[1])
     except (OSError, ValueError, AttributeError):
         return []
     hybrid = len({e for e, _ in cores}) > 1
     top = max((e for e, _ in cores), default=0)
-    return [dict(cpu=(m & -m).bit_length() - 1, core=i, kind=("P" if e == top else "E") if hybrid else "", mask=m)
-            for i, (e, m) in enumerate(cores)]
+    out = []
+    for i, (e, m) in enumerate(cores):
+        kind = ("P" if e == top else "E") if hybrid else ""
+        out.append(dict(cpu=(m & -m).bit_length() - 1, core=i, kind=kind, mask=m, ok=kind != "E" and not m & 1))
+    return out
 
 
-def irq_recommended(cpus: list):
-    """Друге продуктивне ядро: ядро 0 і так обслуговує більшість переривань і служб Windows."""
-    good = [c for c in cpus if c["kind"] != "E"]
-    return good[1]["cpu"] if len(good) >= 2 else None
+def irq_guard(cpus: list):
+    """7.4.1: чому прив'язку не радимо зовсім (None — можна): мало фізичних продуктивних ядер."""
+    perf = [c for c in cpus if c.get("kind") != "E"]
+    return None if len(perf) >= IRQ_MIN_CORES else "few"
+
+
+def _irq_ok(c: dict) -> bool:
+    return c.get("ok", c.get("kind") != "E" and not int(c.get("mask", 1 << int(c.get("cpu", 0)))) & 1)
+
+
+def irq_recommended(cpus: list, full: list = None):
+    """Перше дозволене ядро (не ядро 0, не E-ядро) зі списку cpus; full — усі ядра процесора для запобіжника
+    (cpus може бути вже без зайнятих іншими пристроями)."""
+    if irq_guard(full if full is not None else cpus):
+        return None
+    good = [c for c in cpus if _irq_ok(c)]
+    return good[0]["cpu"] if good else None
+
+
+def irq_plan(devs: list, cpus: list) -> dict:
+    """7.4.1: рекомендовані ядра для всіх пристроїв разом — різні: відеокарта, потім USB-контролер миші, потім
+    решта. Пристрій, уже прив'язаний до одного дозволеного ядра, лишається на ньому. -> {id пристрою: cpu | None}"""
+    if irq_guard(cpus):
+        return {d["id"]: None for d in devs}
+    okc = [c["cpu"] for c in cpus if _irq_ok(c)]
+    order = sorted(devs, key=lambda d: (d.get("cls") != "Display", not d.get("mouse"), d.get("cls") != "USB"))
+    plan, taken = {}, set()
+    for d in order:
+        cur = d.get("irq") or []
+        if len(cur) == 1 and cur[0] in okc and cur[0] not in taken:
+            plan[d["id"]] = cur[0]
+            taken.add(cur[0])
+    taken |= {c for d in devs for c in (d.get("irq") or [])}
+    for d in order:
+        if d["id"] in plan:
+            continue
+        free = next((c for c in okc if c not in taken), None)
+        plan[d["id"]] = free
+        if free is not None:
+            taken.add(free)
+    return plan
+
+
+def irq_stale() -> list:
+    """7.4.1: прив'язки з журналу, що вказують на логічні процесори, яких зараз немає (у BIOS вимкнули ядра чи SMT).
+    -> [id пристрою]"""
+    try:
+        have = 0
+        for _e, m in _cores():
+            have |= m
+    except (OSError, ValueError, AttributeError):
+        return []
+    if not have:
+        return []
+    out = []
+    for tid in E.JOURNAL.newest_first():
+        if not tid.startswith("irq:"):
+            continue
+        cpus = irq_state(tid[4:]) or []
+        if any(not have >> c & 1 for c in cpus):
+            out.append(tid[4:])
+    return out
 
 
 def _hist_pct(hist: list, q: float) -> float:
@@ -1251,7 +1317,7 @@ def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int
     out["lost_pct"] = round(100.0 * lost / max(1, lost + events), 3) if lost else 0.0
     rank = []
     for c in cpus:
-        if c["kind"] == "E":
+        if not _irq_ok(c):  # 7.4.1: ні E-ядра, ні ядро 0 — навіть якщо в цьому замірі воно було тихим
             continue
         rows = [by_cpu[i] for i in range(64) if c["mask"] >> i & 1 and i in by_cpu]
         if any(isinstance(r.get("series"), list) for r in rows):
@@ -1340,6 +1406,14 @@ def irq_auto_tweak(dev: dict) -> E.Tweak:
 @E._serial  # відкат старої прив'язки й запис нової — одна зміна
 def set_irq(dev: dict, cpu, log) -> dict:
     """Прив'язати переривання пристрою до логічного процесора cpu; None — повернути як було (через журнал)."""
+    if cpu is not None:
+        cpus = irq_cpus()
+        allowed = {c["cpu"] for c in cpus if _irq_ok(c)}
+        if irq_guard(cpus) or int(cpu) not in allowed:
+            # 7.4.1: ядро 0, E-ядро чи процесор із менш ніж 4 продуктивними ядрами — не прив'язуємо
+            from i18n import tr
+            log(tr("irq.refused", cpu=cpu))
+            return {"ok": 0, "fail": 1}
     tid = "irq:" + dev["id"]
     undone = E.JOURNAL.has(tid)
     if undone:

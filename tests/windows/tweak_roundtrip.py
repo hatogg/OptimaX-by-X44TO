@@ -529,6 +529,19 @@ def build_report(ok=None) -> dict:
             "excluded": STATE["skipped"]}
 
 
+def irq_probe_tweak():
+    """7.4.1: прив'язка переривань (Interrupt Affinity Policy) — каталог її не містить (значення під конкретний
+    пристрій), тож перевіряємо окремо: на першому PCI-пристрої цієї машини, до існуючого логічного процесора.
+    Значення діє лише після перезавантаження — тут перевіряється запис у реєстр і повний відкат через журнал."""
+    classes = ("Display", "USB", "Net", "MEDIA", "SCSIAdapter", "HDC", "System")
+    devs = [d for d in E.pnp_devices(classes) if str(d.get("id", "")).upper().startswith("PCI\\")]
+    if not devs:
+        return None
+    dev = devs[0]
+    cpu = 1 if (os.cpu_count() or 1) > 1 else 0
+    return H.irq_tweak(dict(dev, name=dev.get("name") or dev["id"]), cpu)
+
+
 def main() -> int:
     t_start = STATE["t0"] = time.time()
     threading.Thread(target=_watchdog, daemon=True).start()
@@ -551,6 +564,21 @@ def main() -> int:
               (f" — {r['problems'][0][:150]}" if r["problems"] else ""), flush=True)
         if r.get("apply_s", 0) > 120 and os.environ.get("GITHUB_ACTIONS"):
             print(f"::warning title=slow tweak {t.id}::applying took {r['apply_s']:.0f} s", flush=True)
+    only = {x.strip() for x in ARGS.only.split(",") if x.strip()}
+    if (not only or "irq" in only) and not over():
+        step("interrupt affinity")
+        try:
+            t = irq_probe_tweak()
+        except Exception:  # noqa: BLE001 — сам пошук пристрою не має зупиняти звіт
+            problems.append("irq: device lookup raised: " + traceback.format_exc()[-600:])
+            t = None
+        if t is None:
+            print("interrupt affinity: no PCI device on this machine — not checked", flush=True)
+        else:
+            r = roundtrip(t, hw)
+            results.append(r)
+            print(f"[irq] {r['status']:7} {t.id}" + (f" — {r['problems'][0][:150]}" if r["problems"] else ""),
+                  flush=True)
     batches = STATE["batches"]
     if not ARGS.no_batch:
         ok_ids = {r["id"] for r in results if r["status"] == "pass"}

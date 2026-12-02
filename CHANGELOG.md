@@ -2,6 +2,46 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.4.1] — 2026-12-02
+
+Прив'язка переривань до ядра (Hardware Center → «Перевірка збірки» → MSI Mode) — за топологією процесора.
+
+### Виправлено
+
+- **Відеокарті й миші радилось те саме ядро.** «Рекомендовано» рахувалося для кожного пристрою окремо: доки нічого не
+  прив'язано, і відеокарта, і USB-контролер миші бачили «CPU 2 · рекомендовано», хоча сенс 7.4 — розвести їх. Тепер
+  рекомендації роздаються разом і різні: відеокарті — перше дозволене ядро, миші — наступне; уже прив'язаний пристрій
+  лишається на своєму.
+
+### Змінено
+
+- **Ядро 0 і E-ядра — ніколи.** Ядро 0 (обидва його потоки SMT) і так обслуговує більшість переривань і служб
+  Windows, енергоощадні E-ядра (Intel 12-го покоління й новіші) повільніші: у списку їх більше немає, «Підібрати за
+  DPC/ISR» їх не пропонує (раніше ядро 0 могло виграти, якщо в замірі було тихим), а запис прив'язки до них
+  відмовляє — навіть якщо його попросити напряму. Ядра визначаються за GetLogicalProcessorInformationEx
+  (RelationProcessorCore, EfficiencyClass), як і раніше.
+- **Запобіжник для малих процесорів.** Менше 4 фізичних продуктивних ядер — прив'язку не радимо й не ставимо, лише
+  «Авто»: окреме ядро під повним навантаженням стає вузьким місцем.
+- **Прив'язка до процесора, якого вже немає** (у BIOS вимкнули ядра чи SMT) — позначка в рядку пристрою й
+  попередження під час запуску з тим, куди піти, щоб повернути «Авто».
+- CI на справжній Windows тепер перевіряє й прив'язку переривань: запис → перевірка → відкат через журнал на PCI-
+  пристрої машини CI.
+- `MSISupported` разом із прив'язкою свідомо не вмикається: прив'язка працює й без MSI, а примусовий MSI підходить не
+  кожному пристрою — це окремий перемикач, як і раніше.
+
+<details>
+<summary>English</summary>
+
+**Fixed:** the GPU and the mouse's USB controller were both recommended the same core until one of them was bound;
+recommendations are now planned together and differ (GPU first, then the mouse).
+
+**Changed:** core 0 and efficiency E-cores are never offered, picked by the DPC/ISR measurement or written, even on a
+direct request; CPUs with fewer than 4 performance cores keep Auto; a binding to a CPU that no longer exists is
+flagged in the device row and at startup; Windows CI now round-trips the interrupt affinity policy on a PCI device.
+MSISupported is deliberately not forced together with the binding.
+
+</details>
+
 ## [7.4.0] — 2026-12-02
 
 Стабільна версія — той самий код, що й бета 7.4.0-beta.1 (вийшла вранці того ж дня, без звітів про помилки), тепер

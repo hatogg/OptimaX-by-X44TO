@@ -74,7 +74,8 @@ def test_irq_old_cpu_has_no_recommendation():
              "c=H.irq_cpus()\none=H.irq_recommended([{'cpu': 0, 'core': 0, 'kind': ''}])\n"
              "print('RESULT '+json.dumps([c, H.irq_recommended(c), one]))", demo="old")
     cpus, rec, one = r
-    assert [c["cpu"] for c in cpus] == [0, 1] and all(c["kind"] == "" for c in cpus) and rec == 1
+    assert [c["cpu"] for c in cpus] == [0, 1] and all(c["kind"] == "" for c in cpus)
+    assert rec is None, "7.4.1: менше 4 фізичних ядер — прив'язку не радимо"
     assert one is None, "одне ядро — нема куди переносити"
 
 
@@ -99,8 +100,9 @@ rows = {d["cls"]: PT.MsiRow(d, pg) for d in devs}
 cb = rows["Display"].irq
 R = {"gpu": cb is not None, "net": rows["Net"].irq is None, "n": cb.count(), "first": cb.itemData(0),
      "rec": [cb.itemText(i) for i in range(cb.count()) if cb.itemData(i) == 2][0]}
-cb.activated.emit(2)
+cb.activated.emit(1)
 R["calls"] = calls
+R["items"] = [cb.itemData(i) for i in range(cb.count())]
 d = dict(devs[0], irq=[1, 3])
 R["custom"] = PT.MsiRow(d, pg).irq.currentData()
 print("RESULT " + json.dumps(R, ensure_ascii=False))
@@ -112,8 +114,10 @@ def test_irq_row_ui():
         skip("PyQt6 не встановлено")
     r = _run(UI)
     assert r["gpu"] and r["net"], "лише відеокарта: мережі з RSS одне ядро шкодить"
-    assert r["n"] == 17 and r["first"] is None and "рекомендовано" in r["rec"]
-    assert r["calls"] == [2], "пункт 2: Авто, CPU 0, CPU 2"
+    # 7.4.1: лише P-ядра без ядра 0 (демо i7-13700K: 8 P-ядер → 7 у списку) — ні ядра 0, ні E-ядер
+    assert r["n"] == 8 and r["first"] is None and "рекомендовано" in r["rec"]
+    assert r["items"] == [None, 2, 4, 6, 8, 10, 12, 14]
+    assert r["calls"] == [2], "пункт 1: Авто, CPU 2"
     assert r["custom"] == "keep"
 
 
@@ -148,13 +152,13 @@ s.finish()
 cores = {c["cpu"]: c for c in s.cores(DM())}
 running = LT.demo_state("latency_etw", 5, 30, False)["cores"]
 # нічия: два ядра з однаковою часткою, у другого — коротші найдовші виклики
-two = [dict(cpu=0, core=0, kind="", mask=1), dict(cpu=1, core=1, kind="", mask=2)]
+two = [dict(cpu=2, core=1, kind="", mask=4), dict(cpu=4, core=2, kind="", mask=16)]
 fb = LT.fine_bucket
-tie = H.irq_rank(two, [dict(cpu=0, busy=100.0, series=[10.0] * 10, hist=[[fb(5), 99], [fb(400), 1]], max=400, n=100),
-                       dict(cpu=1, busy=100.0, series=[11.0, 9.0] * 5, hist=[[fb(5), 99], [fb(30), 1]], max=30,
+tie = H.irq_rank(two, [dict(cpu=2, busy=100.0, series=[10.0] * 10, hist=[[fb(5), 99], [fb(400), 1]], max=400, n=100),
+                       dict(cpu=4, busy=100.0, series=[11.0, 9.0] * 5, hist=[[fb(5), 99], [fb(30), 1]], max=30,
                             n=100)], 10)
-sure = H.irq_rank(two, [dict(cpu=0, busy=1000.0, series=[100.0] * 10, hist=[], max=9, n=1),
-                        dict(cpu=1, busy=10.0, series=[1.0] * 10, hist=[], max=9, n=1)], 10, lost=5, events=995)
+sure = H.irq_rank(two, [dict(cpu=2, busy=1000.0, series=[100.0] * 10, hist=[], max=9, n=1),
+                        dict(cpu=4, busy=10.0, series=[1.0] * 10, hist=[], max=9, n=1)], 10, lost=5, events=995)
 print("RESULT " + json.dumps({"res": res, "cores": cores, "running": running, "tie": tie, "sure": sure,
                               "e": [r for r in res["rank"] if r["kind"] == "E"],
                               "empty": H.irq_rank(cpus, [], 30)}))
@@ -167,8 +171,8 @@ def test_irq_rank_by_dpc_isr():
     rank = res["rank"]
     assert rank[0]["cpu"] == 6 and rank[0]["kind"] == "P", "найтихіше P-ядро (демо — як у LatencyMon-прикладі)"
     assert res["confident"] and res["tie"] == [6]
-    assert rank[-1]["cpu"] == 0, "ядро 0 зайняте службами Windows — останнє"
-    assert len(rank) == 8 and r["e"] == [] and r["empty"]["rank"] == []
+    assert all(x["cpu"] != 0 for x in rank), "7.4.1: ядро 0 не пропонується зовсім (раніше — останнім)"
+    assert len(rank) == 7 and r["e"] == [] and r["empty"]["rank"] == []
     assert abs(rank[0]["share"] - 0.005) < 0.001, "обидва потоки SMT ядра 3 (CPU 6 і 7), середнє на потік"
     assert rank[0]["err"] > 0 and rank[0]["max_us"] >= rank[0]["p999"] >= rank[0]["p99"] > 0
     assert r["running"] == []
@@ -190,9 +194,9 @@ def test_exec_stats_core_time_is_exact():
 def test_irq_rank_tie_and_loss():
     r = _run(RANK)
     tie, sure = r["tie"], r["sure"]
-    assert not tie["confident"] and sorted(tie["tie"]) == [0, 1]
-    assert tie["rank"][0]["cpu"] == 1, "рівні частки — перемагає ядро з коротшими найдовшими викликами"
-    assert sure["confident"] and sure["rank"][0]["cpu"] == 1 and sure["lost_pct"] == 0.5
+    assert not tie["confident"] and sorted(tie["tie"]) == [2, 4]
+    assert tie["rank"][0]["cpu"] == 4, "рівні частки — перемагає ядро з коротшими найдовшими викликами"
+    assert sure["confident"] and sure["rank"][0]["cpu"] == 4 and sure["lost_pct"] == 0.5
 
 
 PICK = r"""
@@ -295,8 +299,80 @@ def test_mouse_controllers_on_windows():
 
 def test_irq_rank_single_free_core_not_confident():
     r = _run("import json,sys\nsys.argv=['x','--dry-run']\nimport engine as E\nE.IS_WIN=False\nimport hardware as H\n"
-             "two=[dict(cpu=0,core=0,kind='',mask=1),dict(cpu=2,core=1,kind='',mask=4)]\n"
-             "c=[dict(cpu=0,busy=4000.0,series=[400.0]*10,hist=[],max=9,n=1),"
-             "dict(cpu=2,busy=10.0,series=[1.0]*10,hist=[],max=9,n=1)]\n"
-             "print('RESULT '+json.dumps(H.irq_rank(two,c,10,avoid=[2])))")
-    assert r["rank"][0]["cpu"] == 0 and not r["confident"], "одне незайняте ядро — не «надійно»"
+             "two=[dict(cpu=2,core=1,kind='',mask=4),dict(cpu=4,core=2,kind='',mask=16)]\n"
+             "c=[dict(cpu=2,busy=4000.0,series=[400.0]*10,hist=[],max=9,n=1),"
+             "dict(cpu=4,busy=10.0,series=[1.0]*10,hist=[],max=9,n=1)]\n"
+             "print('RESULT '+json.dumps(H.irq_rank(two,c,10,avoid=[4])))")
+    assert r["rank"][0]["cpu"] == 2 and not r["confident"], "одне незайняте ядро — не «надійно»"
+
+
+PLAN = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+import engine as E
+E.IS_WIN = False
+import hardware as H
+R = {}
+cpus = H.irq_cpus()
+devs = H.msi_devices()
+gpu = [d for d in devs if d["cls"] == "Display"][0]
+usb = [d for d in devs if d["cls"] == "USB"][0]
+irq = [d for d in devs if d["cls"] in ("Display", "USB")]
+R["fresh"] = [H.irq_plan(irq, cpus)[gpu["id"]], H.irq_plan(irq, cpus)[usb["id"]]]
+gpu["irq"] = [6]
+R["gpu_bound"] = [H.irq_plan(irq, cpus)[gpu["id"]], H.irq_plan(irq, cpus)[usb["id"]]]
+gpu["irq"] = [0, 1]  # чужа прив'язка (ядро 0) — ядро не вважаємо «нашим», але й не радимо його іншим
+R["foreign"] = [H.irq_plan(irq, cpus)[gpu["id"]], H.irq_plan(irq, cpus)[usb["id"]]]
+gpu["irq"] = None
+log = lambda *a: None
+R["core0"] = H.set_irq(gpu, 0, log)
+R["ecore"] = H.set_irq(gpu, 16, log)
+R["journal"] = E.JOURNAL.has("irq:" + gpu["id"])
+R["ok"] = H.set_irq(gpu, 14, log).get("ok")
+R["stale0"] = H.irq_stale()
+H._cores = lambda: [(1, 3 << (2 * i)) for i in range(4)]  # у BIOS лишили 4 ядра: CPU 14 більше немає
+R["stale"] = H.irq_stale() == [gpu["id"]]
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_irq_plan_distinct_and_only_allowed_cores():
+    """7.4.1: відеокарті й миші — різні ядра одразу (раніше обом «рекомендовано CPU 2»); ядро 0 і E-ядра
+    не ставляться навіть вручну; прив'язка до процесора, якого вже немає, — помітна."""
+    r = _run(PLAN)
+    assert r["fresh"] == [2, 4], "відеокарта — перше дозволене ядро, миша — наступне"
+    assert r["gpu_bound"] == [6, 2], "прив'язана відеокарта лишається на своєму, миші — перше вільне"
+    assert r["foreign"] == [2, 4], "чужа прив'язка до ядра 0 — відеокарті радимо перенести на CPU 2"
+    assert r["core0"] == {"ok": 0, "fail": 1} and r["ecore"] == {"ok": 0, "fail": 1} and not r["journal"]
+    assert r["ok"] and r["stale0"] == [] and r["stale"]
+
+
+FEW = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+from PyQt6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+import engine as E
+E.IS_WIN = False
+import hardware as H, pages_tools as PT
+class Page:
+    pass
+pg = Page()
+pg.cpus = H.irq_cpus()
+pg.set_msi = pg.set_irq = lambda *a: None
+devs = H.msi_devices()
+gpu = [d for d in devs if d["cls"] == "Display"][0]
+row = PT.MsiRow(gpu, pg)
+R = {"plan": H.irq_plan([gpu], pg.cpus), "items": [row.irq.itemData(i) for i in range(row.irq.count())],
+     "pick": row.pick.isVisibleTo(row), "set": H.set_irq(gpu, 1, lambda *a: None)}
+print("RESULT " + json.dumps(R, ensure_ascii=False))
+"""
+
+
+def test_irq_few_cores_keeps_auto():
+    """7.4.1: 2 ядра (демо «старий ПК») — лише «Авто», без «Підібрати», set_irq відмовляє."""
+    if not has_qt():
+        skip("PyQt6 не встановлено")
+    r = _run(FEW, demo="old")
+    assert list(r["plan"].values()) == [None] and r["items"] == [None] and r["pick"] is False
+    assert r["set"] == {"ok": 0, "fail": 1}

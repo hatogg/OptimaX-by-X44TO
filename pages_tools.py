@@ -497,8 +497,14 @@ class MsiRow(QFrame):
         line.addWidget(label(tr("irq.label"), "sub"))
         cb = QComboBox()
         cb.addItem(tr("irq.auto"), None)
-        rec = H.irq_recommended([c for c in page.cpus if c["cpu"] not in (d.get("others") or [])])
+        # 7.4.1: рекомендації для всіх пристроїв роздаються разом і різні (irq_plan); без плану — з урахуванням ядер,
+        # уже зайнятих іншими пристроями
+        rec = d["rec"] if "rec" in d else \
+            H.irq_recommended([c for c in page.cpus if c["cpu"] not in (d.get("others") or [])], full=page.cpus)
+        guard = H.irq_guard(page.cpus)
         for c in page.cpus:
+            if guard or not H._irq_ok(c):  # 7.4.1: ядро 0 і E-ядра не пропонуємо; мало ядер — лише «Авто»
+                continue
             text = tr("irq.cpu", cpu=c["cpu"], core=c["core"])
             if c["kind"]:
                 text += f" · {c['kind']}"
@@ -519,6 +525,12 @@ class MsiRow(QFrame):
         self.pick = button(tr("irq.pick"), "ghost", lambda: page.pick_menu(self))
         self.pick.setToolTip(tr("irq.pick_tip"))
         line.addWidget(self.pick)
+        if guard:
+            self.pick.setVisible(False)
+            cb.setToolTip(tr("irq.few", n=H.IRQ_MIN_CORES))
+            line.addWidget(label(tr("irq.few", n=H.IRQ_MIN_CORES), "sub", wrap=True), 1)
+        if d.get("stale"):  # 7.4.1: прив'язка до процесора, якого зараз немає
+            line.addWidget(badge(tr("irq.stale"), "warn"))
         line.addStretch()
         return line
 
@@ -604,6 +616,15 @@ class BuildCheck:
         devs = devs if isinstance(devs, list) else []
         for d in devs:  # 7.4: ядра, уже зайняті іншими пристроями, — щоб не радити те саме ядро відеокарті й миші
             d["others"] = [c for o in devs if o is not d for c in (o.get("irq") or [])]
+        # 7.4.1: рекомендації — разом і різні (поки нічого не прив'язано, і відеокарті, і миші радилось ядро 1)
+        plan = H.irq_plan([d for d in devs if d.get("cls") in IRQ_CLASSES], self.cpus) if self.cpus else {}
+        have = 0
+        for c in self.cpus:
+            have |= int(c.get("mask") or 0)
+        for d in devs:
+            if d["id"] in plan:
+                d["rec"] = plan[d["id"]]
+            d["stale"] = bool(have) and any(not have >> c & 1 for c in (d.get("irq") or []))
         for d in devs:
             r = MsiRow(d, self)
             self.msi_box.addWidget(r)

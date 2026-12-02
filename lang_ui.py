@@ -615,6 +615,25 @@ STRINGS = {
     "irq.cpu": ("CPU {cpu} (ядро {core})", "CPU {cpu} (ядро {core})", "CPU {cpu} (core {core})"),
     "irq.rec": ("рекомендовано", "рекомендуется", "recommended"),
     "irq.custom": ("Інша прив'язка: CPU {cpus}", "Другая привязка: CPU {cpus}", "Other binding: CPU {cpus}"),
+    "irq.few": ("Менше {n} продуктивних ядер — прив'язку не радимо: окреме ядро під повним навантаженням стане "
+                "вузьким місцем. Лишаємо «Авто».",
+                "Меньше {n} производительных ядер — привязку не советуем: отдельное ядро под полной нагрузкой станет "
+                "узким местом. Оставляем «Авто».",
+                "Fewer than {n} performance cores — binding isn't recommended: a dedicated core under full load "
+                "becomes a bottleneck. Keeping Auto."),
+    "irq.refused": ("  ✗ CPU {cpu} не годиться для переривань (ядро 0, енергоощадне E-ядро чи замало ядер) — "
+                    "нічого не змінено.",
+                    "  ✗ CPU {cpu} не подходит для прерываний (ядро 0, энергоэффективное E-ядро или слишком мало "
+                    "ядер) — ничего не изменено.",
+                    "  ✗ CPU {cpu} isn't suitable for interrupts (core 0, an efficiency E-core or too few cores) — "
+                    "nothing changed."),
+    "irq.stale": ("процесора немає", "процессора нет", "CPU missing"),
+    "irq.stale_toast": ("Переривання {n} пристр. прив'язані до процесора, якого зараз немає (вимкнули ядра чи SMT?). "
+                        "Hardware Center → «Перевірка збірки» → MSI Mode → «Авто».",
+                        "Прерывания {n} устр. привязаны к процессору, которого сейчас нет (выключили ядра или SMT?). "
+                        "Hardware Center → «Проверка сборки» → MSI Mode → «Авто».",
+                        "Interrupts of {n} device(s) are bound to a CPU that no longer exists (cores or SMT disabled?). "
+                        "Hardware Center → Build check → MSI Mode → Auto."),
     "irq.tip": ("Драйвер відеокарти обслуговуватиме переривання й DPC на вибраному ядрі. Ядро 0 і так зайняте "
                 "службами Windows, тому радимо друге продуктивне ядро. Ефект залежить від системи — порівняйте "
                 "«Тест затримки» до й після. Потрібне перезавантаження; «Авто» повертає як було.",

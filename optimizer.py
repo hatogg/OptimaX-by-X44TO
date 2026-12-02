@@ -938,6 +938,13 @@ class Main(QWidget):
         self._guard_tick()
         self.safety_check(prompt=self.crash_prompt)
         QTimer.singleShot(6000, self.crash_scan)
+        try:  # 7.4.1: прив'язка переривань до процесора, якого вже немає (у BIOS вимкнули ядра чи SMT)
+            stale = H.irq_stale()
+        except Exception as e:  # noqa: BLE001 — перевірка необов'язкова, але помилку видно в журналі
+            LOG.write(tr("e.err", err=e))
+            stale = []
+        if stale:
+            self.toast(tr("irq.stale_toast", n=len(stale)), kind="warn")
         if AB.Backend(F.CFG).mode == "filter":  # після оновлення програми чи збою фільтр має знову працювати
             self.run_quick("adblock", lambda log, p: AB.Backend(F.CFG).ensure_running(log), silent=True)
         if F.CFG["first_run"]:
