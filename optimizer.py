@@ -750,6 +750,37 @@ class Main(QWidget):
         self.tray.activated.connect(lambda reason: self.show_window()
                                     if reason == QSystemTrayIcon.ActivationReason.Trigger else None)
         self.tray.show()
+        self._taskbar = self._taskbar_hwnd()
+        if self.start_hidden:
+            # 7.4: автозапуск (--tray) іде ще до того, як панель задач готова приймати значки: Shell_NotifyIcon
+            # тоді мовчки не додає значок, а TaskbarCreated від Провідника до процесу адміністратора не доходить
+            # (UIPI) — OptimaX працює, але відкрити його нема з чого. Тому кілька разів додаємо значок заново.
+            for ms in (5000, 20000, 60000):
+                QTimer.singleShot(ms, self._tray_readd)
+
+    @staticmethod
+    def _taskbar_hwnd() -> int:
+        if not E.IS_WIN:
+            return 0
+        try:
+            return int(ctypes.windll.user32.FindWindowW("Shell_TrayWnd", None) or 0)
+        except (AttributeError, OSError):
+            return 0
+
+    def _tray_watch(self) -> None:
+        """7.4: панель задач з'явилась чи Провідник перезапустився (інше вікно Shell_TrayWnd) — значок у треї
+        додаємо заново: повідомлення TaskbarCreated процес адміністратора може й не отримати."""
+        h = self._taskbar_hwnd()
+        if h != self._taskbar:
+            self._taskbar = h
+            if h:
+                QTimer.singleShot(1500, self._tray_readd)  # дати панелі задач добудуватись
+
+    def _tray_readd(self) -> None:
+        if self.quitting or not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        self.tray.hide()
+        self.tray.show()
 
     def _start_ipc(self):
         if self.ipc is None:
@@ -951,6 +982,7 @@ class Main(QWidget):
 
     def _background_tick(self):
         self._ticks += 1
+        self._tray_watch()
         err = F.CFG.take_save_error()  # 6.14: налаштування не записуються (диск повний, немає доступу)
         if err:
             LOG.write(f"  settings.json: {err}")

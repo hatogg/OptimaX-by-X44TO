@@ -76,6 +76,16 @@
 
 ### Виправлено
 
+- **Температура відеокарт AMD.** Radeon (зокрема RX 9070 XT) на головній показували «Датчик недоступний»: OptimaX
+  читав температуру лише NVIDIA (NVML). Тепер AMD — через ADLX драйвера Adrenalin, лише читання: головна (наживо,
+  раз на 3 с у фоні), «Датчики» (температура, найгарячіша точка, споживання), «Чому лагає?» і стрес-тести. Карта —
+  дискретна, з найбільшою відеопам'яттю, а не вбудована в процесор. Сеанс ADLX спільний із налаштуванням
+  відеокарти й завершується лише разом з останнім, хто ним користується; найгарячішу точку не порівнюємо з
+  порогом перегріву самої карти.
+- **Значок у треї зникав після автозапуску.** OptimaX стартує з Windows прихованим (--tray) ще до того, як панель
+  задач готова приймати значки, і значок не додавався, а повідомлення Провідника «панель задач створено» до процесу
+  адміністратора не доходить. OptimaX працював, але відкрити його було нема з чого. Тепер після автозапуску значок
+  додається ще тричі (5 с, 20 с, 1 хв), а коли панель задач з'являється чи Провідник перезапускається — знову.
 - **Відкат служби знову її запускає.** Твік зупиняв службу й міняв тип запуску, а відкат повертав лише тип — служба
   з автоматичним запуском стояла зупиненою до перезавантаження.
 - **OptimaX-Rescue.cmd: невдале видалення значення — збій.** Раніше будь-яке `reg delete` вважалося «уже видалено»,
@@ -114,6 +124,10 @@ High priority for all games via IFEO PerfOptions, through the journal.
 **Mouse page:** Mouse is now its own menu item under Hardware Center — device list on the left, the selected
 mouse on the right with a header (state, protocol, rate, DPI, battery) and Performance / Check / Windows pointer /
 Game sensitivity tabs; polling rate as clickable bars.
+
+**Fixed:** AMD Radeon temperature (e.g. RX 9070 XT) on the dashboard, sensors, lag check and stress tests — read
+through ADLX (read-only), on the discrete card, in one shared ADLX session. The tray icon no longer goes missing after autostart or an
+Explorer restart.
 
 **Changed:** the licence is now GNU AGPL-3.0-or-later (7.3 and earlier stay MIT); faster start — the logo is decoded once and the second-instance server opens after the first frame.
 
