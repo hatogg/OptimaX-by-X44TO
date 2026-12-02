@@ -30,6 +30,7 @@ from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot,
                     LogView, png_icon, APP_DIR, LOG)
 
 AFTERBURNER_URL = "https://www.msi.com/Landing/afterburner/graphics-cards"
+SOURCE_URL = "https://github.com/hatogg/OptimaX-by-X44TO"  # 7.4: сирці й ліцензії (AGPL-3.0)
 
 
 PROFILES = ("custom", "latency", "stable")  # профілі режиму гри (features.BOOST_PROFILES)
@@ -1571,8 +1572,11 @@ class SettingsPage(QWidget):
         av.addLayout(avr)
         mode = tr("set.mode.preview") if E.DRY_RUN else tr("set.mode.admin") if E.is_admin() else tr("set.mode.user")
         av.addWidget(label(mode, "desc"))
+        # 7.4: AGPL-3.0 — помітне повідомлення про ліцензію, відсутність гарантій і де взяти сирці
+        av.addWidget(label(tr("set.license"), "desc", wrap=True))
         ah = hbox(spacing=8)
         ah.addWidget(button(tr("set.data"), None, self.open_data))
+        ah.addWidget(button(tr("set.source"), None, lambda: SF.open_external(SOURCE_URL)))
         ah.addStretch()
         av.addLayout(ah)
         v.addWidget(ac)

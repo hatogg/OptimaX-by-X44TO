@@ -463,6 +463,16 @@ STRINGS = {
     "home.s.problems": ("Що варто виправити", "Что стоит исправить", "Worth fixing"),
     "home.s.no_problems": ("Проблем не знайдено ✓", "Проблем не найдено ✓", "No problems found ✓"),
     "set.more": ("Вигляд і допомога", "Вид и помощь", "View and help"),
+    "set.license": ("© X44TO. OptimaX — вільна програма за ліцензією GNU AGPL-3.0-or-later і поставляється без "
+                    "жодних гарантій. Сирці, повний текст ліцензії й ліцензії сторонніх компонентів (OpenMouse, "
+                    "libratbag, PawnIO, Qt) — у репозиторії.",
+                    "© X44TO. OptimaX — свободная программа по лицензии GNU AGPL-3.0-or-later и поставляется без "
+                    "каких-либо гарантий. Исходники, полный текст лицензии и лицензии сторонних компонентов "
+                    "(OpenMouse, libratbag, PawnIO, Qt) — в репозитории.",
+                    "© X44TO. OptimaX is free software under the GNU AGPL-3.0-or-later and comes with no warranty. "
+                    "The source, the full license and third-party licenses (OpenMouse, libratbag, PawnIO, Qt) are "
+                    "in the repository."),
+    "set.source": ("Сирці й ліцензії", "Исходники и лицензии", "Source and licenses"),
     "set.more_d": ("Простий вигляд, що нового у версії, звіт про проблему.", "Простой вид, что нового в версии, отчёт "
                    "о проблеме.", "Simple view, what's new, report a problem."),
     "set.simple": ("Простий вигляд", "Простой вид", "Simple view"),

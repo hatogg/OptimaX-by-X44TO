@@ -133,7 +133,7 @@ DNS-фільтр прямо на ПК: статистика, журнал зап
 - `OptimaX-Rescue.cmd` дублює журнал командами Windows: працює без програми, з безпечного режиму.
 - Перед кожним релізом GitHub Actions на чистих Windows Server 2022 і 2025 застосовує **кожен** твік, перевіряє, що він подіяв, відкочує й перевіряє, що все повернулося.
 - Режим перегляду `--dry-run` показує всі команди, нічого не змінюючи.
-- Увесь код відкритий, ліцензія GNU AGPL-3.0-or-later (до версії 7.3 — MIT).
+- Увесь код відкритий, ліцензія GNU AGPL-3.0-or-later (до версії 7.2.1 включно — MIT).
 
 ## Встановлення
 
@@ -167,6 +167,6 @@ OptimaX безкоштовна, без реклами й платних функ
 
 ## Ліцензія
 
-[GNU AGPL-3.0-or-later](LICENSE) © X44TO. Протоколи мишей — на основі [OpenMouse](https://github.com/OpenMouse-Project/openmouse) (AGPL-3.0-or-later). Версії до 7.3 випущено під MIT.
+[GNU AGPL-3.0-or-later](LICENSE) © X44TO. Протоколи мишей — на основі [OpenMouse](https://github.com/OpenMouse-Project/openmouse) (AGPL-3.0-or-later). Версії до 7.2.1 включно випущено під MIT.
 
 Безкоштовний підпис коду — [SignPath.io](https://signpath.io), сертифікат — [SignPath Foundation](https://signpath.org) (з першого підписаного релізу; [політика підпису](docs/uk/code-signing.md)).

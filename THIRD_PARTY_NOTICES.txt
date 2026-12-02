@@ -1,0 +1,55 @@
+OptimaX
+Copyright (C) X44TO and contributors
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero
+General Public License as published by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version. It is distributed WITHOUT ANY WARRANTY; see the LICENSE file for details.
+Source code: https://github.com/hatogg/OptimaX-by-X44TO
+
+Versions up to and including 7.2.1 were released under the MIT License.
+
+-------------------------------------------------------------------------------------------------------------
+Third-party components
+-------------------------------------------------------------------------------------------------------------
+
+1. OpenMouse — https://github.com/OpenMouse-Project/openmouse
+   Package @openmouse/protocol 0.62.0, (C) OpenMouse contributors.
+   License: GNU AGPL-3.0-or-later (full text: LICENSE).
+   Used in: mouse_atk.py (ATK / VXE protocol and model catalog), mouse_razer.py (Razer protocol and model
+   table), mouse_asus.py (ASUS protocol and model table) — ported to Python.
+   OpenMouse in turn cross-checked Razer commands against OpenRazer (GPL-2.0) and took model identifiers
+   from OpenRGB (GPL-2.0) and G-Helper (GPL-3.0). These are factual device identifiers, not code.
+
+2. libratbag — https://github.com/libratbag/libratbag
+   ASUS settings-block layout (via OpenMouse), Copyright (C) 2021 Kyoken.
+   License: MIT
+
+   Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+   associated documentation files (the "Software"), to deal in the Software without restriction, including
+   without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+   following conditions:
+
+   The above copyright notice and this permission notice (including the next paragraph) shall be included in
+   all copies or substantial portions of the Software.
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+   LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+   EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+   IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+   USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+3. PawnIO.Modules 0.2.11 — https://github.com/namazso/PawnIO.Modules/tree/0.2.11
+   Copyright (C) namazso and module authors. License: GNU LGPL-2.1 (full text: pawnio/COPYING.LGPL).
+   The official signed modules are shipped unmodified in the pawnio folder.
+
+4. PyQt6 — https://www.riverbankcomputing.com/software/pyqt/
+   (C) Riverbank Computing Limited. License: GNU GPL-3.0.
+
+5. Qt 6 — https://www.qt.io/
+   (C) The Qt Company Ltd. and other contributors. License: GNU LGPL-3.0.
+
+6. Python — https://www.python.org/
+   (C) Python Software Foundation. License: PSF License Agreement.
+
+Not shipped with OptimaX, downloaded on request from its official GitHub releases: PresentMon (GameTechDev, MIT).

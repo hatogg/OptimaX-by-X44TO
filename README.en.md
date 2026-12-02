@@ -133,7 +133,7 @@ Also: **PC health** (one Windows check-up with a 0–100 score: drives, crashes,
 - `OptimaX-Rescue.cmd` duplicates the journal as Windows commands: it works without the program, from Safe Mode.
 - Before every release, GitHub Actions on clean Windows Server 2022 and 2025 applies **every** tweak, checks that it worked, rolls it back and checks that everything returned.
 - Preview mode `--dry-run` shows every command without changing anything.
-- All the code is open, under the GNU AGPL-3.0-or-later license (MIT up to version 7.3).
+- All the code is open, under the GNU AGPL-3.0-or-later license (MIT up to and including 7.2.1).
 
 ## Installation
 
@@ -167,6 +167,6 @@ OptimaX is free, with no ads and no paid features. If it helped you, you can sup
 
 ## License
 
-[GNU AGPL-3.0-or-later](LICENSE) © X44TO. Mouse protocols are derived from [OpenMouse](https://github.com/OpenMouse-Project/openmouse) (AGPL-3.0-or-later). Versions up to 7.3 were released under MIT.
+[GNU AGPL-3.0-or-later](LICENSE) © X44TO. Mouse protocols are derived from [OpenMouse](https://github.com/OpenMouse-Project/openmouse) (AGPL-3.0-or-later). Versions up to and including 7.2.1 were released under MIT.
 
 Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org) (from the first signed release; [code signing policy](docs/en/code-signing.md)).

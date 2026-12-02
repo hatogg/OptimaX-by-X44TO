@@ -44,6 +44,6 @@
 
 **Is the phone monitor safe?** The page only shows readings — it can't control the PC. It is reachable only from the home network and only through the link with its secret code (New code invalidates the old link), and the firewall rule applies to private networks only and is removed when the monitor is turned off. The page can't be opened over the internet.
 
-**How much does it cost?** Nothing. OptimaX is open-source software under the MIT license: you can use, change and share it.
+**How much does it cost?** Nothing. OptimaX is free software under the GNU AGPL-3.0-or-later: you can use, change and share it, keeping the code open (versions up to 7.2.1 were MIT).
 
 **Found a bug or have an idea?** Settings → Report a problem opens a GitHub issue with the version and system already filled in (no user name or personal paths), or open an [issue](https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose) yourself. Attach the forum report (Diagnostics → Report for a forum or technician) to a bug report: it has the hardware, Windows version and applied changes, with no personal data.

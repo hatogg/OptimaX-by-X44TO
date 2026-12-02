@@ -107,6 +107,9 @@ Name: "autostart"; Description: "{cm:AutoStart}"; GroupDescription: "{cm:Startup
 Source: "{#AppBuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; запускач аварійного відкату: сам сценарій OptimaX переписує після кожної зміни в %ProgramData%\OptimaX\rescue
 Source: "OptimaX-Rescue.cmd"; DestDir: "{app}"; Flags: ignoreversion
+; 7.4: GNU AGPL-3.0 — ліцензія й ліцензії сторонніх компонентів поруч із програмою
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExe}"; Comment: "{cm:AppComment}"; AppUserModelID: "{#MyAppUserModelID}"
