@@ -1478,30 +1478,71 @@ _NV_CACHE = {}
 _NV_LOCK = threading.Lock()
 
 
+_AMD_CACHE = {}  # назва -> AdlxMonitor (7.4)
+_AMD_NEXT = {}  # назва -> коли пробувати ADLX знову (драйвера AMD немає чи карта не відповіла)
+AMD_RETRY = 300.0
+
+
+def amd_gpu(name: str = "") -> dict:
+    """7.4: показники відеокарти AMD через ADLX (лише читання): temp, hotspot, util, clock, power, rpm — що драйвер
+    дав. Сеанс тримається відкритим; не прочиталось — закриваємо й пробуємо знову через AMD_RETRY с, а не на
+    кожному такті (на ПК без AMD — один спокійний промах раз на 5 хв)."""
+    if not E.IS_WIN:
+        return {}
+    import gputune as GT
+    with _NV_LOCK:
+        mon = _AMD_CACHE.get(name)
+        if mon is None:
+            if time.monotonic() < _AMD_NEXT.get(name, 0.0):
+                return {}
+            mon = GT.AdlxMonitor(name)
+            if not mon.ok:
+                mon.close()
+                _AMD_NEXT[name] = time.monotonic() + AMD_RETRY
+                return {}
+            _AMD_CACHE[name] = mon
+        d = mon.read()
+        if d.get("temp") is None:
+            _AMD_CACHE.pop(name, None)
+            mon.close()
+            _AMD_NEXT[name] = time.monotonic() + AMD_RETRY
+        return d
+
+
 def gpu_temp(name: str = ""):
-    """Температура відеокарти NVIDIA через NVML, °C, або None. Без назви — карта з найбільшою пам'яттю (ігрова,
+    """Температура відеокарти, °C, або None: NVIDIA — через NVML, AMD — через ADLX (7.4; раніше Radeon лишалися
+    з «Датчик недоступний»). Без назви — карта з найбільшою пам'яттю (ігрова,
     а не GT 710 для картинки, яка стоїть першою на шині).
     7.1.1: сеанс NVML відкривається один раз і лишається відкритим (раніше — завантаження nvml.dll, ініціалізація,
     перелік карт і завершення кожні 3 с з monitor.lag_diagnosis). Не прочиталось — сеанс закриваємо, наступного
     разу відкриваємо заново (драйвер могли перевстановити)."""
     if not E.IS_WIN:
         return 54 if E.DEMO in ("gaming", "laptop", "xeon") else None
+    temp = None
     try:
         import gpubench as GB
         with _NV_LOCK:
             nv = _NV_CACHE.get(name)
             if nv is None:
                 nv = GB.Nvml(name)
-                if not nv.ok:
-                    return None
-                _NV_CACHE[name] = nv
-            temp = nv.read().get("temp")
-            if temp is None:
-                _NV_CACHE.pop(name, None)
-                nv.close()
-            return temp
+                if nv.ok:
+                    _NV_CACHE[name] = nv
+                else:
+                    nv = None
+            if nv is not None:
+                temp = nv.read().get("temp")
+                if temp is None:
+                    _NV_CACHE.pop(name, None)
+                    nv.close()
     except Exception:
+        temp = None
+    if temp is not None:
+        return temp
+    try:
+        t = amd_gpu(name).get("temp")
+    except Exception:  # noqa: BLE001 — датчик необов'язковий: краще «—», ніж збій такту
         return None
+    return t if isinstance(t, (int, float)) and 0 < t < 130 else None
 
 
 # ───────────────────────── заміри «до/після» ─────────────────────────

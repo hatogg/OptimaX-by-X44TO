@@ -127,8 +127,8 @@ def group_rows(readings: list) -> list:
 # ───────────────────────── пороги й гістерезис ─────────────────────────
 def limit_kind(r: dict):
     """Яким порогом перевіряти показник (лише температури процесора, відеокарт і дисків)."""
-    if r.get("unit") != "c":
-        return None
+    if r.get("unit") != "c" or str(r.get("id", "")).endswith(".hotspot"):
+        return None  # 7.4: найгарячіша точка AMD на 15–25 °C вища за саму карту — поріг для неї не той
     return r["gkind"] if r["gkind"] in DEFAULT_LIMITS else None
 
 
@@ -454,6 +454,7 @@ class MsrReader:
 # ───────────────────────── читання на Windows ─────────────────────────
 LUID_RE = re.compile(r"luid_(0x[0-9A-Fa-f]+_0x[0-9A-Fa-f]+)")
 NVIDIA_VEN = 0x10DE
+AMD_VEN = 0x1002
 
 
 def _luid(inst: str):
@@ -606,7 +607,17 @@ class WinReader:
         for i, a in enumerate(self.adapters or []):
             if nv and a.get("ven") == NVIDIA_VEN:
                 continue  # NVIDIA — уже з NVML
-            pdh_rows(out, f"gpux{i}", a.get("name") or "GPU", a, per.get(a.get("luid")) or ({} if per else None))
+            name = a.get("name") or "GPU"
+            if a.get("ven") == AMD_VEN:  # 7.4: температура Radeon — через ADLX (лише читання)
+                amd_rows(out, f"gpux{i}", name, self._amd(name))
+            pdh_rows(out, f"gpux{i}", name, a, per.get(a.get("luid")) or ({} if per else None))
+
+    def _amd(self, name: str) -> dict:
+        import hardware as H
+        try:
+            return H.amd_gpu(name)
+        except Exception:  # noqa: BLE001 — датчик необов'язковий: рядки просто «—»
+            return {}
 
     # ── пам'ять, диски ──
     def ram(self, out: list) -> None:
@@ -665,6 +676,14 @@ def nvml_rows(out: list, gid: str, name: str, g: dict) -> None:
     add(reading(f"{gid}.vram", gid, "gpu", name, "sn.r.vram", "mb", g.get("vram_used"), always=True,
                 sub=tr("sn.r.of", n=g["vram_total"], u=tr("sn.u.mb")) if g.get("vram_total") else ""))
     add(reading(f"{gid}.fan", gid, "gpu", name, "sn.r.fan", "pct", g.get("fan")))
+    add(reading(f"{gid}.power", gid, "gpu", name, "sn.r.power", "w", g.get("power")))
+
+
+def amd_rows(out: list, gid: str, name: str, g: dict) -> None:
+    """7.4: AMD через ADLX — температура (завжди: «—», якщо драйвер не дав), найгарячіша точка й споживання."""
+    add = out.append
+    add(reading(f"{gid}.temp", gid, "gpu", name, "sn.r.temp", "c", g.get("temp"), always=True))
+    add(reading(f"{gid}.hotspot", gid, "gpu", name, "sn.r.hotspot", "c", g.get("hotspot")))
     add(reading(f"{gid}.power", gid, "gpu", name, "sn.r.power", "w", g.get("power")))
 
 

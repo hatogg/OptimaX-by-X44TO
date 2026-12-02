@@ -468,6 +468,134 @@ PERF_CUR_GPU = 18
 MET_USAGE, MET_CLOCK, MET_TEMP, MET_HOTSPOT, MET_POWER, MET_BOARD_POWER, MET_FAN = 4, 5, 7, 8, 9, 10, 11
 
 
+GPU_TOTAL_VRAM = 11
+_ADLX_LOCK = threading.RLock()
+_ADLX = {"dll": None, "sys": None, "n": 0}
+
+
+def adlx_acquire():
+    """7.4: один сеанс ADLX на процес — (dll, system) або (None, None). ADLXTerminate завершує сеанс для всіх, хто
+    ним користується (подальший виклик — збій драйвера), тож налаштування відеокарти й датчик температури на
+    головній ділять один сеанс, а завершується він, коли його відпустив останній."""
+    with _ADLX_LOCK:
+        if _ADLX["sys"] is None:
+            try:
+                dll = ctypes.CDLL("amdadlx64.dll")
+            except OSError:
+                return None, None
+            ver = ctypes.c_uint64(0)
+            q = getattr(dll, "ADLXQueryFullVersion", None)
+            if q is None or int(q(ctypes.byref(ver))) not in ADLX_OK_CODES:
+                return None, None
+            init = dll.ADLXInitialize
+            init.argtypes = [ctypes.c_uint64, ctypes.POINTER(ctypes.c_void_p)]
+            sysp = ctypes.c_void_p()
+            if int(init(ver.value, ctypes.byref(sysp))) not in ADLX_OK_CODES or not sysp:
+                return None, None
+            _ADLX.update(dll=dll, sys=sysp)
+        _ADLX["n"] += 1
+        return _ADLX["dll"], _ADLX["sys"]
+
+
+def adlx_release() -> None:
+    with _ADLX_LOCK:
+        if _ADLX["n"] <= 0:
+            return
+        _ADLX["n"] -= 1
+        if _ADLX["n"] == 0 and _ADLX["sys"] is not None:
+            try:
+                _ADLX["dll"].ADLXTerminate()
+            except OSError:
+                pass  # драйвер уже вивантажено — сеансу й так немає
+            _ADLX.update(dll=None, sys=None)
+
+
+def adlx_metrics(perf, gpu) -> dict:
+    """Поточні показники карти (IADLXGPUMetrics): температура, найгарячіша точка, споживання, завантаження,
+    частота, оберти вентилятора. Що драйвер не дав — немає в словнику."""
+    out = {}
+    m = ctypes.c_void_p()
+    if int(_vcall(perf, PERF_CUR_GPU, ctypes.c_int, [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)], gpu,
+                  ctypes.byref(m))) not in ADLX_OK_CODES or not m:
+        return out
+    try:
+        for key, idx, kind in (("temp", MET_TEMP, "d"), ("hotspot", MET_HOTSPOT, "d"), ("power", MET_POWER, "d"),
+                               ("util", MET_USAGE, "d"), ("clock", MET_CLOCK, "i"), ("rpm", MET_FAN, "i")):
+            v = ctypes.c_double(0) if kind == "d" else ctypes.c_int(0)
+            if int(_vcall(m, idx, ctypes.c_int, [ctypes.POINTER(type(v))], ctypes.byref(v))) in ADLX_OK_CODES:
+                out[key] = round(v.value, 1) if kind == "d" else int(v.value)
+    finally:
+        _vcall(m, I_RELEASE, ctypes.c_long, [])
+    return out
+
+
+class AdlxMonitor:
+    """7.4: лише читання показників AMD (без служб налаштування): температура для головної, датчиків і «Чому
+    лагає?». Карта — за назвою, інакше з найбільшою відеопам'яттю (дискретна, а не вбудована в процесор)."""
+
+    def __init__(self, name: str = ""):
+        self.ok, self.name, self.gpu, self.perf, self._refs, self._held = False, "", None, None, [], False
+        if not E.IS_WIN:
+            return
+        try:
+            self._init(name)
+        except Exception as e:  # noqa: BLE001 — несподіванка ADLX: датчика просто немає, програма живе далі
+            self.last_error = f"{type(e).__name__}: {e}"
+            self.close()
+
+    def _init(self, want: str) -> None:
+        _dll, sysp = adlx_acquire()
+        if not sysp:
+            return
+        self._held = True
+        lst = ctypes.c_void_p()
+        if int(_vcall(sysp, SYS_GET_GPUS, ctypes.c_int, [ctypes.POINTER(ctypes.c_void_p)],
+                      ctypes.byref(lst))) not in ADLX_OK_CODES:
+            return
+        self._refs.append(lst)
+        best = None
+        for i in range(min(int(_vcall(lst, LIST_SIZE, ctypes.c_uint, [])), 8)):
+            g = ctypes.c_void_p()
+            if int(_vcall(lst, GPULIST_AT, ctypes.c_int, [ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)], i,
+                          ctypes.byref(g))) not in ADLX_OK_CODES:
+                continue
+            self._refs.append(g)
+            nm, vram = ctypes.c_char_p(), ctypes.c_uint(0)
+            _vcall(g, GPU_NAME, ctypes.c_int, [ctypes.POINTER(ctypes.c_char_p)], ctypes.byref(nm))
+            _vcall(g, GPU_TOTAL_VRAM, ctypes.c_int, [ctypes.POINTER(ctypes.c_uint)], ctypes.byref(vram))
+            name = (nm.value or b"").decode("utf-8", "replace")
+            score = (bool(want) and want.lower() in name.lower(), int(vram.value))
+            if best is None or score > best[0]:
+                best = (score, g, name)
+        if not best:
+            return
+        perf = ctypes.c_void_p()
+        if int(_vcall(sysp, SYS_PERF, ctypes.c_int, [ctypes.POINTER(ctypes.c_void_p)],
+                      ctypes.byref(perf))) not in ADLX_OK_CODES or not perf:
+            return
+        self._refs.append(perf)
+        self.perf, self.gpu, self.name, self.ok = perf, best[1], best[2], True
+
+    def read(self) -> dict:
+        if not self.ok:
+            return {}
+        with _ADLX_LOCK:
+            return adlx_metrics(self.perf, self.gpu)
+
+    def close(self) -> None:
+        with _ADLX_LOCK:
+            for r in reversed(self._refs):
+                try:
+                    if r:
+                        _vcall(r, I_RELEASE, ctypes.c_long, [])
+                except OSError:
+                    pass
+            self._refs, self.ok = [], False
+            if self._held:
+                self._held = False
+                adlx_release()
+
+
 class AdlxTuner(Tuner):
     """AMD через ADLX. Крива вентилятора — у драйвері (працює й без OptimaX), тому сторож тут не потрібен."""
 
@@ -477,11 +605,8 @@ class AdlxTuner(Tuner):
         super().__init__()
         self.dll = self.sys = self.gpu = self.ts = self.fan_i = self.gfx = self.pwr = self.perf = None
         self._refs = []
+        self._held = False
         if not E.IS_WIN:
-            return
-        try:
-            self.dll = ctypes.CDLL("amdadlx64.dll")
-        except OSError:
             return
         try:
             self._init(name, index)
@@ -494,15 +619,10 @@ class AdlxTuner(Tuner):
         return int(rc) in ADLX_OK_CODES
 
     def _init(self, want: str, want_index: int = None) -> None:
-        ver = ctypes.c_uint64(0)
-        q = getattr(self.dll, "ADLXQueryFullVersion", None)
-        if q is None or not self._ok(q(ctypes.byref(ver))):
+        self.dll, sysp = adlx_acquire()  # 7.4: спільний сеанс із датчиком температури (AdlxMonitor)
+        if not sysp:
             return
-        init = self.dll.ADLXInitialize
-        init.argtypes = [ctypes.c_uint64, ctypes.POINTER(ctypes.c_void_p)]
-        sysp = ctypes.c_void_p()
-        if not self._ok(init(ver.value, ctypes.byref(sysp))) or not sysp:
-            return
+        self._held = True
         self.sys = sysp
         lst = ctypes.c_void_p()
         if not self._ok(_vcall(self.sys, SYS_GET_GPUS, ctypes.c_int, [ctypes.POINTER(ctypes.c_void_p)],
@@ -688,21 +808,10 @@ class AdlxTuner(Tuner):
         return self._ok(self._seti(self.gfx, GFX2_V_SET, int(min(v["max"], max(v["min"], mv)))))
 
     def read(self) -> dict:
-        out = {}
         if not (self.perf and self.gpu):
-            return out
-        m = ctypes.c_void_p()
-        if not self._ok(_vcall(self.perf, PERF_CUR_GPU, ctypes.c_int, [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)],
-                               self.gpu, ctypes.byref(m))) or not m:
-            return out
-        try:
-            for key, idx, kind in (("temp", MET_TEMP, "d"), ("hotspot", MET_HOTSPOT, "d"), ("power", MET_POWER, "d"),
-                                   ("util", MET_USAGE, "d"), ("clock", MET_CLOCK, "i"), ("rpm", MET_FAN, "i")):
-                v = ctypes.c_double(0) if kind == "d" else ctypes.c_int(0)
-                if self._ok(_vcall(m, idx, ctypes.c_int, [ctypes.POINTER(type(v))], ctypes.byref(v))):
-                    out[key] = round(v.value, 1) if kind == "d" else int(v.value)
-        finally:
-            _vcall(m, I_RELEASE, ctypes.c_long, [])
+            return {}
+        with _ADLX_LOCK:
+            out = adlx_metrics(self.perf, self.gpu)
         if self.pwr:
             out["power_limit"] = self._geti(self.pwr, PWR_GET)
         if self.gfx and "voltage" in self.caps:
@@ -776,11 +885,9 @@ class AdlxTuner(Tuner):
             except Exception:
                 pass
         self._refs = []
-        if self.dll is not None and self.sys:
-            try:
-                self.dll.ADLXTerminate()
-            except Exception:
-                pass
+        if self._held:  # 7.4: сеанс спільний — завершує його останній, хто відпустив
+            self._held = False
+            adlx_release()
         self.sys = None
 
 

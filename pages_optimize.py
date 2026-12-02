@@ -1276,6 +1276,7 @@ class HomePage(QWidget):
             return
         s = H.sys_stats()
         self.stats = s
+        self._gpu_tick()
         self.s_cpu.push(s["cpu"] * 100, s["cpu"], tr("home.cpu_d"))
         self.s_ram.push(s["ram"] * 100, s["ram"],
                         tr("home.ram_d", used=f"{s['ram'] * s['ram_total']:.1f}", total=f"{s['ram_total']:.0f}"))
@@ -1286,6 +1287,20 @@ class HomePage(QWidget):
         self.update_booster()
         self.blink ^= 1
         self.live_dot.setVisible(bool(self.blink) or not UKX.MOTION["on"])
+
+    GPU_EVERY = 3  # 7.4: температура відеокарти — наживо, раз на кілька тактів і у фоні (перший сеанс ADLX/NVML
+    # відкривається помітний час — не в потоці інтерфейсу)
+
+    def _gpu_tick(self):
+        self._gpu_n = getattr(self, "_gpu_n", 0) + 1
+        if self._gpu_n % self.GPU_EVERY or getattr(self, "_gpu_busy", False) or self.main.hw is None:
+            return
+        self._gpu_busy = True
+
+        def done(t):
+            self._gpu_busy = False
+            self.set_gpu_temp(t if isinstance(t, (int, float)) else None)
+        self.main.run_quick("gpu_t", lambda log, p: H.gpu_temp(), silent=True, on_done=done)
 
     def set_gpu_temp(self, t):
         if t is None:
