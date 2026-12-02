@@ -20,6 +20,7 @@ GNU AGPL-3.0-or-later. OptimaX із 7.4 — теж AGPL-3.0-or-later.
 from __future__ import annotations
 
 import math
+import re
 import time
 
 VID = 0x373B
@@ -412,12 +413,27 @@ class Atk:
         n, _i = self.stages(system)
         size = stage_len(self.sensor())
         rows = [[self.stage_addr(i), list(self.read(self.stage_addr(i), size))] for i in range(n)]
-        return {"t": "atk", "p": key, "n": "mouse", "poll": list(system[:2]), "rows": rows}
+        # 7.4: хто саме ця миша (CID/MID і сенсор): на тому самому приймачі може опинитися інша модель з іншою
+        # розкладкою пам'яті — їй байти цього знімка писати не можна
+        ident = self.identify()
+        return {"t": "atk", "p": key, "n": "mouse", "poll": list(system[:2]), "rows": rows,
+                "cm": ident.get("cidmid"), "s": ident.get("sensor")}
+
+    def same_mouse(self, rec: dict) -> bool:
+        """Чи під'єднана та сама миша, що в знімку (CID/MID, сенсор, довжина рядка ступеня)."""
+        ident = self.identify()
+        if "cm" in rec and (rec.get("cm"), rec.get("s")) != (ident.get("cidmid"), ident.get("sensor")):
+            return False
+        size = stage_len(self.sensor())
+        return all(len(data) == size and addr in {self.stage_addr(i) for i in range(MAX_STAGES)}
+                   for addr, data in rec.get("rows") or [])
 
     def restore(self, rec: dict) -> None:
         """Записати знімок назад і перевірити читанням (не зійшлося — помилка, запис лишається в журналі)."""
         if not valid_rec(rec):
             raise AtkError("bad record")
+        if not self.same_mouse(rec):
+            raise AtkError("another mouse is connected now")
         self.write(REG_SYSTEM, rec["poll"])
         for addr, data in rec["rows"]:
             self.write(addr, data)
@@ -433,6 +449,8 @@ def _byte_list(v, n: int) -> bool:
             and all(isinstance(b, int) and not isinstance(b, bool) and 0 <= b <= 255 for b in v))
 
 
+_CM_RE = re.compile(r"\d{1,3},\d{1,3}")
+_SENSOR_RE = re.compile(r"[A-Za-z0-9 ._+\-]{1,40}")
 ROW_ADDRS = {DPI_BASE + 4 * i: 4 for i in range(MAX_STAGES)}
 ROW_ADDRS.update({PAW3955_BASE + 6 * i: 6 for i in range(MAX_STAGES)})
 
@@ -451,6 +469,11 @@ def valid_rec(rec: dict) -> bool:
         return False
     poll, rows = rec.get("poll"), rec.get("rows")
     if not (_byte_list(poll, 2) and poll[0] in POLLING and isinstance(rows, list) and len(rows) <= MAX_STAGES):
+        return False
+    cm, sensor = rec.get("cm"), rec.get("s")  # 7.4: хто ця миша (необов'язково в старих записах)
+    if cm is not None and not (isinstance(cm, str) and _CM_RE.fullmatch(cm)):
+        return False
+    if sensor is not None and not (isinstance(sensor, str) and _SENSOR_RE.fullmatch(sensor)):
         return False
     seen = set()
     for r in rows:

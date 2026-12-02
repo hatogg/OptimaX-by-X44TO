@@ -9,7 +9,8 @@ import time
 
 from PyQt6.QtCore import Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF
 from PyQt6.QtGui import QDoubleValidator, QPainter, QPen, QColor, QPainterPath
-from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel)
+from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel,
+                             QSizePolicy)
 
 import engine as E
 import secfs as SF
@@ -343,6 +344,27 @@ def _elide(lb, text: str, width: int) -> None:
     lb.setText(lb.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, width))
 
 
+class ElideLabel(QLabel):
+    """7.4: рядок, що скорочується «…» за доступною шириною, а не розпирає сторінку (довгі назви мишей на кшталт
+    «ASUS ROG Harpe Ace Aim Lab Edition» при найменшому вікні виходили за правий край)."""
+
+    def __init__(self, text: str, kind: str = "", style: str = ""):
+        super().__init__()
+        if kind:
+            self.setObjectName(kind)
+        if style:
+            self.setStyleSheet(style)
+        self.full = text
+        self.setToolTip(text)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(40)
+        self.setText(text)
+
+    def resizeEvent(self, e):
+        self.setText(self.fontMetrics().elidedText(self.full, Qt.TextElideMode.ElideRight, max(10, self.width())))
+        super().resizeEvent(e)
+
+
 class MouseCard(QFrame):
     """Велика картка миші в переліку: малюнок, назва, «під'єднано · виробник», DPI і частота. Клік — налаштування."""
 
@@ -488,15 +510,19 @@ class TrailPad(QFrame):
 
 
 class DpiRuler(QWidget):
-    """Шкала DPI 50…8000 (логарифмічна, як у програмах мишей) з позначкою поточного значення."""
+    """Шкала DPI 50…8000 (логарифмічна, як у програмах мишей) з позначкою поточного значення. 7.4: миша з
+    сенсором понад 8000 DPI (Razer, ATK, ASUS) — шкала до її стелі."""
     MARKS = (50, 400, 800, 1600, 3200, 8000)  # 6400 і 8000 на логарифмічній шкалі злипаються
     MAGNET = (400, 800, 1200, 1600, 3200, 6400)  # 7.4: популярні значення «прилипають» у межах MAGNET_PX
     MAGNET_PX = 7
     FINE_PX = 8  # Shift: один крок миші на стільки пікселів — точне налаштування
 
-    def __init__(self, dpi=None, snap=None, on_move=None, on_release=None, fine=None):
+    def __init__(self, dpi=None, snap=None, on_move=None, on_release=None, fine=None, top: int = 8000):
         super().__init__()
         self.dpi = dpi
+        self.top = max(8000, int(top or 8000))
+        if self.top > 8000:  # 8000 і стеля поруч злипаються — лишаємо стелю
+            self.MARKS = tuple(x for x in self.MARKS if x < 8000 or self.top >= 16000) + (self.top,)
         self.fine = fine  # (значення, угору?) -> сусіднє значення, яке миша приймає
         self.snap, self.on_move, self.on_release = snap, on_move, on_release  # 7.4: повзунок, якщо миша дозволяє
         self.setFixedHeight(56)
@@ -509,7 +535,7 @@ class DpiRuler(QWidget):
         for v in self.MAGNET:  # прилипання до популярних, якщо миша їх приймає
             if abs(self._x(v) - x) <= self.MAGNET_PX and self.snap(v) == v:
                 return v
-        lo, hi = math.log(50), math.log(8000)
+        lo, hi = math.log(50), math.log(self.top)
         f = min(max((x - 10) / max(1, self.width() - 20), 0.0), 1.0)
         return self.snap(math.exp(lo + f * (hi - lo)))
 
@@ -554,23 +580,24 @@ class DpiRuler(QWidget):
 
     def _x(self, v: float) -> float:
         import math
-        lo, hi = math.log(50), math.log(8000)
-        return 10 + (self.width() - 20) * (math.log(min(max(v, 50), 8000)) - lo) / (hi - lo)
+        lo, hi = math.log(50), math.log(self.top)
+        return 10 + (self.width() - 20) * (math.log(min(max(v, 50), self.top)) - lo) / (hi - lo)
 
     def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(QPen(QColor(T["line3"]), 1))
         v = 50
-        while v <= 8000:
+        while v <= self.top:
             x = self._x(v)
             tall = v in self.MARKS
             p.drawLine(QPointF(x, 22 - (8 if tall else 4)), QPointF(x, 22))
-            v = v + 50 if v < 1000 else v + 200
+            v = v + 50 if v < 1000 else v + 200 if v < 8000 else v + 1000
         p.setPen(QColor(T["sub"]))
         for m in self.MARKS:
             x = min(max(self._x(m), 24), self.width() - 24)  # крайні підписи — у межах віджета
-            p.drawText(QRectF(x - 24, 28, 48, 18), Qt.AlignmentFlag.AlignCenter, str(m))
+            p.drawText(QRectF(x - 24, 28, 48, 18), Qt.AlignmentFlag.AlignCenter,
+                       str(m) if m < 10000 else f"{m // 1000}K")
         if self.dpi:
             x = self._x(self.dpi)
             p.setPen(Qt.PenStyle.NoPen)
@@ -801,6 +828,7 @@ def refresh_devices(page) -> None:
         res = res if isinstance(res, dict) and "mice" in res else {}
         ms["devices"] = res.get("mice") or []
         ms["keyboards"] = res.get("keyboards") or []
+        ms["pending"] = {}  # 7.4: картки знову показують те, що в миші насправді
         if ms.pop("rescan", False):
             refresh_devices(page)
             return
@@ -882,13 +910,8 @@ def _hero(page, m: dict) -> QFrame:
     ph.addStretch()
     h.addWidget(pic, 0, Qt.AlignmentFlag.AlignTop)
     col = vbox(spacing=8)
-    crumb = label("", "desc")
-    _elide(crumb, tr("mouse.ui.crumb", name=m["name"]), 560)
-    col.addWidget(crumb)
-    name = label("", "h1")
-    name.setStyleSheet("font-size:30px;font-weight:700;")
-    _elide(name, m["name"], 560)
-    col.addWidget(name)
+    col.addWidget(ElideLabel(tr("mouse.ui.crumb", name=m["name"]), "desc"))
+    col.addWidget(ElideLabel(m["name"], "h1", "font-size:30px;font-weight:700;"))
     st = hbox(spacing=8)
     st.addWidget(dot(T["ok"], 8), 0, Qt.AlignmentFlag.AlignVCenter)
     proto = PROTO_NAME.get(m.get("source"))
@@ -931,7 +954,7 @@ def _sens_card(page, m: dict, can: dict) -> QFrame:
     big = label(_num(m["dpi"]) if m.get("dpi") else "—", "h1")
     c, v = _card_head(tr("mouse.ui.sens"), big, "DPI")
     if not can["dpi"]:
-        v.addWidget(DpiRuler(m.get("dpi")))
+        v.addWidget(DpiRuler(m.get("dpi"), top=m.get("dpi") or 8000))
         v.addWidget(label(tr("mouse.ui.sens_ro") if m.get("dpi") else tr("mouse.dev.dpi_na_d"), "desc", wrap=True))
         return c
     # точне налаштування — повзунок (прилипає до 400/800/1600/3200, Shift — по одному кроку), поле для точного
@@ -963,7 +986,7 @@ def _sens_card(page, m: dict, can: dict) -> QFrame:
             pend.start()
     pend.timeout.connect(lambda: change(page, m, dpi=spin.value()))
     ruler = DpiRuler(m.get("dpi"), snap=lambda x: MC.snap_dpi(m, x), fine=lambda x, up: MC.dpi_step(m, x, up),
-                     on_move=lambda x: set_val(x) or pend.stop(), on_release=lambda x: set_val(x, True))
+                     on_move=lambda x: set_val(x) or pend.stop(), on_release=lambda x: set_val(x, True), top=hi)
     ruler.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
     spin.valueChanged.connect(lambda x: set_val(x, True))
     v.addWidget(ruler)
@@ -1055,9 +1078,17 @@ def _after_change(page, res) -> None:
 
 def change(page, m: dict, dpi: int = None, hz: int = None) -> None:
     """7.4: зміна DPI / частоти — у фоні, через журнал (одна зміна за раз — CHANGE_LOCK в apply_tweaks)."""
-    if (dpi is None or dpi == m.get("dpi")) and (hz is None or hz == m.get("hz")):
-        return
     ms = page.ms
+    # 7.4: порівнюємо з останнім запитаним, а не зі значенням картки до пересканування: 800 → 1600 → знову 800
+    # до оновлення картки інакше тихо загубилося б
+    cur = dict(m, **(ms.setdefault("pending", {}).get(m["key"]) or {}))
+    if (dpi is None or dpi == cur.get("dpi")) and (hz is None or hz == cur.get("hz")):
+        return
+    want = ms["pending"].setdefault(m["key"], {})
+    if dpi is not None:
+        want["dpi"] = dpi
+    if hz is not None:
+        want["hz"] = hz
     if ms.get("set_status") is not None:
         ms["set_status"].setText(tr("mouse.set.applying"))
     page.run_bg(lambda log, p: MC.apply_change(m, log, dpi=dpi, hz=hz), lambda res: _after_change(page, res))
@@ -1099,7 +1130,7 @@ def build(page, v) -> None:
     right = vbox(spacing=16)
     ms["hero_box"] = vbox(spacing=0)
     right.addLayout(ms["hero_box"])
-    ms["tabs"] = Segmented([tr(f"mouse.ui.t_{k}") for k in ("perf", "test", "win", "conv")])
+    ms["tabs"] = Segmented([tr(f"mouse.ui.t_{k}") for k in ("perf", "test", "win", "conv")], shrink=True)
     ms["tabs"].changed.connect(lambda i: _tab(page, i))
     right.addWidget(ms["tabs"], 0, Qt.AlignmentFlag.AlignLeft)
     panes = []

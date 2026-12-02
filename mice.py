@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import ctypes
 import re
+import threading
 import time
 
 import engine as E
@@ -307,6 +308,19 @@ def _open(api, path: str, access: int = 0, overlapped: bool = False):
     return None if not h or h == INVALID else h
 
 
+def _in_len(api, h) -> int:
+    """InputReportByteLength колекції (0 — не вдалося прочитати)."""
+    caps = api["CAPS"]()
+    pp = ctypes.c_void_p()
+    if not api["hid"].HidD_GetPreparsedData(h, ctypes.byref(pp)):
+        return 0
+    try:
+        api["hid"].HidP_GetCaps(pp, ctypes.byref(caps))
+    finally:
+        api["hid"].HidD_FreePreparsedData(pp)
+    return int(caps.InputReportByteLength or 0)
+
+
 def _info(api, h) -> dict:
     hid, W = api["hid"], api["W"]
     a = api["ATTR"]()
@@ -336,6 +350,9 @@ class WinTransport:
     def __init__(self, api, h):
         self.api, self.h = api, h
         self.ev = api["k"].CreateEventW(None, True, False, None)
+        # 7.4: буфер читання — не менший за InputReportByteLength колекції: Windows відхиляє ReadFile з меншим
+        # буфером (ASUS 0xFF01: звіт 64 байти + ідентифікатор 0 = 65), і миша «не відповідала» б ніколи
+        self.in_len = max(_in_len(api, h), 64)
 
     def _io(self, fn, buf, n: int, timeout: float) -> int:
         k, W = self.api["k"], self.api["W"]
@@ -345,7 +362,7 @@ class WinTransport:
         got = W.DWORD(0)
         if not fn(self.h, buf, n, None, ctypes.byref(ov)):
             if ctypes.get_last_error() != ERROR_IO_PENDING:
-                return -1
+                return -2  # 7.4: одразу відмова (миша від'єднана) — не тайм-аут
             if k.WaitForSingleObject(self.ev, max(1, int(timeout * 1000))) != WAIT_OBJECT_0:
                 k.CancelIo(self.h)
                 k.GetOverlappedResult(self.h, ctypes.byref(ov), ctypes.byref(got), True)
@@ -360,8 +377,11 @@ class WinTransport:
             raise HidppError("write failed")
 
     def read(self, timeout: float):
-        buf = ctypes.create_string_buffer(64)
-        n = self._io(self.api["k"].ReadFile, buf, 64, timeout)
+        buf = ctypes.create_string_buffer(self.in_len)
+        n = self._io(self.api["k"].ReadFile, buf, self.in_len, timeout)
+        if n == -2:
+            # 7.4: без цього цикли очікування відповіді крутилися б на 100 % процесора до свого тайм-ауту
+            raise HidppError("read failed")
         return buf.raw[:n] if n > 0 else None
 
     def close(self) -> None:
@@ -802,6 +822,10 @@ class _Opened:
                     return dev
             except HidppError:
                 pass
+            except Exception:  # 7.4: будь-яка інша помилка — дескриптор не губимо
+                self.t.close()
+                self.t = None
+                raise
             self.t.close()
             self.t = None
         raise HidppError("not connected")
@@ -933,7 +957,7 @@ def dpi_range(m: dict) -> tuple:
 def dpi_step(m: dict, v: int, up: bool = True) -> int:
     """Сусіднє значення, яке миша приймає (на крок угору чи вниз від v) — для кнопок −/+ і стрілок."""
     vals = sorted({x for lo, hi, st in (m.get("dpis") or [(DPI_MIN, 26000, 50)])
-                   for x in (range(lo, hi + 1, st) if st > 1 else (lo,))})
+                   for x in range(lo, hi + 1, max(1, st))})
     if up:
         return next((x for x in vals if x > v), vals[-1])
     return next((x for x in reversed(vals) if x < v), vals[0])
@@ -980,6 +1004,12 @@ def _unrestorable(m: dict, rec: dict, dpi, hz) -> list:
     return [k for k, want in (("dpi", dpi), ("rate", hz)) if want is not None and base.get(k) is None]
 
 
+# 7.4: один обмін з мишами за раз. Скан (кнопка «Оновити», пересканування після зміни) і зміна / відкат через ті самі
+# канали інакше переплітаються: у Razer один слот відповіді — проба скану між записом і читанням зміни давала
+# «відповідь на іншу команду», хоча миша вже змінилася.
+HID_LOCK = threading.RLock()
+
+
 def _atk_op(m: dict, ctx, dpi, hz) -> None:
     """7.4: зміна в миші ATK. Знімок (сирі байти частоти й ступенів DPI) — у журналі до запису; кожен запис
     підтверджується читанням."""
@@ -987,14 +1017,21 @@ def _atk_op(m: dict, ctx, dpi, hz) -> None:
     try:
         with open_device(m["vid"], m["pid"], proto="atk") as dev:
             rec = dev.snapshot(f"{m['vid']:04x}:{m['pid']:04x}")
-            if dpi is not None:
-                prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
-                             if isinstance(u, dict) and u.get("t") == "atk"), None)
-                if dev.active_addr() not in {a for a, _d in (prev or rec)["rows"]}:
-                    # ступінь DPI, якого немає в першому знімку журналу, — відкат його не поверне
-                    ctx.log(tr("mouse.set.err", err="no snapshot: dpi"))
-                    ctx.fail("ATK")
-                    return
+            if not valid_rec(rec):  # 7.4: знімок, який відкат відкине (невідомий код частоти…), — нічого не міняємо
+                ctx.log(tr("mouse.set.bad_snap"))
+                ctx.fail("ATK")
+                return
+            prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
+                         if isinstance(u, dict) and u.get("t") == "atk"), None)
+            if prev and not dev.same_mouse(prev):  # 7.4: на приймачі вже інша миша — її знімка в журналі немає
+                ctx.log(tr("mouse.set.other_mouse"))
+                ctx.fail("ATK")
+                return
+            if dpi is not None and dev.active_addr() not in {a for a, _d in (prev or rec)["rows"]}:
+                # ступінь DPI, якого немає в першому знімку журналу, — відкат його не поверне
+                ctx.log(tr("mouse.set.no_snap", what="DPI"))
+                ctx.fail("ATK")
+                return
             ctx.undo.append(rec)  # знімок — у журналі до зміни
             if dpi is not None:
                 got = dev.set_dpi(int(dpi))
@@ -1025,12 +1062,16 @@ def _razer_op(m: dict, ctx, dpi, hz, proto: str = "razer") -> None:
             rec = dev.snapshot(f"{m['vid']:04x}:{m['pid']:04x}")
             prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
                          if isinstance(u, dict) and u.get("t") == proto), None)
+            if not valid_rec(rec):  # 7.4: нестандартна частота, ступінь поза межами — відкат її відкинув би
+                ctx.log(tr("mouse.set.bad_snap"))
+                ctx.fail(name)
+                return
             if hz is not None and (prev or rec).get("hz") is None:
-                ctx.log(tr("mouse.set.err", err="no snapshot: rate"))  # не прочиталася — відкат її не поверне
+                ctx.log(tr("mouse.set.no_snap", what=tr("mouse.dev.hz_unit")))  # не прочиталася — не повернемо
                 ctx.fail(name)
                 return
             if prev and prev.get("m", rec.get("m")) != rec.get("m"):  # до приймача Omni під'єднали іншу мишу
-                ctx.log(tr("mouse.set.err", err="another mouse is paired now"))
+                ctx.log(tr("mouse.set.other_mouse"))
                 ctx.fail(name)
                 return
             ctx.undo.append(rec)  # знімок — у журналі до зміни
@@ -1066,6 +1107,10 @@ def change_tweak(m: dict, dpi: int = None, hz: int = None):
         if E.DRY_RUN and E.IS_WIN:  # --dry-run на справжній Windows: у мишу не пишемо
             ctx.log(f"  [dry-run] {proto} {m['name']}: dpi={dpi} hz={hz}")
             return
+        with HID_LOCK:
+            _op(ctx)
+
+    def _op(ctx):
         if atk:
             _atk_op(m, ctx, dpi, hz)
             return
@@ -1077,7 +1122,11 @@ def change_tweak(m: dict, dpi: int = None, hz: int = None):
                 rec = _snapshot(m, dev)
                 lost = _unrestorable(m, rec, dpi, hz)
                 if lost:  # не змінюємо те, що потім не повернемо, — і не кажемо «готово»
-                    ctx.log(tr("mouse.set.err", err="no snapshot: " + ", ".join(lost)))
+                    ctx.log(tr("mouse.set.no_snap", what=", ".join(lost)))
+                    ctx.fail("HID++")
+                    return
+                if not valid_rec(rec):  # 7.4: значення поза межами — відкат такий запис відкинув би
+                    ctx.log(tr("mouse.set.bad_snap"))
                     ctx.fail("HID++")
                     return
                 ctx.undo.append(rec)  # знімок — у журналі до зміни
@@ -1117,8 +1166,8 @@ def apply_change(m: dict, log, dpi: int = None, hz: int = None) -> dict:
 
 def restore(rec: dict, log) -> None:
     """Відкат запису миші: була «профіль у миші» — вмикаємо його назад (нічого в ньому не переписували); були
-    налаштування від програми — повертаємо DPI й частоту. Миші немає — помилка: запис лишиться в журналі й
-    повернеться, коли мишу під'єднають."""
+    налаштування від програми — повертаємо DPI й частоту. Миші немає — помилка: запис лишиться в журналі,
+    і його можна повернути ще раз, коли мишу під'єднають."""
     from i18n import tr
     if not valid_rec(rec):
         raise ValueError(tr("e.undo_bad", what=str(rec)[:80]))
@@ -1126,27 +1175,45 @@ def restore(rec: dict, log) -> None:
     if E.DRY_RUN and E.IS_WIN:
         log(f"  [dry-run] undo {rec['t']} {rec['p']}")
         return
+    with HID_LOCK:
+        _restore(rec, log, vid, pid)
+
+
+def _restore(rec: dict, log, vid: int, pid: int) -> None:
+    from i18n import tr
     if rec["t"] in ("atk", "razer", "asus"):  # 7.4: ATK — сирі байти; Razer, ASUS — DPI й частота; з перевіркою
         try:
             with open_device(vid, pid, proto=rec["t"]) as dev:
                 dev.restore(rec)
             log(tr("mouse.set.restored"))
         except (HidppError, ATK.AtkError, RZ.RazerError, AS.AsusError) as e:
-            raise RuntimeError(tr("mouse.set.absent", err=str(e))) from None
+            raise RuntimeError(_undo_err(e)) from None
         return
     try:
         with open_device(vid, pid, rec["i"]) as dev:
             if rec.get("mode") == ONBOARD:
                 dev.set_mode(ONBOARD)
+                if dev.mode() != ONBOARD:  # 7.4: відкат перевіряється читанням, як в ATK / Razer / ASUS
+                    raise HidppError("onboard mode did not restore")
                 log(tr("mouse.set.restored_onboard"))
                 return
             if rec.get("dpi"):
                 dev.set_dpi(rec["dpi"])
+                if dev.dpi() != rec["dpi"]:
+                    raise HidppError("DPI did not restore")
             if rec.get("rate"):
                 dev.set_rate_ms(rec["rate"])
+                if dev.rate_ms() != rec["rate"]:
+                    raise HidppError("polling rate did not restore")
             log(tr("mouse.set.restored"))
     except HidppError as e:
-        raise RuntimeError(tr("mouse.set.absent", err=str(e))) from None
+        raise RuntimeError(_undo_err(e)) from None
+
+
+def _undo_err(e) -> str:
+    """7.4: «не під'єднана» лише тоді, коли мишу справді не знайдено; інші відмови — чесно «не повернулася»."""
+    from i18n import tr
+    return tr("mouse.set.absent" if str(e) == "not connected" else "mouse.set.undo_fail", err=str(e))
 
 
 def _sorted(items: list) -> list:
@@ -1160,7 +1227,9 @@ def scan_all() -> dict:
         res = dedupe(_scan_demo(), laptop=E.DEMO == "laptop")
     else:
         try:
-            res = dedupe(_scan_windows(), laptop=has_battery())
+            with HID_LOCK:
+                found = _scan_windows()
+            res = dedupe(found, laptop=has_battery())
         except OSError:
             res = {"mice": [], "keyboards": []}
     return {k: _sorted(v) for k, v in res.items()}

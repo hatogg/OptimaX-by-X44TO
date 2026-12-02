@@ -263,9 +263,27 @@ STRINGS = {
                                    "  The mouse is back on its onboard profile — as before OptimaX."),
     "mouse.set.restored": ("  DPI й частоту миші повернуто.", "  DPI и частота мыши возвращены.",
                            "  Mouse DPI and rate restored."),
-    "mouse.set.absent": ("Миша не під'єднана ({err}) — поверну, коли під'єднаєте.",
-                         "Мышь не подключена ({err}) — верну, когда подключите.",
-                         "The mouse isn't connected ({err}) — will restore once it's plugged in."),
+    "mouse.set.absent": ("Миша не під'єднана ({err}) — запис лишився в журналі: під'єднайте її й натисніть "
+                         "«Повернути як було» ще раз.",
+                         "Мышь не подключена ({err}) — запись осталась в журнале: подключите её и нажмите "
+                         "«Вернуть как было» ещё раз.",
+                         "The mouse isn't connected ({err}) — the record stays in the journal: plug it in and press "
+                         "Restore again."),
+    "mouse.set.undo_fail": ("Миша не повернулася до знімка ({err}) — запис лишився в журналі.",
+                            "Мышь не вернулась к снимку ({err}) — запись осталась в журнале.",
+                            "The mouse didn't return to the snapshot ({err}) — the record stays in the journal."),
+    "mouse.set.no_snap": ("  ✗ Не змінюю {what}: його не вдалося зняти для відкату.",
+                          "  ✗ Не меняю {what}: не удалось снять для отката.",
+                          "  ✗ Not changing {what}: it couldn't be captured for rollback."),
+    "mouse.set.bad_snap": ("  ✗ Миша повідомила значення, яке відкат не зможе повернути, — нічого не змінюю.",
+                           "  ✗ Мышь сообщила значение, которое откат не сможет вернуть, — ничего не меняю.",
+                           "  ✗ The mouse reported a value rollback couldn't restore — changing nothing."),
+    "mouse.set.other_mouse": ("  ✗ Зараз під'єднано іншу мишу, ніж у знімку журналу, — спершу «Повернути як "
+                              "було» з тією мишею.",
+                              "  ✗ Сейчас подключена другая мышь, чем в снимке журнала, — сначала «Вернуть как "
+                              "было» с той мышью.",
+                              "  ✗ A different mouse is connected than in the journal snapshot — restore with that "
+                              "mouse first."),
     "mouse.set.revert": ("Повернути як було", "Вернуть как было", "Restore"),
     "mouse.set.applying": ("Застосовую…", "Применяю…", "Applying…"),
     "mouse.set.done": ("Застосовано. «Повернути як було» — профіль миші як до OptimaX.",

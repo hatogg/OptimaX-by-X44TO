@@ -1203,7 +1203,7 @@ class OptionCard(QAbstractButton):
 class Segmented(QFrame):
     changed = pyqtSignal(int)
 
-    def __init__(self, items):
+    def __init__(self, items, shrink: bool = False):
         super().__init__()
         self.setObjectName("segbar")
         h = hbox(self, (3, 3, 3, 3), 2)
@@ -1215,9 +1215,52 @@ class Segmented(QFrame):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.clicked.connect(lambda _=False, i=i: self.select(i, True))
+            b.full = text
             h.addWidget(b)
             self.btns.append(b)
+        self.shrink = shrink
+        if shrink:
+            # 7.4: вужчий за свої підписи (російська, найменше вікно) — підписи скорочуються «…», сторінка не
+            # розпирається вправо
+            for b in self.btns:
+                b.setToolTip(b.full)
+                b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
         self.select(0)
+
+    def _natural(self) -> list:
+        """Ширина кожної кнопки з повним підписом (після застосування стилю)."""
+        out = []
+        for b in self.btns:
+            fm = b.fontMetrics()
+            pad = max(0, b.sizeHint().width() - fm.horizontalAdvance(b.text()))
+            out.append(fm.horizontalAdvance(b.full) + pad)
+        return out
+
+    def sizeHint(self):
+        sh = super().sizeHint()
+        if self.shrink:
+            sh.setWidth(sum(self._natural()) + 2 * len(self.btns) + 6)
+        return sh
+
+    def minimumSizeHint(self):
+        sh = super().minimumSizeHint()
+        if self.shrink:
+            sh.setWidth(60 * len(self.btns))
+        return sh
+
+    def resizeEvent(self, e):
+        if self.shrink:
+            nat = self._natural()
+            k = min(1.0, max(1, self.width() - 2 * len(self.btns) - 6) / max(1, sum(nat)))
+            for b, w in zip(self.btns, nat):
+                fm = b.fontMetrics()
+                pad = max(0, w - fm.horizontalAdvance(b.full))
+                bw = max(24, int(w * k))
+                b.setFixedWidth(bw)  # кожна кнопка — пропорційно своєму підпису, а не порівну
+                b.setText(b.full if k >= 1.0 else fm.elidedText(b.full, Qt.TextElideMode.ElideRight,
+                                                                 max(8, bw - pad - 2)))
+        super().resizeEvent(e)
 
     def select(self, i: int, emit: bool = False) -> None:
         for j, b in enumerate(self.btns):
