@@ -464,8 +464,13 @@ def show_whats_new(parent, version: str = None) -> None:
     ver = version or E.VERSION
     if U.is_beta(ver):  # 7.2: бета — з позначкою й підказкою, куди писати про помилки
         text = tr("ch.wn_beta") + "\n\n" + text
-    Ask.info(parent, tr("wn.title", v=U.shown(ver)), text)
+    # 7.4.2: після оновлення — запрошення в Telegram-канал OptimaX; відкривається лише за кнопкою, браузером
+    # користувача (SF.open_external — без прав адміністратора)
+    text += "\n\n" + tr("wn.tg")
+    join = Ask(parent, tr("wn.title", v=U.shown(ver)), text, tr("wn.tg_join"), tr("btn.close")).exec()
     WN.mark_seen()
+    if join:
+        SF.open_external(WN.TELEGRAM_URL)
 
 
 _ASKING = []  # вікно звіту вже відкрите — друге поверх нього не відкриваємо

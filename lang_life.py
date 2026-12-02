@@ -473,6 +473,7 @@ STRINGS = {
                     "The source, the full license and third-party licenses (OpenMouse, libratbag, PawnIO, Qt) are "
                     "in the repository."),
     "set.source": ("Сирці й ліцензії", "Исходники и лицензии", "Source and licenses"),
+    "set.telegram": ("Telegram-канал", "Telegram-канал", "Telegram channel"),
     "set.more_d": ("Простий вигляд, що нового у версії, звіт про проблему.", "Простой вид, что нового в версии, отчёт "
                    "о проблеме.", "Simple view, what's new, report a problem."),
     "set.simple": ("Простий вигляд", "Простой вид", "Simple view"),

@@ -71,3 +71,42 @@ def test_balancer_keeps_priority_user_changed():
     assert line, tail(out)
     r = json.loads(line[7:])
     assert r["p10"] == 0x20 and r["p11"] == 0x80 and r["sets"] == [[10, 0x20]], r
+
+
+WHATSNEW_TG = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+from PyQt6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+import engine as E
+E.IS_WIN = False
+import pages_life as PL, secfs as SF, ui_kit as UK, whatsnew as WN
+opened, shown = [], []
+SF.open_external = lambda t: opened.append(t) or True
+R = {}
+for answer in (1, 0):
+    UK.Ask.exec = lambda self, a=answer: shown.append((self.windowTitle(), [b.text() for b in
+                                                        self.findChildren(UK.QPushButton)])) or a
+    PL.show_whats_new(None, E.VERSION)
+R["opened"], R["buttons"] = opened, shown[0][1]
+print("RESULT " + json.dumps(R, ensure_ascii=False))
+"""
+
+
+def test_whats_new_invites_to_telegram():
+    """7.4.2: після оновлення — кнопка «Підписатися в Telegram»; канал відкривається лише за нею, адреса — стала."""
+    import json
+    import subprocess
+    import sys
+
+    from _util import ROOT, env_for, has_qt, skip
+    if not has_qt():
+        skip("PyQt6 не встановлено")
+    p = subprocess.run([sys.executable, "-c", WHATSNEW_TG], cwd=ROOT, env=env_for("gaming"), capture_output=True,
+                       timeout=120)
+    out = (p.stdout or b"").decode("utf-8", "replace") + (p.stderr or b"").decode("utf-8", "replace")
+    line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
+    assert line, tail(out)
+    r = json.loads(line[7:])
+    assert r["opened"] == ["https://t.me/OptimaX_by_X44TO"], "відкрито один раз — лише коли натиснули кнопку"
+    assert "Підписатися в Telegram" in r["buttons"] and "Закрити" in r["buttons"]

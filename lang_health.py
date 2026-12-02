@@ -82,6 +82,20 @@ STRINGS = {
                     "Замер DPC/ISR теперь на Rust — обрабатывает события в ~12 раз быстрее, поэтому меньше влияет на "
                     "систему.",
                     "DPC/ISR measurement now runs in Rust — ~12× faster per event, so it disturbs the system less."),
+    # ── 7.4.2: Telegram-канал у вікні «Що нового» ──
+    "wn.tg": ("📢 Новини, бети й анонси OptimaX — у Telegram-каналі t.me/OptimaX_by_X44TO. Підписуйтеся, щоб "
+              "дізнаватися першими.",
+              "📢 Новости, беты и анонсы OptimaX — в Telegram-канале t.me/OptimaX_by_X44TO. Подписывайтесь, чтобы "
+              "узнавать первыми.",
+              "📢 OptimaX news, betas and announcements are on the Telegram channel t.me/OptimaX_by_X44TO. "
+              "Subscribe to hear first."),
+    "wn.tg_join": ("Підписатися в Telegram", "Подписаться в Telegram", "Join on Telegram"),
+    "wn.742.tg": ("У OptimaX тепер є свій Telegram-канал: новини, бети й анонси оновлень. Кнопка — внизу цього "
+                  "вікна, а ще — у «Налаштуваннях» → «Telegram-канал».",
+                  "У OptimaX теперь есть свой Telegram-канал: новости, беты и анонсы обновлений. Кнопка — внизу "
+                  "этого окна, а ещё — в «Настройках» → «Telegram-канал».",
+                  "OptimaX now has its own Telegram channel: news, betas and update announcements. The button is at "
+                  "the bottom of this window, and also in Settings → Telegram channel."),
     # ── «Що нового» 7.4.1 ──
     "wn.741.irq": ("Переривання (Hardware Center → «Перевірка збірки» → MSI Mode): відеокарті й USB-контролеру миші "
                    "тепер радяться різні ядра одразу; ядро 0 і енергоощадні E-ядра більше не пропонуються й не "

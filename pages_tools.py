@@ -21,6 +21,7 @@ import lifecycle as L
 import mining as MG
 import power as PW
 import secfs as SF
+import whatsnew as WN
 import ui_motion as UM
 import updater as U
 from i18n import tr
@@ -1598,6 +1599,7 @@ class SettingsPage(QWidget):
         ah = hbox(spacing=8)
         ah.addWidget(button(tr("set.data"), None, self.open_data))
         ah.addWidget(button(tr("set.source"), None, lambda: SF.open_external(SOURCE_URL)))
+        ah.addWidget(button(tr("set.telegram"), None, lambda: SF.open_external(WN.TELEGRAM_URL)))  # 7.4.2
         ah.addStretch()
         av.addLayout(ah)
         v.addWidget(ac)

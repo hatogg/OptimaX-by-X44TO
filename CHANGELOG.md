@@ -2,6 +2,25 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.4.2] — 2026-12-02
+
+### Додано
+
+- **Telegram-канал OptimaX** — [t.me/OptimaX_by_X44TO](https://t.me/OptimaX_by_X44TO): новини, бети й анонси
+  оновлень. Після оновлення вікно «Що нового» запрошує підписатися (кнопка «Підписатися в Telegram»; канал
+  відкривається лише за нею, звичайним браузером користувача, без прав адміністратора); постійна кнопка —
+  «Налаштування» → «Telegram-канал».
+
+<details>
+<summary>English</summary>
+
+**Added:** the OptimaX Telegram channel, [t.me/OptimaX_by_X44TO](https://t.me/OptimaX_by_X44TO) — news, betas and
+update announcements. After an update the What's New window invites you to join (a Join on Telegram button; the
+channel opens only when clicked, in your own browser without admin rights); a permanent button is in Settings →
+Telegram channel.
+
+</details>
+
 ## [7.4.1] — 2026-12-02
 
 Прив'язка переривань до ядра (Hardware Center → «Перевірка збірки» → MSI Mode) — за топологією процесора.
