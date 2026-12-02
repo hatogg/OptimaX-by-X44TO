@@ -317,6 +317,10 @@ def steam_games(root: str = None) -> list:
             appid, name, inst = str(st.get("appid") or ""), st.get("name") or "", st.get("installdir") or ""
             if not inst or appid in STEAM_SKIP_IDS or STEAM_SKIP_NAME.search(name):
                 continue
+            # 7.4: installdir — дані з теки Steam, куди пише звичайна програма: абсолютний шлях чи «..» підмінив би
+            # теку гри на будь-яку іншу (а з неї беруться exe для пріоритету й призначення відеокарти)
+            if os.path.isabs(inst) or ntpath.isabs(inst) or ".." in inst.replace("/", "\\").split("\\"):
+                continue
             d = os.path.join(lib, "steamapps", "common", inst)
             if os.path.isdir(d):
                 out.append(dict(name=name or inst, store="steam", dir=d, appid=appid))

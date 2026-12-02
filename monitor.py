@@ -716,11 +716,22 @@ class Balancer:
 
     def _restore(self, pid: int, log) -> None:
         name, old, _q, ct, eco = self.lowered.pop(pid)
-        if E.IS_WIN and _same_process(pid, ct):
-            _set_priority(pid, old)
+        if not E.IS_WIN:
+            log(tr("bal.restored", name=name))
+            return
+        if not _same_process(pid, ct):
+            return  # процес уже закрився (номер міг дістатися іншому) — повертати нічого
+        # 7.4: пріоритет, який користувач змінив сам (диспетчер завдань), не перетираємо — лише «наш» BELOW_NORMAL
+        if _get_priority(pid) != BELOW_NORMAL:
             if eco:
                 _set_eco(pid, False)
-        log(tr("bal.restored", name=name))
+            return
+        if _set_priority(pid, old):
+            if eco:
+                _set_eco(pid, False)
+            log(tr("bal.restored", name=name))
+        else:
+            log(tr("bal.restore_fail", name=name))
 
     def restore_all(self, log) -> None:
         for pid in list(self.lowered):

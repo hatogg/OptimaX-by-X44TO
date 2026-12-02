@@ -806,6 +806,8 @@ class Main(QWidget):
         """7.4: «Високий пріоритет усім іграм» — привести записи IFEO у відповідність до бібліотеки (нова гра в
         Steam — і їй теж; вимкнули — відкат усіх)."""
         if getattr(self, "_prio_all_busy", False):
+            # 7.4: перемикач змінили, поки синхронізація ще писала записи, — після неї ще раз, з новим станом
+            self._prio_all_again = bool(getattr(self, "_prio_all_again", None)) or force
             return
         names = self._game_names(F.CFG["games"] or [])
         add, drop = F.prio_all_state(names)
@@ -817,8 +819,13 @@ class Main(QWidget):
 
         def done(r):
             self._prio_all_busy = False
-            if isinstance(r, dict) and (r.get("added") or r.get("removed")):
+            again = getattr(self, "_prio_all_again", None)
+            self._prio_all_again = None
+            if isinstance(r, dict) and (r.get("added") or r.get("removed")) and not force:
+                # примусова (з перемикача) показує свій підсумок у run_quick — без другого сповіщення
                 self.toast(tr("g.prio_all.done", added=r.get("added", 0), removed=r.get("removed", 0)))
+            if again is not None:
+                self.sync_prio_all(force=again)
         self.run_quick(tr("g.opt.prio_all"), lambda log, p: F.sync_prio_all(names, log), silent=not force,
                        on_done=done)
 
@@ -1033,7 +1040,9 @@ class Main(QWidget):
                 self.auto_boost = False
                 self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
                                on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_off"))))
-        if F.CFG["games_prio_all"] and self._ticks % 75 == 10:  # 7.4: нові ігри в бібліотеці — раз на ~5 хв
+        # 7.4: нові ігри в бібліотеці — раз на ~5 хв; і вимкненому, поки в журналі ще є його записи (вимкнули
+        # посеред першої синхронізації, налаштування скинулися) — щоб їх прибрати
+        if (F.CFG["games_prio_all"] or F.prio_all_applied()) and self._ticks % 75 == 10:
             self.sync_prio_all()
         # 7.3: відкладені важкі дії режиму гри — коли гра вже завантажилась
         if F.BOOSTER.active and F.BOOSTER.deferred_due() and not getattr(self, "_boost_deferring", False):

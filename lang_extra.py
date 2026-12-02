@@ -106,6 +106,8 @@ STRINGS = {
     "bal.lowered": ("⚖ {name}: пріоритет знижено ({pct}% процесора)", "⚖ {name}: приоритет снижен ({pct}% процессора)",
                     "⚖ {name}: priority lowered ({pct}% CPU)"),
     "bal.restored": ("⚖ {name}: пріоритет повернуто", "⚖ {name}: приоритет возвращён", "⚖ {name}: priority restored"),
+    "bal.restore_fail": ("⚖ {name}: пріоритет не вдалося повернути", "⚖ {name}: приоритет не удалось вернуть",
+                         "⚖ {name}: couldn't restore the priority"),
     "games.opt.cores": ("Ядра", "Ядра", "Cores"),
     "games.opt.cores.tip": ("Прив'язати гру до найкращих ядер цього процесора.",
                             "Привязать игру к лучшим ядрам этого процессора.", "Pin the game to this CPU's best cores."),

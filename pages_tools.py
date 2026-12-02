@@ -314,6 +314,7 @@ class GamesPage(QWidget):
 
     def _set_prio_all(self, on: bool):
         F.CFG["games_prio_all"] = bool(on)
+        F.CFG["games_prio_done"] = []  # 7.4: увімкнули наново — пріоритет знову всім іграм, і відкоченим раніше
         self.main.sync_prio_all(force=True)
 
     def _set_always(self, on: bool):

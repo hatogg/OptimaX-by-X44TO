@@ -1310,6 +1310,14 @@ def irq_state(dev_id: str):
     return [i for i in range(mask.bit_length()) if mask >> i & 1] or None
 
 
+def _irq_foreign(dev_id: str) -> bool:
+    """Чи стоїть у пристрою будь-яка власна політика переривань (не лише «конкретні процесори»)."""
+    if not E.IS_WIN:
+        return False
+    key = affinity_key(dev_id)
+    return bool(E.reg_get(key, "DevicePolicy") or E.reg_get(key, "AssignmentSetOverride"))
+
+
 def irq_tweak(dev: dict, cpu: int) -> E.Tweak:
     if not 0 <= int(cpu) < 64:
         raise ValueError(cpu)
@@ -1333,14 +1341,17 @@ def irq_auto_tweak(dev: dict) -> E.Tweak:
 def set_irq(dev: dict, cpu, log) -> dict:
     """Прив'язати переривання пристрою до логічного процесора cpu; None — повернути як було (через журнал)."""
     tid = "irq:" + dev["id"]
-    if E.JOURNAL.has(tid):
+    undone = E.JOURNAL.has(tid)
+    if undone:
         E.undo_ids([tid], log)
         if E.JOURNAL.has(tid):  # відкат не вдався — нову прив'язку поверх не пишемо
             return {"ok": 0, "partial": 1}
     DEMO_IRQ.pop(dev["id"], None)
     if cpu is None:
-        if irq_state(dev["id"]) is None:
-            return {"ok": 1, "reboot": True}
+        # 7.4: чужа політика (DevicePolicy 2, 5…) — irq_state показує її як «Авто», але прибрати її теж треба;
+        # перезавантаження — лише якщо щось справді змінилося
+        if irq_state(dev["id"]) is None and not _irq_foreign(dev["id"]):
+            return {"ok": 1, "reboot": undone}
         # прив'язку поставила інша програма — прибираємо теж через журнал, щоб її можна було повернути
         return E.apply_tweaks([irq_auto_tweak(dev)], log, header=False)
     res = E.apply_tweaks([irq_tweak(dev, cpu)], log, header=False)

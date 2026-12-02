@@ -25,6 +25,7 @@ DEFAULTS = {
                 "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False},
     "booster_state": None,
     "games_prio_all": False,  # 7.4: високий пріоритет усім іграм — через IFEO, у журналі
+    "games_prio_done": [],  # 7.4: exe, яким пріоритет поставила сама синхронізація (відкат користувача — не вертаємо)
     "cleaner": {"enabled": False, "standby_mb": 1024, "free_mb": 1024},
     "timer_hold": False,
     "snapshot": None,  # заміри «до»
@@ -368,7 +369,12 @@ class GameBooster:
     def deferred_due(self) -> bool:
         st = self.cfg["booster_state"]
         d = st.get("deferred") if isinstance(st, dict) else None
-        return isinstance(d, dict) and int(time.time()) >= int(d.get("at") or 0)
+        if not isinstance(d, dict):
+            return False
+        try:
+            return int(time.time()) >= int(d.get("at") or 0)
+        except (TypeError, ValueError):  # 7.4: зіпсований settings.json не має зупиняти фоновий такт
+            return True
 
     @_boost_locked
     def finish_deferred(self, log) -> dict:
@@ -538,6 +544,7 @@ def game_tweak(path: str, opt: str) -> E.Tweak:
     return t
 
 
+@E._serial
 def set_game_option(path: str, opt: str, on: bool, log) -> dict:
     t = game_tweak(path, opt)
     if on:
@@ -546,6 +553,13 @@ def set_game_option(path: str, opt: str, on: bool, log) -> dict:
             # значення переходить під «Мої ігри»: інакше відкат майнінгових призначень видалив би його, а потім
             # відкат цієї гри повернув би «GpuPreference=2;» без жодного запису в журналі
             E.undo_ids([mined], log)
+        prio = PRIO_ALL + ntpath.basename(path).lower()
+        if opt == "prio" and E.JOURNAL.has(prio):
+            # 7.4: те саме для «Високого пріоритету усім іграм» (той самий ключ IFEO): інакше наступна синхронізація
+            # видалила б значення «Моїх ігор», а їхній відкат потім повернув би пріоритет назавжди, поза журналом
+            E.undo_ids([prio], log)
+            # передача, а не відкат користувача: коли «Мої ігри» знімуть свій пріоритет, синхронізація поверне свій
+            CFG["games_prio_done"] = sorted(_prio_done() - {prio[len(PRIO_ALL):]})
         return E.apply_tweaks([t], log, header=False)
     E.undo_ids([t.id], log)
     return {"ok": 1}
@@ -559,6 +573,17 @@ PRIO_ALL = "gameprio:"
 GENERIC_EXES = {"launcher.exe", "game.exe", "start.exe", "setup.exe", "update.exe", "updater.exe", "uninstall.exe",
                 "unins000.exe", "crashreporter.exe", "crashhandler.exe", "client.exe", "app.exe", "main.exe",
                 "run.exe", "play.exe", "bootstrap.exe", "helper.exe", "service.exe", "installer.exe"}
+# 7.4: рушії й інструменти, що приходять зі списком ігор (Java-гра без «свого» exe, Steam-програми, не ігри): IFEO
+# підняв би пріоритет кожному такому процесу в системі
+NOT_GAME_EXES = {"java.exe", "javaw.exe", "node.exe", "nw.exe", "electron.exe", "dotnet.exe", "python.exe",
+                 "pythonw.exe", "pwsh.exe", "powershell.exe", "cmd.exe", "conhost.exe", "ffmpeg.exe", "7z.exe",
+                 "steam.exe", "steamwebhelper.exe", "steamservice.exe", "steamerrorreporter.exe",
+                 "steamerrorreporter64.exe", "epicgameslauncher.exe", "epicwebhelper.exe", "upc.exe",
+                 "uplaywebcore.exe", "galaxyclient.exe", "msedgewebview2.exe", "cefsharp.browsersubprocess.exe",
+                 "unitycrashhandler32.exe", "unitycrashhandler64.exe", "crashreportclient.exe", "msmpeng.exe",
+                 "wallpaper32.exe", "wallpaper64.exe", "webwallpaper32.exe", "blender.exe", "vrserver.exe",
+                 "vrmonitor.exe", "vrcompositor.exe", "vrdashboard.exe", "vrstartup.exe", "losslessscaling.exe",
+                 "obs64.exe", "obs32.exe", "dxsetup.exe", "vc_redist.x64.exe", "vc_redist.x86.exe"}
 _EXE_RE = __import__("re").compile(r"[\w .()+\-]{1,60}\.exe", __import__("re").I)
 
 
@@ -568,7 +593,7 @@ def prio_exe_ok(exe: str) -> bool:
     import monitor as M
     import secfs as SF
     exe = str(exe or "").strip().lower()
-    if not _EXE_RE.fullmatch(exe) or exe in GENERIC_EXES or exe in M.PROTECTED:
+    if not _EXE_RE.fullmatch(exe) or exe in GENERIC_EXES or exe in NOT_GAME_EXES or exe in M.PROTECTED:
         return False
     if E.IS_WIN:
         for d in (SF.system_dir(), SF.windows_dir(), os.path.join(SF.windows_dir(), "SysWOW64")):
@@ -584,23 +609,48 @@ def prio_all_tweak(exe: str) -> E.Tweak:
     return t
 
 
+def prio_all_applied() -> set:
+    """exe, яким зараз стоїть «Високий пріоритет усім іграм» (за журналом)."""
+    return {tid[len(PRIO_ALL):] for tid in E.JOURNAL.newest_first() if tid.startswith(PRIO_ALL)}
+
+
+def _prio_done() -> set:
+    raw = CFG["games_prio_done"]
+    return {str(n).lower() for n in raw if isinstance(n, str)} if isinstance(raw, list) else set()
+
+
 def prio_all_state(names) -> tuple:
     """-> (що додати, що прибрати) для бажаного стану (CFG["games_prio_all"])."""
-    have = {tid[len(PRIO_ALL):] for tid in E.JOURNAL.newest_first() if tid.startswith(PRIO_ALL)}
+    have = prio_all_applied()
     # гра з «Моїх ігор» із власним «Високим пріоритетом» — той самий ключ реєстру, двічі не пишемо
     mine = {ntpath.basename(g["path"]).lower() for g in CFG["games"] or [] if g.get("prio") and g.get("path")}
     want = {str(n).lower() for n in names if prio_exe_ok(n)} - mine if CFG["games_prio_all"] else set()
+    # 7.4: запис, який поставила синхронізація, а тепер його немає в журналі, — користувач відкотив його сам
+    # (резервні копії, «зміни між тестами FPS», OptimaX-Rescue.cmd): назад не ставимо
+    want -= _prio_done() - have
     return sorted(want - have), sorted(have - want)
 
 
 @E._serial
 def sync_prio_all(names, log) -> dict:
     add, drop = prio_all_state(names)
+    res = {"ok": 1}
+    removed = 0
     if drop:
-        E.undo_ids([PRIO_ALL + n for n in drop], log)
-    res = E.apply_tweaks([prio_all_tweak(n) for n in add], log, header=False) if add else {"ok": 1}
-    res = dict(res) if isinstance(res, dict) else {"ok": 1}
-    res.update(added=len(add), removed=len(drop))
+        u = E.undo_ids([PRIO_ALL + n for n in drop], log) or {}
+        removed = int(u.get("undone") or 0)
+        if u.get("partial") or removed < len(drop):  # 7.4: чесно — не всі записи відкотилися
+            res.update(ok=0, partial=1)
+    if add:
+        r = E.apply_tweaks([prio_all_tweak(n) for n in add], log, header=False)
+        if isinstance(r, dict):
+            res.update({k: v for k, v in r.items() if k not in ("ok", "partial")})
+            res["ok"] = res["ok"] and r.get("ok", 0)
+            res["partial"] = res.get("partial") or r.get("partial") or 0
+    now = prio_all_applied()
+    done = (_prio_done() | (set(add) & now)) - (set(drop) - now)
+    CFG["games_prio_done"] = sorted(done & now) if CFG["games_prio_all"] else []
+    res.update(added=len(set(add) & now), removed=removed)
     return res
 
 
