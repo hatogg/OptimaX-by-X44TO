@@ -107,6 +107,7 @@ def analyze(events: list, changed_at: int = 0, now: int = None) -> dict:
     mains = [b["main"] for b in usual if b["main"]]
     res = dict(boots=boots, last=boots[0] if boots else None, error=err if not boots else None,
                median=statistics.median([b["total"] for b in usual]) if usual else None,
+               n_median=len(usual),  # 7.4: медіана — без перезавантажень після оновлень, і підпис — їхня кількість
                main_median=statistics.median(mains) if mains else None,
                before=None, after=None, changed_at=changed_at or 0)
     if changed_at:

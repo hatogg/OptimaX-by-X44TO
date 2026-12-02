@@ -1549,6 +1549,10 @@ def gpu_temp(name: str = ""):
         temp = None
     if temp is not None:
         return temp
+    if name and not any(x in name.lower() for x in ("amd", "radeon", "ati ")):
+        # 7.4: просили NVIDIA / Intel, а NVML не відповів — не підставляємо температуру вбудованої AMD (ADLX без
+        # збігу назви бере карту з найбільшою пам'яттю)
+        return None
     try:
         t = amd_gpu(name).get("temp")
     except Exception:  # noqa: BLE001 — датчик необов'язковий: краще «—», ніж збій такту

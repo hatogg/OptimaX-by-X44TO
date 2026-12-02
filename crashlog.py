@@ -194,7 +194,9 @@ def memory_test(events: list) -> dict:
 
 
 # ───────────────────────── дампи ─────────────────────────
-DUMP_DIR = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "Minidump")
+# 7.4: справжня папка Windows, а не %SystemRoot% (його перевизначає програма користувача — і cdb.exe від імені
+# адміністратора розбирав би підкладені нею дампи)
+DUMP_DIR = os.path.join(__import__("secfs").windows_dir() or r"C:\Windows", "Minidump")
 
 
 def dump_code(path: str) -> int:
@@ -294,7 +296,13 @@ def start_memtest(log) -> dict:
     if not E.IS_WIN or E.DRY_RUN:
         log("  [dry-run] mdsched.exe")
         return {"ok": 1}
-    exe = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "mdsched.exe")
+    import secfs as SF
+    # 7.4: справжня System32, а не %SystemRoot% — його може перевизначити будь-яка програма користувача
+    # (HKCU\Environment), а запускаємо від імені адміністратора
+    exe = os.path.join(SF.system_dir(), "mdsched.exe")
+    if not os.path.isfile(exe):
+        log(tr("e.err", err="mdsched.exe"))
+        return {"ok": 0, "fail": 1}
     try:
         subprocess.Popen([exe])  # 7.3: сам exe, не через обробник exefile з HKCU
         return {"ok": 1}

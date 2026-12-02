@@ -468,12 +468,10 @@ WPRP = """<?xml version="1.0" encoding="utf-8"?>
 def wpr_path() -> str:
     if not E.IS_WIN:
         return ""
-    try:
-        import secfs as SF
-        p = os.path.join(SF.system_dir(), "wpr.exe")
-    except Exception:  # noqa: BLE001
-        p = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "wpr.exe")
-    return p if os.path.isfile(p) else ""
+    import secfs as SF
+    sd = SF.system_dir()  # 7.4: без запасного шляху з %SystemRoot% — його може перевизначити користувач
+    p = os.path.join(sd, "wpr.exe") if sd else ""
+    return p if p and os.path.isfile(p) else ""
 
 
 def wpr_available() -> bool:

@@ -265,7 +265,7 @@ class HwCenterPage(QWidget):
         g.setContentsMargins(32, 0, 32, 4)
         self.group_chips, self.sub_rows, self.chips, self.last_in = {}, {}, {}, {}
         for gid, secs in GROUPS:
-            c = chip(tr(f"hwc.grp.{gid}"))
+            c = chip(tr(f"hwc.grp.{gid}").replace("&", "&&"))  # 7.4: «Tests & tuning» без «_tuning»
             c.clicked.connect(lambda _=False, gg=gid: self.show_group(gg))
             self.group_chips[gid] = c
             g.addWidget(c)

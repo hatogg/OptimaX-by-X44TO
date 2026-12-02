@@ -767,7 +767,7 @@ def fill_boot(page, res):
         parts = [tr("boot.last", total=_sec(last["total"]), main=_sec(last.get("main")), post=_sec(last.get("post")),
                     when=time.strftime("%d.%m %H:%M", time.localtime(last["t"])))]
         if res.get("median") and res.get("main_median"):
-            parts.append(tr("boot.median", n=len(res["boots"]), total=_sec(res["median"]),
+            parts.append(tr("boot.median", n=res.get("n_median", len(res["boots"])), total=_sec(res["median"]),
                             main=_sec(res["main_median"])))
         if res.get("before") and res.get("after"):
             d = res["after"] - res["before"]

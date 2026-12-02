@@ -827,10 +827,16 @@ def latency_result(states: dict, admin: bool = True) -> dict:
                   series=dict(lat=sl.get("series") or [], dpc=ew.get("series_max") or []),
                   stall_max=sl.get("max_us"), exec_max=worst_exec, top_driver=drv.get("name"),
                   drivers=ew.get("drivers") or [], admin=bool(admin),
-                  engine="rust" if sl.get("engine") == "rust" else "python")
+                  engine=_engine_key([x for x, ok in ((sl, sl_ok), (ew, ew_ok)) if ok]))
     if sl.get("state") == "cancelled" or ew.get("state") == "cancelled":
         r["cancelled"] = True
     return r
+
+
+def _engine_key(parts: list) -> str:
+    """7.4: поле engine результату — з обох замірів (зупинки й журнал подій ядра), як рядок у таблиці."""
+    rust = [p.get("engine") == "rust" for p in parts]
+    return "rust" if rust and all(rust) else "mixed" if any(rust) else "python"
 
 
 def _engine_text(parts: list):

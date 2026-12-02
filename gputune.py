@@ -479,8 +479,14 @@ def adlx_acquire():
     головній ділять один сеанс, а завершується він, коли його відпустив останній."""
     with _ADLX_LOCK:
         if _ADLX["sys"] is None:
+            import secfs as SF
+            # 7.4: повний шлях у System32 (туди її ставить драйвер AMD): за коротким ім'ям Windows спершу шукає в
+            # папці програми й поточній — підкладена DLL завантажилася б у процес адміністратора
+            path = os.path.join(SF.system_dir(), "amdadlx64.dll") if SF.system_dir() else ""
+            if not path or not os.path.isfile(path):
+                return None, None
             try:
-                dll = ctypes.CDLL("amdadlx64.dll")
+                dll = ctypes.CDLL(path)
             except OSError:
                 return None, None
             ver = ctypes.c_uint64(0)

@@ -85,11 +85,19 @@ fn main() {
     };
     match kind.as_str() {
         "latency_stall" => {
-            let seconds = a.get("seconds").and_then(|s| s.parse::<f64>().ok()).filter(|s| *s > 0.0).unwrap_or(60.0);
+            let seconds = a
+                .get("seconds")
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|s| *s > 0.0 && *s <= 86_400.0)
+                .unwrap_or(60.0);
             stall::run(seconds, &out);
         }
         "latency_etw" => {
-            let seconds = a.get("seconds").and_then(|s| s.parse::<f64>().ok()).filter(|s| *s > 0.0).unwrap_or(60.0);
+            let seconds = a
+                .get("seconds")
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|s| *s > 0.0 && *s <= 86_400.0)
+                .unwrap_or(60.0);
             let own = match a.get("own").map(String::as_str) {
                 Some("usb") => Some("usb"),
                 Some("gpu") => Some("gpu"),

@@ -99,7 +99,7 @@ def sane_game(g) -> dict:
         return {}
     folder = folder.rstrip("\\/")
     parts = [x for x in folder.replace("/", "\\").split("\\") if x]
-    if not ntpath.isabs(folder) or len(parts) < 2 or folder.lower().startswith(F.SYS_DIRS):
+    if not ntpath.isabs(folder) or len(parts) < 2 or (folder.lower() + "\\").startswith(F.sys_dirs()):
         return {}
     exes = []
     for e in g.get("exes") or []:
@@ -352,7 +352,7 @@ def _verified(g: dict, pid: int) -> bool:
     if not E.IS_WIN:
         return True
     p = _path(pid) or ""
-    return bool(p) and _under(p, g["dir"]) and not p.lower().startswith(F.SYS_DIRS)
+    return bool(p) and _under(p, g["dir"]) and not p.lower().startswith(F.sys_dirs())
 
 
 def _booster_plan() -> bool:

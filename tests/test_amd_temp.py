@@ -2,6 +2,7 @@
 для Radeon; NVIDIA — як і раніше першою; спільний сеанс ADLX завершується лише останнім, хто його відпустив;
 найгарячіша точка не порівнюється з порогом самої карти."""
 import json
+import os
 import subprocess
 import sys
 
@@ -72,13 +73,18 @@ class FakeDll:
 dll = FakeDll()
 import ctypes
 real = ctypes.CDLL
-ctypes.CDLL = lambda name: dll
+LOADED = []
+ctypes.CDLL = lambda name: LOADED.append(name) or dll
+import secfs as SF
+SF.system_dir = lambda: "C:\\Windows\\System32"  # 7.4: ADLX — лише за повним шляхом у System32
+GT.os.path.isfile = lambda p: p.lower().endswith("amdadlx64.dll")
 a = GT.adlx_acquire(); b = GT.adlx_acquire()
 GT.adlx_release(); after_one = dll.term
 GT.adlx_release(); after_two = dll.term
 GT.adlx_release()  # зайвий release нічого не ламає
 ctypes.CDLL = real
 R["shared"] = [a[1].value if hasattr(a[1], "value") else a[1], a == b, dll.init, after_one, after_two, dll.term]
+R["loaded"] = LOADED
 print("RESULT " + json.dumps(R))
 """
 
@@ -96,3 +102,5 @@ def test_amd_temperature_fallback():
     assert r["rows"] == ["sn.r.temp", "sn.r.hotspot", "sn.r.power"]
     assert r["limits"] == ["gpu", None, None], "hotspot is not compared with the card's own limit"
     assert r["shared"][1:] == [True, 1, 0, 1, 1], ("one ADLX session; terminated after the last release", r["shared"])
+    assert r["loaded"] and all(os.path.dirname(x.replace("\\", "/")).lower().endswith("system32")
+                               for x in r["loaded"]), ("ADLX by full System32 path only", r["loaded"])

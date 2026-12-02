@@ -340,6 +340,7 @@ class Sensors:
         self.nv = None
         self.cpu_t = None
         self.gpu_name = gpu_name or ""
+        self.gpu = gpu
         self.samples = []
         self.i = 0
         if E.IS_WIN:
@@ -388,6 +389,17 @@ class Sensors:
                 s.update(gpu_temp=g.get("temp"), gpu_clock=g.get("clock"), gpu_power=g.get("power"),
                          gpu_util=g.get("util"), gpu_throttle=g.get("throttle") or [], vram_used=g.get("vram_used"),
                          vram_total=g.get("vram_total"))
+            elif self.gpu and (not self.gpu_name or any(x in self.gpu_name.lower() for x in ("amd", "radeon"))):
+                # 7.4: Radeon — через ADLX, як на головній і в «Датчиках»: інакше аварійна зупинка стрес-тесту на
+                # 92 °C відеокарти на AMD не спрацювала б ніколи
+                try:
+                    import hardware as H
+                    g = H.amd_gpu(self.gpu_name)
+                except Exception:  # noqa: BLE001 — датчик необов'язковий
+                    g = {}
+                if g:
+                    s.update(gpu_temp=g.get("temp"), gpu_clock=g.get("clock"), gpu_power=g.get("power"),
+                             gpu_util=g.get("util"))
             try:
                 ms = E.mem_status()
                 s["ram_used"] = round((ms.ullTotalPhys - ms.ullAvailPhys) / 2**30, 1)

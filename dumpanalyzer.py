@@ -30,7 +30,7 @@ from i18n import tr
 
 SYMBOLS_URL = "https://msdl.microsoft.com/download/symbols"
 CDB_TIMEOUT = 600
-MEMORY_DMP = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "MEMORY.DMP")
+MEMORY_DMP = os.path.join(__import__("secfs").windows_dir() or r"C:\Windows", "MEMORY.DMP")  # 7.4: не %SystemRoot%
 FIELDS = ("BUGCHECK_CODE", "BUGCHECK_STR", "MODULE_NAME", "IMAGE_NAME", "FAILURE_BUCKET_ID", "PROCESS_NAME",
           "SYMBOL_NAME", "DEFAULT_BUCKET_ID")
 REPAIRS = {

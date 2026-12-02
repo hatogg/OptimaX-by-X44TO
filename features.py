@@ -679,9 +679,15 @@ def update_game(path: str, **kw) -> None:
     CFG["games"] = games
 
 
-SYS_DIRS = tuple(p.lower() for p in (os.environ.get("SystemRoot", r"C:\Windows"),
-                                     os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "WindowsApps"))
-                 if p)
+def sys_dirs() -> tuple:
+    """7.4: Windows і WindowsApps — за відомими папками системи, а не за %SystemRoot% / %ProgramFiles%, які
+    перевизначає будь-яка програма користувача."""
+    import secfs as SF
+    if not E.IS_WIN:
+        return ("c:\\windows\\", "c:\\program files\\windowsapps\\")
+    pf = SF.program_files_dirs() or [r"C:\Program Files"]
+    dirs = [SF.windows_dir() or r"C:\Windows"] + [ntpath.join(d, "WindowsApps") for d in pf]
+    return tuple(ntpath.join(d, "").lower() for d in dirs if d)
 SKIP_EXE = {"explorer.exe", "svchost.exe", "python.exe", "pythonw.exe", "optimax.exe", "steam.exe",
             "steamwebhelper.exe", "epicgameslauncher.exe", "discord.exe", "chrome.exe", "msedge.exe", "firefox.exe",
             "opera.exe", "browser.exe", "telegram.exe", "spotify.exe", "code.exe", "nvcontainer.exe",
@@ -695,12 +701,13 @@ def running_apps() -> list:
                 ("Valorant", r"C:\Riot Games\VALORANT\live\VALORANT.exe")]
     seen, res = set(), []
     me = os.path.abspath(sys.executable).lower()
+    sysd = sys_dirs()
     for pid, name in E.processes():
         low = name.lower()
         if low in SKIP_EXE or low in seen or not low.endswith(".exe"):
             continue
         path = E.process_path(pid)
-        if not path or path.lower() == me or path.lower().startswith(SYS_DIRS):
+        if not path or path.lower() == me or path.lower().startswith(sysd):
             continue
         seen.add(low)
         res.append((game_name(path), path))
