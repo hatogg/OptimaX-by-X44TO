@@ -82,6 +82,40 @@ STRINGS = {
                     "Замер DPC/ISR теперь на Rust — обрабатывает события в ~12 раз быстрее, поэтому меньше влияет на "
                     "систему.",
                     "DPC/ISR measurement now runs in Rust — ~12× faster per event, so it disturbs the system less."),
+    # ── «Що нового» 7.4.0-beta.1 (разом із 7.3.0, яка окремо не випускалася) ──
+    "wn.740b.mice3": ("«Миша» — окремий пункт меню: миші Logitech, Razer, ASUS ROG / TUF і ATK / VXE — DPI і частота "
+                      "опитування прямо в OptimaX, через журнал із «Повернути як було». Інші бренди — кнопка "
+                      "«Налаштувати в OpenMouse».",
+                      "«Мышь» — отдельный пункт меню: мыши Logitech, Razer, ASUS ROG / TUF и ATK / VXE — DPI и "
+                      "частота опроса прямо в OptimaX, через журнал с «Вернуть как было». Другие бренды — кнопка "
+                      "«Настроить в OpenMouse».",
+                      "Mouse is its own menu item: Logitech, Razer, ASUS ROG / TUF and ATK / VXE mice — DPI and "
+                      "polling rate right in OptimaX, through the journal with Restore. Other brands get a "
+                      "Configure in OpenMouse button."),
+    "wn.740b.prio": ("«Ігри» → «Високий пріоритет усім іграм»: Windows сама дає іграм бібліотеки високий пріоритет "
+                     "процесора й диска з моменту запуску. Через журнал, з відкатом; типово вимкнено.",
+                     "«Игры» → «Высокий приоритет всем играм»: Windows сама даёт играм библиотеки высокий приоритет "
+                     "процессора и диска с момента запуска. Через журнал, с откатом; по умолчанию выключено.",
+                     "Games → High priority for all games: Windows itself gives library games high CPU and disk "
+                     "priority from launch. Through the journal, with rollback; off by default."),
+    "wn.740b.amd": ("Температура відеокарт AMD Radeon — на головній, у «Датчиках», в оверлеї й у стрес-тестах "
+                    "(з аварійною зупинкою на 92 °C).",
+                    "Температура видеокарт AMD Radeon — на главной, в «Датчиках», в оверлее и в стресс-тестах "
+                    "(с аварийной остановкой на 92 °C).",
+                    "AMD Radeon GPU temperature — on Home, in Sensors, in the overlay and in stress tests (with the "
+                    "emergency stop at 92 °C)."),
+    "wn.740b.overlay": ("FPS-оверлей: показує кадри процесу, що справді малює гру; не «застигає», якщо гра чи "
+                        "PresentMon зупинились; запис сесії зберігається, щойно гру закрили.",
+                        "FPS-оверлей: показывает кадры процесса, который действительно рисует игру; не «застывает», "
+                        "если игра или PresentMon остановились; запись сессии сохраняется, как только игру закрыли.",
+                        "FPS overlay: shows the frames of the process that really draws the game; doesn't freeze when "
+                        "the game or PresentMon stops; a session recording is saved as soon as the game closes."),
+    "wn.740b.license": ("OptimaX тепер під ліцензією GNU AGPL-3.0 (до 7.2.1 — MIT): так у програму вдалося "
+                        "перенести протоколи мишей з OpenMouse. Сирці — як і раніше, на GitHub.",
+                        "OptimaX теперь под лицензией GNU AGPL-3.0 (до 7.2.1 — MIT): так в программу удалось "
+                        "перенести протоколы мышей из OpenMouse. Исходники — как и раньше, на GitHub.",
+                        "OptimaX is now licensed under the GNU AGPL-3.0 (MIT up to 7.2.1) — that's what let the "
+                        "OpenMouse mouse protocols move into the app. The source is on GitHub as before."),
     "wn.730.irq": ("Переривання відеокарти можна прив'язати до ядра: «Перевірка збірки» → MSI Mode → «Переривання "
                    "на ядрі». «Підібрати за DPC/ISR» за 30 с знаходить ядро з найменшими DPC і перериваннями інших "
                    "драйверів, як LatencyMon; «Авто» повертає як було.",

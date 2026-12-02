@@ -96,7 +96,13 @@ if errorlevel 1 (
         echo [WARN] Rust build failed - building without optimax-native.exe.
     ) else (
         copy /y native\target\release\optimax-native.exe dist\OptimaX\ >nul
-        if defined SIGNTOOL "!SIGNTOOL!" sign /f "%OPTIMAX_PFX%" /p "%OPTIMAX_PFX_PASS%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\OptimaX\optimax-native.exe"
+        if defined SIGNTOOL (
+            "!SIGNTOOL!" sign /f "%OPTIMAX_PFX%" /p "%OPTIMAX_PFX_PASS%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\OptimaX\optimax-native.exe"
+            if errorlevel 1 (
+                echo [ERROR] Signing optimax-native.exe failed.
+                goto :fail
+            )
+        )
     )
 )
 

@@ -2,11 +2,13 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
-## [7.4.0-beta.1] — 2026-12-01
+## [7.4.0-beta.1] — 2026-12-02
 
 Відзивчивість системи й швидкодія самого OptimaX: балансувальник фону працює й поза режимом гри, переривання миші
 (USB-контролера) — на окреме тихе ядро за виміром DPC/ISR, час завантаження Windows до й після змін, вимір DPC/ISR
-на Rust. Нове — як завжди: зміни системи лише через журнал, з відкатом.
+на Rust. Нове — як завжди: зміни системи лише через журнал, з відкатом. Включає все з 7.3.0, яка окремо не
+випускалася, і виправлення за незалежним аудитом коду перед випуском (п'ять перевірок паралельно). Що нового в
+7.3.0 (миші й клавіатури, Rust, оверлей, «що реально дало», безпека) — [розділ 7.3.0 у CHANGELOG](https://github.com/hatogg/OptimaX-by-X44TO/blob/main/CHANGELOG.md#730--2026-12-02).
 
 ### Додано
 
@@ -31,7 +33,7 @@
   (Razer), вкладки «Продуктивність» (чутливість — повзунок, поле й −/+; частота — стовпчики, клік змінює),
   «Перевірка» (слід руху й тест частоти), «Вказівник Windows» і «Чутливість в іграх».
 - **Миші ATK / VXE — DPI й частота прямо в OptimaX.** Протокол пам'яті миші (EEPROM, службова колекція HID
-  0xFF02) перенесено з OpenMouse (AGPL-3.0): назва моделі з каталогу ATK HUB (187 моделей) чи за відповіддю CID/MID,
+  0xFF02) перенесено з OpenMouse (AGPL-3.0): назва моделі з каталогу ATK HUB (192 USB-ідентифікатори, 148 моделей) чи за відповіддю CID/MID,
   частота опитування 125–8000 Гц (приймач 1K — до 1000 Гц) і DPI активного ступеня — з точною сіткою кожного сенсора
   (PAW3950 / 3950 Ultra / 3395 / 3395 SE / 3955 / 3311 / 3315, CORE26K; кодування перевірено на еталонах самого
   OpenMouse). Як і для Logitech — лише через журнал: до першої зміни в журнал іде знімок сирих байтів пари частоти
@@ -93,10 +95,56 @@
   `reg query` підтверджує, що значення немає.
 - Легенда графіка завантажень змінює кольори разом із темою.
 
+### Виправлено за аудитом перед випуском
+
+- **Відкат миші ATK — лише для тієї самої миші.** Знімок знав тільки USB-ідентифікатор приймача: якщо до нього вже
+  під'єднано іншу модель з іншим сенсором, «Повернути як було» записав би їй байти першої миші за адресами, яких її
+  пам'ять не використовує. Тепер у знімку — CID/MID і сенсор; інша миша — відмова без жодного запису, запис лишається
+  в журналі до повернення тієї миші.
+- **Зміна миші — лише зі знімком, який відкат зможе повернути.** Миша з нестандартним кодом частоти (ATK), частотою
+  поза стандартними (Razer) чи ступенем поза межами (ASUS) змінювалася й показувала «готово», а відкат потім
+  відкидав такий знімок — миша лишалася зміненою. Тепер такий знімок — «не вдалося», нічого не змінено.
+- **Дротові миші ASUS (Gladius II, TUF M3 / M5, Strix Impact III, Harpe) не відповідали б ніколи.** Буфер читання був
+  64 байти, а Windows для їхньої колекції вимагає 65 (звіт + ідентифікатор). Тепер — за розміром звіту колекції.
+  Від'єднана миша більше не крутить процесор на 100 % до тайм-ауту.
+- **Скан мишей і зміна — по черзі.** «Оновити» під час зміни ловив відповідь Razer на свою пробу, і зміна, що
+  відбулася, показувалася як невдала. Друга швидка зміна DPI (800 → 1600 → знову 800 до оновлення картки) більше не
+  губиться. Відкат Logitech перевіряється читанням, як і в інших. Помилка відкату не каже «поверну, коли
+  під'єднаєте» — автоматично нічого не повертається.
+- **«Високий пріоритет усім іграм» разом із «Мої ігри → Високий пріоритет»** (той самий ключ реєстру) губили запис:
+  синхронізація видаляла значення «Моїх ігор», а їхній відкат потім лишав високий пріоритет назавжди, поза журналом.
+  Тепер значення переходить під «Мої ігри» й назад. Відкочене користувачем (резервні копії, «зміни між тестами FPS»,
+  OptimaX-Rescue.cmd) синхронізація більше не повертає через 5 хв; вимкнення посеред першої синхронізації прибирає
+  все. Рушії й не-ігри (java / javaw, node, Steam, Wallpaper Engine, SteamVR, Blender…) пріоритет не отримують —
+  інакше Java-гра підняла б його кожному Java-процесу в системі. Теки Steam з абсолютним шляхом чи «..» — не ігри.
+  Невдалий відкат записів — «частково», а не «готово».
+- **FPS-оверлей.** Запис сесії зупиняється й зберігається, щойно гру закрили (і перед перемиканням на іншу гру — раніше
+  перша сесія губилася); FPS не «застигає» на останньому значенні, коли гра чи PresentMon зупинились; PresentMon, що
+  завершився посеред гри, запускається знову (до 3 разів), а його помилка видна одразу. ETW-сесія PresentMon
+  закривається після гри, а не висить до перезавантаження. Повідомлення не обрізаються посеред слова, а в нижніх кутах
+  оверлей росте вгору, не виїжджаючи за край екрана. Чужі програми (Spotify, WebView, шпалери) більше не підставляють
+  свої кадри — лише процеси з теки гри.
+- **Журнал ядра ETW.** На класичний «NT Kernel Logger» вимір DPC/ISR (Rust і Python) переходить лише на старих Windows
+  без системних сесій, а не щоразу, коли зайняті всі місця для сесій; зупиняється він за дескриптором (чужу сесію з
+  тим самим ім'ям не зачепить) і навіть після аварійного завершення optimax-native.
+- **Межа довіри.** Тест пам'яті Windows (mdsched.exe), WPR, ADLX (amdadlx64.dll) і папки дампів беруться лише зі
+  справжньої System32 / Windows, а не з %SystemRoot% чи короткого імені DLL — їх могла підмінити програма
+  користувача, а OptimaX працює від імені адміністратора.
+- **Температура AMD у стрес-тестах** справді є (раніше лише NVIDIA, і аварійна зупинка на 92 °C на Radeon не
+  спрацювала б); на ПК з NVIDIA і вбудованою AMD температура вбудованої більше не видається за температуру відеокарти.
+- Балансувальник не перетирає пріоритет, який користувач змінив сам, і не пише «повернуто», коли не вдалося.
+  «Авто» для переривань прибирає й чужу політику пристрою; перезавантаження просить лише тоді, коли щось змінилося.
+- Сторінка «Миша» не обрізається праворуч на найменшому вікні (довгі назви мишей і вкладки скорочуються «…»);
+  шкала DPI — до стелі сенсора миші (Razer / ATK / ASUS — до 26–45 тис.), а не 8000; англійські групи Hardware Center
+  без «Tests _tuning»; підпис медіани часу завантаження — кількість саме тих завантажень, з яких її пораховано.
+
 ### Змінено
 
-- **Ліцензія — GNU AGPL-3.0-or-later** (рішення автора, щоб перенести протоколи мишей з OpenMouse). Версії до 7.3
-  включно лишаються під MIT.
+- **Ліцензія — GNU AGPL-3.0-or-later** (рішення автора, щоб перенести протоколи мишей з OpenMouse). Версії до 7.2.1
+  включно лишаються під MIT. LICENSE — дослівний текст FSF; ліцензії сторонніх компонентів — у
+  THIRD_PARTY_NOTICES.txt (у збірці й інсталяторі поруч із програмою); у «Налаштуваннях» — рядок про ліцензію й
+  кнопка «Сирці й ліцензії».
+- «Що нового» для 7.4.0-beta.1 показує й новини 7.3.0 — вона окремо не випускалася.
 - Швидший запуск: логотип декодується й масштабується раз, а сервер для другої копії (QtNetwork) відкривається
   після першого кадру; друга копія, запущена в цю мить, чекає до 4 с, а не відкриває ще одне вікно.
 
@@ -127,9 +175,25 @@ Game sensitivity tabs; polling rate as clickable bars.
 
 **Fixed:** AMD Radeon temperature (e.g. RX 9070 XT) on the dashboard, sensors, lag check and stress tests — read
 through ADLX (read-only), on the discrete card, in one shared ADLX session. The tray icon no longer goes missing after autostart or an
-Explorer restart.
+Explorer restart. Undoing a service tweak starts the service again. OptimaX-Rescue.cmd treats a failed `reg delete`
+as a failure unless `reg query` confirms the value is gone. The boot chart legend follows the theme.
 
-**Changed:** the licence is now GNU AGPL-3.0-or-later (7.3 and earlier stay MIT); faster start — the logo is decoded once and the second-instance server opens after the first frame.
+**Fixed after the pre-release audit:** ATK mouse rollback refuses a different mouse on the same receiver (the
+snapshot now stores CID/MID and sensor) instead of writing the first mouse's bytes into it; a mouse change whose
+snapshot rollback couldn't restore is refused instead of reported done; wired ASUS mice now answer (the read buffer
+follows the collection's report size, 65 bytes); mouse scans and changes no longer interleave, a quick second DPI
+change isn't dropped, Logitech restore is verified by reading back. High priority for all games and My Games → High
+priority (same IFEO key) hand the value over instead of leaving it outside the journal; user rollbacks are no longer
+re-applied by the 5-minute sync; runtimes and non-games (java, node, Steam, Wallpaper Engine…) are excluded. FPS
+overlay: the recording is saved when the game closes, FPS doesn't freeze when the game or PresentMon stops, a dead
+PresentMon is restarted, its ETW session is closed, texts are elided and bottom corners grow upwards. The kernel ETW
+logger is only used on Windows without system sessions and is stopped by handle, even after a native crash. System
+tools and DLLs (mdsched, WPR, ADLX, dump folders) come only from the real System32 / Windows folder. AMD temperature
+in stress tests. Smaller UI fixes (Mouse page at the smallest window, DPI scale to the sensor's ceiling, HWC group
+names, boot median count).
+
+**Changed:** the licence is now GNU AGPL-3.0-or-later (7.2.1 and earlier stay MIT; verbatim FSF text, third-party
+notices shipped with the app, a licence line and Source button in Settings); faster start — the logo is decoded once and the second-instance server opens after the first frame.
 
 </details>
 
