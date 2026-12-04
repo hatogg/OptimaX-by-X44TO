@@ -443,6 +443,8 @@ def undo_lines(rec: dict) -> list:
         return [_ps_line(_file_undo_ps(rec))]
     if t in ("hidpp", "atk", "razer", "asus"):  # 7.4: миша — без Python її протоколом не поговорити
         return [f"rem {_echo(tr('rs.mouse'))}"]
+    if t == "nvdrs":  # 7.5: профіль драйвера NVIDIA — без Python з NVAPI не поговорити
+        return [f"rem {_echo(tr('rs.nvdrs'))}"]
     return []  # live: оновлення Провідника — в кінці; решта діє після перезавантаження
 
 

@@ -191,4 +191,90 @@ STRINGS = {
     "stb.ph.whea": ("журнал апаратних помилок", "журнал аппаратных ошибок", "hardware error log"),
     "stb.wrong_gpu": ("стрес малювала {gpu}, а не ігрова карта", "стресс рисовала {gpu}, а не игровая карта",
                      "the stress test ran on {gpu}, not the gaming card"),
+
+    # ── профілі драйвера NVIDIA (nvdrs.py) ──
+    "nvp.btn": ("Драйвер NVIDIA", "Драйвер NVIDIA", "NVIDIA driver"),
+    "nvp.title": ("Драйвер NVIDIA · {game}", "Драйвер NVIDIA · {game}", "NVIDIA driver · {game}"),
+    "nvp.sub": ("Налаштування драйвера саме для цієї гри (як NVIDIA Profile Inspector). Що було в профілі до зміни, "
+                "записується в журнал — «Повернути як було» відновлює точно це. Ефект залежить від гри: після "
+                "зміни зробіть тест FPS до/після.",
+                "Настройки драйвера именно для этой игры (как NVIDIA Profile Inspector). Что было в профиле до "
+                "изменения, записывается в журнал — «Вернуть как было» восстанавливает именно это. Эффект зависит от "
+                "игры: после изменения сделайте тест FPS до/после.",
+                "Driver settings for this game only (like NVIDIA Profile Inspector). What the profile had before is "
+                "written to the journal — Restore brings exactly that back. The effect depends on the game: run an "
+                "FPS test before/after."),
+    "nvp.exe": ("Профіль для: {exe}", "Профиль для: {exe}", "Profile for: {exe}"),
+    "nvp.profile": ("Профіль драйвера: {prof}", "Профиль драйвера: {prof}", "Driver profile: {prof}"),
+    "nvp.no_profile": ("Профілю драйвера для цієї гри ще немає — OptimaX створить свій.",
+                       "Профиля драйвера для этой игры ещё нет — OptimaX создаст свой.",
+                       "This game has no driver profile yet — OptimaX will create its own."),
+    "nvp.read_err": ("Не вдалося прочитати профіль драйвера: {err}", "Не удалось прочитать профиль драйвера: {err}",
+                     "Could not read the driver profile: {err}"),
+    "nvp.keep": ("Не чіпати", "Не трогать", "Leave as is"),
+    "nvp.cur": ("Зараз: {v}", "Сейчас: {v}", "Now: {v}"),
+    "nvp.cur_none": ("Зараз: заводське значення драйвера", "Сейчас: заводское значение драйвера",
+                     "Now: driver default"),
+    "nvp.apply": ("Застосувати", "Применить", "Apply"),
+    "nvp.restore": ("Повернути як було", "Вернуть как было", "Restore"),
+    "nvp.nothing": ("Нічого не вибрано — змінювати нічого.", "Ничего не выбрано — менять нечего.",
+                    "Nothing selected — nothing to change."),
+    "nvp.k.power": ("Режим керування живленням", "Режим управления электропитанием", "Power management mode"),
+    "nvp.k.latency": ("Режим низької затримки", "Режим низкой задержки", "Low latency mode"),
+    "nvp.k.fps": ("Обмежувач кадрів драйвера", "Ограничитель кадров драйвера", "Driver frame rate limit"),
+    "nvp.k.vsync": ("Вертикальна синхронізація", "Вертикальная синхронизация", "Vertical sync"),
+    "nvp.k.texfilter": ("Фільтрація текстур — якість", "Фильтрация текстур — качество", "Texture filtering — quality"),
+    "nvp.d.power": ("«Максимальна продуктивність» не дає карті скидати частоти посеред гри; вона більше гріється й "
+                    "споживає в простої меню.",
+                    "«Максимальная производительность» не даёт карте сбрасывать частоты посреди игры; она больше "
+                    "греется и потребляет в простое меню.",
+                    "Prefer maximum performance keeps the card from dropping clocks mid-game; it runs warmer and "
+                    "uses more power in menus."),
+    "nvp.d.latency": ("«Увімк.» — драйвер готує щонайбільше один кадр наперед (як у панелі NVIDIA). Якщо гра має "
+                      "NVIDIA Reflex, Reflex важливіший.",
+                      "«Вкл.» — драйвер готовит не больше одного кадра наперёд (как в панели NVIDIA). Если в игре "
+                      "есть NVIDIA Reflex, Reflex важнее.",
+                      "On — the driver queues at most one frame ahead (as in the NVIDIA panel). If the game has "
+                      "NVIDIA Reflex, Reflex matters more."),
+    "nvp.d.fps": ("Рівний час кадру замість стрибків; для G-Sync / FreeSync — на 3–4 FPS нижче частоти монітора.",
+                  "Ровное время кадра вместо скачков; для G-Sync / FreeSync — на 3–4 FPS ниже частоты монитора.",
+                  "Even frame times instead of spikes; for G-Sync / FreeSync — 3–4 FPS below the monitor refresh."),
+    "nvp.d.vsync": ("«Швидка» (Fast Sync) — без розривів, але без обмеження FPS; «Вимк.» — найменша затримка.",
+                    "«Быстрая» (Fast Sync) — без разрывов, но без ограничения FPS; «Выкл.» — наименьшая задержка.",
+                    "Fast (Fast Sync) — no tearing but no FPS cap; Off — the lowest latency."),
+    "nvp.d.texfilter": ("«Висока продуктивність» трохи пришвидшує слабкі карти ціною чіткості текстур.",
+                        "«Высокая производительность» немного ускоряет слабые карты ценой чёткости текстур.",
+                        "High performance slightly speeds up weak cards at the cost of texture sharpness."),
+    "nvp.v.power.max": ("Максимальна продуктивність", "Максимальная производительность", "Prefer maximum performance"),
+    "nvp.v.power.adaptive": ("Адаптивний", "Адаптивный", "Adaptive"),
+    "nvp.v.power.optimal": ("Оптимальне живлення", "Оптимальное питание", "Optimal power"),
+    "nvp.v.latency.on": ("Увімк.", "Вкл.", "On"),
+    "nvp.v.latency.app": ("Як вирішить гра", "Как решит игра", "Let the game decide"),
+    "nvp.v.vsync.app": ("Як вирішить гра", "Как решит игра", "Let the game decide"),
+    "nvp.v.vsync.off": ("Вимк.", "Выкл.", "Off"),
+    "nvp.v.vsync.on": ("Увімк.", "Вкл.", "On"),
+    "nvp.v.vsync.fast": ("Швидка", "Быстрая", "Fast"),
+    "nvp.v.texfilter.hperf": ("Висока продуктивність", "Высокая производительность", "High performance"),
+    "nvp.v.texfilter.perf": ("Продуктивність", "Производительность", "Performance"),
+    "nvp.v.texfilter.quality": ("Якість", "Качество", "Quality"),
+    "nvp.v.texfilter.hq": ("Висока якість", "Высокое качество", "High quality"),
+    "nvp.fps_off": ("Вимк.", "Выкл.", "Off"),
+    "nvp.fps_n": ("{n} FPS", "{n} FPS", "{n} FPS"),
+    "nvp.tw_title": ("Профіль драйвера NVIDIA: {exe}", "Профиль драйвера NVIDIA: {exe}", "NVIDIA driver profile: {exe}"),
+    "nvp.no_api": ("NVAPI недоступний ({err}). Профілі драйвера працюють, коли драйвер NVIDIA встановлено, а "
+                   "карта NVIDIA виводить зображення.",
+                   "NVAPI недоступен ({err}). Профили драйвера работают, когда драйвер NVIDIA установлен, а карта "
+                   "NVIDIA выводит изображение.",
+                   "NVAPI is unavailable ({err}). Driver profiles work when the NVIDIA driver is installed and an "
+                   "NVIDIA card drives a display."),
+    "nvp.err": ("  ✗ NVAPI: {err}", "  ✗ NVAPI: {err}", "  ✗ NVAPI: {err}"),
+    "nvp.verify": ("  ✗ {what}: драйвер не зберіг значення", "  ✗ {what}: драйвер не сохранил значение",
+                   "  ✗ {what}: the driver did not keep the value"),
+    "nvp.ok": ("  ✓ {what}: {v}", "  ✓ {what}: {v}", "  ✓ {what}: {v}"),
+    "nvp.removed": ("  ✓ Профіль «{prof}» прибрано", "  ✓ Профиль «{prof}» удалён", "  ✓ Profile “{prof}” removed"),
+    "rs.nvdrs": ("Профілі драйвера NVIDIA повертаються в самій OptimaX: «Бібліотека» → гра → «Драйвер NVIDIA» → "
+                 "«Повернути як було».",
+                 "Профили драйвера NVIDIA возвращаются в самой OptimaX: «Библиотека» → игра → «Драйвер NVIDIA» → "
+                 "«Вернуть как было».",
+                 "NVIDIA driver profiles are restored in OptimaX itself: Library → game → NVIDIA driver → Restore."),
 }

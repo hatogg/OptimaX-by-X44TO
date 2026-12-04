@@ -163,6 +163,8 @@ class LibraryPage(QWidget):
         bh.addWidget(self.btn_profile)
         self.btn_mining = button(tr("lib.mining"), "ghost", self.open_mining)
         bh.addWidget(self.btn_mining)
+        self.btn_nvdrs = button(tr("nvp.btn"), "ghost", self.open_nvdrs)  # 7.5: профіль драйвера NVIDIA
+        bh.addWidget(self.btn_nvdrs)
         bh.addStretch()
         dv.addLayout(bh)
         self.det_mining = label("", "desc", wrap=True)
@@ -296,6 +298,8 @@ class LibraryPage(QWidget):
                                     when=datetime.fromtimestamp(r["ts"]).strftime("%d.%m %H:%M")))
         else:
             self.det_fps.setText(tr("lib.fps_none") if FT.find_presentmon() else tr("lib.fps_need_pm"))
+        import pages_nvdrs as PNV
+        self.btn_nvdrs.setVisible(bool((self.main.hw or {}).get("nvidia")) and bool(PNV.game_exe(g)))
         mining = self.main.hw and self.main.hw.get("mining_gpu")
         self.btn_mining.setVisible(bool(mining))
         self.det_mining.setVisible(bool(mining))
@@ -339,6 +343,25 @@ class LibraryPage(QWidget):
             self.main.gameprof_tick(force=True)  # профіль змінено під час гри — одразу звіряємо
             self.on_show()
         self.main.run_quick(tr("gprof.title", game=g["name"]), job, busy=self.btn_profile, on_done=done)
+
+    def open_nvdrs(self):
+        """7.5: «Драйвер NVIDIA» — профіль драйвера для гри; зміна й відкат — у фоні, через журнал."""
+        import nvdrs as NV
+        import pages_nvdrs as PNV
+        g = self.sel
+        exe = PNV.game_exe(g) if g else ""
+        if not exe:
+            return
+        dlg = PNV.NvProfileDialog(self, g, exe)
+        self.main.nvdrs_dialog = dlg  # для перевірки інтерфейсу
+        if dlg.exec() != dlg.DialogCode.Accepted or not dlg.action:
+            return
+        if dlg.action == "restore":
+            job = lambda log, p: E.undo_ids([NV.tweak_id(exe)], log)  # noqa: E731
+        else:
+            t = NV.change_tweak(exe, dlg.wanted)
+            job = lambda log, p: E.apply_tweaks([t], log, header=False)  # noqa: E731
+        self.main.run_quick(tr("nvp.title", game=g["name"]), job, busy=self.btn_nvdrs)
 
     def open_folder(self):
         if self.sel and E.IS_WIN and not E.DRY_RUN:

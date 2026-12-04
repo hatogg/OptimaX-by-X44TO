@@ -203,3 +203,51 @@ def test_anticheat_cache_is_recomputed():
     assert r["features"]["tpm"] is None
     assert AC.from_cache("junk") == {} and AC.from_cache({"rows": 1}) == {}
     assert AC.report_lines(r)
+
+
+# ───────────────────────── профілі драйвера NVIDIA (nvdrs.py) ─────────────────────────
+def test_nvapi_struct_sizes():
+    """Розміри структур = sizeof у NVAPI SDK (версія структури = розмір | номер << 16)."""
+    import ctypes
+    import nvdrs as NV
+    assert ctypes.sizeof(NV.SETTING) == 4 + 4096 + 4 * 5 + 4100 * 2
+    assert ctypes.sizeof(NV.PROFILE) == 4 + 4096 + 16
+    assert ctypes.sizeof(NV.APP_V3) == 8 + 4096 * 4 + 4
+    assert ctypes.sizeof(NV.APP_V4) == ctypes.sizeof(NV.APP_V3) + 4096
+    assert NV._ver(NV.SETTING, 1) == ctypes.sizeof(NV.SETTING) | 0x10000
+
+
+def test_nvdrs_apply_and_restore():
+    import engine as E
+    import nvdrs as NV
+    NV.FakeDrs.reset()
+    before = NV.read("cs2.exe")
+    fast = NV.SETTINGS["vsync"][1]["fast"]
+    r = E.apply_tweaks([NV.change_tweak("cs2.exe", {"power": 1, "vsync": fast, "fps": 9999, "bogus": 1})],
+                       lambda *_: None, header=False)
+    assert r["ok"] == 1 and not r["fail"], r
+    now = NV.read("cs2.exe")
+    assert now["values"]["power"] == 1 and now["values"]["vsync"] == fast
+    assert "fps" not in now["values"] or now["values"]["fps"] != 9999, "out-of-range values are never written"
+    E.apply_tweaks([NV.change_tweak("newgame.exe", {"latency": 1})], lambda *_: None, header=False)
+    assert NV.read("newgame.exe")["profile"] == NV.our_profile("newgame.exe")
+    E.undo_ids([NV.tweak_id("cs2.exe"), NV.tweak_id("newgame.exe")], lambda *_: None)
+    assert NV.read("cs2.exe") == before, "the NVIDIA predefined values come back exactly"
+    assert NV.read("newgame.exe")["profile"] == "", "the profile OptimaX created is removed"
+    assert NV.our_profile("newgame.exe") not in NV.FakeDrs.store
+
+
+def test_nvdrs_journal_records_are_data():
+    import engine as E
+    import nvdrs as NV
+    good = dict(t="nvdrs", p="cs2.exe", n="0x1057EB71", prof="Counter-Strike 2", old=None)
+    assert E.valid_undo(good) and E.valid_undo(dict(good, old=5))
+    assert not E.valid_undo(dict(good, n="0x12345678")), "only known setting ids"
+    assert not E.valid_undo(dict(good, p="..\\evil.exe")) and not E.valid_undo(dict(good, p="cmd /c x"))
+    assert not E.valid_undo(dict(good, old="1")) and not E.valid_undo(dict(good, old=-1))
+    prof = dict(t="nvdrs", p="game.exe", n="profile", prof="Counter-Strike 2")
+    assert not E.valid_undo(prof), "OptimaX deletes only a profile it created itself"
+    assert E.valid_undo(dict(prof, prof=NV.our_profile("game.exe")))
+    import rescue as RS
+    lines = RS.undo_lines(good)
+    assert lines and all(str(x).startswith("rem ") for x in lines), "Rescue only explains — no NVAPI from a .cmd"

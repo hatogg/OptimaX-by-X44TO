@@ -961,7 +961,8 @@ def migratable_undo(rec) -> bool:
 
 
 # ── перевірка записів відкату ──
-_UNDO_TYPES = {"reg", "svc", "task", "cmd", "ps", "pw", "live", "file", "hidpp", "atk", "razer", "asus"}  # миша (7.4)
+_UNDO_TYPES = {"reg", "svc", "task", "cmd", "ps", "pw", "live", "file", "hidpp", "atk", "razer", "asus",  # миша (7.4)
+               "nvdrs"}  # 7.5: профіль драйвера NVIDIA
 _HIVES = ("HKLM\\", "HKCU\\", "HKCR\\", "HKU\\")
 _SVC_NAME = re.compile(r"^[A-Za-z0-9_.$\-]{1,256}$")
 _SVC_START = {"auto", "demand", "disabled", "boot", "system", "delayed-auto"}
@@ -1010,6 +1011,9 @@ def valid_undo(rec) -> bool:
     if t in ("hidpp", "atk", "razer", "asus"):  # 7.4: знімок налаштувань миші — лише числа в межах
         import mice
         return mice.valid_rec(rec)
+    if t == "nvdrs":  # 7.5: параметр профілю драйвера NVIDIA — відомий ідентифікатор і число
+        import nvdrs
+        return nvdrs.valid_rec(rec)
     return False
 
 
@@ -1390,6 +1394,10 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
     if t in ("hidpp", "atk", "razer", "asus"):  # 7.4: миша (--dry-run — у mice)
         import mice
         mice.restore(rec, log)
+        return
+    if t == "nvdrs":  # 7.5: профіль драйвера NVIDIA (--dry-run — у nvdrs)
+        import nvdrs
+        nvdrs.restore(rec, log)
         return
     if DRY_RUN:
         what = rec.get("p") or rec.get("n") or rec.get("c") or rec.get("st") or rec.get("k") or ""
