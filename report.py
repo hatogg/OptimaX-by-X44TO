@@ -56,6 +56,10 @@ def sections(hw: dict, checks: list, analysis: dict) -> list:
     if isinstance(hc, dict) and hc.get("checks"):
         import healthcheck as HC
         out.append((f"{tr('hc.title')} — {hc.get('score', 0)}/100", HC.report_lines(hc)))
+    import acready as AC
+    ac = AC.from_cache(F.CFG["ac_last"])  # 7.5: готовність до античитів
+    if ac:
+        out.append((tr("ac.title"), AC.report_lines(ac)))
     applied = [E.entry_title(t) for t in E.JOURNAL.newest_first()]
     out.append((tr("rep.applied", n=len(applied)), applied or [tr("rep.none")]))
     d = F.CFG["diag_last"]

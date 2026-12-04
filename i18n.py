@@ -104,6 +104,7 @@ def _load() -> None:
     from lang_mouse import STRINGS as mouse
     from lang_gameprof import STRINGS as gameprof
     from lang_sensors import STRINGS as sensors
+    from lang_v75 import STRINGS as v75
     from lang_tweaks import TEXTS
     STR.update(eng)
     STR.update(ui)
@@ -126,6 +127,7 @@ def _load() -> None:
     STR.update(mouse)
     STR.update(gameprof)
     STR.update(sensors)
+    STR.update(v75)
     TWEAK_TEXT.update(TEXTS)
 
 

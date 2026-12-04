@@ -1148,6 +1148,61 @@ class HwCenterPage(QWidget):
         prog, view = self.test_area(cv, ("stress_combined",),
                                     charts=(("temp", "°C", "warn"), ("gpu_temp", "°C", "bad"), ("mhz", "MHz", "acc")))
         self.st_box = self.make_box(prog, view, self.st_btn)
+        self._build_profiles(v)
+
+    # ── 7.5: профілі стабільності — набір тестів одним запуском (stability.py) ──
+    def _build_profiles(self, v):
+        import stability as STB
+        c, cv = self.section(v, tr("stb.title"), tr("stb.sub"))
+        r = hbox(margins=(14, 4, 14, 4), spacing=10)
+        r.addWidget(label(tr("stb.profile"), "desc"))
+        self.sp_seg = Segmented([tr(f"stb.p.{p}") for p in STB.ORDER])
+        self.sp_i = 0
+        self.sp_seg.select(0)
+        self.sp_seg.changed.connect(lambda i: setattr(self, "sp_i", i))
+        r.addWidget(self.sp_seg)
+        r.addStretch()
+        self.sp_btn = button(tr("hwc.start"), "danger", self.start_profile)
+        r.addWidget(self.sp_btn)
+        cv.addLayout(r)
+        cv.addWidget(self._note(tr("stb.note", c=int(HT.CPU_TEMP_STOP), g=int(HT.GPU_TEMP_STOP))))
+        prog, view = self.test_area(cv, ("stability",),
+                                    charts=(("temp", "°C", "warn"), ("gpu_temp", "°C", "bad"), ("mhz", "MHz", "acc")))
+        self.sp_box = self.make_box(prog, view, self.sp_btn)
+
+    def start_profile(self):
+        import stability as STB
+        if self.sp_box.busy or self.st_box.busy:
+            return
+        prof = STB.ORDER[self.sp_i]
+        mins = STB.minutes(prof)
+        if not Ask.ask(self, tr("hwc.warn_t"), tr("stb.warn_q", p=tr(f"stb.p.{prof}"), m=mins), tr("hwc.start"),
+                       "danger"):
+            return
+        import gpuselect as GS
+        if not GS.cached_probe():
+            # перелік відеокарт ще не читали: без нього GPU-фази малювала б карта з монітором (як у 7.4 у розумній
+            # оптимізації), тож спершу — перелік, потім профіль
+            import gpuinfo as GI
+            self.sp_btn.setEnabled(False)
+            self.run_bg(lambda log, p: GI.probe(), lambda _r: (self.sp_btn.setEnabled(True), self._run_profile(prof)))
+            return
+        self._run_profile(prof)
+
+    def _run_profile(self, prof: str):
+        import stability as STB
+        if self.sp_box.busy or self.st_box.busy:
+            return
+        hw = self.main.hw or {}
+        run = STB.Run(prof, STB.make_starter(hw, self.gpu_plan()), STB.read_whea)
+        LOG.write(f"[►] {tr('stb.title')}: {tr(f'stb.p.{prof}')}")
+
+        def describe(states, s):
+            return STB.describe(states.get("stab") or {}, s)
+
+        def finish(states, samples, danger):
+            return STB.result(states.get("stab") or {}, samples, danger, hw)
+        self.sp_box.start({"stab": run}, finish, describe, gpu=True)
 
     def start_stress(self):
         import gpubench as GB

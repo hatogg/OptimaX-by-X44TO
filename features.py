@@ -61,6 +61,8 @@ DEFAULTS = {
     "game_fps": {},  # історія FPS по іграх: {exe: [{ts, avg, low1, low01, stutters_pm, smooth}]}
     "crash_last": None,  # останній розбір «Чому впав комп?»
     "health_last": None,  # остання перевірка «Здоров'я ПК» (healthcheck.py)
+    "ac_last": None,  # 7.5: остання перевірка «Готовність до античитів» (acready.py)
+    "stab_last": None,  # 7.5: останній профіль стабільності (stability.py)
     "crash_seen": 0,  # час останнього аварійного перезавантаження, про яке вже розповіли
     "phone": {},  # монітор на телефоні: {enabled, token, port}
     # «Чому зависає?» (freezecatch.py): ловець увімкнено, глибокий запис WPR, останній показаний фриз, час «Очистити»

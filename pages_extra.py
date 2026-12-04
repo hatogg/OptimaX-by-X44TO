@@ -143,6 +143,9 @@ class DiagnosePage(QWidget):
         # 6.16: «Здоров'я ПК» — загальна перевірка Windows з оцінкою; далі «Чому лагає?» — про продуктивність
         import pages_health as PHC
         self.health = PHC.HealthCard(main, v, page=self)
+        # 7.5: чи пустять античити (FACEIT, Vanguard, RICOCHET, Javelin, EAC, BattlEye) — лише читання
+        import pages_acready as PAC
+        self.anticheat = PAC.AnticheatCard(main, v)
         # «Чому лагає?» — головний інструмент продуктивності
         dc = card("cardAccent")
         dv = vbox(dc, (24, 20, 24, 20), 12)
