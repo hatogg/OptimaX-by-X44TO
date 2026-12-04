@@ -221,6 +221,14 @@ def test_nvdrs_apply_and_restore():
     import engine as E
     import nvdrs as NV
     NV.FakeDrs.reset()
+    NV.BACKEND = NV.FakeDrs  # і на Windows CI без карти NVIDIA
+    try:
+        _nvdrs_round_trip(E, NV)
+    finally:
+        NV.BACKEND = None
+
+
+def _nvdrs_round_trip(E, NV):
     before = NV.read("cs2.exe")
     fast = NV.SETTINGS["vsync"][1]["fast"]
     r = E.apply_tweaks([NV.change_tweak("cs2.exe", {"power": 1, "vsync": fast, "fps": 9999, "bogus": 1})],

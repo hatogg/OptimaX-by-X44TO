@@ -299,7 +299,12 @@ class FakeDrs:
         pass
 
 
+BACKEND = None  # тести: підмінити справжній NVAPI (FakeDrs) і на Windows без карти NVIDIA
+
+
 def session():
+    if BACKEND is not None:
+        return BACKEND()
     return Nvapi() if E.IS_WIN else FakeDrs()
 
 
