@@ -2,6 +2,52 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.5.0] — 2026-12-04
+
+### Додано
+
+- **«Готовність до античитів»** («Діагностика»): чи пустять гру FACEIT, Riot Vanguard, RICOCHET (Black Ops 7),
+  EA Javelin (Battlefield 6), Easy Anti-Cheat і BattlEye. Лише читання: Windows 11, TPM 2.0, Secure Boot, VBS,
+  Memory Integrity (HVCI), IOMMU, віртуалізація, тестовий режим підпису драйверів, налагодження ядра, апаратний захист
+  стека. Вимоги кожного античита — з офіційних сторінок (кнопки «Джерело», дата звірки); «може попросити» не
+  видається за «обов'язково». Що вмикається лише в BIOS — OptimaX підказує, де саме. Якщо VBS вимкнула сама OptimaX —
+  так і пише й веде до «Резервних копій». Розділ і у звіті.
+- **Профілі стабільності** (Hardware Center → «Стрес-тести»): «Швидкий» (15 хв), «Стандарт» (1 год), «Нічний»
+  (8 год). Процесор і пам'ять разом, потім відеокарта, потім відеопам'ять; перша ж помилка зупиняє профіль —
+  «Помилка на N-й хвилині»; після — нові події WHEA за час профілю. Аварійна зупинка за температурою, як у стрес-тесті.
+  GPU-фази — на вибраній ігровій карті; якщо стрес малювала вбудована — так і сказано, «стабільно» не пишемо.
+- **«Драйвер NVIDIA»** («Бібліотека» → гра): режим керування живленням, режим низької затримки, обмежувач кадрів,
+  вертикальна синхронізація, якість фільтрації текстур — для кожної гри через публічний NVAPI DRS (як NVIDIA Profile
+  Inspector). Що було в профілі до зміни, записується в журнал; «Повернути як було» відновлює точно це, а профіль,
+  який створила OptimaX, прибирає.
+
+### Виправлено
+
+- **«Розумна оптимізація» падала на першому замірі** на ноутбуках з двома відеокартами (AMD Radeon + RTX 2050) і на
+  ПК з майнінговою картою (Intel HD 510 + P104-100): GPU-тест малювала вбудована графіка, а ігрова карта
+  простоювала. Перелік карт з'являвся лише після сторінки GPU-тесту — тепер OptimaX читає його сама перед першим
+  заміром і просить ігрову карту; майнінговій карті пропонує Mesa, AMD без монітора — «Високу продуктивність» Windows
+  (через журнал відкату). Якщо тест усе одно малювала вбудована, — поки нічого не заміряно, пробує «Високу
+  продуктивність», потім Mesa. Спосіб (Mesa чи ні) тримається до кінця сесії й після перезавантаження.
+
+<details>
+<summary>English</summary>
+
+**Added:** Anti-cheat readiness (Diagnostics) — will FACEIT, Riot Vanguard, RICOCHET (Black Ops 7), EA Javelin
+(Battlefield 6), Easy Anti-Cheat and BattlEye let a game run; read-only checks of Windows 11, TPM 2.0, Secure Boot,
+VBS, Memory Integrity, IOMMU, virtualization, driver test-signing, kernel debugging and kernel stack protection, with
+requirements taken from the developers' official pages (Source buttons, check date) and BIOS hints. Stability
+profiles (Hardware Center → Stress tests): Quick 15 min, Standard 1 h, Overnight 8 h — CPU + RAM, then GPU, then
+video memory; the first error stops the profile with its minute; new WHEA events are checked afterwards. NVIDIA driver
+(Library → game): power management, low latency, frame limiter, VSync and texture filtering quality per game via the
+public NVAPI DRS, with the previous profile values in the rollback journal.
+
+**Fixed:** Smart Optimization failed at the first measurement on dual-GPU laptops and PCs with a mining card — the
+integrated GPU ran the test while the gaming card sat idle. OptimaX now reads the GPU list itself, asks for the
+gaming card, offers Mesa or Windows High performance, and retries before anything is measured.
+
+</details>
+
 ## [7.4.2] — 2026-12-02
 
 ### Додано

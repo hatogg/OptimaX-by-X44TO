@@ -277,4 +277,35 @@ STRINGS = {
                  "Профили драйвера NVIDIA возвращаются в самой OptimaX: «Библиотека» → игра → «Драйвер NVIDIA» → "
                  "«Вернуть как было».",
                  "NVIDIA driver profiles are restored in OptimaX itself: Library → game → NVIDIA driver → Restore."),
+
+    # ── «Що нового» 7.5.0 ──
+    "wn.750.gpu": ("«Розумна оптимізація» більше не міряє вбудовану графіку замість ігрової карти: на ноутбуках з "
+                   "двома відеокартами й ПК з майнінговою картою OptimaX сама знаходить ігрову, а якщо треба — "
+                   "пропонує Mesa чи «Високу продуктивність» Windows.",
+                   "«Умная оптимизация» больше не меряет встроенную графику вместо игровой карты: на ноутбуках с "
+                   "двумя видеокартами и ПК с майнинговой картой OptimaX сама находит игровую, а если нужно — "
+                   "предлагает Mesa или «Высокую производительность» Windows.",
+                   "Smart Optimization no longer measures the integrated GPU instead of the gaming card: on laptops "
+                   "with two GPUs and PCs with a mining card OptimaX finds the gaming one itself and, if needed, "
+                   "offers Mesa or Windows High performance."),
+    "wn.750.ac": ("«Діагностика» → «Готовність до античитів»: чи пустять FACEIT, Vanguard, RICOCHET, EA Javelin, "
+                  "EasyAntiCheat і BattlEye гру — Secure Boot, TPM 2.0, VBS, IOMMU, тестовий режим — і що зробити.",
+                  "«Диагностика» → «Готовность к античитам»: пустят ли FACEIT, Vanguard, RICOCHET, EA Javelin, "
+                  "EasyAntiCheat и BattlEye игру — Secure Boot, TPM 2.0, VBS, IOMMU, тестовый режим — и что сделать.",
+                  "Diagnostics → Anti-cheat readiness: will FACEIT, Vanguard, RICOCHET, EA Javelin, EasyAntiCheat and "
+                  "BattlEye let a game run — Secure Boot, TPM 2.0, VBS, IOMMU, test mode — and what to do."),
+    "wn.750.stab": ("Hardware Center → «Стрес-тести» → «Профілі стабільності»: «Швидкий» 15 хв, «Стандарт» 1 год, "
+                    "«Нічний» 8 год — процесор, пам'ять, відеокарта й відеопам'ять одним запуском, з хвилиною першої "
+                    "помилки й перевіркою WHEA.",
+                    "Hardware Center → «Стресс-тесты» → «Профили стабильности»: «Быстрый» 15 мин, «Стандарт» 1 ч, "
+                    "«Ночной» 8 ч — процессор, память, видеокарта и видеопамять одним запуском, с минутой первой "
+                    "ошибки и проверкой WHEA.",
+                    "Hardware Center → Stress tests → Stability profiles: Quick 15 min, Standard 1 h, Overnight 8 h — "
+                    "CPU, RAM, GPU and video memory in one run, with the minute of the first error and a WHEA check."),
+    "wn.750.nv": ("«Бібліотека» → гра → «Драйвер NVIDIA»: режим живлення, низька затримка, обмежувач кадрів, VSync і "
+                  "фільтрація текстур для кожної гри — як NVIDIA Profile Inspector, але з повним відкатом.",
+                  "«Библиотека» → игра → «Драйвер NVIDIA»: режим питания, низкая задержка, ограничитель кадров, VSync и "
+                  "фильтрация текстур для каждой игры — как NVIDIA Profile Inspector, но с полным откатом.",
+                  "Library → game → NVIDIA driver: power mode, low latency, frame limiter, VSync and texture filtering "
+                  "per game — like NVIDIA Profile Inspector, but fully reversible."),
 }
