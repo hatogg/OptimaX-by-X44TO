@@ -409,6 +409,15 @@ class BenchPage(QWidget):
             sens = st.get("sensors") or {}
             if sens.get("temp") is not None:
                 parts.append(f"{sens['temp']} °C")
+                # 7.5.1: аварійна зупинка, як у Центрі заліза: ядро тримається на порозі кілька секунд поспіль
+                import hwtests as HT
+                if float(sens["temp"]) >= HT.GPU_TEMP_STOP:
+                    self._hot_since = getattr(self, "_hot_since", 0.0) or time.monotonic()
+                    if time.monotonic() - self._hot_since >= HT.HOT_SECONDS and not getattr(self, "_hot_stop", False):
+                        self._hot_stop = True
+                        self.run.stop()
+                else:
+                    self._hot_since = 0.0
             if sens.get("clock"):
                 parts.append(f"{sens['clock']} MHz")
             if st.get("mode") == "stress":
@@ -424,6 +433,12 @@ class BenchPage(QWidget):
         self.prog.hide()
         self.btn_run.setEnabled(True)
         s = st.get("state")
+        hot, self._hot_stop, self._hot_since = getattr(self, "_hot_stop", False), False, 0.0
+        if hot:  # 7.5.1: зупинили через перегрів — це не «скасовано», а сигнал проблеми з охолодженням
+            import hwtests as HT
+            LOG.write(tr("gb.overheat_stop", t=int(HT.GPU_TEMP_STOP)))
+            Ask.info(self, tr("gb.err_t"), tr("gb.overheat_stop", t=int(HT.GPU_TEMP_STOP)))
+            return
         if s == "cancelled":
             LOG.write(tr("gb.cancelled"))
             self.main.toast(tr("gb.cancelled"), "warn")

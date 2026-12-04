@@ -359,6 +359,17 @@ def rapl_watts(prev, cur, unit, dt, max_gap: float = RAPL_MAX_GAP):
     return round(w, 1) if 0 <= w < 2000 else None
 
 
+# 7.5.1: Tctl частини Ryzen 1-го/2-го покоління й Threadripper завищено навмисно (керування вентиляторами) — справжня
+# температура (Tdie) нижча на стільки градусів (ті самі зсуви, що в LibreHardwareMonitor і документації AMD)
+TCTL_OFFSETS = (("ryzen 5 1600x", 20), ("ryzen 7 1700x", 20), ("ryzen 7 1800x", 20), ("ryzen 7 2700x", 10),
+                ("threadripper 19", 27), ("threadripper 29", 27))
+
+
+def tctl_offset(name: str) -> int:
+    n = (name or "").lower()
+    return next((off for key, off in TCTL_OFFSETS if key in n), 0)
+
+
 def amd_tctl(v):
     """SMN 0x00059800 (THM_TCON_CUR_TMP): біти 31:21 — °C × 8; біт 19 — діапазон −49 °C."""
     if v is None:
@@ -376,8 +387,9 @@ class MsrReader:
     """Що дає PawnIO, понад pawnio.CpuLive: температура пакета й найгарячішого ядра (Intel), Tctl (AMD), споживання
     пакета (RAPL). Усе лише читання; будь-який регістр, у якому модуль відмовив, — None."""
 
-    def __init__(self, live, vendor: str):
+    def __init__(self, live, vendor: str, name: str = ""):
         self.live, self.vendor = live, vendor
+        self.tctl_offset = tctl_offset(name) if vendor == "AMD" else 0
         self.tjmax = tjmax_of(live.msr(0x1A2)) if vendor == "Intel" else None
         self.unit = energy_unit(live.msr(0x606 if vendor == "Intel" else 0xC0010299))
         self.e_reg = 0x611 if vendor == "Intel" else 0xC001029B
@@ -417,7 +429,8 @@ class MsrReader:
             if not lk.held:
                 return None
             out = self.live.drv.call("ioctl_read_smn", [AMD_SMN_TCTL], 1)
-        return amd_tctl(out[0]) if out else None
+        t = amd_tctl(out[0]) if out else None
+        return round(t - self.tctl_offset, 1) if t is not None else None
 
     def read(self) -> dict:
         d = {}
@@ -487,6 +500,7 @@ class WinReader:
         self.cpu_q = self.gpu_q = self.cpu_t = self.msr = None
         self.base = int(self.hw.get("mhz") or 0)
         self.nv = None          # [(індекс, назва)] або None — ще не пробували
+        self.stale = False      # 7.5.1: LUID адаптерів застарів — наступна перевірка DirectX в обхід кешу
         self.nv_next = 0.0
         self.adapters = None    # DXGI-адаптери з gpuinfo.probe (кеш на 6 годин у settings.json)
         self.probe_next = 0.0
@@ -512,7 +526,7 @@ class WinReader:
                 cid = CZ.parse_cpuid(CZ.read_cpuid_dump())
                 live = PIO.CpuLive(cid.get("vendor") or "", cid.get("ext_family") or 0, cid.get("ext_model") or 0,
                                    int(HN._reg(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "~MHz") or 0))
-                self.msr = MsrReader(live, cid.get("vendor") or "") if live.ok else None
+                self.msr = MsrReader(live, cid.get("vendor") or "", self.hw.get("cpu") or "") if live.ok else None
         except Exception:
             self.msr = None
 
@@ -599,18 +613,27 @@ class WinReader:
             self.probe_next = now + PROBE_RETRY
             try:
                 import gpuinfo as GI
-                self.adapters = [a for a in (GI.probe() or {}).get("dxgi") or [] if not a.get("software")]
+                self.adapters = [a for a in (GI.probe(force=self.stale) or {}).get("dxgi") or []
+                                 if not a.get("software")]
+                self.stale = False
             except Exception:
                 self.adapters = None
         counters = self.gpu_q.collect() if self.gpu_q and self.gpu_q.ok else {}
         per = pdh_gpu(counters)
+        # 7.5.1: лічильник пам'яті «GPU Adapter Memory» є в кожного адаптера завжди. Немає нашого LUID, а інші є —
+        # драйвер оновили чи перевстановили без перезавантаження, LUID змінився: показувати «0 %» було б вигадкою,
+        # тож «—» і заново питаємо DirectX (в обхід кешу)
+        mem_luids = {_luid(k) for k in (counters.get("vram") or {})} - {None, ""}
+        if mem_luids and self.adapters and not any(a.get("luid") in mem_luids for a in self.adapters):
+            self.adapters, self.stale = None, True  # заново — не частіше за PROBE_RETRY (окремий процес перевірки)
         for i, a in enumerate(self.adapters or []):
             if nv and a.get("ven") == NVIDIA_VEN:
                 continue  # NVIDIA — уже з NVML
             name = a.get("name") or "GPU"
             if a.get("ven") == AMD_VEN:  # 7.4: температура Radeon — через ADLX (лише читання)
                 amd_rows(out, f"gpux{i}", name, self._amd(name))
-            pdh_rows(out, f"gpux{i}", name, a, per.get(a.get("luid")) or ({} if per else None))
+            pdh_rows(out, f"gpux{i}", name, a, per.get(a.get("luid")) or
+                     ({} if per and (not mem_luids or a.get("luid") in mem_luids) else None))
 
     def _amd(self, name: str) -> dict:
         import hardware as H

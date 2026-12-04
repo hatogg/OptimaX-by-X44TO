@@ -134,7 +134,8 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     s["enabled"] = False
     F.CFG["schedule"] = s
     # 6.14: зміни, яких не відкотили, — інсталятор тоді не видалить журнал і аварійний відкат (OX-021)
-    res["left"] = E.JOURNAL.count()
+    # 7.5.1: журнал не прочитався — невідомо, що лишилося; інсталятор не має видаляти ні журнал, ні Rescue
+    res["left"] = E.JOURNAL.count() or (1 if E.JOURNAL.unreadable else 0)
     if res["left"]:
         try:  # аварійний відкат має відповідати журналу, бо лишиться єдиним способом повернути зміни
             import rescue as RS

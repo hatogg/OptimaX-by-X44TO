@@ -508,6 +508,10 @@ def download(info: dict, log, progress=None, publisher=None) -> str:
                 if progress and total:
                     progress(got, total, tr("upd.downloading", mb=f"{got / 2**20:.0f}"))
     except InterruptedError as e:
+        try:  # 7.5.1: недокачаний файл (~50 МБ) не лишаємо в папці завантажень
+            os.remove(dest + ".part")
+        except OSError:
+            pass
         raise RuntimeError(str(e)) from None
     except (urllib.error.HTTPError, OSError) as e:
         if isinstance(e, urllib.error.HTTPError) and e.code == 404:

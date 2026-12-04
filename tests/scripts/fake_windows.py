@@ -410,6 +410,18 @@ def fake_run(cmd, timeout=30, log=None, input_text=None, enc=None, ro=False, **_
 
 
 # ───────────── виконання згенерованого OptimaX-Rescue.cmd /all ─────────────
+def _cond_ok(cond: str) -> bool:
+    """Умови кроків rescue._When для схем живлення: активна схема — та сама; схема існує."""
+    g = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", cond)
+    g = g.group(0).lower() if g else ""
+    if "/getactivescheme" in cond:
+        return PW["active"].lower() == g
+    if "/query" in cond:
+        return g in {k.lower() for k in SCHEMES}
+    raise AssertionError(f"невідома умова кроку: {cond}")
+
+
+
 def run_rescue(path, mode):
     lines = open(path, encoding="utf-8", newline="").read().split("\r\n")
     labels = {ln[1:]: i for i, ln in enumerate(lines) if ln.startswith(":")}
@@ -421,6 +433,12 @@ def run_rescue(path, mode):
             j = labels[m.group(1)] + 1
             while lines[j] != "exit /b 0":
                 ln = lines[j]
+                m_when = re.match(r"(powercfg .*?) && \((.*)\)$", ln)
+                if m_when:  # 7.5.1: умовний крок rescue._When — виконується лише за виконаної умови
+                    if not _cond_ok(m_when.group(1)):
+                        j += 1
+                        continue
+                    ln = m_when.group(2)
                 if ln.startswith(">>\"%~dp0done.txt\" echo "):
                     done.append(ln.split(" echo ", 1)[1])
                 elif " >nul 2>&1 || (reg query " in ln:  # 7.4: видалення не вдалося — збій, лише якщо значення є

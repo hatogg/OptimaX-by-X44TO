@@ -65,6 +65,16 @@ def set_resume_task(on: bool, log=lambda *_: None) -> None:
         E.run(["schtasks", "/Delete", "/TN", SMART_TASK, "/F"], 20)
 
 
+def to_restore(s) -> list:
+    """7.5.1: зміни сесії, які зараз тимчасово відкочено й треба повернути, якщо сесію зупинили чи відкинули:
+    під час пошуку винної — усі застосовані, що не в журналі; у перевірці вже застосованих — і на початку (перед
+    заміром «до» сесія відкочує їх усі)."""
+    stage = STAGE_STEP.get(s.stage, 0)
+    if s.stage == "done" or not (stage >= 3 or s.mode == "audit"):
+        return []
+    return [i for i in s.applied_live() if not E.JOURNAL.has(i)]
+
+
 class SmartDialog(QDialog):
     def __init__(self, main, session: AB.Session, restore_point: bool = False):
         super().__init__(main)
@@ -368,7 +378,7 @@ class SmartDialog(QDialog):
 
         def job(log, prog):
             return FT.capture(exe, GAME_SECONDS, log, prog)
-        self._start_worker(job, self._game_done)
+        self._start_worker(job, self._game_done).cancellable = True  # 7.5.1: «Зупинити» не чекає всі 45 с
 
     def _game_done(self, res):
         if isinstance(res, dict) and res.get("avg"):
@@ -402,7 +412,11 @@ class SmartDialog(QDialog):
         elif s == "done" and (res.get("gpu_check") or {}).get("status") == "wrong":
             # вибрали одну карту, а малювала інша (gpuselect.py): заміри на різних картах між собою не порівнюються
             self._fail(tr("gs.wrong_d", got=res.get("gpu") or "?", want=res["gpu_check"].get("want") or "?"))
+        elif s == "done" and res.get("avg") and self.s.power and self.s.power != (res.get("power") or "ac"):
+            # 7.5.1: ноутбук перейшов з мережі на батарею (чи навпаки) — FPS змінився від живлення, не від змін
+            self._fail(tr("sm.power_changed"))
         elif s == "done" and res.get("avg"):
+            self.s.power = self.s.power or (res.get("power") or "ac")
             self._fed({"avg": res["avg"], "low1": res.get("low1") or res["avg"], "low01": res.get("low01")})
         elif s == "cancelled" and self.stopping:
             self._stopped()
@@ -458,6 +472,15 @@ class SmartDialog(QDialog):
         def done(res):
             if first:
                 RS.record_batch(before, "smart")
+            # 7.5.1: відкат для заміру не вдався (частково, потрібні права) чи зміну не повернуто — замір порівнював би
+            # той самий стан, а «винна» зміна лишилася б у системі. Зупиняємо пошук чесно, а не йдемо далі
+            if a["why"] != "apply":
+                bad = [i for i in ids if E.JOURNAL.has(i)] if a["do"] == "undo" \
+                    else [i for i in ids if not E.JOURNAL.has(i)]
+                if bad:
+                    self.s.pending = None
+                    self._fail(tr("sm.step_fail", n=len(bad)))
+                    return
             if a["do"] == "apply":
                 self.s.ok(applied=[i for i in ids if E.JOURNAL.has(i)])
             else:
@@ -551,9 +574,7 @@ class SmartDialog(QDialog):
     # ── зупинка й помилки ──
     def _restore_consistent(self, then):
         """Після зупинки посеред пошуку частина змін могла бути тимчасово відкочена — повертаємо їх."""
-        missing = []
-        if STAGE_STEP.get(self.s.stage, 0) >= 3:
-            missing = [i for i in self.s.applied_live() if not E.JOURNAL.has(i)]
+        missing = to_restore(self.s)
         F.CFG["smart"] = None
         self._drop_resume_task()
         if not missing:

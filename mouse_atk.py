@@ -266,9 +266,13 @@ def catalog_entry(vid: int, pid: int, cidmid=None):
 def resolve(vid: int, pid: int, cidmid=None) -> dict:
     """{"name", "sensor", "max_hz"} — що відомо про модель; сенсор None — DPI не чіпаємо."""
     prod = PRODUCTS.get(cidmid) if vid == VID and cidmid else None
-    if prod:
-        return {"name": prod[0], "sensor": prod[1], "max_hz": prod[2]}
     e = catalog_entry(vid, pid, cidmid)
+    # 7.5.1: CID/MID у різних моделей буває однаковий (1,8 — і F1 Ultimate 2.0, і ZERO +). Якщо каталог знає саме цю
+    # пару «USB-код + CID/MID» з іншим сенсором — вірити каталогу: інакше DPI писався б у чужу розкладку пам'яті.
+    # Чужий приймач (USB-код іншої моделі, CID/MID не збігся) — як і раніше, вирішує CID/MID миші
+    if prod and not (e and e[0] == vid and e[1] == pid and e[2] == cidmid and e[3] in SENSORS
+                     and e[3] != prod[1]):
+        return {"name": prod[0], "sensor": prod[1], "max_hz": prod[2]}
     sensor = e[3] if e and e[3] in SENSORS else None
     if sensor is None and cidmid:  # приймач має свій USB-код: сенсор — якщо в усіх моделей із цим CID/MID він один
         same = [x for x in catalog() if x[2] == cidmid]
@@ -422,8 +426,12 @@ class Atk:
     def same_mouse(self, rec: dict) -> bool:
         """Чи під'єднана та сама миша, що в знімку (CID/MID, сенсор, довжина рядка ступеня)."""
         ident = self.identify()
-        if "cm" in rec and (rec.get("cm"), rec.get("s")) != (ident.get("cidmid"), ident.get("sensor")):
-            return False
+        # 7.5.1: CID/MID буває не прочитано (бездротова миша не відповіла) — тоді порівнюємо лише те, що відомо в обох
+        if "cm" in rec:
+            if rec.get("cm") and ident.get("cidmid") and rec["cm"] != ident["cidmid"]:
+                return False
+            if rec.get("s") and ident.get("sensor") and rec["s"] != ident["sensor"]:
+                return False
         size = stage_len(self.sensor())
         return all(len(data) == size and addr in {self.stage_addr(i) for i in range(MAX_STAGES)}
                    for addr, data in rec.get("rows") or [])

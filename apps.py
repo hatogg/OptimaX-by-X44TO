@@ -154,7 +154,10 @@ def _winget_job(args_list, log, progress, verb: str) -> dict:
         if progress:
             progress(n, len(args_list), name)
         log(f"\n[►] {name}")
-        cmd = [wg, verb, "-e", "--id", pkg] + WG_FLAGS
+        # 7.5.1: у таблиці winget довгий ID обрізано «…» — точний збіг за обрізаним ID завжди дає «не знайдено»;
+        # без -e winget шукає за початком і відмовить сам, якщо під нього підходить кілька пакетів
+        cut = pkg.endswith(("…", "..."))
+        cmd = [wg, verb, "--id", pkg.rstrip("….")] + WG_FLAGS if cut else [wg, verb, "-e", "--id", pkg] + WG_FLAGS
         rc, out = E.run(cmd, 1800, log, enc="utf-8")
         lines = [x.strip() for x in out.replace("\r", "\n").splitlines()
                  if x.strip() and not re.fullmatch(r"[\s█▒░\-\\|/.0-9%KMGBkmgb]+", x.strip())]
@@ -243,6 +246,7 @@ def old_drivers(log) -> list:
     return old
 
 
+@E._serial  # 7.5.1: одна зміна системи за раз
 def delete_drivers(items, log, progress=None) -> dict:
     ok = 0
     for i, r in enumerate(items):
@@ -250,7 +254,8 @@ def delete_drivers(items, log, progress=None) -> dict:
             break
         if progress:
             progress(i, len(items), f"{r['prov']} {r['ver']}")
-        rc, out = E.run(["pnputil", "/delete-driver", r["inf"]], 60, log)
+        # 7.5.1: видалення пакета драйвера не переривати посередині («Зупинити» чекає кінця цього пакета)
+        rc, out = E.run(["pnputil", "/delete-driver", r["inf"]], 60, log, stoppable=False)
         if rc == 0:
             ok += 1
             log(tr("drv.deleted", inf=r["inf"], prov=r["prov"], ver=r["ver"]))

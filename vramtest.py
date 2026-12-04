@@ -335,6 +335,7 @@ class Run:
         here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
         import subprocess
         self.proc = subprocess.Popen(cmd, cwd=here, env=env)
+        E.bind_child(self.proc)  # 7.5.1: OptimaX закрився чи впав — тест завершується разом із ним
         self.stopped = False
 
     kill_at = 0.0

@@ -166,7 +166,10 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
         if not new:  # 7.1.1: жодної справжньої IP-адреси — нічого не змінюємо
             ctx.fail("dns ips")
             return
-        for c in current_dns():
+        conns = current_dns()
+        if not conns:  # 7.5.1: не знайшли жодного підключення (збій PowerShell, лише IPv6) — нічого не змінено, не «готово»
+            ctx.fail("dns: no adapters")
+        for c in conns:
             idx = int(c["idx"])
             old = _ps_ips(c["servers"]) if c["static"] else ""
             if old:
@@ -288,7 +291,7 @@ def ping_custom(host: str, log) -> dict:
     port = 443
     if ":" in host and host.count(":") == 1:
         host, p = host.split(":")
-        port = int(p) if p.isdigit() else 443
+        port = int(p) if p.isdigit() and 1 <= int(p) <= 65535 else 443  # 7.5.1: 70000 не загортається в інший порт
     st = tcp_ping(host, port, 10) if E.IS_WIN else _ping_stats(host, [35 * random.uniform(0.9, 1.2) for _ in range(10)])
     st.update(code="custom", baseline=False)
     log(tr("net.ping.result", name=host, avg=st["avg"] if st["avg"] is not None else "—",

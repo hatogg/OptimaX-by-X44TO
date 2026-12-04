@@ -319,7 +319,7 @@ def _fill(page, t) -> None:
         w.setVisible(bool(c))
     if c:
         page.gt_cap.setRange(c["min"], c["max"])
-        page.gt_cap.setValue(int(prof.get("clock") or c["max"]) if mine else c["max"])
+        page.gt_cap.setValue(int(prof.get("clock") or GT.uv_cap(t)) if mine else GT.uv_cap(t))  # 7.5.1: boost
         page.gt_cap_on.setChecked(bool(mine and prof.get("clock")))
     o = t.caps.get("offset")
     for w in (page.gt_off_l, page.gt_off):
@@ -456,6 +456,15 @@ def apply_fans(page) -> None:
     _tick(page)
 
 
+def _change_lock(page) -> bool:
+    """7.5.1: зміна карти пише журнал змін — як і решта змін, лише одна за раз. Якщо саме йде інша зміна чи відкат
+    (наприклад, «повернути все» скидає й цю карту), не чекаємо в потоці інтерфейсу, а просимо спробувати пізніше."""
+    if E.CHANGE_LOCK.acquire(blocking=False):
+        return True
+    page.main.toast(tr("gt.busy"), "warn")
+    return False
+
+
 def apply_uv(page) -> None:
     t = _tuner()
     if not t:
@@ -465,11 +474,15 @@ def apply_uv(page) -> None:
         prof.get("voltage") < (t.caps["voltage"].get("cur") or t.caps["voltage"]["max"])
     if risky and not Ask.ask(page, tr("gt.uv.title"), tr("gt.uv.ask"), tr("gt.apply")):
         return
+    if not _change_lock(page):
+        return
     try:
         res = GT.apply_profile(F.CFG, t, prof, LOG.write)
     except Exception as e:
         page.main.toast(tr("gt.fail_d", e=e), "bad")
         return
+    finally:
+        E.CHANGE_LOCK.release()
     bad = [k for k, ok in res.items() if not ok]
     page.main.toast(tr("gt.applied") if not bad else tr("gt.partial", what=", ".join(tr(f"gt.part.{k}") for k in bad)),
                     "ok" if not bad else "warn")
@@ -480,8 +493,13 @@ def reset(page) -> None:
     t = _tuner()
     if not t:
         return
-    GT.SESSION.stop_fans()
-    ok = GT.restore_original(F.CFG, t)
+    if not _change_lock(page):
+        return
+    try:
+        GT.SESSION.stop_fans()
+        ok = GT.restore_original(F.CFG, t)
+    finally:
+        E.CHANGE_LOCK.release()
     st = GT.state(F.CFG)
     st["on_start"] = False
     if ok:
@@ -536,6 +554,13 @@ def start_verify(page) -> None:
     під час запуску); ні — заводські значення."""
     t = _tuner()
     if not t or page.gt["run"]:
+        return
+    gst = GT.state(F.CFG)
+    prof = gst.get("profile") or {}
+    # 7.5.1: перевіряємо те, що справді стоїть на карті. Після збою чи перезавантаження карта на заводських — тест
+    # пройшов би на них, а «перевіреним» став би профіль, що впав
+    if not gst.get("active") or prof.get("gpu") != t.key or not GT.profile_live(t, prof):
+        Ask.info(page, tr("gt.verify"), tr("gt.verify_apply_first"))
         return
     if not Ask.ask(page, tr("gt.verify"), tr("gt.verify_q", m=VERIFY_SECONDS // 60), tr("hwc.start")):
         return
@@ -652,6 +677,12 @@ def _tick(page) -> None:
         page.main.toast(tr("gt.verify_ok_t"), "ok")
     else:
         GT.restore_original(F.CFG, t)
+        gst = GT.state(F.CFG)  # 7.5.1: профіль, що не пройшов перевірку, — не «перевірений» і не під час запуску
+        prof = dict(gst.get("profile") or {})
+        if prof.get("gpu") == t.key:
+            prof.pop("verified", None)
+            gst.update(profile=prof, on_start=False)
+            GT.save_state(F.CFG, gst)
         page.gt_progress.setText(tr("gt.verify_bad") + (f" {tr(why)}" if why else ""))
         page.main.toast(tr("gt.verify_bad"), "bad")
     page.gt.update(run=None, kind="")

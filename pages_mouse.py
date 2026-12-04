@@ -487,6 +487,8 @@ class TrailPad(QFrame):
     def _tick(self):
         cut = time.perf_counter() - self.KEEP
         self.pts = [p for p in self.pts if p[2] >= cut]
+        if self.raw is not None:  # 7.5.1: слідові мітки RawMouse не потрібні — на 8 кГц вони росли б без меж
+            self.raw.devices.clear()
         if not self.pts and self.raw is None:
             self.timer.stop()
         self.update()

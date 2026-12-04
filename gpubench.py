@@ -15,6 +15,7 @@ OptimaX — власний тест відеокарти: важка 3D-сцен
 """
 from __future__ import annotations
 
+import array
 import ctypes
 import hashlib
 import json
@@ -747,18 +748,24 @@ def render_target(vendor: str, renderer: str, nv_ok: bool = False, nv_name: str 
     return dict(gpu=renderer or "", sensors=False, idle=(nv_name or "NVIDIA") if nv_ok else "")
 
 
-def frame_stats(frame_ms: list) -> dict:
-    """-> avg, low1 (1% найповільніших кадрів), low01 (0.1%), min, max FPS."""
-    good = [x for x in frame_ms if x > 0]
-    if not good:
+def frame_stats(frame_ms) -> dict:
+    """-> avg, low1 (1% найповільніших кадрів), low01 (0.1%), min, max FPS.
+    7.5.1: без повного сортування копії — у нічному стрес-тесті на 500–1000 FPS це мільйони кадрів (сотні МБ)."""
+    import heapq
+    n, total, lo, hi = 0, 0.0, float("inf"), 0.0
+    for x in frame_ms:
+        if x > 0:
+            n += 1
+            total += x
+            lo = x if x < lo else lo
+            hi = x if x > hi else hi
+    if not n:
         return dict(avg=0.0, low1=0.0, low01=0.0, min=0.0, max=0.0, frames=0)
-    total = sum(good)
-    s = sorted(good, reverse=True)
-    worst = s[:max(1, len(s) // 100)]
-    worst01 = s[:max(1, len(s) // 1000)]
-    return dict(avg=round(1000 * len(good) / total, 1), low1=round(1000 / (sum(worst) / len(worst)), 1),
+    worst = heapq.nlargest(max(1, n // 100), (x for x in frame_ms if x > 0))
+    worst01 = worst[:max(1, n // 1000)]
+    return dict(avg=round(1000 * n / total, 1), low1=round(1000 / (sum(worst) / len(worst)), 1),
                 low01=round(1000 / (sum(worst01) / len(worst01)), 1),
-                min=round(1000 / s[0], 1), max=round(1000 / s[-1], 1), frames=len(good))
+                min=round(1000 / hi, 1), max=round(1000 / lo, 1), frames=n)
 
 
 def fps_drop(series: list) -> float:
@@ -904,7 +911,7 @@ def run_child(argv) -> int:
             self.r = None
             self.t0 = None
             self.last = None
-            self.frame_ms = []
+            self.frame_ms = array.array("f")  # 7.5.1: 4 байти на кадр, а не ~32 (список float)
             self.sec_frames = 0
             self.sec_start = None
             self.next_check = None
@@ -1191,6 +1198,7 @@ class Run:
         self.mesa = bool(mesa)
         here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
         self.proc = subprocess.Popen(cmd, cwd=here, env=env)
+        E.bind_child(self.proc)  # 7.5.1: OptimaX закрився чи впав — тест завершується разом із ним
         self.started = time.time()
         self.stopped = False
         self.hung = False
@@ -1449,6 +1457,8 @@ def same_gpu(a: dict, b: dict) -> bool:
     if bool(a.get("idle_gpu")) != bool(b.get("idle_gpu")):
         return False
     if bool(a.get("mesa")) != bool(b.get("mesa")):  # OpenGL через Mesa повільніший за рідний драйвер
+        return False
+    if (a.get("power") == "battery") != (b.get("power") == "battery"):  # 7.5.1: на батареї ноутбук обмежує карту
         return False
     return ga == gb
 

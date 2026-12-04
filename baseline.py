@@ -151,8 +151,8 @@ def ensure(log=lambda *_: None) -> bool:
     """Зробити знімок, якщо його ще немає. -> True, якщо знімок щойно створено."""
     if os.path.exists(PATH) and load():
         return False
-    if E.JOURNAL.problem == "lost":  # журнал загубився: поточні значення вже не «початкові»
-        return False
+    if E.JOURNAL.problem == "lost" or E.JOURNAL.unreadable:  # журнал загубився чи недоступний (7.5.1): поточні
+        return False                                           # значення вже можуть бути не «початкові»
     snap = capture()
     E._write_atomic(PATH, snap, durable=True)
     log(tr("bl.saved", n=len(snap["reg"]) + len(snap["svc"])))

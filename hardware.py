@@ -77,9 +77,14 @@ def _battery() -> bool:
         _fields_ = [("AC", ctypes.c_ubyte), ("Flag", ctypes.c_ubyte), ("Pct", ctypes.c_ubyte),
                     ("Saver", ctypes.c_ubyte), ("Life", ctypes.c_ulong), ("Full", ctypes.c_ulong)]
     s = SPS()
-    if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
-        return s.Flag not in (128, 255)
-    return False
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)) or s.Flag in (128, 255):
+        return False
+    # 7.5.1: ДБЖ (UPS) з USB Windows теж показує як батарею — тоді ПК вважався ноутбуком. У SystemPowerCapabilities
+    # такі батареї позначено BatteriesAreShortTerm (байт 31)
+    buf = ctypes.create_string_buffer(256)
+    if ctypes.windll.powrprof.CallNtPowerInformation(4, None, 0, buf, 256) == 0 and buf.raw[31]:
+        return False
+    return True
 
 
 def cpu_topology() -> dict:
@@ -502,14 +507,20 @@ def _parallel(jobs: dict, timeout: int) -> dict:
     """{назва: функція} -> {назва: результат}; функції виконуються одночасно, збій однієї не зачіпає інших."""
     from concurrent.futures import ThreadPoolExecutor
     res = {}
-    with ThreadPoolExecutor(max_workers=len(jobs)) as ex:
+    # 7.5.1: без «with»: його вихід чекає всі потоки, тож завислий запит (мертвий USB- чи iSCSI-диск) тримав би
+    # визначення заліза попри тайм-аут. Спільний строк для всіх — а не timeout на кожен по черзі
+    ex = ThreadPoolExecutor(max_workers=max(1, len(jobs)))
+    try:
         futs = {k: ex.submit(E.inherit_cancel(f)) for k, f in jobs.items()}
+        end = time.monotonic() + timeout + 15
         for k, fut in futs.items():
             try:
-                res[k] = fut.result(timeout=timeout + 15)
+                res[k] = fut.result(timeout=max(0.1, end - time.monotonic()))
             except Exception as e:  # noqa: BLE001
                 res[k] = None
                 res.setdefault("_errors", []).append(f"{k}: {type(e).__name__}: {e}")
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
     return res
 
 
@@ -636,6 +647,13 @@ def detect_hw(cache: bool = False) -> dict:
         if not isinstance(g, dict):
             continue
         name = _clean_name(g.get("Name"))
+        pnp = str(g.get("PNPDeviceID") or "").upper()
+        if name and "microsoft basic" in name.lower() and pnp.startswith("PCI\\VEN_"):
+            # 7.5.1: справжня карта на PCI без драйвера (щойно встановлена Windows) — не «віртуальна»: інакше перевірка
+            # казала б «драйвер свіжий», а відеокарта зникала зі звіту
+            vendor = {"10DE": "nvidia", "1002": "amd", "1022": "amd", "8086": "intel"}.get(pnp[8:12], "")
+            hw.setdefault("gpu_no_driver", []).append(vendor)
+            continue
         if not name or re.search(VIRTUAL_GPU, name, re.I):
             continue
         di = {}
@@ -845,7 +863,7 @@ DRIVER_URLS = {"nvidia": "https://www.nvidia.com/Download/index.aspx",
                "intel": "https://www.intel.com/content/www/us/en/support/detect.html"}
 
 
-ARC_DGPU = re.compile(r"arc(\(tm\))?\s*[ab]\d{3}", re.I)
+ARC_DGPU = re.compile(r"arc(\(tm\))?\s*(pro\s*)?[ab]\d{2,3}", re.I)  # 7.5.1: і Arc Pro A40/A60, B50/B60
 
 # Майнінгові карти NVIDIA без відеовиходів. Пропатчені драйвери (dartraiden/NVIDIA-patcher) показують їх як звичайні
 # GeForce (P106-100 — «GTX 1060 6GB»), тому розпізнаємо за ідентифікатором пристрою PCI, а не лише за назвою.
@@ -1001,7 +1019,11 @@ def build_check(hw: dict, games=None) -> list:
         else:
             add("trim", "ok")
     mining = {m["name"]: m["model"] for m in hw.get("mining") or []}
-    for name, _vram, date in hw.get("gpus", []):
+    nodrv = hw.get("gpu_no_driver") or []
+    if nodrv:  # 7.5.1: карта працює на «Microsoft Basic Display Adapter» — 3D й ігри без драйвера не працюють
+        v = next((x for x in nodrv if x in DRIVER_URLS), "")
+        add("driver", "fail", ("url", DRIVER_URLS[v]) if v else None, vendor=v.upper() if v else "?")
+    for name, _vram, date in [] if nodrv else hw.get("gpus", []):
         if name in mining:  # звичайний драйвер з nvidia.com вимкне 3D на майнінговій карті — оновлюють лише пропатчений
             continue
         age = _driver_age_days(date or "")

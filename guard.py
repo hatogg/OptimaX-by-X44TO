@@ -148,9 +148,10 @@ def start_trial(ids: list, log) -> dict:
 def trial_state():
     """-> None | ('active', trial) — ще не перезавантажувались | ('decide', trial) — пора вирішувати."""
     t = F.CFG["trial"]
-    if not t:
+    if not t or not isinstance(t, dict):  # 7.5.1: зіпсований запис у settings.json — немов пробного режиму немає
         return None
-    rebooted = boot_time() > t.get("boot", 0) + 120
+    boot = t.get("boot", 0)
+    rebooted = boot_time() > (boot if isinstance(boot, (int, float)) and not isinstance(boot, bool) else 0) + 120
     return ("decide" if rebooted else "active"), t
 
 

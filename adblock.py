@@ -1014,35 +1014,64 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
     return info
 
 
+_GUID_RE = re.compile(r"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$")
+
+
+def _restore_one_ps(guid: str, servers: list) -> str:
+    """7.5.1: DNS одного адаптера — за GUID (номер інтерфейсу міг змінитися або дістатися іншому адаптеру), разом із
+    вимкненими й від'єднаними. Спершу скидаємо обидві родини адрес (IPv4 і IPv6 — інакше ::1 лишався в IPv6, коли
+    відновлювали лише IPv4), потім ставимо статичні, якщо вони були. Коди: 0 — повернуто, 1 — помилка, 3 — адаптера
+    немає в системі."""
+    import secfs as SF
+    lst = _ps_servers(servers)
+    put = f"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @({lst}) -ErrorAction Stop;" \
+        if lst else ""
+    return ("$a=Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue | "
+            f"Where-Object {{ $_.InterfaceGuid -eq {SF.psq(guid)} }} | Select-Object -First 1;"
+            "if (-not $a) { exit 3 };"
+            "try { Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses -ErrorAction Stop;"
+            f"{put} }} catch {{ exit 1 }}; exit 0")
+
+
 def restore_system_dns(log=lambda *_: None) -> int:
-    """Повертає DNS адаптерів, як було до фільтра. -> скільки адаптерів повернуто."""
+    """Повертає DNS адаптерів, як було до фільтра. -> скільки адаптерів повернуто.
+    7.5.1: з резервної копії прибираються лише адаптери, які справді повернуто: невдалі й відсутні (USB-адаптер
+    від'єднано) лишаються в dns-backup.json — їх поверне наступне вимкнення чи OptimaX-Rescue, а dns_pending()
+    скаже інтерфейсу, що повернуто не все."""
     backup = _read_json(_path("dns-backup.json"), {}) or {}
     if not backup:
         return 0
-    cur = {a["guid"]: a for a in adapters()["adapters"]}
-    n = 0
+    n, left = 0, {}
     for guid, b in backup.items():
-        a = cur.get(guid)
-        idx = _ps_idx((a or {}).get("idx") or b.get("idx"))
-        if not idx:
-            continue
+        b = b if isinstance(b, dict) else {}
         ns4 = [s for s in b.get("ns4") or [] if s not in ("127.0.0.1", "::1")]
         ns6 = [s for s in b.get("ns6") or [] if s not in ("127.0.0.1", "::1")]
-        lst = _ps_servers(ns4 + ns6)
+        alias = b.get("alias") or guid
         if E.IS_WIN and not E.DRY_RUN:
-            if lst:
-                E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {idx} -ServerAddresses ({lst})", 30)
-            else:
-                E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {idx} -ResetServerAddresses", 30)
-        log(tr("ab.dns_restored", alias=b.get("alias") or idx))
+            if not isinstance(guid, str) or not _GUID_RE.match(guid):
+                continue  # не GUID — запис зіпсовано, повертати нікуди
+            rc, _out = E.ps(_restore_one_ps(guid, ns4 + ns6), 30)
+            if rc != 0:
+                left[guid] = b
+                log(tr("ab.dns_not_restored", alias=alias))
+                continue
+        log(tr("ab.dns_restored", alias=alias))
         n += 1
-    try:
-        os.remove(_path("dns-backup.json"))
-    except OSError:
-        pass
+    if left:
+        _write_json(_path("dns-backup.json"), left)
+    else:
+        try:
+            os.remove(_path("dns-backup.json"))
+        except OSError:
+            pass
     if E.IS_WIN and not E.DRY_RUN:
         E.run("ipconfig /flushdns", 15)
     return n
+
+
+def dns_pending() -> bool:
+    """Чи лишилися адаптери, яким не вдалося повернути DNS."""
+    return bool(_read_json(_path("dns-backup.json"), {}))
 
 
 def local_servers(info: dict) -> tuple:
@@ -1515,7 +1544,9 @@ class Backend:
 
     def disable(self, log, progress=None) -> dict:
         if self.mode == "light":
-            E.undo_ids(["dns"], log)
+            res = E.undo_ids(["dns"], log)
+            if E.JOURNAL.has("dns"):  # 7.5.1: відкат не вдався чи частковий — DNS ще свій, режим лишається «легкий»
+                return {"ok": False, "partial": bool(res.get("partial") or res.get("undone"))}
             self._set_ui(mode="off", light=None)
             return {"ok": True}
         if self.demo:
@@ -1534,6 +1565,8 @@ class Backend:
         self._set_ui(mode="off")
         _refresh_rescue()
         log(tr("ab.stopped"))
+        if dns_pending():  # 7.5.1: не всім адаптерам повернуто DNS — чесно «частково», копія лишається
+            return {"ok": False, "partial": True}
         return {"ok": True}
 
     def ensure_running(self, log=lambda *_: None) -> bool:
@@ -1566,7 +1599,8 @@ class Backend:
             E.undo_ids(["dns"], log)
         t = N.dns_tweak(prov, doh)
         res = E.apply_tweaks([t], log, header=False)
-        self._set_ui(mode="light", light=pid)
+        if E.JOURNAL.has("dns") or E.DRY_RUN:  # 7.5.1: «легкий» режим — лише якщо DNS справді змінено
+            self._set_ui(mode="light", light=pid)
         return res
 
     # ── налаштування ──

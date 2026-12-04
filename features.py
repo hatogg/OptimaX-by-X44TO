@@ -62,6 +62,7 @@ DEFAULTS = {
     "crash_last": None,  # останній розбір «Чому впав комп?»
     "health_last": None,  # остання перевірка «Здоров'я ПК» (healthcheck.py)
     "ac_last": None,  # 7.5: остання перевірка «Готовність до античитів» (acready.py)
+    "ult_plan": "",  # 7.5.1: GUID схеми «Максимальна продуктивність», яку створив режим гри (щоб не плодити копії)
     "crash_seen": 0,  # час останнього аварійного перезавантаження, про яке вже розповіли
     "phone": {},  # монітор на телефоні: {enabled, token, port}
     # «Чому зависає?» (freezecatch.py): ловець увімкнено, глибокий запис WPR, останній показаний фриз, час «Очистити»
@@ -346,14 +347,17 @@ class GameBooster:
         log(tr("g.boost_on"))
         if opt.get("power"):
             old = E.active_scheme()
-            new, _ = E.ensure_ultimate(log) if E.IS_WIN else (E.HIGH_PERF, False)
+            new, created = E.ensure_ultimate(log, known=self.cfg["ult_plan"]) if E.IS_WIN else (E.HIGH_PERF, False)
+            if created:  # 7.5.1: на німецькій, польській… Windows назва схеми інша — знаходимо її за GUID наступного разу
+                self.cfg["ult_plan"] = new
             if new != old:
                 # 7.3: що повертати — у файл ДО зміни (як записи журналу): аварійне завершення посеред режиму гри
                 # інакше лишало б «Максимальну продуктивність» назавжди
                 state["plan"] = old
                 self.cfg["booster_state"] = state
-                E.run(f"powercfg -setactive {new}", 15, log)
-                log(tr("g.plan"))
+                rc, _out = E.run(f"powercfg -setactive {new}", 15, log)
+                if rc == 0:  # 7.5.1: не «схему ввімкнено», якщо powercfg відмовив
+                    log(tr("g.plan"))
         heavy = {k: bool(opt.get(k)) for k in HEAVY_KEYS}
         if auto and any(heavy.values()):
             # 7.3: гра щойно запустилась і вантажиться — зупинка 9 служб, taskkill і очищення standby в цю мить
@@ -962,8 +966,9 @@ HANDHELD_SKIP = ["fso_global", "bg_apps_off", "disable_mouse_accel", "disable_xb
 HANDHELD_ADD = ["windowed_opt"]
 # 6.9: без мережевих змін (шутери працюють через UDP, а Nagle стосується лише TCP); з вимкненим прискоренням миші —
 # це звичка, тож її додає лише явно вибрана мета «мінімальна затримка»
-LATENCY = ["processor_idle", "timer_resolution", "dynamic_tick", "msi_gpu", "fso_global", "turbo_aggressive",
-           "disable_mouse_accel"]
+# 7.5.1: без processor_idle і dynamic_tick — вони «лише вручну» (каталог, 6.17): заборона простою знижує частоту на
+# CPU з Turbo/PBO, а disabledynamictick Microsoft радить лише для налагодження
+LATENCY = ["timer_resolution", "msi_gpu", "fso_global", "turbo_aggressive", "disable_mouse_accel"]
 FPS = ["msi_gpu", "fso_global", "turbo_aggressive"]  # 6.7: без disable_vbs — захист ядра вимикають лише вручну
 HOT = ["ultimate_power", "processor_idle", "power_throttling", "turbo_aggressive", "core_parking", "min_cpu_state",
        "laptop_ac_max", "pcie_aspm"]

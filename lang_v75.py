@@ -197,6 +197,63 @@ STRINGS = {
     "stb.ph.gpu": ("відеокарта", "видеокарта", "GPU"),
     "stb.ph.vram": ("відеопам'ять", "видеопамять", "video memory"),
     "stb.ph.whea": ("журнал апаратних помилок", "журнал аппаратных ошибок", "hardware error log"),
+    "hwc.f.part_error": ("{what}: тест не вдався — {err}", "{what}: тест не удался — {err}",
+                         "{what}: the test failed to run — {err}"),
+    "hwc.f.wrong_gpu": ("Відеокарту навантажувала {gpu}, а не ігрова карта — її стабільність не перевірено",
+                        "Видеокарту нагружала {gpu}, а не игровая карта — её стабильность не проверена",
+                        "The load ran on {gpu}, not the gaming card — its stability wasn't tested"),
+    "sm.step_fail": ("не вдалося відкотити чи повернути змін для заміру: {n} — пошук зупинено, зміни повернуто",
+                     "не удалось откатить или вернуть изменений для замера: {n} — поиск остановлен, изменения возвращены",
+                     "couldn't roll back or re-apply {n} change(s) for a measurement — search stopped, changes restored"),
+    "gb.overheat_stop": ("Тест зупинено: відеокарта кілька секунд трималася на {t} °C і вище. Перевірте охолодження "
+                         "(пил, вентилятори, термопасту) перед повторним тестом.",
+                         "Тест остановлен: видеокарта несколько секунд держалась на {t} °C и выше. Проверьте охлаждение "
+                         "(пыль, вентиляторы, термопасту) перед повторным тестом.",
+                         "Test stopped: the GPU stayed at {t} °C or above for several seconds. Check the cooling "
+                         "(dust, fans, thermal paste) before testing again."),
+    "sm.power_changed": ("ноутбук перейшов з мережі на батарею чи навпаки — заміри до й після вже не порівняти. "
+                         "Підключіть (чи відключіть) зарядку, як було на початку, і запустіть ще раз",
+                         "ноутбук перешёл с сети на батарею или наоборот — замеры до и после уже не сравнить. "
+                         "Подключите (или отключите) зарядку, как было в начале, и запустите снова",
+                         "the laptop switched between charger and battery — before/after measurements no longer "
+                         "compare. Plug in (or unplug) the charger as at the start and run again"),
+    "gt.verify_apply_first": ("Зараз на карті не ці налаштування (після збою чи перезавантаження вона на заводських). "
+                              "Спершу натисніть «Застосувати», потім — перевірку.",
+                              "Сейчас на карте не эти настройки (после сбоя или перезагрузки она на заводских). "
+                              "Сначала нажмите «Применить», затем — проверку.",
+                              "The card isn't running these settings now (after a crash or restart it's back to "
+                              "factory). Press Apply first, then run the check."),
+    "gt.busy": ("Саме йде інша зміна чи відкат — спробуйте за хвилину", "Сейчас идёт другое изменение или откат — "
+                "попробуйте через минуту", "Another change or rollback is running — try again in a minute"),
+    "rec.locked_t": ("Журнал відкату недоступний", "Журнал отката недоступен", "The rollback journal is unavailable"),
+    "rec.locked_d": ("Файл журналу зайнятий іншою програмою (антивірус, резервне копіювання) чи захищену папку не "
+                     "вдалося створити. Поки так, OptimaX нічого не змінює й не показує застосованих змін. "
+                     "Перезапустіть OptimaX за хвилину.",
+                     "Файл журнала занят другой программой (антивирус, резервное копирование) или защищённую папку не "
+                     "удалось создать. Пока так, OptimaX ничего не меняет и не показывает применённых изменений. "
+                     "Перезапустите OptimaX через минуту.",
+                     "The journal file is held by another program (antivirus, backup) or the protected folder couldn't "
+                     "be created. Until then OptimaX changes nothing and shows no applied changes. "
+                     "Restart OptimaX in a minute."),
+    "e.pw_gone": ("  · схеми живлення вже немає — параметр зник разом із нею",
+                  "  · схемы питания уже нет — параметр исчез вместе с ней",
+                  "  · the power plan no longer exists — the setting went with it"),
+    "e.appx_no_result": ("PowerShell не повідомив результату — додаток, можливо, не видалено",
+                         "PowerShell не сообщил результат — приложение, возможно, не удалено",
+                         "PowerShell reported no result — the app may not have been removed"),
+    "e.chkdsk_not": ("  ⚠ Перевірку диска не заплановано. Запустіть «chkdsk C: /f» у командному рядку від імені "
+                     "адміністратора й підтвердіть запит.",
+                     "  ⚠ Проверка диска не запланирована. Запустите «chkdsk C: /f» в командной строке от имени "
+                     "администратора и подтвердите запрос.",
+                     "  ⚠ The disk check wasn't scheduled. Run «chkdsk C: /f» in an administrator Command Prompt and "
+                     "confirm the prompt."),
+    "bc.driver.fail.t": ("Відеокарта без драйвера", "Видеокарта без драйвера", "The graphics card has no driver"),
+    "bc.driver.fail.d": ("Карта {vendor} працює на «Базовому відеоадаптері Microsoft»: ігри, 3D й апаратне декодування "
+                         "відео без драйвера не працюють. Встановіть драйвер із сайту виробника.",
+                         "Карта {vendor} работает на «Базовом видеоадаптере Microsoft»: игры, 3D и аппаратное "
+                         "декодирование видео без драйвера не работают. Установите драйвер с сайта производителя.",
+                         "The {vendor} card is running on the Microsoft Basic Display Adapter: games, 3D and hardware "
+                         "video decoding don't work without a driver. Install the driver from the vendor's site."),
     "stb.wrong_gpu": ("стрес малювала {gpu}, а не ігрова карта", "стресс рисовала {gpu}, а не игровая карта",
                      "the stress test ran on {gpu}, not the gaming card"),
 
@@ -287,6 +344,42 @@ STRINGS = {
                  "NVIDIA driver profiles are restored in OptimaX itself: Library → game → NVIDIA driver → Restore."),
 
     # ── «Що нового» 7.5.0 ──
+    "wn.751.safe": ("Стрес-тести тепер завершуються разом з OptimaX: якщо програму закрили чи вона впала посеред "
+                    "тесту, навантаження не триває без контролю температури. Тест відеокарти в «Бенчмарках» сам "
+                    "зупиняється при перегріві.",
+                    "Стресс-тесты теперь завершаются вместе с OptimaX: если программу закрыли или она упала посреди "
+                    "теста, нагрузка не продолжается без контроля температуры. Тест видеокарты в «Бенчмарках» сам "
+                    "останавливается при перегреве.",
+                    "Stress tests now end together with OptimaX: if the app is closed or crashes mid-test, the load "
+                    "doesn't keep running without temperature control. The GPU test in Benchmarks stops by itself "
+                    "on overheating."),
+    "wn.751.honest": ("Чесніші результати: тест не показує «пройдено», якщо не стартував, його зупинили чи навантаження "
+                      "йшло не на ігрову карту; «Розумна оптимізація» зупиняється, якщо відкат для заміру не вдався, "
+                      "і не плутає роботу від батареї з роботою від мережі.",
+                      "Честнее результаты: тест не показывает «пройдено», если не стартовал, его остановили или "
+                      "нагрузка шла не на игровую карту; «Умная оптимизация» останавливается, если откат для замера "
+                      "не удался, и не путает работу от батареи с работой от сети.",
+                      "More honest results: a test no longer shows PASS if it didn't start, was stopped, or loaded "
+                      "the wrong GPU; Smart optimization stops if a rollback for a measurement failed and no longer "
+                      "mixes battery and AC measurements."),
+    "wn.751.hw": ("Залізо: відеокарта без драйвера більше не зникає (OptimaX підкаже встановити драйвер), ПК з ДБЖ не "
+                  "вважається ноутбуком, Intel Arc Pro — дискретна карта, Ryzen 1700X/2700X і Threadripper показують "
+                  "справжню температуру. Андервольт NVIDIA більше не діє як розгін.",
+                  "Железо: видеокарта без драйвера больше не пропадает (OptimaX подскажет установить драйвер), ПК с "
+                  "ИБП не считается ноутбуком, Intel Arc Pro — дискретная карта, Ryzen 1700X/2700X и Threadripper "
+                  "показывают настоящую температуру. Андервольт NVIDIA больше не работает как разгон.",
+                  "Hardware: a GPU without a driver no longer disappears (OptimaX suggests installing one), a PC with "
+                  "a UPS isn't treated as a laptop, Intel Arc Pro is a discrete card, Ryzen 1700X/2700X and "
+                  "Threadripper show the real temperature. NVIDIA undervolting no longer acts as an overclock."),
+    "wn.751.smooth": ("Плавніше в іграх: заміри процесів, очищення пам'яті й збереження довгих сесій оверлея — у фоні. "
+                      "Вікно вміщається на екранах 1366×768 і консолях, а DNS блокувальника реклами повертається "
+                      "повністю, разом з IPv6.",
+                      "Плавнее в играх: замеры процессов, очистка памяти и сохранение длинных сессий оверлея — в фоне. "
+                      "Окно помещается на экранах 1366×768 и консолях, а DNS блокировщика рекламы возвращается "
+                      "полностью, вместе с IPv6.",
+                      "Smoother in games: process sampling, memory cleanup and saving long overlay sessions run in the "
+                      "background. The window fits 1366×768 screens and handhelds, and the ad blocker's DNS is "
+                      "restored fully, including IPv6."),
     "wn.750.gpu": ("«Розумна оптимізація» більше не міряє вбудовану графіку замість ігрової карти: на ноутбуках з "
                    "двома відеокартами й ПК з майнінговою картою OptimaX сама знаходить ігрову, а якщо треба — "
                    "пропонує Mesa чи «Високу продуктивність» Windows.",

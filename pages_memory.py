@@ -526,6 +526,7 @@ class MemoryPage(QWidget):
             self.timer.start(1000)
         else:
             self.timer.stop()
+            self.who_timer.stop()  # 7.5.1: і «хто займає пам'ять» (OpenProcess для кожного процесу щотри секунди)
         if not isinstance(res, dict) or "freed" not in res:
             if self.sheet:
                 self.sheet.close_sheet()

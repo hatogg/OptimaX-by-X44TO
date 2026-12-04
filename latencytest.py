@@ -447,8 +447,14 @@ def stall_child(a: dict, out: str) -> None:
     import ctypes
     from ctypes import wintypes as W
     seconds = float(a.get("seconds") or 60)
-    cores = max(1, min(64, os.cpu_count() or 1))
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    # 7.5.1: маска спорідненості потоку — лише в його групі процесорів. На ПК з кількома групами (понад 64 логічні
+    # процесори, а буває й 72 = 2 × 36) ядра за межами групи 0 SetThreadAffinityMask не приймає
+    try:
+        cores = int(k32.GetActiveProcessorCount(ctypes.c_ushort(0))) or (os.cpu_count() or 1)
+    except (AttributeError, OSError):
+        cores = os.cpu_count() or 1
+    cores = max(1, min(64, cores))
     k32.GetCurrentThread.restype = W.HANDLE
     k32.GetCurrentProcess.restype = W.HANDLE
     k32.SetPriorityClass.argtypes = [W.HANDLE, W.DWORD]

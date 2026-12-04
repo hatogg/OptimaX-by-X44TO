@@ -14,6 +14,7 @@ OptimaX — Smart Background Process Monitor: які процеси забира
 from __future__ import annotations
 
 import ctypes
+import threading
 import time
 
 import engine as E
@@ -91,6 +92,8 @@ class Recorder:
         self.cpu = None
         self.pdh = None
         self.i = 0
+        self.lock = threading.Lock()  # 7.5.1: заміри йдуть у фоновому потоці, а завершення — з інтерфейсу
+        self.closed = False
         if E.IS_WIN:
             import monitor as M
             self.cpu = M.ProcSampler()
@@ -99,15 +102,18 @@ class Recorder:
                                     "eng": r"\GPU Engine(*engtype_3D)\Utilization Percentage"})
 
     def sample(self) -> dict:
-        self.i += 1
-        if not E.IS_WIN:
-            s = _demo_sample(self.game, self.i)
-        else:
-            s = self._real()
-        s["t"] = round(time.time() - self.t0, 1)
-        if len(self.samples) < MAX_SAMPLES:
-            self.samples.append(s)
-        return s
+        with self.lock:
+            if self.closed:
+                return {}
+            self.i += 1
+            if not E.IS_WIN:
+                s = _demo_sample(self.game, self.i)
+            else:
+                s = self._real()
+            s["t"] = round(time.time() - self.t0, 1)
+            if len(self.samples) < MAX_SAMPLES:
+                self.samples.append(s)
+            return s
 
     def _real(self) -> dict:
         import gpuinfo as GI
@@ -149,8 +155,11 @@ class Recorder:
                     game_cpu=round(game_cpu, 1))
 
     def close(self) -> None:
-        if self.pdh:
-            self.pdh.close()
+        with self.lock:
+            self.closed = True
+            if self.pdh:
+                self.pdh.close()
+                self.pdh = None
 
     def finish(self, fps_series: list = None) -> dict:
         self.close()

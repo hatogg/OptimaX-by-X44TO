@@ -288,6 +288,11 @@ class NvmlTuner(Tuner):
         mx, rc = self._u("nvmlDeviceGetMaxClockInfo", NVML_CLOCK_GRAPHICS)
         if mx and self._fn("nvmlDeviceSetGpuLockedClocks"):
             c["clock"] = dict(max=mx, min=min(300, mx), cur=None)
+            # 7.5.1: MaxClockInfo — верх кривої напруга/частота, вище за паспортний boost: обмеження ним нічого не
+            # обмежує, і «андервольт» зсувом ставав розгоном. Для андервольту — паспортна найвища частота карти
+            boost, _rc = self._u("nvmlDeviceGetClock", ctypes.c_uint(NVML_CLOCK_GRAPHICS), ctypes.c_uint(3))
+            if boost and min(300, mx) < boost <= mx:  # 3 = NVML_CLOCK_ID_CUSTOMER_BOOST_MAX
+                c["clock"]["boost"] = boost
         else:
             why["clock"] = nvml_why(rc if not mx else NVML_NO_FUNCTION)
         rng = self._offset_range()
@@ -1074,6 +1079,10 @@ def enabled(cfg) -> bool:
     return not TEST_MODE or bool(state(cfg).get("enabled"))
 
 
+# МГц: межа зсуву частоти NVIDIA для профілю з settings.json — найбільше, що дають повзунок (300) чи автопідбір
+OFFSET_LIMIT = max(300, TUNE_STEP_MHZ * TUNE_MAX_STEPS)
+
+
 def save_state(cfg, st: dict) -> None:
     cfg["gpu_tune"] = st
 
@@ -1117,6 +1126,7 @@ def restore_original(cfg, t: Tuner, drop_journal: bool = True) -> bool:
     if ok:
         st.get("orig", {}).pop(t.key, None)
         st.pop("pending", None)
+        st.pop("tuning", None)  # 7.5.1: інакше позначка «йде перевірка» після закриття посеред неї лишалася назавжди
         st["active"] = False
         save_state(cfg, st)
         if drop_journal and not E.DRY_RUN and E.JOURNAL.has(journal_id(t)):
@@ -1140,7 +1150,9 @@ def apply_profile(cfg, t: Tuner, prof: dict, log=lambda *_: None) -> dict:
     if "clock" in prof and ("clock" in t.caps or "maxfreq" in t.caps):
         res["clock"] = t.clock_cap(prof.get("clock"))
     if prof.get("offset") is not None and "offset" in t.caps:
-        res["offset"] = t.offset_set(int(prof["offset"]))
+        # 7.5.1: профіль лежить у settings.json, який може переписати будь-яка програма користувача, а застосовує його
+        # адміністратор під час запуску — не більше, ніж дають повзунок сторінки чи автопідбір
+        res["offset"] = t.offset_set(max(-OFFSET_LIMIT, min(OFFSET_LIMIT, int(prof["offset"]))))
     if prof.get("voltage") is not None and "voltage" in t.caps:
         res["voltage"] = t.voltage_set(int(prof["voltage"]))
     fan = prof.get("fan") or {}
@@ -1154,6 +1166,26 @@ def apply_profile(cfg, t: Tuner, prof: dict, log=lambda *_: None) -> dict:
     for k, ok in res.items():
         log(("  ✓ " if ok else "  ✗ ") + tr(f"gt.part.{k}") + ("" if ok else f" — {t.last_error}"))
     return res
+
+
+def uv_cap(t: Tuner) -> int:
+    """Межа частоти для андервольту NVIDIA зсувом: паспортний boost, якщо драйвер його дав, інакше — найвища."""
+    c = t.caps["clock"]
+    return int(c.get("boost") or c["max"])
+
+
+def profile_live(t: Tuner, prof: dict) -> bool:
+    """7.5.1: чи стоять на карті зараз значення профілю (зсув, напруга, потужність). Перевіряти стабільність має сенс
+    лише тоді: після збою чи перезавантаження карта на заводських, а повзунки показують профіль."""
+    try:
+        snap = t.snapshot() or {}
+    except Exception:
+        return False
+    for k in ("offset", "voltage", "power"):
+        want, have = prof.get(k), snap.get(k)
+        if want is not None and have is not None and abs(int(want) - int(have)) > 1:
+            return False
+    return True
 
 
 def confirm_stable(cfg) -> bool:
@@ -1375,7 +1407,9 @@ class Session:
             other = self.tuner is not None and self.tuner.ok() and (
                 (gpu_name and gpu_name.lower() not in (self.tuner.name or "").lower())
                 or (index is not None and (self.tuner.vendor, self.tuner.index) != (vendor, index)))
-            if self.tuner is None or other:
+            # 7.5.1: карту не відкрито (NVML ще не готовий під час входу, карту замінили) — пробуємо ще раз, а не
+            # тримаємо порожній Tuner до кінця роботи
+            if self.tuner is None or other or not self.tuner.ok():
                 self.close()
                 self.tuner = open_tuner(gpu_name, vendor, index) if index is not None else open_tuner(gpu_name)
             return self.tuner
@@ -1488,7 +1522,7 @@ class AutoTune:
 
     def _apply(self, value: int) -> bool:
         if self.kind == "offset":
-            return self.t.clock_cap(self.t.caps["clock"]["max"]) and self.t.offset_set(value)
+            return self.t.clock_cap(uv_cap(self.t)) and self.t.offset_set(value)
         return self.t.voltage_set(self.base_mv - value)
 
     def start(self) -> None:
@@ -1612,7 +1646,7 @@ class AutoTune:
             old = st.get("profile") or {}
             prof = dict(old) if old.get("gpu") == self.t.key else {}  # крива й потужність користувача лишаються
             if self.kind == "offset":
-                prof.update(clock=self.t.caps["clock"]["max"], offset=self.value)
+                prof.update(clock=uv_cap(self.t), offset=self.value)
             else:
                 prof.update(voltage=self.base_mv - self.value)
             prof.update(gpu=self.t.key, verified=int(time.time()), auto=True)

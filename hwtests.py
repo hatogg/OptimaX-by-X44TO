@@ -176,6 +176,7 @@ class TestProc:
         flags = E.CREATE_NO_WINDOW if E.IS_WIN else 0
         self.proc = subprocess.Popen(cmd, cwd=here, creationflags=flags, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL)
+        E.bind_child(self.proc)  # 7.5.1: OptimaX закрився чи впав — тест завершується разом із ним
         self.stopped = False
         self.started = time.time()
 
@@ -594,8 +595,12 @@ def cpu_result(state: dict, samples: list, hw: dict, mode: str) -> dict:
     if state.get("danger"):
         findings.append((FAIL, "hwc.f.overheat_stop", dict(what=tr(f"hwc.dev.{state['danger']}"))))
         fail = True
+    if st == "error":  # 7.5.1: процес тесту не зміг стартувати — це не «стабільно»
+        findings.append((WARN, "hwc.f.error", dict(err=state.get("error", "?"))))
     findings += cpu_findings(samples, int((hw or {}).get("mhz") or 0))
     status = status_of(findings, fail)
+    if st == "error" and not fail:
+        status = NA
     if st == "cancelled" and status == PASS:
         status = SKIPPED
     temps, tsrc = cpu_temps(samples)

@@ -282,6 +282,7 @@ def _demo_crash() -> dict:
     return dict(days=30, incidents=[], gpu={}, whea={}, memtest={})
 
 
+@E._serial  # 7.5.1: одна зміна системи за раз
 def repair(key: str, log) -> dict:
     """SFC / DISM — лише після підтвердження в інтерфейсі. Змінює систему: не відкочується журналом відкату."""
     cmd = REPAIRS.get(key)

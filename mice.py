@@ -182,7 +182,10 @@ class Hidpp:
 
 
 def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
-    """Перший індекс, що відповів назвою: {"name", "dpi", "hz"}; поля, яких пристрій не дав, — None. Нічого — {}."""
+    """Пристрій, що відповів назвою: {"name", "dpi", "hz"}; поля, яких пристрій не дав, — None. Нічого — {}.
+    7.5.1: на одному приймачі Unifying/Bolt бувають і клавіатура, і миша (комплекти MK) — беремо мишу, де б вона не
+    стояла; інакше — перший пристрій, що відповів (раніше клавіатура в слоті 1 ховала мишу в слоті 2)."""
+    first = {}
     for index in indexes:
         h = Hidpp(transport, index)
         try:
@@ -199,8 +202,10 @@ def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
                 out[key] = fn()
             except (HidppError, IndexError):
                 pass
-        return out
-    return {}
+        if out["type"] in POINTER_TYPES or index == WIRED:
+            return out
+        first = first or out
+    return first
 
 
 # ───────────────────────── Windows HID ─────────────────────────

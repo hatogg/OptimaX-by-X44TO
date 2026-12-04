@@ -1274,10 +1274,21 @@ class HwCenterPage(QWidget):
                 f.append((HT.FAIL, "hwc.f.part_errors", dict(what=tr(f"hwc.sm.{k}") if k in ("cpu", "gpu", "ram", "vram")
                                                             else k, n=st["errors"])))
                 statuses.append(HT.FAIL)
+            what = tr(f"hwc.sm.{k}") if k in ("cpu", "gpu", "ram", "vram") else k
+            # 7.5.1: частина не змогла стартувати (нема OpenGL 3.3, нема місця на диску…) — не «витримало навантаження»
+            if s == "error":
+                f.append((HT.WARN, "hwc.f.part_error", dict(what=what, err=st.get("error") or "?")))
+            if k == "gpu":  # 7.5.1: тест малювала не та карта — навантаження на ігрову карту не було
+                res = st.get("result") or {}
+                if st.get("idle_gpu") or res.get("idle_gpu") or st.get("render_match") == "other" \
+                        or (res.get("gpu_check") or {}).get("status") == "wrong":
+                    f.append((HT.WARN, "hwc.f.wrong_gpu", dict(gpu=st.get("gpu") or res.get("gpu") or "?")))
             if s == "cancelled" and not danger:
                 statuses.append(HT.SKIPPED)
         f += HT.cpu_findings(samples, int(hw.get("mhz") or 0)) + HT.gpu_findings(samples)
         st = HT.worst(statuses + [HT.status_of(f)])
+        if HT.SKIPPED in statuses and st != HT.FAIL:
+            st = HT.SKIPPED  # 7.5.1: частину зупинили — весь комбінований тест не пройдено до кінця, не PASS
         temps, tsrc = HT.cpu_temps(samples)
         gtemps = [s.get("gpu_temp") for s in samples if s.get("gpu_temp") is not None]
         rows = [("hwc.r.mode", tr(f"hwc.sm.{mode}")), ("hwc.r.duration", f"{len(samples)} {tr('hwc.u.s')}"),

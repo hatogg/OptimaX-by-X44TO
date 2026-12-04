@@ -859,6 +859,7 @@ def fix_tweak(fid: str, res: dict = None):
                    reversible=fid != "autologon_off")
 
 
+@E._serial  # 7.5.1: одна зміна системи за раз
 def _act(fid: str, log) -> bool:
     fx = FIXES[fid]
     if not E.IS_WIN:

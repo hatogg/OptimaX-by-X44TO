@@ -163,7 +163,7 @@ class Stats:
     def _start_pm(self, exe: str):
         import fpstest as FT
         pm = FT.find_presentmon()
-        if not pm or not E.IS_WIN:
+        if not pm or not E.IS_WIN or self.stop.is_set():  # 7.5.1: монітор уже вимикають — новий PresentMon не потрібен
             return
         try:
             p = subprocess.Popen([pm, "--process_name", exe, "--output_stdout", "--no_console_stats",
@@ -172,6 +172,7 @@ class Stats:
                                  creationflags=E.CREATE_NO_WINDOW)
         except OSError:
             return
+        E.bind_child(p)  # 7.5.1: OptimaX закрився чи впав — PresentMon не лишається працювати без кінця
         frames: list = []
         self.pm = (p, exe, frames)
         threading.Thread(target=self._read_pm, args=(p, frames), daemon=True).start()
@@ -230,6 +231,7 @@ class Stats:
                                  booster=bool(F.BOOSTER.active))
             except Exception as e:  # показники не повинні валити сервер
                 self.data = dict(self.data, error=f"{type(e).__name__}")
+        self._stop_pm()  # 7.5.1: close() міг зупинити PresentMon саме тоді, коли цикл запускав новий
         if temps:
             temps.close()
 

@@ -119,7 +119,9 @@ class GameRow(QFrame):
             a = m.addAction(("✓  " if (self.g.get("profile") or "") == p else "    ") + name)
             a.triggered.connect(lambda _=False, p=p: self._set_prof(p))
         m.exec(self.btn_prof.mapToGlobal(self.btn_prof.rect().bottomLeft()))
-        self.menu = m
+        old, self.menu = getattr(self, "menu", None), m  # 7.5.1: попереднє меню не живе до кінця роботи
+        if old is not None and old is not m:
+            old.deleteLater()
 
     def _set_prof(self, p: str):
         F.update_game(self.g["path"], profile=p)
@@ -395,6 +397,7 @@ class GamesPage(QWidget):
             act = m.addAction(f"{name}    {path}")
             act.triggered.connect(lambda _=False, p=path: self._add(p))
         m.exec(self.btn_running.mapToGlobal(self.btn_running.rect().bottomLeft()))
+        m.deleteLater()  # 7.5.1: меню з батьком після exec() саме не звільняється
 
     def _add(self, path: str):
         if F.add_game(path):
@@ -663,6 +666,7 @@ class BuildCheck:
                 else "irq.dur"
             m.addAction(tr(key, t=_dur(s)), lambda s=s: self.pick_irq(row, s))
         m.exec(row.pick.mapToGlobal(row.pick.rect().bottomLeft()))
+        m.deleteLater()  # 7.5.1: меню з батьком після exec() саме не звільняється
 
     def pick_irq(self, row: MsiRow, seconds: int = IRQ_MEASURE_S):
         """7.3: виміряти DPC/ISR кожного ядра (ETW, як у «Тесті затримки») і запропонувати найтихіше."""
@@ -699,6 +703,7 @@ class BuildCheck:
                 pass
             return
         timer.stop()
+        timer.deleteLater()  # 7.5.1: новий таймер на кожен вимір — старий звільняємо
         self.irq_run = None
         if hasattr(proc, "cleanup"):
             proc.cleanup()

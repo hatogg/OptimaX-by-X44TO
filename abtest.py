@@ -109,6 +109,7 @@ class Session:
         self.pending = None
         self.checks = []  # 7.1.1: заміри перевірки поточного підозрюваного (винним він стає лише за двома)
         self.events = []  # [(ключ, параметри)] — для журналу в інтерфейсі
+        self.power = ""  # 7.5.1: "ac" / "battery" — від чого живився ноутбук під час першого заміру
         self.gpu_via = ""  # 7.4.3: "mesa" — GPU-тест цієї сесії йде через Mesa (бали з Mesa — лише між собою)
         self.ts = int(time.time())
 
@@ -136,6 +137,8 @@ class Session:
             raise ValueError("bad smart session")
         if s.gpu_via not in ("", "mesa"):
             s.gpu_via = ""
+        if s.power not in ("", "ac", "battery"):
+            s.power = ""
 
         def ok_id(tid) -> bool:
             t = tweaks.get(tid) if isinstance(tid, str) else None
@@ -412,7 +415,7 @@ _FIELDS = {"mode": str, "provider": str, "game": _OPT_STR, "live": list, "boot":
            "base": list, "after": list, "probes": list, "current": _OPT_DICT, "overall": _OPT_STR, "queue": list,
            "half": list, "removed": list, "scan_halves": list, "scan_i": int, "purpose": _OPT_STR, "rounds": int,
            "result": _OPT_STR, "final": _OPT_DICT, "pending": _OPT_DICT, "checks": list, "events": list, "ts": int,
-           "gpu_via": str}
+           "gpu_via": str, "power": str}
 
 
 def update_evidence(ev: dict, sm: dict, now: int = None) -> dict:

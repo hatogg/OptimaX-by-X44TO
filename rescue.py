@@ -116,9 +116,13 @@ def crash_events(since: float) -> list:
 def check(force: bool = False):
     """-> {ts, ids, events, kinds} якщо після останнього пакета змін був збій, інакше None."""
     st = F.CFG["safety"] or {}
+    # 7.5.1: settings.json пише будь-яка програма — не той тип не має валити задачу перевірки після збою
+    if not isinstance(st, dict) or not isinstance(st.get("ts"), (int, float)) or isinstance(st.get("ts"), bool):
+        return None
     if not st or (st.get("checked") and not force):
         return None
-    ids = [i for i in st.get("ids", []) if E.JOURNAL.has(i)]
+    ids = [i for i in (st.get("ids") if isinstance(st.get("ids"), list) else []) if isinstance(i, str)
+           and E.JOURNAL.has(i)]
     if not ids:
         _stop_watch()
         return None
@@ -436,7 +440,9 @@ def undo_lines(rec: dict) -> list:
         verb = "-setdcvalueindex" if rec.get("m") == "dc" else "-setacvalueindex"
         # Як engine._undo_record: схему знову активуємо, лише якщо вона й зараз активна — інакше Rescue перемкнув би
         # на неї ПК, який після OptimaX уже перейшов на іншу схему
-        return [f"powercfg {verb} {rec['g']} {rec['s']} {rec['st']} {rec['old']}",
+        # 7.5.1: схеми вже немає — параметр зник разом із нею, крок не потрібен (і не має рахуватися збоєм)
+        return [_When(f"powercfg {verb} {rec['g']} {rec['s']} {rec['st']} {rec['old']}",
+                      f"powercfg /query {rec['g']} >nul 2>&1"),
                 _When(f"powercfg -setactive {rec['g']}",
                       f'powercfg /getactivescheme 2>nul | "{_find_exe()}" /i "{rec["g"]}" >nul')]
     if t == "file":  # копія, яку OptimaX поклала поруч із грою (Mesa), і файл, що лежав там раніше
@@ -491,13 +497,15 @@ def _dns_restore_ps(entries: list) -> list:
            f"& (Join-Path $sd 'netsh.exe') advfirewall firewall delete rule {_psq('name=' + AB.TASK)} 2>$null"
            " | Out-Null;exit 0"]
     for guid, idx, servers in entries:
-        set_ = ("-ServerAddresses @(" + ",".join(_psq(x) for x in servers) + ")") if servers \
-            else "-ResetServerAddresses"
+        # 7.5.1: спершу скинути обидві родини (IPv4 і IPv6), потім поставити статичні — інакше ::1 лишався в IPv6
+        set_ = "Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses -ErrorAction Stop;" + (
+            " Set-DnsClientServerAddress -InterfaceIndex $i -ServerAddresses @(" + ",".join(_psq(x) for x in servers)
+            + ") -ErrorAction Stop;" if servers else "")
         out.append(head + f"$i={idx if idx else '$null'};"
                    "$a=Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue | "
                    f"Where-Object {{ $_.InterfaceGuid -eq {_psq(guid)} }} | Select-Object -First 1;"
                    "if ($a) { $i=$a.ifIndex };"
-                   f"if ($i) {{ try {{ Set-DnsClientServerAddress -InterfaceIndex $i {set_} -ErrorAction Stop }} "
+                   f"if ($i) {{ try {{ {set_} }} "
                    "catch { exit 1 } };"
                    "& (Join-Path $sd 'ipconfig.exe') /flushdns | Out-Null;exit 0")
     return out
@@ -609,6 +617,10 @@ def build_script(journal: E.Journal = None) -> str:
 
 def write_rescue(journal: E.Journal = None) -> str:
     """Перегенерувати файл. -> шлях (або '' при помилці запису)."""
+    if (journal or E.JOURNAL).unreadable:
+        # 7.5.1: журнал на диску не прочитався (заблокований антивірусом чи копіюванням) — у пам'яті порожній. Не
+        # затираємо робочий OptimaX-Rescue.cmd сценарієм «нічого відкочувати»: він може бути єдиним способом відкату
+        return ""
     try:
         path = rescue_path()
         tmp = path + ".tmp"

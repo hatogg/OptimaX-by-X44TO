@@ -437,7 +437,7 @@ def shader_restore(log) -> dict:
     if not E.IS_WIN or E.DRY_RUN:
         log("  [dry-run] restore " + b["dir"])
         return dict(restored=1)
-    restored = kept = 0
+    restored = kept = failed = 0
     dirs = shader_dirs()
     for key in sorted(os.listdir(b["dir"])):
         src_root = os.path.join(b["dir"], key)
@@ -458,12 +458,15 @@ def shader_restore(log) -> dict:
                 # підпапка цілі могла стати посиланням уже під час відновлення — тоді файл туди не кладемо
                 if not _safe_cache_dir(os.path.dirname(d)):
                     kept += 1
+                    failed += 1
                     continue
                 shutil.move(s, d)
                 restored += 1
             except OSError:
                 kept += 1
-    shutil.rmtree(b["dir"], ignore_errors=True)
+                failed += 1
+    if not failed:  # 7.5.1: файли, які не вдалося перенести, лишаються в резервній копії, а не зникають
+        shutil.rmtree(b["dir"], ignore_errors=True)
     log(tr("sc.restored", n=restored, kept=kept))
     return dict(restored=restored, kept=kept)
 

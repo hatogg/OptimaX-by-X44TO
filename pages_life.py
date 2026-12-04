@@ -23,7 +23,7 @@ import secfs as SF
 import transfer as TR
 import whatsnew as WN
 from i18n import tr
-from ui_kit import T, label, button, vbox, hbox, dot, clear_layout, section_card, Switch, Ask
+from ui_kit import T, label, button, vbox, hbox, dot, clear_layout, section_card, Switch, Ask, outcome
 
 LEVEL = {"bsod": "bad", "power": "warn", "button": "acc"}
 
@@ -442,11 +442,16 @@ class TransferCard:
         main = self.main
         if opts:
             def job(log, prog):
+                bad = 0
                 for path_, opt in opts:
-                    F.set_game_option(path_, opt, True, log)
-                    F.update_game(path_, **{opt: True})
-                return {"ok": len(opts)}
-            main.run_quick(tr("tr.import"), job, silent=True)
+                    # 7.5.1: позначку «увімкнено» ставимо лише тій опції, яку справді застосовано (rule 4)
+                    if outcome(F.set_game_option(path_, opt, True, log))[0] == "ok":
+                        F.update_game(path_, **{opt: True})
+                    else:
+                        bad += 1
+                return {"fail": bad} if bad else {"ok": len(opts)}
+            main.run_quick(tr("tr.import"), job,
+                           on_done=lambda _r: main.pages.built("games") and main.pages["games"].reload())
         main.pages["games"].reload()
         main.toast(tr("tr.imported", keys=len(res["keys"]), games=len(res["games"])))
         if p["tweaks"]:

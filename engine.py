@@ -31,7 +31,7 @@ from i18n import tr, tweak_text
 APP_NAME = "OptimaX"
 AUTHOR = "X44TO"
 APP_TITLE = f"{APP_NAME} by {AUTHOR}"
-VERSION = "7.5.0"
+VERSION = "7.5.1"
 IS_WIN = sys.platform == "win32"
 DRY_RUN = (not IS_WIN) or ("--dry-run" in sys.argv)
 DEMO = os.environ.get("OPTIMAX_DEMO", "gaming")  # демо-залізо поза Windows: gaming/laptop/old/x3d/xeon
@@ -295,6 +295,47 @@ def kill_tree(p) -> None:
         p.kill()
     except Exception:
         pass
+
+
+_JOB = None
+_JOB_LOCK = threading.Lock()
+
+
+def bind_child(p) -> bool:
+    """7.5.1: процес тесту (стрес, GPU, VRAM, PresentMon) — в об'єкт завдання з KILL_ON_JOB_CLOSE: коли OptimaX
+    закривається чи падає, Windows сама завершує його разом із дочірніми. Інакше стрес на 100 % ішов би далі вже без
+    аварійної зупинки за температурою, яка живе в OptimaX. -> чи вдалося."""
+    global _JOB
+    if not IS_WIN or p is None:
+        return False
+    try:
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        with _JOB_LOCK:
+            if _JOB is None:
+                class _Basic(ctypes.Structure):
+                    _fields_ = [("a", ctypes.c_int64), ("b", ctypes.c_int64), ("LimitFlags", ctypes.c_uint32),
+                                ("c", ctypes.c_size_t), ("d", ctypes.c_size_t), ("e", ctypes.c_uint32),
+                                ("f", ctypes.c_size_t), ("g", ctypes.c_uint32), ("h", ctypes.c_uint32)]
+
+                class _Ext(ctypes.Structure):  # JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+                    _fields_ = [("basic", _Basic), ("io", ctypes.c_uint64 * 6), ("pm", ctypes.c_size_t),
+                                ("jm", ctypes.c_size_t), ("ppm", ctypes.c_size_t), ("pjm", ctypes.c_size_t)]
+                k32.CreateJobObjectW.restype = ctypes.c_void_p
+                job = k32.CreateJobObjectW(None, None)
+                if not job:
+                    return False
+                info = _Ext()
+                info.basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+                k32.SetInformationJobObject.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p,
+                                                        ctypes.c_uint32]
+                if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+                    k32.CloseHandle(ctypes.c_void_p(job))
+                    return False
+                _JOB = job  # навмисно не закриваємо: дескриптор закриє сама Windows, коли завершиться OptimaX
+            k32.AssignProcessToJobObject.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+            return bool(k32.AssignProcessToJobObject(_JOB, ctypes.c_void_p(int(p._handle))))
+    except Exception:
+        return False
 
 
 # PSModulePath — лише системні модулі: автозавантаження модуля (Get-ScheduledTask → ScheduledTasks) інакше першим
@@ -570,10 +611,17 @@ def pw_get(guid: str, sub: str, setting: str, mode: str = "ac"):
     return int(vals[-1] if mode == "dc" else vals[-2], 16)
 
 
-def ensure_ultimate(log: Optional[Callable] = None):
-    """Знаходить або створює схему Ultimate Performance. -> (guid, створено_зараз)."""
-    for g, nm in list_schemes():
-        if any(w in nm.lower() for w in ("ultimate", "максимальн", "максимальн", "найвищ")):
+def ensure_ultimate(log: Optional[Callable] = None, known: str = ""):
+    """Знаходить або створює схему Ultimate Performance. known — GUID схеми, створеної раніше (назва схеми залежить
+    від мови Windows). -> (guid, створено_зараз)."""
+    schemes = list_schemes()
+    known = str(known or "").lower()
+    if known and GUID_RE.fullmatch(known) and any(g == known for g, _nm in schemes):
+        return known, False
+    for g, nm in schemes:
+        if any(w in nm.lower() for w in ("ultimate", "максимальн", "найвищ", "ultimative", "optimales", "najwyższa",
+                                          "máximo rendimiento", "massime prestazioni", "maximale prestaties",
+                                          "desempenho máximo", "en yüksek performans")):
             return g, False
     rc, out = run(f"powercfg -duplicatescheme {ULTIMATE_TPL}", 15, log)
     m = GUID_RE.search(out)
@@ -803,6 +851,11 @@ class Journal:
         if undo:
             self.put(tid, undo, title, group)
         self.abort()
+
+    def detach(self) -> None:
+        """7.5.1: перестати вести попередній запис, але лишити файл на диску (у ньому — невідкочене)."""
+        with self.lock:
+            self._wal = None
 
     def abort(self) -> None:
         with self.lock:
@@ -1449,6 +1502,11 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
         verb = "-setdcvalueindex" if rec.get("m") == "dc" else "-setacvalueindex"
         rc, out = run(["powercfg", verb, rec["g"], rec["s"], rec["st"], str(rec["old"])], 10, log)
         if rc != 0:
+            # 7.5.1: схеми, у якій змінювали параметр, уже немає (видалили «Максимальну продуктивність», скинули схеми)
+            # — разом із нею зник і параметр: повертати нема чого, запис не має «висіти» в журналі назавжди
+            if IS_WIN and not DRY_RUN and rec["g"].lower() not in {g for g, _n in list_schemes()} and list_schemes():
+                log(tr("e.pw_gone"))
+                return
             raise RuntimeError(f"powercfg {rec['st']}: {first_line(out, 70) or rc}")
         if active_scheme() == rec["g"]:
             run(["powercfg", "-setactive", rec["g"]], 10, log)
@@ -2214,8 +2272,13 @@ def _nic_run(ctx: Ctx, read_script: str, dry_note: str) -> None:
     if not plan:
         ctx.log(tr("e.nic_done", n=0))
         return
-    rec = {"t": "ps", "c": "; ".join(_nic_plan_lines(plan, undo=True))}
-    ctx.undo.append(rec)
+    # 7.5.1: запис відкату — окремо на кожен адаптер: один спільний на дві мережеві карти з кількома властивостями
+    # кожна перевищував межу рядка cmd.exe (8191 символ), і OptimaX-Rescue.cmd не міг його виконати
+    by_dev: dict = {}
+    for step in plan:
+        by_dev.setdefault(str(step.get("d")), []).append(step)
+    for steps in by_dev.values():
+        ctx.undo.append({"t": "ps", "c": "; ".join(_nic_plan_lines(steps, undo=True))})
     rc, out = ps("; ".join(_nic_plan_lines(plan, undo=False)), 90, stoppable=False)
     if rc != 0:  # 7.1: чесний результат — «частково», а не «готово»
         ctx.log(f"  ⚠ {first_line(out, 90) or rc}")
@@ -2411,7 +2474,8 @@ def f_memory_compression(ctx: Ctx) -> None:
     ctx.undo.append(rec)  # 6.17: запис — до зміни
     rc, _ = ps(f"{verb}-MMAgent -MemoryCompression", 40, ctx.log)
     if rc != 0 and not DRY_RUN:
-        ctx.undo.discard(rec)
+        if rc != TIMEOUT_RC:  # 7.5.1: за тайм-аутом команда могла спрацювати — запис відкату лишаємо (rule 2)
+            ctx.undo.discard(rec)
         ctx.fail("MMAgent")
         return
     ctx.log(tr("e.mc_set", gb=f"{ram:.0f}", state=tr("e.on" if want else "e.off")))
@@ -2503,13 +2567,24 @@ def f_memory_clean(ctx: Ctx) -> None:
 
 @cmd_doc("chkdsk C: /f")
 def f_chkdsk(ctx: Ctx) -> None:
-    run(["chkdsk", _system_drive(), "/f"], 25, ctx.log, input_text="Y\n")  # 7.1.1: список, без cmd.exe
+    drive = _system_drive()
+    run(["chkdsk", drive, "/f"], 25, ctx.log, input_text="Y\n")  # 7.1.1: список, без cmd.exe
+    if IS_WIN and not DRY_RUN:
+        # 7.5.1: відповідь «Y» — лише англійською (німецька Windows чекає «J»): перевірку справді заплановано, якщо
+        # autochk з'явився в BootExecute для цього диска; інакше — не «заплановано»
+        v = reg_get(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager", "BootExecute")
+        lines = [str(x).lower() for x in (v[1] if v and isinstance(v[1], (list, tuple)) else [v[1]] if v else [])]
+        if not any("autochk" in x and drive.lower() in x for x in lines):
+            ctx.log(tr("e.chkdsk_not"))
+            ctx.fail("chkdsk")
+            return
     ctx.log(tr("e.chkdsk"))
 
 
 @cmd_doc("pnputil /scan-devices")
 def f_clean_invalid(ctx: Ctx) -> None:
-    run("pnputil /scan-devices", 30, ctx.log)
+    if run("pnputil /scan-devices", 30, ctx.log)[0] != 0:  # 7.5.1: чесний результат
+        ctx.fail("pnputil")
 
 
 @cmd_doc("Get-PnpDevice | Where Status -ne OK")
@@ -2591,13 +2666,17 @@ def a_clean_winsxs(ctx: Ctx) -> None:
     """Старі копії оновлень Windows (WinSxS). Довго, але можна зупинити будь-коли: Windows сама обриває це
     прибирання за розкладом через годину і потім продовжує."""
     ctx.log(tr("e.winsxs"))
-    stream("dism /online /cleanup-image /startcomponentcleanup", ctx.log, _pct_parser("DISM"), 3600)
+    if not stream("dism /online /cleanup-image /startcomponentcleanup", ctx.log, _pct_parser("DISM"), 3600):
+        ctx.fail("dism")  # 7.5.1: помилка чи «Зупинити» — не «готово»
 
 
 @cmd_doc("ipconfig /flushdns; netsh winsock reset catalog; netsh int ip reset")
 def f_dns_winsock(ctx: Ctx) -> None:
     for c in ("ipconfig /flushdns", "ipconfig /registerdns", "netsh winsock reset catalog", "netsh int ip reset"):
-        run(c, 25, ctx.log)
+        # 7.5.1: чесний результат. «netsh int ip reset» на більшості ПК повертає помилку через один захищений ключ
+        # (Access is denied), хоча скидання відбулося, — його код не рахуємо
+        if run(c, 25, ctx.log)[0] != 0 and "int ip" not in c:
+            ctx.fail(c)
 
 
 APPX_SCRIPT = r"""
@@ -2647,14 +2726,20 @@ def f_appx(pkgs):
             return
         for pkg, r in _appx_remove(ctx, pkgs).items():
             kind, msg = r or ("", "")
+            # 7.5.1: помилка, тайм-аут чи жодної відповіді PowerShell — не «✓ готово» (rule 4)
             if kind == "timeout":
                 ctx.log(tr("e.timeout_pkg", pkg=pkg))
+                ctx.fail(pkg)
             elif kind == "miss":
                 ctx.log(f"  · {pkg} — {tr('e.appx_missing')}")
             elif kind == "err":
                 ctx.log(f"  ⚠ {pkg}: {first_line(msg, 90)}")
-            else:
+                ctx.fail(pkg)
+            elif kind == "ok":
                 ctx.log(f"  · {pkg}")
+            else:
+                ctx.log(f"  ⚠ {pkg}: {tr('e.appx_no_result')}")
+                ctx.fail(pkg)
     _f.appx = list(pkgs)
     _f.check = lambda live: live.appx_absent(pkgs)  # 6.14: уже видалено (вручну чи раніше) — «вже застосовано»
     return _f
@@ -3635,7 +3720,8 @@ def a_fix_search(ctx: Ctx) -> None:
 
 
 def a_enable_trim(ctx: Ctx) -> None:
-    run("fsutil behavior set DisableDeleteNotify 0", 15, ctx.log)
+    if run("fsutil behavior set DisableDeleteNotify 0", 15, ctx.log)[0] != 0:  # 7.5.1: чесний результат
+        ctx.fail("fsutil")
 
 
 SHADER_DIRS = [r"%LOCALAPPDATA%\D3DSCache", r"%LOCALAPPDATA%\NVIDIA\DXCache", r"%LOCALAPPDATA%\NVIDIA\GLCache",
@@ -3724,19 +3810,28 @@ def run_tweak(t: Tweak, ctx: Ctx):
         # лишився б «напівзастосований» пункт. Записи відкату вже на диску, тож навіть аварія під час цього
         # відкату не загубить їх (recover_interrupted доверне під час наступного запуску).
         ctx.log(tr("e.err", err=f"{type(e).__name__}: {e}"))
+        keep_wal = False
         if track and ctx.undo:
             failed = _rollback(list(ctx.undo), ctx.log)
             if failed:  # що не повернулося — у журнал, щоб можна було повторити відкат
                 try:
                     ctx.journal.put(t.id, failed, title=title, group=t.group)
                 except JournalError:
-                    pass
+                    # 7.5.1: журнал не записався (диск повний) — попередній запис лишається єдиною копією: не видаляємо
+                    # його, а лишаємо в ньому те, що не повернулося; наступний запуск доверне (recover_interrupted)
+                    try:
+                        ctx.journal.note(failed)
+                        keep_wal = True
+                    except JournalError:
+                        pass
             ctx.log(tr("e.rolled_back") if not failed else tr("e.rolled_back_part", n=len(failed)))
         if track:
-            if isinstance(e, JournalError):
+            if keep_wal:
+                ctx.journal.detach()
+            else:
                 ctx.journal.abort()
+            if isinstance(e, JournalError):
                 raise
-            ctx.journal.abort()
         return False
     if ctx.failed:  # 6.14: не «✓ готово», якщо щось не вдалося
         return "partial" if ctx.undo or len(ctx.failed) < len(t.ops) else False
@@ -4001,6 +4096,7 @@ def recover_interrupted(log: Callable = lambda *_: None) -> dict:
     Позначку пакета знімає той, хто ухвалить рішення (Journal.end_op)."""
     res = {"tweak": None, "records": 0, "failed": 0, "op": None, "ids": []}
     w = JOURNAL.interrupted()
+    keep = False
     if w:
         tid = w["tid"]
         if w.get("fresh") and not JOURNAL.has(tid) and w.get("undo"):
@@ -4010,8 +4106,8 @@ def recover_interrupted(log: Callable = lambda *_: None) -> dict:
             if failed:  # не вдалося — у журнал, щоб повернути пізніше (зокрема через OptimaX-Rescue.cmd)
                 try:
                     JOURNAL.put(tid, failed, title=w.get("title"), group=w.get("group"))
-                except JournalError:
-                    pass
+                except JournalError:  # 7.5.1: журнал не записався — попередній запис лишається до наступного запуску
+                    keep = True
         elif not w.get("fresh") and JOURNAL.has(tid) and w.get("undo"):
             # 7.1.1: обірвалося повторне застосування того, що вже є в журналі. Нові зміни цього застосування
             # (нові пристрої, задачі) дописуємо до запису — інакше їх ніщо не поверне; для вже записаних параметрів
@@ -4020,7 +4116,8 @@ def recover_interrupted(log: Callable = lambda *_: None) -> dict:
                 JOURNAL.put(tid, [r for r in w["undo"] if valid_undo(r)], title=w.get("title"), group=w.get("group"))
             except JournalError:
                 pass
-        JOURNAL.abort()
+        if not keep:
+            JOURNAL.abort()
     op = JOURNAL.op()
     if op:
         if op.get("kind") == "undo":

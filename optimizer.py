@@ -15,6 +15,7 @@ import ntpath
 import os
 import subprocess
 import sys
+import threading
 import time
 
 if __name__ == "__main__":
@@ -174,8 +175,13 @@ class Main(QWidget):
         styled(self, "root")
         self.setWindowTitle(f"{E.APP_TITLE} {E.VERSION}" + (f"  —  {tr('app.preview')}" if E.DRY_RUN else ""))
         self.setWindowIcon(QIcon(logo_pixmap(64)))
-        self.resize(1280, 840)
-        self.setMinimumSize(1100, 720)
+        # 7.5.1: мінімум — не більший за екран: на консолях (1080p при 150 %) і ноутбуках 1366×768 вікно 1100×720
+        # не вміщалося, і нижні кнопки («Застосувати…») опинялися під панеллю задач
+        scr = QApplication.primaryScreen()
+        av = scr.availableGeometry() if scr and QApplication.platformName() != "offscreen" else None
+        mw, mh = (min(1100, av.width() - 16), min(720, av.height() - 48)) if av else (1100, 720)
+        self.setMinimumSize(max(800, mw), max(560, mh))
+        self.resize(min(1280, av.width() - 16) if av else 1280, min(840, av.height() - 48) if av else 840)
         self.hw = None
         self.analysis = None
         self.checks = []
@@ -501,11 +507,21 @@ class Main(QWidget):
             self.pm_timer.stop()
 
     def _pm_tick(self):
-        for rec in list(self.pm_rec.values()):
-            try:
-                rec.sample()
-            except Exception as e:  # запис фону не повинен ламати програму
-                LOG.write(f"  procmon: {type(e).__name__}: {e}")
+        # 7.5.1: замір — OpenProcess для кожного процесу й лічильники PDH — у фоновому потоці, а не в інтерфейсі
+        # посеред гри; новий замір не починаємо, поки не закінчився попередній
+        th = getattr(self, "_pm_thread", None)
+        if th is not None and th.is_alive():
+            return
+        recs = list(self.pm_rec.values())
+
+        def work():
+            for rec in recs:
+                try:
+                    rec.sample()
+                except Exception as e:  # запис фону не повинен ламати програму
+                    LOG.write(f"  procmon: {type(e).__name__}: {e}")
+        self._pm_thread = threading.Thread(target=work, name="procmon", daemon=True)
+        self._pm_thread.start()
 
     # ── бічне меню ──
     def _sidebar(self) -> QFrame:
@@ -1036,7 +1052,13 @@ class Main(QWidget):
                 found = {n: n for n in (F.CFG["game_exes"] or {}).get("names") or []}
             wanted = {**found, **mine}
             running = sorted(names & set(wanted))
-            game_on = bool(running)
+            # 7.5.1: користувач сам вимкнув режим гри, поки гра працює, — не вмикаємо його знову, доки ці ігри не закриють
+            declined = getattr(self, "_boost_declined", set())
+            if declined:
+                declined &= set(running)
+                self._boost_declined = declined
+            game_on = bool(running) and not (set(running) <= declined)
+            self._boost_running = running
             if game_on and not F.BOOSTER.active:
                 self.auto_boost = True
                 game = wanted[running[0]] if running[0] in mine else None
@@ -1068,10 +1090,16 @@ class Main(QWidget):
             loading = self._games_loading(games, procs)
             if (info["standby_mb"] >= c.get("standby_mb", 1024) and info["free_mb"] <= c.get("free_mb", 1024)
                     and not loading and time.monotonic() - getattr(self, "_purged_at", -1e9) >= self.PURGE_COOLDOWN_S):
-                E.purge_standby()
-                self.purges += 1
+                # 7.5.1: очищення кількох ГБ резервного списку триває до секунди — у фоні, щоб не смикався інтерфейс
+                # і оверлей посеред гри
                 self._purged_at = time.monotonic()
-                LOG.write(tr("mc.purged", mb=info["standby_mb"]))
+                mb = info["standby_mb"]
+
+                def purged(r):
+                    if r is True:
+                        self.purges += 1
+                        LOG.write(tr("mc.purged", mb=mb))
+                self.run_quick(tr("mc.title"), lambda log, p: E.purge_standby(), silent=True, on_done=purged)
             if self.pages.built("games"):
                 self.pages["games"].set_cleaner_status(info, self.purges)
         # ядра для ігор
@@ -1191,6 +1219,8 @@ class Main(QWidget):
     # ── дії ──
     def toggle_booster(self):
         if F.BOOSTER.active:
+            if self.auto_boost:  # 7.5.1: вимкнули вручну режим, що ввімкнувся сам, — запам'ятати, для яких ігор
+                self._boost_declined = set(getattr(self, "_boost_running", ()) or ())
             self.auto_boost = False
             job, msg = (lambda log, p: F.BOOSTER.stop(log)), tr("g.stopped")
         else:
@@ -1387,6 +1417,8 @@ class Main(QWidget):
         elif E.JOURNAL.problem == "lost":
             home.set_banner("guard", tr("rec.lost_t"), tr("rec.lost_d"),
                             (tr("rec.lost_check"), lambda: self.go("backup")), None)
+        elif E.JOURNAL.unreadable:  # 7.5.1: журнал недоступний — «змін немає» було б неправдою
+            home.set_banner("guard", tr("rec.locked_t"), tr("rec.locked_d"), None, None)
         elif st:
             n = len(st[1].get("ids", []))
             home.set_banner("trial", tr("trial.title"), tr(f"trial.{st[0]}", n=n),
@@ -1544,7 +1576,15 @@ class Main(QWidget):
         self.show_window()
         if not Ask.ask(self, tr("sm.resume_t"), tr("sm.resume_q"), tr("sm.resume_btn")):
             F.CFG["smart"] = None
-            self.run_quick("smart", lambda log, p: SM.set_resume_task(False), silent=True)  # 7.1.1: фоном
+            missing = SM.to_restore(s)  # 7.5.1: тимчасово відкочені на час пошуку зміни — повернути, а не загубити
+            hw = self.hw or {}
+
+            def job(log, p):
+                SM.set_resume_task(False)
+                if missing:
+                    return E.apply_tweaks([E.BY_ID[i] for i in missing if i in E.BY_ID], log, p, header=False,
+                                          hw=hw, by="smart")
+            self.run_quick("smart", job, silent=not missing)  # 7.1.1: фоном
             return
         if (s.pending or {}).get("do") == "reboot":
             s.ok()
@@ -1843,6 +1883,9 @@ def main():
         except Exception:
             if splash is not None:  # 6.13.1: помилка під час створення вікна не лишає заставку висіти назавжди
                 splash.close()
+                # 7.5.1: з заставки build() іде з таймера — виняток там лише звітується, а процес без вікна й значка
+                # лишався б тримати «вже запущено»: звіт про помилку покаже обробник, а програма завершиться
+                QTimer.singleShot(0, lambda: QApplication.instance().exit(1))
             raise
         if not tray_start:
             if splash is not None:

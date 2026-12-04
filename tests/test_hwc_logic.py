@@ -139,8 +139,10 @@ def test_report_compare_and_save(tmp_path=None):
     d = tempfile.mkdtemp(prefix="oxrep_")
     cfg = Cfg()
     p = HR.save(cfg, a, "html", os.path.join(d, "r.html"))
-    assert os.path.exists(p) and os.path.exists(os.path.join(d, "r.json")) and cfg["hwc_reports"][0]["json"].endswith("r.json")
-    assert HR.load(os.path.join(d, "r.json"))["format"] == HR.FORMAT
+    # 7.5.1: JSON для історії — у власній папці звітів, а не поруч (не перезаписує чужий r.json у вибраній теці)
+    js = cfg["hwc_reports"][0]["json"]
+    assert os.path.exists(p) and not os.path.exists(os.path.join(d, "r.json"))
+    assert os.path.dirname(js) == HR.reports_dir() and HR.load(js)["format"] == HR.FORMAT
 
 
 # ── фонові процеси ──

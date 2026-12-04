@@ -463,7 +463,9 @@ class DiagnosePage(QWidget):
             Ask.info(self, tr("games.running_none_t"), tr("fps.no_games"))
             return
         m.exec(self.btn_game.mapToGlobal(self.btn_game.rect().bottomLeft()))
-        self.menu = m
+        old, self.menu = getattr(self, "menu", None), m  # 7.5.1: попереднє меню не живе до кінця роботи
+        if old is not None and old is not m:
+            old.deleteLater()
 
     def _set_game(self, path: str):
         self.game = path
@@ -480,6 +482,7 @@ class DiagnosePage(QWidget):
             return
 
         hw = self.main.hw or {}
+        game = self.game  # 7.5.1: гру могли змінити посеред запису — результат належить тій, яку міряли
 
         def job(log, prog):
             log(f"[►] {tr('fps.title')}: {exe} ({tr('fps.' + which)})")
@@ -488,7 +491,7 @@ class DiagnosePage(QWidget):
         def done(res):
             if isinstance(res, dict) and res.get("avg"):
                 tests = F.CFG["fps_tests"] or {}
-                t = tests.setdefault(self.game.lower(), {})
+                t = tests.setdefault(game.lower(), {})
                 t[which] = res
                 if which == "before":
                     t.pop("after", None)
@@ -712,8 +715,9 @@ class NetworkPage(QWidget):
         ab = AB.Backend(F.CFG)
         if ab.mode == "filter":  # DNS-ом керує фільтр реклами — міняємо сервер, куди він пересилає запити
             if prov["id"] in AB.UPSTREAMS:
-                self.main.run_quick(prov["name"], lambda log, p: ab.save(upstream=prov["id"]), busy=btn, silent=True)
-                self.main.toast(tr("ab.upstream_set", name=prov["name"]))
+                # 7.5.1: підсумок — коли збереження справді завершилося, і з його результатом
+                self.main.run_quick(prov["name"], lambda log, p: ab.save(upstream=prov["id"]), busy=btn,
+                                    ok_msg=tr("ab.upstream_set", name=prov["name"]))
             else:
                 self.main.toast(tr("ab.net_conflict"), "warn")
             return

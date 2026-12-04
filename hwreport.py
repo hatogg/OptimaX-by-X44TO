@@ -255,10 +255,12 @@ def save(cfg, rep: dict, fmt: str, path: str = None, pdf_writer=None) -> str:
         if not pdf_writer:
             raise RuntimeError("pdf")
         pdf_writer(to_html(rep, for_pdf=True), path)
-    # для історії й порівняння завжди лишаємо JSON поруч
-    js = os.path.splitext(path)[0] + ".json"
+    # для історії й порівняння — JSON. 7.5.1: у власній папці звітів, а не поруч із вибраним файлом: «budget.pdf»
+    # мовчки перезаписував би чужий «budget.json» у тій самій теці
+    js = path if fmt == "json" else os.path.join(folder, f"{stem}.json")
     if fmt != "json":
-        with open(js, "w", encoding="utf-8") as f:
+        import secfs as SF
+        with SF.remove_then_create(js, "w", encoding="utf-8") as f:
             f.write(to_json(rep))
     hist = [h for h in cfg["hwc_reports"] or [] if h.get("json") != js]
     hist.append(dict(json=js, path=path, ts=rep.get("created"), status=rep.get("status"), fmt=fmt))

@@ -341,7 +341,10 @@ def epic_games(folder: str = None) -> list:
             continue  # недовстановлене, рушії (Unreal Engine) і плагіни
         d = m.get("InstallLocation") or ""
         if d and os.path.isdir(d):
-            exe = m.get("LaunchExecutable") or ""
+            exe = str(m.get("LaunchExecutable") or "")
+            # 7.5.1: маніфест Epic пише звичайна програма — exe гри лише всередині її теки (як installdir у Steam)
+            if os.path.isabs(exe) or ntpath.isabs(exe) or ".." in exe.replace("/", "\\").split("\\"):
+                exe = ""
             out.append(dict(name=m.get("DisplayName") or os.path.basename(d), store="epic", dir=os.path.normpath(d),
                             main=os.path.normpath(os.path.join(d, exe)) if exe else "", epic=m.get("AppName") or ""))
     return out

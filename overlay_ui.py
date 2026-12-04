@@ -9,6 +9,7 @@ OverlayController живе, поки працює програма: раз на 
 from __future__ import annotations
 
 import ctypes
+import threading
 import time
 
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF, QObject, pyqtSignal
@@ -373,21 +374,29 @@ class OverlayController(QObject):
             with self.stream.lock:
                 frames = list(self.stream.recording or [])
                 self.stream.recording = None
-        procs = rec["recorder"].finish(None) if rec.get("recorder") else {}
         if len(frames) < 30:
+            if rec.get("recorder"):
+                rec["recorder"].close()
             self.notify.emit(tr("ov.rec_short"), "warn")
             return
-        try:
-            rep = OV.session_report(frames, rec["samples"], rec["game"], rec["t0"], procs)
-            path = OV.save_session(rep, frames)
-            sess = list(F.CFG["overlay_sessions"] or [])
-            sess.append(dict(path=path, game=rec["game"], ts=int(rec["t0"]), stats=rep["stats"],
-                             diag=[d["key"] for d in rep["diag"]]))
-            F.CFG["overlay_sessions"] = sess[-30:]
-            PM.save_session(F.CFG, procs)
-            self.notify.emit(tr("ov.rec_saved", fps=rep["stats"].get("avg", 0), low=rep["stats"].get("low1", 0)), "ok")
-        except Exception as e:  # noqa: BLE001
-            LOG.write(tr("e.err", err=f"{type(e).__name__}: {e}"))
+
+        def work():
+            # 7.5.1: підсумок і CSV з кожним кадром — у фоні: після кількагодинної гри це мільйони кадрів, і в потоці
+            # інтерфейсу OptimaX (разом з оверлеєм) на кілька секунд «не відповідав»
+            try:
+                procs = rec["recorder"].finish(None) if rec.get("recorder") else {}
+                rep = OV.session_report(frames, rec["samples"], rec["game"], rec["t0"], procs)
+                path = OV.save_session(rep, frames)
+                sess = list(F.CFG["overlay_sessions"] or [])
+                sess.append(dict(path=path, game=rec["game"], ts=int(rec["t0"]), stats=rep["stats"],
+                                 diag=[d["key"] for d in rep["diag"]]))
+                F.CFG["overlay_sessions"] = sess[-30:]
+                PM.save_session(F.CFG, procs)
+                self.notify.emit(tr("ov.rec_saved", fps=rep["stats"].get("avg", 0), low=rep["stats"].get("low1", 0)),
+                                 "ok")
+            except Exception as e:  # noqa: BLE001
+                LOG.write(tr("e.err", err=f"{type(e).__name__}: {e}"))
+        threading.Thread(target=work, name="overlay-session", daemon=True).start()
 
     def shutdown(self) -> None:
         self.timer.stop()
