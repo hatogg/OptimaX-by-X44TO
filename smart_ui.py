@@ -252,7 +252,9 @@ class SmartDialog(QDialog):
                 return
             self._use_plan(plan)
             return
-        need = GS.preflight(plan)
+        # демо поза Windows: тест-імітація малює на будь-якій карті, а Mesa там не підключається (gpuselect) —
+        # підготовка лише на справжній Windows
+        need = GS.preflight(plan) if E.IS_WIN else ""
         if need == "game":
             self._fail(tr("sm.no_dx12", gpu=plan.get("name") or "?"))
             return
