@@ -15,9 +15,17 @@ STRINGS = {
                "Читаю Secure Boot, TPM, изоляцию ядра и параметры загрузки…",
                "Reading Secure Boot, TPM, core isolation and boot options…"),
     "ac.never": ("Ще не перевіряли.", "Ещё не проверяли.", "Not checked yet."),
-    "ac.summary": ("Готово: {ok}, щось заважає: {bad}. Встановлено в системі: {inst}. Перевірено {when}.",
-                   "Готово: {ok}, что-то мешает: {bad}. Установлено в системе: {inst}. Проверено {when}.",
-                   "Ready: {ok}, something blocks: {bad}. Installed on this PC: {inst}. Checked {when}."),
+    "ac.summary": ("Готово: {ok}, щось заважає: {bad}, не перевірено чи можливий конфлікт: {unk}. Встановлено в "
+                   "системі: {inst}. Перевірено {when}.",
+                   "Готово: {ok}, что-то мешает: {bad}, не проверено или возможен конфликт: {unk}. Установлено в "
+                   "системе: {inst}. Проверено {when}.",
+                   "Ready: {ok}, something blocks: {bad}, not checked or possible conflict: {unk}. Installed on this "
+                   "PC: {inst}. Checked {when}."),
+    "ac.failed": ("Перевірку не вдалося виконати: {err}", "Проверку не удалось выполнить: {err}",
+                  "The check could not run: {err}"),
+    "ac.not_admin": ("Без прав адміністратора TPM і Secure Boot можуть лишитися «не вдалося перевірити».",
+                     "Без прав администратора TPM и Secure Boot могут остаться «не удалось проверить».",
+                     "Without admin rights TPM and Secure Boot may stay “could not check”."),
     "ac.checked": ("Вимоги взято з офіційних сторінок розробників (кнопки «Джерело»), звірено {d}. Розробники "
                    "змінюють їх — якщо гра каже інше, вірте грі.",
                    "Требования взяты с официальных страниц разработчиков (кнопки «Источник»), сверены {d}. "
@@ -308,4 +316,27 @@ STRINGS = {
                   "фильтрация текстур для каждой игры — как NVIDIA Profile Inspector, но с полным откатом.",
                   "Library → game → NVIDIA driver: power mode, low latency, frame limiter, VSync and texture filtering "
                   "per game — like NVIDIA Profile Inspector, but fully reversible."),
+    "stb.early": ("тест закінчився сам задовго до кінця фази", "тест закончился сам задолго до конца фазы",
+                  "the test ended on its own long before the phase did"),
+    "stb.f.whea_err": ("Журнал апаратних помилок WHEA прочитати не вдалося ({err}) — про WHEA нічого не кажемо.",
+                       "Журнал аппаратных ошибок WHEA прочитать не удалось ({err}) — о WHEA ничего не говорим.",
+                       "The WHEA hardware error log could not be read ({err}) — nothing is said about WHEA."),
+    "stb.busy": ("Інший стрес-тест або профіль стабільності вже йде — дочекайтеся його або зупиніть.",
+                 "Другой стресс-тест или профиль стабильности уже идёт — дождитесь его или остановите.",
+                 "Another stress test or stability profile is running — wait for it or stop it."),
+    "nvp.ambiguous": ("цей exe є в кількох профілях драйвера", "этот exe есть в нескольких профилях драйвера",
+                      "this exe is in several driver profiles"),
+    "nvp.moved_apply": ("  ✗ Гру перенесли в інший профіль драйвера, а попередні зміни OptimaX — у «{prof}». "
+                        "Спершу «Повернути як було», потім змініть знову.",
+                        "  ✗ Игру перенесли в другой профиль драйвера, а прежние изменения OptimaX — в «{prof}». "
+                        "Сначала «Вернуть как было», затем измените снова.",
+                        "  ✗ The game moved to another driver profile while OptimaX's earlier changes are in "
+                        "“{prof}”. Restore first, then change again."),
+    "nvp.moved": ("профіль «{prof}» тепер називається «{now}» (чи гру перенесли) — значення OptimaX могли там "
+                  "лишитися; поверніть їх у NVIDIA Profile Inspector або перейменуйте профіль назад",
+                  "профиль «{prof}» теперь называется «{now}» (или игру перенесли) — значения OptimaX могли там "
+                  "остаться; верните их в NVIDIA Profile Inspector или переименуйте профиль обратно",
+                  "profile “{prof}” is now “{now}” (or the game was moved) — OptimaX values may remain there; "
+                  "restore them in NVIDIA Profile Inspector or rename the profile back"),
+    "nvp.reading": ("Читаю профіль драйвера…", "Читаю профиль драйвера…", "Reading the driver profile…"),
 }

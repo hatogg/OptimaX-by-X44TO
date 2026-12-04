@@ -11,7 +11,7 @@ from PyQt6.QtWidgets import QComboBox, QDialog, QFrame
 import engine as E
 import nvdrs as NV
 from i18n import tr
-from ui_kit import label, button, vbox, hbox, Ask, dark_titlebar, fade_in_window
+from ui_kit import label, button, vbox, hbox, Ask, Worker, dark_titlebar, fade_in_window
 
 
 def game_exe(g: dict) -> str:
@@ -29,6 +29,7 @@ class NvProfileDialog(QDialog):
     def __init__(self, parent, g: dict, exe: str):
         super().__init__(parent)
         self.exe = exe
+        self.path = g.get("main") if isinstance(g.get("main"), str) else ""
         self.action = None
         self.wanted = {}
         self.setWindowTitle(tr("nvp.title", game=g.get("name", "")))
@@ -38,19 +39,15 @@ class NvProfileDialog(QDialog):
         v.addWidget(label(tr("nvp.title", game=g.get("name", "")), "h2", wrap=True))
         v.addWidget(label(tr("nvp.sub"), "sub", wrap=True))
         v.addWidget(label(tr("nvp.exe", exe=exe), "desc"))
-        try:
-            cur = NV.read(exe)
-            v.addWidget(label(tr("nvp.profile", prof=cur["profile"]) if cur["profile"] else tr("nvp.no_profile"),
-                              "desc", wrap=True))
-        except Exception as e:  # немає драйвера / NVAPI — показуємо чесно, змінити все одно спробуємо через журнал
-            cur = dict(profile="", values={})
-            v.addWidget(label(tr("nvp.read_err", err=str(e)[:160]), "desc", wrap=True))
+        # 7.5 (аудит): база драйвера читається у фоні — завантаження профілів може тривати, вікно не замерзає
+        self.prof_l = label(tr("nvp.reading"), "desc", wrap=True)
+        v.addWidget(self.prof_l)
+        self.cur_l = {}
         self.segs = {}
         for key in NV.ORDER:
             box = QFrame()
             box.setObjectName("row")
             col = vbox(box, (14, 10, 14, 10), 4)
-            val = cur["values"].get(key)
             col.addWidget(label(tr(f"nvp.k.{key}"), "rowTitle", wrap=True))
             col.addWidget(label(tr(f"nvp.d.{key}"), "desc", wrap=True))
             h = hbox(spacing=12)
@@ -59,8 +56,9 @@ class NvProfileDialog(QDialog):
             cb.addItems([tr("nvp.keep")] + [t for _v, t in opts])
             cb.setFixedWidth(self.COMBO_W)
             h.addWidget(cb)
-            h.addWidget(label(tr("nvp.cur", v=NV.label(key, val)) if val is not None else tr("nvp.cur_none"),
-                              "muted", wrap=True), 1)
+            cl = label("", "muted", wrap=True)
+            h.addWidget(cl, 1)
+            self.cur_l[key] = cl
             col.addLayout(h)
             self.segs[key] = (cb, [None] + [x for x, _t in opts])
             v.addWidget(box)
@@ -75,6 +73,25 @@ class NvProfileDialog(QDialog):
         ok.setDefault(True)
         h.addWidget(ok)
         v.addLayout(h)
+        self._w = Worker(lambda log, p: NV.read(exe, self.path))
+        self._w.result.connect(self._read_done)
+        self._w.start()
+
+    def _read_done(self, cur):
+        if not isinstance(cur, dict) or "values" not in cur:
+            err = cur.get("error") if isinstance(cur, dict) else "?"
+            self.prof_l.setText(tr("nvp.read_err", err=str(err)[:160]))
+            return
+        self.prof_l.setText(tr("nvp.profile", prof=cur["profile"]) if cur["profile"] else tr("nvp.no_profile"))
+        for key, cl in self.cur_l.items():
+            val = cur["values"].get(key)
+            cl.setText(tr("nvp.cur", v=NV.label(key, val)) if val is not None else tr("nvp.cur_none"))
+
+    def done(self, r):
+        w = getattr(self, "_w", None)
+        if w is not None and w.isRunning():
+            w.wait(5000)  # потік читання не має пережити вікно
+        super().done(r)
 
     def selected(self) -> dict:
         out = {}

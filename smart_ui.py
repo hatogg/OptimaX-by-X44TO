@@ -230,14 +230,12 @@ class SmartDialog(QDialog):
     def _prepare_gpu(self):
         """До першого заміру: перелік адаптерів (до 7.4.3 без відкритої сторінки GPU-тесту його не було — і тест
         малювала карта з монітором), а майнінговій карті без Mesa чи AMD без «Високої продуктивності» — підготовка."""
-        import gpuselect as GS
-        if not GS.cached_probe():
-            import gpuinfo as GI
-            self.status.setText(tr("sm.gpu_probe"))
-            self.log(tr("sm.gpu_probe"))
-            self._start_worker(lambda log, p: GI.probe(), lambda _: self._prepare_plan())
-            return
-        self._prepare_plan()
+        import gpuinfo as GI
+        # 7.5 (аудит): щоразу через GI.probe — він сам віддає кеш, якщо той свіжий і з цього завантаження Windows;
+        # після перезавантаження LUID карт інші, і старий перелік дав би «малювала не та карта»
+        self.status.setText(tr("sm.gpu_probe"))
+        self.log(tr("sm.gpu_probe"))
+        self._start_worker(lambda log, p: GI.probe(), lambda _: self._prepare_plan()).cancellable = True
 
     def _prepare_plan(self):
         if self.stopping:
@@ -245,6 +243,15 @@ class SmartDialog(QDialog):
             return
         import gpuselect as GS
         plan = self._gpu_selection()
+        s = self.s
+        if s.base or s.after or s.probes or s.checks or s.current:
+            # сесія продовжується (після перезавантаження): спосіб уже вибрано першими замірами — нічого не питаємо
+            # і не міняємо. Mesa зникла — чесна помилка, а не замір рідним драйвером проти бази з Mesa
+            if s.gpu_via == "mesa" and plan.get("method") != "mesa":
+                self._fail(tr("sm.mesa_gone"))
+                return
+            self._use_plan(plan)
+            return
         need = GS.preflight(plan)
         if need == "game":
             self._fail(tr("sm.no_dx12", gpu=plan.get("name") or "?"))
@@ -283,7 +290,7 @@ class SmartDialog(QDialog):
         """Mesa — OpenGL через DirectX 12 саме на вибраній карті. Уже є — просто вмикаємо; немає — питаємо, чи
         завантажити (з релізу OptimaX, перевірена сума). Відмова — чесна помилка до будь-яких змін."""
         gpu = plan.get("name") or "?"
-        if MG.mesa_info():
+        if self._mesa_x64():
             self._switch_mesa(gpu)
             return
         if not Ask.ask(self, tr("sm.mesa_t"), (why + "\n\n" if why else "") + tr("sm.mesa_q", gpu=gpu, igpu=igpu),
@@ -296,12 +303,18 @@ class SmartDialog(QDialog):
         def done(res):
             if self.stopping:
                 self._stopped()
-            elif MG.mesa_info():
+            elif self._mesa_x64():
                 self._switch_mesa(gpu)
             else:
                 err = res.get("error") if isinstance(res, dict) else ""
                 self._fail(tr("sm.mesa_fail", err=err or "?"))
-        self._start_worker(lambda log, p: MG.install_layer("mesa", log, p), done)
+        self._start_worker(lambda log, p: MG.install_layer("mesa", log, p), done).cancellable = True
+
+    @staticmethod
+    def _mesa_x64() -> bool:
+        """Mesa, якою справді може малювати тест (він 64-бітний): лише x86-збірка — як немає (gpuselect.selection)."""
+        info = MG.mesa_info()
+        return bool(info) and "x64" in (info.get("arch") or ())
 
     def _switch_mesa(self, gpu: str):
         self.s.gpu_via = "mesa"
@@ -423,6 +436,7 @@ class SmartDialog(QDialog):
         self.main._workers.add(w)
         w.finished.connect(lambda: self.main._workers.discard(w))
         w.start()
+        return w
 
     def _job(self, a: dict):
         ids, why = list(a["ids"]), a["why"]
@@ -574,6 +588,8 @@ class SmartDialog(QDialog):
             return
         self.stopping = True
         self.status.setText(tr("run.stopping_text"))
+        if self.worker is not None and getattr(self.worker, "cancellable", False):
+            self.worker.stop()  # 7.5: завантаження Mesa / перелік карт — перериваємо; зміни системи — ні
         if self.run:
             self.run.stop()
         elif self.worker is None:

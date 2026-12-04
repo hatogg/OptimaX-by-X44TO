@@ -39,10 +39,12 @@ FPS_MAX = 1023
 IDS = {sid for sid, _v in SETTINGS.values()}
 PROFILE_PREFIX = "OptimaX · "
 EXE_RE = re.compile(r"^[\w .()+\-\[\]]{1,120}\.exe$", re.I)
-PROFILE_RE = re.compile(r"^[^\x00-\x1f\\/:*?\"<>|]{1,200}$")
+# назва профілю — лише дані для NVAPI (не шлях): у NVIDIA є профілі з «:» («Call of Duty: …»)
+PROFILE_RE = re.compile(r"^[^\x00-\x1f\x7f]{1,200}$")
 
 # NVAPI
 OK, SETTING_NOT_FOUND, PROFILE_NOT_FOUND, EXECUTABLE_NOT_FOUND = 0, -160, -163, -166
+PATH_AMBIGUOUS = -182  # те саме ім'я exe в кількох профілях — потрібен повний шлях
 INCOMPATIBLE_STRUCT = -9
 QI = {"Initialize": 0x0150E828, "CreateSession": 0x0694D52E, "DestroySession": 0xDAD9CFF8,
       "LoadSettings": 0x375DBD6B, "SaveSettings": 0xFCBC7E14, "CreateProfile": 0xCC176068,
@@ -123,7 +125,8 @@ class Nvapi:
     def __init__(self):
         if not E.IS_WIN:
             raise DrsError("nvapi", -2)
-        path = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "nvapi64.dll")
+        import secfs as SF
+        path = os.path.join(SF.system_dir(), "nvapi64.dll")  # межа довіри: не з PATH і не зі змінних середовища
         if not os.path.isfile(path):
             raise DrsError("nvapi64.dll", -2)
         self.dll = ctypes.CDLL(path)
@@ -136,8 +139,12 @@ class Nvapi:
         h = ctypes.c_void_p()
         self._call("CreateSession", [ctypes.POINTER(ctypes.c_void_p)], [ctypes.byref(h)])
         self.h = h
-        self._call("LoadSettings", [ctypes.c_void_p], [self.h])
         self.app_struct = APP_V4
+        try:
+            self._call("LoadSettings", [ctypes.c_void_p], [self.h])
+        except Exception:
+            self.close()  # сесія вже створена — не лишаємо її відкритою
+            raise
 
     def _fn(self, name: str, argtypes):
         if name not in self.f:
@@ -167,6 +174,8 @@ class Nvapi:
                 continue
             if rc == EXECUTABLE_NOT_FOUND:
                 return None
+            if rc == PATH_AMBIGUOUS:
+                raise DrsError(tr("nvp.ambiguous"), rc)
             if rc != OK:
                 raise DrsError("FindApplicationByName", rc)
             return prof
@@ -255,6 +264,7 @@ class FakeDrs:
                      "_GLOBAL_": dict(apps=set(), s={0x1057EB71: 0x5}, pre={})}
 
     def find_app(self, exe):
+        exe = exe.replace("/", "\\").rsplit("\\", 1)[-1]  # як драйвер: повний шлях знаходить і запис з ім'ям
         return next((k for k, v in self.data.items() if exe.lower() in {a.lower() for a in v["apps"]}), None)
 
     def profile_name(self, prof) -> str:
@@ -309,13 +319,22 @@ def session():
 
 
 # ───────────────────────── читання ─────────────────────────
-def read(exe: str) -> dict:
+def _where(exe: str, path: str = "") -> str:
+    """Що шукати в базі драйвера: повний шлях (так драйвер вибирає саме той профіль, що діятиме, і не плутає
+    однакові імена exe), а без нього — ім'я файлу."""
+    if path and isinstance(path, str) and path.lower().endswith("\\" + exe.lower()) and len(path) < 1000 \
+            and "\x00" not in path:
+        return path
+    return exe
+
+
+def read(exe: str, path: str = "") -> dict:
     """Що зараз діє для гри: {параметр: значення}, профіль і чи він наш. Лише читання."""
     if not exe_ok(exe):
         raise ValueError(exe)
     s = session()
     try:
-        prof = s.find_app(exe)
+        prof = s.find_app(_where(exe, path))
         out = dict(profile=s.profile_name(prof) if prof is not None else "", values={})
         if prof is None:
             return out
@@ -333,7 +352,7 @@ def tweak_id(exe: str) -> str:
     return f"nvdrs:{exe.lower()}"
 
 
-def change_tweak(exe: str, wanted: dict) -> E.Tweak:
+def change_tweak(exe: str, wanted: dict, path: str = "") -> E.Tweak:
     """Зміна профілю драйвера гри як запис журналу. wanted — {параметр: значення} (лише перевірені значення)."""
     if not exe_ok(exe):
         raise ValueError(exe)
@@ -350,7 +369,7 @@ def change_tweak(exe: str, wanted: dict) -> E.Tweak:
             ctx.fail("NVAPI")
             return
         try:
-            _apply(s, exe, wanted, ctx)
+            _apply(s, exe, wanted, ctx, _where(exe, path))
         except DrsError as e:
             ctx.log(tr("nvp.err", err=str(e)))
             ctx.fail("NVAPI")
@@ -362,33 +381,58 @@ def change_tweak(exe: str, wanted: dict) -> E.Tweak:
     return t
 
 
-def _apply(s, exe: str, wanted: dict, ctx) -> None:
-    prof = s.find_app(exe)
+def _apply(s, exe: str, wanted: dict, ctx, where: str = "") -> None:
+    prof = s.find_app(where or exe)
     name = s.profile_name(prof) if prof is not None else our_profile(exe)
     if not PROFILE_RE.match(name or ""):
         raise DrsError("profile name", -5)
-    if prof is None:
-        # профілю гри немає — створюємо свій; запис у журналі до створення: відкат прибере його цілком
-        ctx.undo.append(dict(t="nvdrs", p=exe, n="profile", prof=name))
-        prof = s.find_profile(name) or s.create_profile(name)
-        s.add_app(prof, exe)
-    for key in ORDER:
-        if key not in wanted:
-            continue
-        sid = SETTINGS[key][0]
-        got = s.get(prof, sid)
-        old = got[0] if got is not None and got[1] else None  # None — у профілі не задано: відкат видалить наше
-        ctx.undo.append(dict(t="nvdrs", p=exe, n=f"0x{sid:08X}", prof=name, old=old))
-        s.set(prof, sid, wanted[key])
-    s.save()
-    for key in ORDER:  # 6.14-подібна перевірка: читаємо, що справді записалося
-        if key in wanted:
-            got = s.get(prof, SETTINGS[key][0])
-            if not got or got[0] != wanted[key]:
-                ctx.log(tr("nvp.verify", what=tr(f"nvp.k.{key}")))
-                ctx.fail(key)
-            else:
-                ctx.log(tr("nvp.ok", what=tr(f"nvp.k.{key}"), v=label(key, wanted[key])))
+    # 7.5 (аудит): журнал тримає найперший знімок кожного параметра (ключ — exe і параметр). Якщо гру тим часом
+    # перенесли в інший профіль, нова зміна лягла б без запису відкату — тож спершу «Повернути як було»
+    prev = {u.get("prof") for u in (E.JOURNAL.get(tweak_id(exe)) or {}).get("undo") or [] if isinstance(u, dict)}
+    if prev and prev != {name}:
+        ctx.log(tr("nvp.moved_apply", prof=", ".join(sorted(str(x) for x in prev))))
+        ctx.fail("NVAPI")
+        return
+    recs = []
+
+    def note(rec):
+        ctx.undo.append(rec)  # запис відкату — до зміни
+        recs.append(rec)
+    saved = False
+    try:
+        if prof is None:
+            # профілю гри немає — створюємо свій; відкат прибере його цілком
+            note(dict(t="nvdrs", p=exe, n="profile", prof=name))
+            prof = s.find_profile(name) or s.create_profile(name)
+            s.add_app(prof, exe)
+        for key in ORDER:
+            if key not in wanted:
+                continue
+            sid = SETTINGS[key][0]
+            got = s.get(prof, sid)
+            old = got[0] if got is not None and got[1] else None  # None — у профілі не задано: відкат видалить наше
+            note(dict(t="nvdrs", p=exe, n=f"0x{sid:08X}", prof=name, old=old))
+            s.set(prof, sid, wanted[key])
+        s.save()
+        saved = True
+    finally:
+        if not saved:
+            for rec in recs:  # до SaveSettings у драйвері нічого не змінилося — записи відкату не потрібні
+                ctx.undo.discard(rec)
+    # перевірка в новій сесії: читаємо збережену базу драйвера, а не копію в пам'яті поточної сесії
+    v = session()
+    try:
+        vp = v.find_profile(name)
+        for key in ORDER:
+            if key in wanted:
+                got = v.get(vp, SETTINGS[key][0]) if vp is not None else None
+                if not got or got[0] != wanted[key]:
+                    ctx.log(tr("nvp.verify", what=tr(f"nvp.k.{key}")))
+                    ctx.fail(key)
+                else:
+                    ctx.log(tr("nvp.ok", what=tr(f"nvp.k.{key}"), v=label(key, wanted[key])))
+    finally:
+        v.close()
 
 
 def valid_rec(rec: dict) -> bool:
@@ -418,21 +462,27 @@ def restore(rec: dict, log) -> None:
     except (DrsError, OSError) as e:
         raise RuntimeError(tr("nvp.no_api", err=str(e))) from None
     try:
-        prof = s.find_app(rec["p"])
-        if rec["n"] == "profile":
-            ours = s.find_profile(rec["prof"])
-            if ours is not None:
-                s.delete_profile(ours)
-                s.save()
-                log(tr("nvp.removed", prof=rec["prof"]))
+        ours = s.find_profile(rec["prof"])
+        if ours is None:
+            # профілю з такою назвою немає. Гру перенесли в профіль з іншою назвою (перейменували) — наші значення
+            # там лишилися: чесно кажемо, запис лишається в журналі. Профіль видалили — разом з нашими значеннями.
+            try:
+                app = s.find_app(rec["p"])
+            except DrsError:
+                app = None
+            if app is not None and s.profile_name(app) != rec["prof"]:
+                raise RuntimeError(tr("nvp.moved", prof=rec["prof"], now=s.profile_name(app)))
             return
-        if prof is None or s.profile_name(prof) != rec["prof"]:
-            return  # гру прибрали з профілю чи профіль видалено — наших значень там уже немає
+        if rec["n"] == "profile":
+            s.delete_profile(ours)
+            s.save()
+            log(tr("nvp.removed", prof=rec["prof"]))
+            return
         sid = int(rec["n"], 16)
         if rec.get("old") is None:
-            s.delete_setting(prof, sid)
+            s.delete_setting(ours, sid)
         else:
-            s.set(prof, sid, int(rec["old"]))
+            s.set(ours, sid, int(rec["old"]))
         s.save()
     except DrsError as e:
         raise RuntimeError(tr("nvp.err", err=str(e))) from None

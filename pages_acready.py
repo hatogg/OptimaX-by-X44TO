@@ -52,12 +52,20 @@ class AnticheatCard:
         if isinstance(res, dict) and isinstance(res.get("rows"), list):
             F.CFG["ac_last"] = res
             self.show(res)
+        else:  # перевірка не відбулася — кажемо про це, а не мовчимо
+            err = res.get("error") if isinstance(res, dict) else "?"
+            self.summary.setText(tr("ac.failed", err=str(err)[:160]))
+            self.main.toast(tr("ac.failed", err=str(err)[:80]), "warn")
 
     def show(self, res: dict):
         self.res = res
-        ready, bad, inst = AC.summary(res)
-        when = time.strftime("%d.%m.%Y %H:%M", time.localtime(int(res.get("ts") or 0)))
-        self.summary.setText(tr("ac.summary", ok=ready, bad=bad, inst=inst, when=when))
+        ready, bad, unk, inst = AC.summary(res)
+        ts = int(res.get("ts") or 0)
+        when = time.strftime("%d.%m.%Y %H:%M", time.localtime(ts)) if ts > 0 else "—"
+        text = tr("ac.summary", ok=ready, bad=bad, unk=unk, inst=inst, when=when)
+        if res.get("admin") is False:
+            text += " " + tr("ac.not_admin")
+        self.summary.setText(text)
         clear_layout(self.box)
         for r in res["rows"]:
             if r.get("id") in AC.BY_ID:

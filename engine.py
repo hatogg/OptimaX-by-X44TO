@@ -957,6 +957,8 @@ def migratable_undo(rec) -> bool:
         return c in _catalog_undo() or any(r.fullmatch(c) for r in _KNOWN_UNDO_RE)
     if t == "file":
         return bool(rec.get("sha")) and not SF.system_target(rec["p"])
+    if t in ("nvdrs", "hidpp", "atk", "razer", "asus"):
+        return False  # 7.5: з'явилися після переходу на захищений журнал — у старому журналі їх бути не може
     return True
 
 

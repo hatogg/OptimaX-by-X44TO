@@ -72,6 +72,7 @@ class Run:
         self.errors_soft = []  # [{part, error}] — частина не змогла запуститися (не апаратний збій)
         self.parts = {}  # part -> останній стан (для підсумку)
         self.user_stop = False
+        self.ran = set()  # частини, що справді йшли (стан running) — без жодної «стабільно» не буває
         self.state = "running"
         self.whea = None
         self._whea_thread = None
@@ -127,9 +128,9 @@ class Run:
 
         def job():
             try:
-                self.whea = self.whea_reader(since) or {}
-            except Exception:
-                self.whea = {}
+                self.whea = self.whea_reader(since) or dict(error="?")
+            except Exception as e:  # журнал не прочитався — це не «0 помилок»
+                self.whea = dict(error=f"{type(e).__name__}: {e}"[:200])
         self._whea_thread = threading.Thread(target=job, daemon=True)
         self._whea_thread.start()
 
@@ -151,6 +152,14 @@ class Run:
         for part, r in list(self.children.items()):
             st = r.poll() or {}
             self.parts[part] = st
+            if st.get("state") == "running":
+                self.ran.add(part)
+            if st.get("state") == "cancelled" and not self.stopping_at and not self.user_stop:
+                # 7.5: тест зупинили не ми (закрили вікно GPU-тесту, Esc) — профіль не пройдено, а перервано
+                self.user_stop = True
+                self._stop_children()
+                self.stopping_at = now
+            self._check_part(part, st, now)
             kind = _failure_of(part, st)
             if kind in ("crash", "errors") and not any(f["part"] == part for f in self.failures):
                 if not (kind == "crash" and (self.stopping_at or self.user_stop)):  # зупинили ми — не збій
@@ -159,12 +168,6 @@ class Run:
                     self.stopping_at = self.stopping_at or now
             elif kind == "error" and not any(e["part"] == part for e in self.errors_soft):
                 self.errors_soft.append(dict(part=part, error=str(st.get("error") or "?")[:200]))
-            res = st.get("result") or {}
-            if part == "gpu" and st.get("state") == "done" and (res.get("idle_gpu") or (res.get("gpu_check") or {})
-                                                                 .get("status") == "wrong"):
-                # стрес малювала не та карта (вбудована, а ігрова простоювала) — фаза нічого не каже про ігрову
-                if not any(e["part"] == "gpu" for e in self.errors_soft):
-                    self.errors_soft.append(dict(part="gpu", error=tr("stb.wrong_gpu", gpu=res.get("gpu") or "?")))
         running = {p: r for p, r in self.children.items() if (self.parts.get(p) or {}).get("state") in RUNNING}
         if self.failures or self.user_stop:
             if not running or (self.stopping_at and now - self.stopping_at > STOP_WAIT):
@@ -178,8 +181,8 @@ class Run:
             self.stopping_at = now
             self._stop_children()
         vr = self.parts.get("vram") or {}
-        if (name == "vram" and not over and "vram" in self.children and vr.get("state") == "done"
-                and now - self.phase_t0 < self.phase_s - 30):
+        if (name == "vram" and not over and "vram" in self.children and vr.get("state") == "done" and vr.get("mb")
+                and vr.get("render_match") != "other" and now - self.phase_t0 < self.phase_s - 30):
             # відеопам'ять перевіряється проходами: прохід закінчився, а час фази ні — ще один
             self.children.pop("vram").cleanup()
             self.parts.pop("vram", None)
@@ -190,12 +193,34 @@ class Run:
             self._next_phase()
         return self.snapshot()
 
+    def _soft(self, part: str, error: str) -> None:
+        if not any(e["part"] == part for e in self.errors_soft):
+            self.errors_soft.append(dict(part=part, error=error))
+
+    def _check_part(self, part: str, st: dict, now: float) -> None:
+        """Частина йшла, але не так: не та карта, нічого не перевірено, закінчилася задовго до кінця фази."""
+        res = st.get("result") or {}
+        if part == "gpu":
+            # 7.5: не та карта видно ще під час тесту (gpubench пише idle_gpu / render_match одразу після старту)
+            idle = st.get("idle_gpu") or res.get("idle_gpu")
+            wrong = st.get("render_match") == "other" or (res.get("gpu_check") or {}).get("status") == "wrong"
+            if idle or wrong:
+                self._soft("gpu", tr("stb.wrong_gpu", gpu=st.get("gpu") or res.get("gpu") or "?"))
+        if part == "vram" and st.get("state") == "done":
+            if not st.get("mb"):
+                self._soft("vram", tr("hwc.f.nothing_tested"))
+            elif st.get("render_match") == "other":
+                self._soft("vram", tr("stb.wrong_gpu", gpu=st.get("renderer") or "?"))
+        if (st.get("state") == "done" and part in ("cpu", "gpu") and not self.stopping_at
+                and now - self.phase_t0 < self.phase_s - 90):
+            self._soft(part, tr("stb.early"))  # процес тесту закінчився сам задовго до кінця фази
+
     def snapshot(self) -> dict:
         i = min(self.i, len(self.phases) - 1)
         return dict(state=self.state, kind="stability", profile=self.profile, t=round(self.elapsed, 1),
                     duration=minutes(self.profile) * 60, phase=self.phases[i][0] if self.i < len(self.phases) else "",
                     phase_i=self.i, phases=[p for p, _m in self.phases], failures=list(self.failures),
-                    errors_soft=list(self.errors_soft), whea=self.whea,
+                    errors_soft=list(self.errors_soft), whea=self.whea, ran=sorted(self.ran),
                     parts={k: {kk: v.get(kk) for kk in ("state", "errors", "t", "renderer")} for k, v in
                            self.parts.items()})
 
@@ -214,6 +239,17 @@ class Run:
 
 
 # ───────────────────────── запуск частин ─────────────────────────
+def vram_total_mb(hw: dict, plan: dict) -> int:
+    """Обсяг пам'яті вибраної карти (як у тесті VRAM): без нього драйвер без NVX/ATI meminfo дав би лише 64 МБ."""
+    for n, vr, _ in (hw or {}).get("gpus") or []:
+        if not plan or n == plan.get("name"):
+            try:
+                return int(float(vr) * 1024)
+            except (TypeError, ValueError):
+                return 0
+    return 0
+
+
 def make_starter(hw: dict, plan: dict):
     """Справжні тести (або демо поза Windows): процесор на всіх потоках, пам'ять — RAM_PCT доступної, відеокарта —
     стрес-тест OptimaX на вибраній карті, відеопам'ять — 50% вільної."""
@@ -232,9 +268,10 @@ def make_starter(hw: dict, plan: dict):
                 raise RuntimeError(tr("hwc.ram.too_little"))
             return HT.start("ram", dict(mb=mb, passes=10000))  # проходи без кінця — фаза сама зупинить за часом
         if part == "gpu":
-            return GB.start("1080p", "stress", max(1, seconds // 60), adapter=plan or None)
+            # точна тривалість фази в секундах: хвилини, округлені вниз, закінчували фазу на хвилину раніше
+            return GB.start("1080p", "stress", max(1, seconds // 60), seconds=seconds, adapter=plan or None)
         if part == "vram":
-            return VT.start(50, plan or None, 0, plan.get("kind") == "igpu")
+            return VT.start(50, plan or None, vram_total_mb(hw, plan), plan.get("kind") == "igpu")
         return None
     return start
 
@@ -242,10 +279,13 @@ def make_starter(hw: dict, plan: dict):
 def read_whea(since_ts: int) -> dict:
     """Нові події WHEA-Logger з початку профілю: {n, fatal}."""
     import crashlog as CL
-    days = max(1, int((time.time() - since_ts) // 86400) + 1)
-    ev = [e for e in CL.read_events(days) if int(e.get("ts") or 0) >= since_ts]
     if not E.IS_WIN:
-        ev = []  # демо-журнал має старі WHEA, а не нові
+        return dict(n=0, fatal=0)  # демо-журнал має старі WHEA, а не нові
+    days = max(1, int((time.time() - since_ts) // 86400) + 1)
+    data = E.ps_json(CL.EVENTS_PS.format(days=days), 60)
+    if data is None:  # PowerShell не відповів / заблокований — «помилок немає» сказати не можемо
+        raise RuntimeError("event log")
+    ev = [e for e in E.as_list(data) if isinstance(e, dict) and int(e.get("ts") or 0) >= since_ts]
     return CL.hardware_errors(ev) or dict(n=0, fatal=0)
 
 
@@ -265,7 +305,10 @@ def result(state: dict, samples: list, danger: str, hw: dict) -> dict:
         f.append((HT.WARN, "stb.f.skip", dict(what=tr(f"stb.part.{x['part']}"), err=x.get("error") or "?")))
         statuses.append(HT.WARN)
     w = state.get("whea") or {}
-    if w.get("fatal"):
+    if w.get("error"):
+        f.append((HT.WARN, "stb.f.whea_err", dict(err=w["error"])))
+        statuses.append(HT.WARN)
+    elif w.get("fatal"):
         f.append((HT.FAIL, "stb.f.whea_fatal", dict(n=w["fatal"])))
         statuses.append(HT.FAIL)
     elif w.get("n"):
@@ -276,6 +319,8 @@ def result(state: dict, samples: list, danger: str, hw: dict) -> dict:
     st = HT.worst(statuses + [HT.status_of(f)])
     if state.get("state") == "cancelled" and st in (HT.PASS, HT.WARN) and not danger:
         st = HT.SKIPPED
+    if not state.get("ran") and not fails and not danger:
+        st = HT.NA  # жодна частина так і не запрацювала — це не «з зауваженнями», а «не перевірено»
     prof = state.get("profile") or "quick"
     first = min((x["minute"] for x in fails), default=0)
     summary = tr("stb.sum.fail_at", m=first) if first else tr(f"stb.sum.{st}", p=tr(f"stb.p.{prof}"))
@@ -283,7 +328,7 @@ def result(state: dict, samples: list, danger: str, hw: dict) -> dict:
     gtemps = [s.get("gpu_temp") for s in samples if s.get("gpu_temp") is not None]
     rows = [("stb.r.profile", tr(f"stb.p.{prof}")), ("hwc.r.duration", tr("u.min_n", n=int((state.get("t") or 0) // 60))),
             ("stb.r.first_error", tr("stb.r.minute", m=first) if first else None),
-            ("stb.r.whea", w.get("n", 0) if state.get("whea") is not None else None),
+            ("stb.r.whea", w.get("n", 0) if (state.get("whea") is not None and not w.get("error")) else None),
             ("hwc.r.temp_max", HT.temp_text(max(temps), tsrc) if temps else None),
             ("hwc.r.gpu_temp_max", f"{max(gtemps):.0f} °C" if gtemps else None)]
     return HT.result("stability", st, summary, rows=rows, findings=f, profile=prof, fail_minute=first,

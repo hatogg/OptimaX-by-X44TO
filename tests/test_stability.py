@@ -34,6 +34,8 @@ class Child:
         if self.stopped:
             return dict(state="cancelled", t=el)
         st = dict(state="running" if el < self.seconds else "done", t=el, errors=0)
+        if self.part == "vram":
+            st["mb"] = 4096
         if self.fail_at is not None and el >= self.fail_at:
             st["errors"] = 3
         return st
@@ -134,6 +136,54 @@ def test_whea_after_the_profile():
     assert STB.result(st, [], "", {})["status"] == HT.FAIL
 
 
+def test_honesty_gaps_from_the_audit():
+    """7.5 (аудит): закрите вікно GPU-тесту — не «стабільно»; нічого не запустилося — «не перевірено»; журнал WHEA
+    не прочитався — не «0 подій»; порожній прохід відеопам'яті не крутиться без кінця."""
+    clock, log = Clock(), []
+
+    class Closed(Child):
+        def poll(self):
+            st = super().poll()
+            if self.part == "gpu" and self.clock() - self.t0 > 10:
+                return dict(state="cancelled")
+            return st
+
+    def start(part, seconds):
+        log.append(part)
+        return Closed(clock, part, seconds)
+    st = drive(STB.Run("standard", start, None, clock), clock)
+    assert st["state"] == "cancelled" and STB.result(st, [], "", {})["status"] == HT.SKIPPED, st
+    assert "vram" not in log, "nothing runs after the user closed the GPU test"
+
+    clock = Clock()
+    st = drive(STB.Run("quick", starter_for(clock, [], cpu={"refuse": True}, ram={"refuse": True},
+                                            gpu={"refuse": True}, vram={"refuse": True}), None, clock), clock)
+    assert STB.result(st, [], "", {})["status"] == HT.NA, "nothing tested is not «passed with notes»"
+
+    clock = Clock()
+    run = STB.Run("quick", starter_for(clock, []), lambda since: (_ for _ in ()).throw(OSError("blocked")), clock)
+    st = drive(run, clock)
+    while st["state"] == "running" or run._whea_thread:
+        st = run.poll()
+    r = STB.result(st, [], "", {})
+    assert r["status"] == HT.WARN and any(f[1] == "stb.f.whea_err" for f in r["findings"]), r["findings"]
+
+    clock, starts = Clock(), []
+
+    class Empty(Child):
+        def poll(self):
+            st = super().poll()
+            if self.part == "vram":
+                st.update(state="done", mb=0)
+            return st
+
+    def start2(part, seconds):
+        starts.append(part)
+        return Empty(clock, part, seconds)
+    st = drive(STB.Run("quick", start2, None, clock), clock)
+    assert starts.count("vram") == 1 and any(e["part"] == "vram" for e in st["errors_soft"]), (starts, st)
+
+
 def test_wrong_gpu_is_reported():
     clock = Clock()
 
@@ -164,6 +214,9 @@ def test_anticheat_features_from_raw():
                          kss=None))
     assert f == dict(win11=True, secureboot=True, tpm=True, vbs=True, hvci=True, iommu=True, virt=True,
                      testsign=False, debug=False, kss=False), f
+    k = AC.features(dict(dg=dict(vbs=0, run=[], avail=[]), kss=1))
+    assert k["kss"] is False, "the registry switch alone is not running stack protection"
+    assert AC.features(dict(dg=dict(vbs=2, run=[2, 5], avail=[]), kss=0))["kss"] is True
     g = AC.features(dict(build=19045, sb=None, fw="Legacy", tpm=dict(spec="1.2, 2, 3", en=True, act=True), dg=None,
                          hv=False, vt=True, opts=" TESTSIGNING DEBUG=1"))
     assert g["secureboot"] is False and g["tpm"] is False and g["vbs"] is None and g["virt"] is True
@@ -203,6 +256,11 @@ def test_anticheat_cache_is_recomputed():
     assert r["features"]["tpm"] is None
     assert AC.from_cache("junk") == {} and AC.from_cache({"rows": 1}) == {}
     assert AC.report_lines(r)
+    # 7.5 (аудит): список замість id і час з майбутнього не валять сторінку
+    r = AC.from_cache(dict(ts=10 ** 20, features={}, rows=[dict(id=["x"], installed=True)]))
+    assert r["ts"] == 0 and not any(x["installed"] for x in r["rows"])
+    ok, bad, unk, inst = AC.summary(r)
+    assert ok == 0 and unk == len(AC.ANTICHEATS), "«could not check» is not «ready»"
 
 
 # ───────────────────────── профілі драйвера NVIDIA (nvdrs.py) ─────────────────────────
@@ -259,3 +317,40 @@ def test_nvdrs_journal_records_are_data():
     import rescue as RS
     lines = RS.undo_lines(good)
     assert lines and all(str(x).startswith("rem ") for x in lines), "Rescue only explains — no NVAPI from a .cmd"
+
+
+def test_nvdrs_audit_cases():
+    """7.5 (аудит): профіль з «:» у назві; невдала зміна не лишає записів; перейменований профіль — відкат чесно
+    лишається в журналі; записи nvdrs не переносяться зі старого журналу."""
+    import engine as E
+    import nvdrs as NV
+    NV.FakeDrs.reset()
+    NV.FakeDrs.store["Call of Duty: Black Ops 6"] = dict(apps={"cod.exe"}, s={}, pre={})
+    NV.BACKEND = NV.FakeDrs
+    quiet = lambda *_: None  # noqa: E731
+    try:
+        r = E.apply_tweaks([NV.change_tweak("cod.exe", {"power": 1}, path=r"C:\Games\COD\cod.exe")], quiet,
+                           header=False)
+        assert r["ok"] == 1 and not r["fail"], r
+        assert NV.read("cod.exe")["values"]["power"] == 1
+
+        class Broken(NV.FakeDrs):
+            def set(self, prof, sid, value):
+                raise NV.DrsError("SetSetting", -1)
+        NV.BACKEND = Broken
+        E.apply_tweaks([NV.change_tweak("other.exe", {"fps": 100})], quiet, header=False)
+        assert not E.JOURNAL.has(NV.tweak_id("other.exe")), "nothing changed in the driver — no journal entry"
+        NV.BACKEND = NV.FakeDrs
+
+        E.apply_tweaks([NV.change_tweak("ren.exe", {"latency": 1})], quiet, header=False)
+        st = NV.FakeDrs.store
+        st["Renamed"] = st.pop(NV.our_profile("ren.exe"))
+        res = E.undo_ids([NV.tweak_id("ren.exe")], quiet)
+        assert res["undone"] == 0 and E.JOURNAL.has(NV.tweak_id("ren.exe")), "a renamed profile is not «undone»"
+        st[NV.our_profile("ren.exe")] = st.pop("Renamed")
+        E.undo_ids([NV.tweak_id("ren.exe"), NV.tweak_id("cod.exe")], quiet)
+        assert NV.read("cod.exe")["values"].get("power") != 1
+    finally:
+        NV.BACKEND = None
+    rec = dict(t="nvdrs", p="cs2.exe", n="0x1057EB71", prof="Counter-Strike 2", old=None)
+    assert E.valid_undo(rec) and not E.migratable_undo(rec)

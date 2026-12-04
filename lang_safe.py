@@ -309,6 +309,13 @@ STRINGS = {
                   "verified) and measure on {gpu} through DirectX 12? Mesa is stored separately in the OptimaX folder "
                   "and does not change Windows settings. Every measurement of this session goes through Mesa — "
                   "scores are compared only with each other."),
+    "sm.mesa_gone": ("перші заміри цієї сесії йшли через Mesa, а Mesa тепер немає. Міряти рідним драйвером і "
+                     "порівнювати з Mesa не можна — завантажте Mesa знову («Ігри» → майнінгова карта) і почніть заново",
+                     "первые замеры этой сессии шли через Mesa, а Mesa теперь нет. Мерить родным драйвером и "
+                     "сравнивать с Mesa нельзя — скачайте Mesa снова («Игры» → майнинговая карта) и начните заново",
+                     "this session's first measurements used Mesa, but Mesa is gone now. Measuring with the native "
+                     "driver against Mesa is not comparable — download Mesa again (Games → mining card) and start "
+                     "over"),
     "sm.mesa_ok": ("Завантажити Mesa", "Скачать Mesa", "Download Mesa"),
     "sm.mesa_dl": ("Завантажую Mesa для тесту на ігровій карті…", "Скачиваю Mesa для теста на игровой карте…",
                    "Downloading Mesa for the test on the gaming card…"),

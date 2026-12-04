@@ -359,7 +359,7 @@ class LibraryPage(QWidget):
         if dlg.action == "restore":
             job = lambda log, p: E.undo_ids([NV.tweak_id(exe)], log)  # noqa: E731
         else:
-            t = NV.change_tweak(exe, dlg.wanted)
+            t = NV.change_tweak(exe, dlg.wanted, path=dlg.path)
             job = lambda log, p: E.apply_tweaks([t], log, header=False)  # noqa: E731
         self.main.run_quick(tr("nvp.title", game=g["name"]), job, busy=self.btn_nvdrs)
 

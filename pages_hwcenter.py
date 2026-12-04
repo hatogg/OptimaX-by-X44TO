@@ -1172,7 +1172,10 @@ class HwCenterPage(QWidget):
 
     def start_profile(self):
         import stability as STB
-        if self.sp_box.busy or self.st_box.busy:
+        if self.sp_box.busy:
+            return
+        if self.st_box.busy:
+            Ask.info(self, tr("hwc.warn_t"), tr("stb.busy"))
             return
         prof = STB.ORDER[self.sp_i]
         mins = STB.minutes(prof)
@@ -1192,6 +1195,7 @@ class HwCenterPage(QWidget):
     def _run_profile(self, prof: str):
         import stability as STB
         if self.sp_box.busy or self.st_box.busy:
+            Ask.info(self, tr("hwc.warn_t"), tr("stb.busy"))
             return
         hw = self.main.hw or {}
         run = STB.Run(prof, STB.make_starter(hw, self.gpu_plan()), STB.read_whea)
@@ -1208,6 +1212,9 @@ class HwCenterPage(QWidget):
         import gpubench as GB
         import vramtest as VT
         if self.st_box.busy:
+            return
+        if getattr(self, "sp_box", None) is not None and self.sp_box.busy:  # 7.5: профіль стабільності вже йде
+            Ask.info(self, tr("hwc.warn_t"), tr("stb.busy"))
             return
         mode = self.STRESS_MODES[self.st_mode_i]
         minutes = HT.CPU_MINUTES[self.st_min_i]

@@ -25,21 +25,28 @@ FEATURES = ("win11", "tpm", "secureboot", "vbs", "hvci", "iommu", "virt", "tests
 # blocks — якщо ввімкнено, драйвер античиту може не завантажитися (сумісність, а не вимога)
 ANTICHEATS = (
     dict(id="faceit", name="FACEIT Anti-Cheat", games="Counter-Strike 2 (FACEIT)", services=("FACEIT",),
-         need={"win11": "on", "tpm": "on", "secureboot": "on", "vbs": "maybe", "iommu": "maybe", "hvci": "maybe",
-               "virt": "maybe"},
+         need={"win11": "on", "tpm": "on", "secureboot": "on", "vbs": "maybe", "iommu": "maybe", "virt": "maybe"},
          src=("https://support.faceit.com/hc/en-us/articles/23117375791772",
               "https://support.faceit.com/hc/en-us/articles/23117181142556",
               "https://support.faceit.com/hc/en-us/articles/22851956652956")),
-    # Riot: TPM 2.0 і Secure Boot обов'язкові лише на Windows 11 (стаття VAN 9001 / 9003); HVCI та IOMMU Vanguard
-    # «може попросити залежно від конфігурації системи»
-    dict(id="vanguard", name="Riot Vanguard", games="VALORANT, League of Legends", services=("vgk", "vgc"),
+    # Riot: на Windows 11 VALORANT вимагає TPM 2.0 і Secure Boot (VAN 9001 / 9003), League of Legends — TPM 2.0
+    # (Secure Boot для League Riot не вимагає). HVCI та IOMMU Vanguard «може попросити залежно від системи»
+    dict(id="vanguard", name="Riot Vanguard · VALORANT", games="VALORANT", services=("vgk", "vgc"),
          need={"tpm": "on", "secureboot": "on", "hvci": "maybe", "iommu": "maybe"}, win11_only=("tpm", "secureboot"),
          src=("https://support-valorant.riotgames.com/hc/articles/10088435639571",
+              "https://support.riotgames.com/riot/performance/vanguard-security-requirements")),
+    dict(id="vanguard_lol", name="Riot Vanguard · League of Legends", games="League of Legends",
+         services=("vgk", "vgc"),
+         need={"tpm": "on", "secureboot": "maybe", "hvci": "maybe", "iommu": "maybe"},
+         win11_only=("tpm", "secureboot"),
+         src=("https://support.riotgames.com/riot/client/enable-tpm-20",
               "https://support.riotgames.com/riot/performance/vanguard-security-requirements")),
     dict(id="ricochet", name="RICOCHET", games="Call of Duty: Black Ops 7", services=(),
          need={"tpm": "on", "secureboot": "on"},
          src=("https://www.callofduty.com/blog/2025/09/call-of-duty-black-ops-7-beta-ricochet-anti-cheat-update",)),
-    dict(id="javelin", name="EA Javelin", games="Battlefield 6, Battlefield 2042", services=("EAAntiCheatService",),
+    # служба EAAntiCheatService стоїть і з іншими іграми EA (FC тощо), яким Secure Boot не потрібен — за нею
+    # «встановлено» не ставимо: вимога — саме Battlefield 6
+    dict(id="javelin", name="EA Javelin · Battlefield 6", games="Battlefield 6", services=(),
          need={"secureboot": "on"},
          src=("https://www.ea.com/games/battlefield/battlefield-6/news/secure-boot-information",)),
     dict(id="eac", name="Easy Anti-Cheat", games="Fortnite, Apex Legends, Rust…",
@@ -150,7 +157,12 @@ def features(raw: dict) -> dict:
     else:
         f["testsign"] = f["debug"] = None
     kss = raw.get("kss")
-    f["kss"] = (kss == 1) if isinstance(kss, int) and not isinstance(kss, bool) else False if "kss" in raw else None
+    if dg is not None:
+        # 5 — апаратний захист стека в режимі ядра справді працює (SecurityServicesRunning); параметр у реєстрі
+        # може лишатися 1, коли VBS вимкнено — тоді він нічому не заважає
+        f["kss"] = 5 in [x for x in dg.get("run") or [] if isinstance(x, int)]
+    else:
+        f["kss"] = (kss == 1) if isinstance(kss, int) and not isinstance(kss, bool) else False if "kss" in raw else None
     return f
 
 
@@ -226,9 +238,12 @@ def from_cache(d) -> dict:
     raw = d["features"]
     f = {k: raw.get(k) if raw.get(k) in (True, False) else None for k in FEATURES}
     rows = d.get("rows") if isinstance(d.get("rows"), list) else []
-    inst = {r.get("id") for r in rows if isinstance(r, dict) and r.get("installed") is True and r.get("id") in BY_ID}
+    inst = {r.get("id") for r in rows if isinstance(r, dict) and r.get("installed") is True
+            and isinstance(r.get("id"), str) and r.get("id") in BY_ID}
     ours = any(isinstance(r, dict) and r.get("ours") is True for r in rows)
     ts = d.get("ts") if isinstance(d.get("ts"), int) and not isinstance(d.get("ts"), bool) else 0
+    if not 0 < ts <= time.time() + 86400:
+        ts = 0  # час з майбутнього чи від'ємний — показуємо «—», а не падаємо на localtime
     return dict(ts=ts, features=f, rows=evaluate(f, inst, ours), checked=CHECKED)
 
 
@@ -239,10 +254,12 @@ def how_to(feat: str) -> str:
 
 
 def summary(res: dict) -> tuple:
-    """(готових, із проблемою, встановлених) — для рядка під заголовком."""
+    """(готових, із проблемою, не перевірено / можливий конфлікт, встановлених) — для рядка під заголовком.
+    «Не вдалося перевірити» не рахується як «готово»."""
     rows = (res or {}).get("rows") or []
+    ok = sum(1 for r in rows if r["st"] in (OK, INFO))
     bad = sum(1 for r in rows if r["st"] == BAD)
-    return len(rows) - bad, bad, sum(1 for r in rows if r.get("installed"))
+    return ok, bad, len(rows) - ok - bad, sum(1 for r in rows if r.get("installed"))
 
 
 def report_lines(res: dict) -> list:
