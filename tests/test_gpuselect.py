@@ -171,3 +171,38 @@ def test_demo_run_on_the_chosen_card():
     st = _finish(ig)
     assert st["result"]["avg"] < r["avg"] * 0.5, "the integrated GPU is much slower in the demo, as in real life"
     json.dumps(r)  # результат зберігається в налаштуваннях — лише прості типи
+
+
+def test_smart_preflight_and_retry_order():
+    """7.4.3 (відгук: «Розумна оптимізація» на ноутбуці з AMD Radeon + RTX 2050 і на ПК з HD 510 + P104-100 падала
+    вже на першому замірі — тест малювала вбудована графіка). До першого заміру: майнінговій карті без Mesa — Mesa,
+    AMD без «Високої продуктивності» — її; якщо ж тест усе одно малювала не та карта — спершу «Висока продуктивність»
+    Windows, потім Mesa, кожен спосіб один раз."""
+    mining = GS.adapters(GI.DEMO_PROBE["mining"])
+    p = GS.plan(GS.resolve(GS.AUTO, mining), mining)
+    assert GS.preflight(p) == "mesa"
+    assert GS.preflight(dict(p, dx12=False)) == "game", "Mesa needs DirectX 12 — without it only «My game» is left"
+    assert GS.igpu_name(GI.DEMO_PROBE["mining"]) == "Intel(R) HD Graphics 4000"
+    assert GS.preflight(GS.plan(GS.resolve(GS.AUTO, mining), mining, mesa_dir="C:\\m")) == ""
+    amd = amd_hybrid()
+    assert GS.preflight(GS.plan(GS.resolve(GS.AUTO, amd), amd)) == "pref"
+    lap = laptop()
+    opt = GS.plan(GS.resolve(GS.AUTO, lap), lap)
+    assert GS.preflight(opt) == "" and opt["dx12"] is True
+    assert GS.next_fix(opt, set(), 0) == "pref"
+    assert GS.next_fix(opt, {"pref"}, 0) == "mesa"
+    assert GS.next_fix(opt, set(), 2) == "mesa", "the Windows preference is already set — go straight to Mesa"
+    assert GS.next_fix(opt, {"pref", "mesa"}, 0) == ""
+    assert GS.next_fix(dict(opt, method="mesa"), {"pref"}, 0) == "", "Mesa did not help either — honest failure"
+    assert GS.next_fix(dict(opt, dx12=False), {"pref"}, 0) == ""
+    assert GS.next_fix({}, set(), 0) == "", "single card: nothing to switch to"
+
+
+def test_smart_session_keeps_mesa_choice():
+    """Після перезавантаження сесія продовжує тим самим способом: бали з Mesa порівнюються лише з Mesa."""
+    import abtest as AB
+    s = AB.Session(["a"], [], [], provider="gpu")
+    s.gpu_via = "mesa"
+    assert AB.Session.from_dict(s.to_dict(), {}).gpu_via == "mesa"
+    assert AB.Session.from_dict(dict(s.to_dict(), gpu_via="C:\\evil"), {}).gpu_via == ""
+    assert AB.Session.from_dict({k: v for k, v in s.to_dict().items() if k != "gpu_via"}, {}).gpu_via == ""

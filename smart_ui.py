@@ -21,7 +21,7 @@ import mining as MG
 import rescue as RS
 from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Worker, LOG, append_log, make_font,
-                    dark_titlebar, card, Segmented)
+                    dark_titlebar, card, Segmented, outcome)
 
 SMART_TASK = "OptimaX Smart"
 GAME_SECONDS = 45
@@ -76,6 +76,8 @@ class SmartDialog(QDialog):
         self.started = False
         self.stopping = False
         self.finished_ok = False
+        self.gpu_plan = None  # 7.4.3: план вибору карти для GPU-тесту — один на всю сесію (None — ще не готували)
+        self.gpu_tried = set()  # способи, якими вже переводили тест на ігрову карту (pref, mesa)
         self.setWindowTitle(f"{E.APP_TITLE} — {tr('sm.title')}")
         self.setModal(True)
         self.resize(900, 640)
@@ -199,10 +201,17 @@ class SmartDialog(QDialog):
         if self.s.provider == "game":
             self._measure_game()
             return
+        if self.gpu_plan is None:
+            self._prepare_gpu()
+            return
+        self._bench()
+
+    def _bench(self):
+        if self.stopping:
+            self._stopped()
+            return
+        plan = self.gpu_plan or {}
         try:
-            import gpuselect as GS
-            plan = GS.selection(self.main.hw or {})  # та сама карта, що вибрана для GPU-тесту (кеш переліку адаптерів)
-            plan = plan if plan.get("count", 0) > 1 else {}
             self.run = GB.start("ab", "bench", quality="ab", seconds=GB.AB_SECONDS,
                                 mesa="" if plan else MG.bench_mesa(self.main.hw or {}), adapter=plan or None)
         except Exception as e:
@@ -210,6 +219,124 @@ class SmartDialog(QDialog):
             return
         self.bar.setRange(0, 0)
         self.timer.start(400)
+
+    # ── 7.4.3: тест має малювати ігрова карта, а не вбудована графіка ──
+    def _gpu_selection(self) -> dict:
+        """План вибору карти (та сама, що вибрана для GPU-тесту); карта одна — {} (малює, хто дасть)."""
+        import gpuselect as GS
+        plan = GS.selection(self.main.hw or {}, prefer_mesa=self.s.gpu_via == "mesa")
+        return plan if plan.get("count", 0) > 1 else {}
+
+    def _prepare_gpu(self):
+        """До першого заміру: перелік адаптерів (до 7.4.3 без відкритої сторінки GPU-тесту його не було — і тест
+        малювала карта з монітором), а майнінговій карті без Mesa чи AMD без «Високої продуктивності» — підготовка."""
+        import gpuselect as GS
+        if not GS.cached_probe():
+            import gpuinfo as GI
+            self.status.setText(tr("sm.gpu_probe"))
+            self.log(tr("sm.gpu_probe"))
+            self._start_worker(lambda log, p: GI.probe(), lambda _: self._prepare_plan())
+            return
+        self._prepare_plan()
+
+    def _prepare_plan(self):
+        if self.stopping:
+            self._stopped()
+            return
+        import gpuselect as GS
+        plan = self._gpu_selection()
+        need = GS.preflight(plan)
+        if need == "game":
+            self._fail(tr("sm.no_dx12", gpu=plan.get("name") or "?"))
+            return
+        if need == "mesa":
+            self._offer_mesa(plan, GS.igpu_name() or "?", "")
+            return
+        if need == "pref" and E.IS_WIN and "pref" not in self.gpu_tried:
+            self.gpu_tried.add("pref")
+            if self._allow_pref(lambda: self._use_plan(self._gpu_selection())):
+                return
+        self._use_plan(plan)
+
+    def _use_plan(self, plan: dict):
+        self.gpu_plan = plan
+        if plan.get("name"):
+            self.log(tr("sm.gpu_on", gpu=plan["name"]) + (" · Mesa" if plan.get("method") == "mesa" else ""))
+        self._bench()
+
+    def _allow_pref(self, then) -> bool:
+        """«Графіка» Windows «Висока продуктивність» для exe OptimaX — за згодою, через журнал відкату."""
+        import gpuselect as GS
+        exe = GS.exe_path()
+        if not Ask.ask(self, tr("gs.pref_t"), tr("gs.pref_q", exe=exe), tr("gs.pref_ok")):
+            return False
+        t = GS.pref_tweak(exe)
+
+        def done(res):
+            if outcome(res)[0] in ("error", "partial"):
+                self.log(tr("sm.pref_fail"))
+            then()
+        self._start_worker(lambda log, p: E.apply_tweaks([t], log, header=False), done)
+        return True
+
+    def _offer_mesa(self, plan: dict, igpu: str, why: str):
+        """Mesa — OpenGL через DirectX 12 саме на вибраній карті. Уже є — просто вмикаємо; немає — питаємо, чи
+        завантажити (з релізу OptimaX, перевірена сума). Відмова — чесна помилка до будь-яких змін."""
+        gpu = plan.get("name") or "?"
+        if MG.mesa_info():
+            self._switch_mesa(gpu)
+            return
+        if not Ask.ask(self, tr("sm.mesa_t"), (why + "\n\n" if why else "") + tr("sm.mesa_q", gpu=gpu, igpu=igpu),
+                       tr("sm.mesa_ok")):
+            self._fail(tr("sm.mesa_no", gpu=gpu))
+            return
+        self.status.setText(tr("sm.mesa_dl"))
+        self.log(f"[►] {tr('sm.mesa_dl')}")
+
+        def done(res):
+            if self.stopping:
+                self._stopped()
+            elif MG.mesa_info():
+                self._switch_mesa(gpu)
+            else:
+                err = res.get("error") if isinstance(res, dict) else ""
+                self._fail(tr("sm.mesa_fail", err=err or "?"))
+        self._start_worker(lambda log, p: MG.install_layer("mesa", log, p), done)
+
+    def _switch_mesa(self, gpu: str):
+        self.s.gpu_via = "mesa"
+        self.save()
+        plan = self._gpu_selection()
+        if plan.get("method") != "mesa":
+            self._fail(tr("sm.mesa_no", gpu=gpu))
+            return
+        self.log(tr("sm.via_mesa", gpu=gpu))
+        self._use_plan(plan)
+
+    def _retry_gpu(self, res: dict) -> bool:
+        """Тест малювала не та карта. Поки нічого не заміряно, пробуємо по черзі «Високу продуктивність» Windows і
+        Mesa; після першого заміру спосіб уже не міняємо — бали різних способів між собою не порівнюються."""
+        import gpuselect as GS
+        s = self.s
+        if s.base or s.after or s.probes or s.checks or s.current:
+            return False
+        plan = self.gpu_plan or {}
+        how = GS.next_fix(plan, self.gpu_tried, GS.winpref())
+        if not how:
+            return False
+        self.gpu_tried.add(how)
+        why = tr("sm.idle_why", gpu=res.get("gpu") or "?", dgpu=plan.get("name") or res.get("idle_gpu") or "?")
+        if how == "pref":
+            self.log(f"[i] {why} {tr('sm.try_pref')}")
+            if self._allow_pref(self._bench):
+                return True
+            how = GS.next_fix(plan, self.gpu_tried | {"pref"}, 2)
+            if how != "mesa":
+                return False
+            self.gpu_tried.add("mesa")
+        self.log(f"[i] {why} {tr('sm.try_mesa')}")
+        self._offer_mesa(plan, res.get("gpu") or "?", why)
+        return True
 
     def _measure_game(self):
         import fpstest as FT
@@ -251,6 +378,9 @@ class SmartDialog(QDialog):
         run, self.run = self.run, None
         run.cleanup()
         res = st.get("result") or {}
+        wrong = s == "done" and (res.get("idle_gpu") or (res.get("gpu_check") or {}).get("status") == "wrong")
+        if wrong and not self.stopping and self._retry_gpu(res):
+            return  # 7.4.3: ще нічого не заміряно — переводимо тест на ігрову карту й міряємо ще раз
         if s == "done" and res.get("idle_gpu"):
             # тест малювала вбудована графіка, а ігрова NVIDIA простоювала: такий замір нічого не скаже про ігри
             self._fail(tr("sm.idle_gpu", gpu=res.get("gpu") or "?", dgpu=res["idle_gpu"]))

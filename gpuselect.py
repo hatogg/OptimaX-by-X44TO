@@ -154,7 +154,7 @@ def plan(target: dict, ads: list, mesa_dir: str = "", prefer_mesa: bool = False)
     дістати (майнінгова карта на ПК без Optimus)."""
     res = dict(method="native", env={}, mesa="", key=(target or {}).get("key", ""), name=(target or {}).get("name", ""),
                vendor=(target or {}).get("vendor", ""), luid=(target or {}).get("luid", ""), kind=(target or {}).get("kind", ""),
-               fallback="", needs_pref=False)
+               dx12=(target or {}).get("dx12"), fallback="", needs_pref=False)
     if not target or len(ads) <= 1:
         return res
     has_nv = any(a.get("vendor") == "nvidia" for a in ads)
@@ -276,6 +276,44 @@ def confirm(p: dict, match: str, eng: dict, got: str = "") -> dict:
     elif eng_ok:
         out["status"] = "confirmed"
     return out
+
+
+# ───────────────────────── розумна оптимізація: потрібна карта до першого заміру ─────────────────────────
+def preflight(p: dict) -> str:
+    """7.4.3: що зробити до першого заміру «Розумної оптимізації», щоб тест малювала вибрана карта.
+    mesa — майнінгова карта без Mesa (OpenGL її не бачить, малюватиме вбудована графіка); game — і Mesa не допоможе
+    (карта без DirectX 12), лишається «Моя гра»; pref — AMD / Intel Arc без монітора, а «Графіка» Windows не на
+    «Висока продуктивність»; "" — можна міряти."""
+    p = p or {}
+    m = p.get("method")
+    if m == "none":
+        return "game" if p.get("dx12") is False else "mesa"
+    if m == "winpref" and p.get("needs_pref"):
+        return "pref"
+    return ""
+
+
+def next_fix(p: dict, tried, pref: int) -> str:
+    """7.4.3: тест малювала не та карта (ігрова простоювала), а заміряно ще нічого — що спробувати далі.
+    pref — «Графіка» Windows «Висока продуктивність» для exe OptimaX (за згодою, через журнал відкату): її слухають і
+    драйвер NVIDIA Optimus, і AMD; mesa — OpenGL через DirectX 12 саме на вибраній карті (Mesa є або її можна
+    завантажити); "" — більше нічого не допоможе. Кожен спосіб — не більше одного разу."""
+    p = p or {}
+    m = p.get("method")
+    if not p.get("name"):
+        return ""
+    if m in ("optimus", "winpref") and pref != 2 and "pref" not in tried:
+        return "pref"
+    if m != "mesa" and p.get("dx12") is not False and "mesa" not in tried:
+        return "mesa"
+    return ""
+
+
+def igpu_name(pr: dict = None) -> str:
+    """Карта з монітором (на ноутбуці й ПК з майнінговою картою — вбудована графіка): хто малює тест без підказки."""
+    ads = adapters(pr if pr is not None else cached_probe())
+    return next((a.get("name") for a in ads if a.get("display")), "") or \
+        next((a.get("name") for a in ads if a.get("kind") == "igpu"), "")
 
 
 # ───────────────────────── вибір із налаштувань ─────────────────────────

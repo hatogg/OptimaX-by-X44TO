@@ -273,12 +273,60 @@ STRINGS = {
                    "Stopped. Temporarily rolled-back changes were re-applied — the system is as it was before the search."),
     "sm.failed": ("Не вдалося: {err}. Тимчасово відкочені зміни повернуто.", "Не удалось: {err}. Временно откаченные "
                   "изменения возвращены.", "Failed: {err}. Temporarily rolled-back changes were re-applied."),
-    "sm.idle_gpu": ("GPU-тест малювала {gpu}, а {dgpu} простоювала — такий замір нічого не каже про ігри. Оберіть "
-                    "«Моя гра (PresentMon)»",
-                    "GPU-тест рисовала {gpu}, а {dgpu} простаивала — такой замер ничего не говорит об играх. Выберите "
-                    "«Моя игра (PresentMon)»",
-                    "the GPU test ran on {gpu} while {dgpu} sat idle, so it says nothing about games. Choose "
-                    "“My game (PresentMon)”"),
+    "sm.idle_gpu": ("GPU-тест малювала {gpu}, а {dgpu} простоювала — такий замір нічого не каже про ігри. Перевести "
+                    "тест на {dgpu} не вдалося; оберіть «Моя гра (PresentMon)»",
+                    "GPU-тест рисовала {gpu}, а {dgpu} простаивала — такой замер ничего не говорит об играх. Перевести "
+                    "тест на {dgpu} не удалось; выберите «Моя игра (PresentMon)»",
+                    "the GPU test ran on {gpu} while {dgpu} sat idle, so it says nothing about games. Moving the test "
+                    "to {dgpu} did not work; choose “My game (PresentMon)”"),
+    # 7.4.3: тест має малювати ігрова карта — підготовка до першого заміру й повтор, якщо малювала вбудована
+    "sm.gpu_probe": ("Шукаю відеокарти, щоб тест малювала ігрова…", "Ищу видеокарты, чтобы тест рисовала игровая…",
+                     "Looking for graphics cards so the test runs on the gaming one…"),
+    "sm.gpu_on": ("[i] GPU-тест малюватиме: {gpu}", "[i] GPU-тест будет рисовать: {gpu}",
+                  "[i] The GPU test will run on: {gpu}"),
+    "sm.idle_why": ("Тест малювала {gpu}, а {dgpu} простоювала.", "Тест рисовала {gpu}, а {dgpu} простаивала.",
+                    "The test ran on {gpu} while {dgpu} sat idle."),
+    "sm.try_pref": ("Прошу Windows віддати OptimaX ігровій карті й міряю ще раз.",
+                    "Прошу Windows отдать OptimaX игровой карте и меряю ещё раз.",
+                    "Asking Windows to give OptimaX the gaming card and measuring again."),
+    "sm.try_mesa": ("Пробую Mesa — OpenGL через DirectX 12 саме на ігровій карті.",
+                    "Пробую Mesa — OpenGL через DirectX 12 именно на игровой карте.",
+                    "Trying Mesa — OpenGL through DirectX 12 on the gaming card itself."),
+    "sm.pref_fail": ("[!] «Висока продуктивність» для OptimaX застосувалася не повністю — дивіться журнал.",
+                     "[!] «Высокая производительность» для OptimaX применилась не полностью — смотрите журнал.",
+                     "[!] High performance for OptimaX was not fully applied — see the log."),
+    "sm.mesa_t": ("Тест на ігровій карті", "Тест на игровой карте", "Test on the gaming card"),
+    "sm.mesa_q": ("GPU-тест OptimaX працює на OpenGL і сам не потрапляє на {gpu}: малювала б {igpu}, а такий замір "
+                  "нічого не каже про ігри.\n\nЗавантажити Mesa з релізу OptimaX (сума перевіряється) і міряти на "
+                  "{gpu} через DirectX 12? Mesa зберігається окремо в папці OptimaX і не змінює налаштувань Windows. "
+                  "Усі заміри цієї сесії йдуть через Mesa — бали порівнюються лише між собою.",
+                  "GPU-тест OptimaX работает на OpenGL и сам не попадает на {gpu}: рисовала бы {igpu}, а такой замер "
+                  "ничего не говорит об играх.\n\nСкачать Mesa из релиза OptimaX (сумма проверяется) и мерить на "
+                  "{gpu} через DirectX 12? Mesa хранится отдельно в папке OptimaX и не меняет настроек Windows. "
+                  "Все замеры этой сессии идут через Mesa — баллы сравниваются только между собой.",
+                  "The OptimaX GPU test uses OpenGL and cannot reach {gpu} on its own: {igpu} would run it, and such "
+                  "a measurement says nothing about games.\n\nDownload Mesa from an OptimaX release (checksum "
+                  "verified) and measure on {gpu} through DirectX 12? Mesa is stored separately in the OptimaX folder "
+                  "and does not change Windows settings. Every measurement of this session goes through Mesa — "
+                  "scores are compared only with each other."),
+    "sm.mesa_ok": ("Завантажити Mesa", "Скачать Mesa", "Download Mesa"),
+    "sm.mesa_dl": ("Завантажую Mesa для тесту на ігровій карті…", "Скачиваю Mesa для теста на игровой карте…",
+                   "Downloading Mesa for the test on the gaming card…"),
+    "sm.mesa_no": ("без Mesa GPU-тест OptimaX не дістане {gpu}. Завантажте Mesa або оберіть «Моя гра (PresentMon)»",
+                   "без Mesa GPU-тест OptimaX не достанет {gpu}. Скачайте Mesa или выберите «Моя игра (PresentMon)»",
+                   "without Mesa the OptimaX GPU test cannot reach {gpu}. Download Mesa or choose “My game "
+                   "(PresentMon)”"),
+    "sm.mesa_fail": ("Mesa не завантажилася ({err}). Оберіть «Моя гра (PresentMon)»",
+                     "Mesa не скачалась ({err}). Выберите «Моя игра (PresentMon)»",
+                     "Mesa did not download ({err}). Choose “My game (PresentMon)”"),
+    "sm.via_mesa": ("[i] Тест іде через Mesa на {gpu} — так само для всіх замірів цієї сесії.",
+                    "[i] Тест идёт через Mesa на {gpu} — так же для всех замеров этой сессии.",
+                    "[i] The test runs through Mesa on {gpu} — the same for every measurement of this session."),
+    "sm.no_dx12": ("{gpu} не підтримує DirectX 12, тож GPU-тест OptimaX її не дістане. Оберіть «Моя гра (PresentMon)»",
+                   "{gpu} не поддерживает DirectX 12, поэтому GPU-тест OptimaX её не достанет. Выберите «Моя игра "
+                   "(PresentMon)»",
+                   "{gpu} does not support DirectX 12, so the OptimaX GPU test cannot reach it. Choose “My game "
+                   "(PresentMon)”"),
 
     # ── картка результату ──
     "sc.share": ("Поділитися результатом", "Поделиться результатом", "Share the result"),
