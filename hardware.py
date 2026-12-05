@@ -260,6 +260,17 @@ DEMO_HW = {
                 disks=[("0", "Samsung SSD 990 PRO 2TB", "NVMe", "NVMe", "Healthy", 2000, 2, 38, ["C"])],
                 pci=[("AMD Radeon RX 7900 XTX", 16, 16, 4, 4, 24576)], topo={"vcache_mask": 0xFFFF},
                 thermal=dict(zone=45, passive=100, perf=100, gpu=None)),
+    # 7.5.1: один кристал з 3D V-Cache (9800X3D) — Game Bar і паркування драйверу AMD не потрібні; правила Ryzen діють
+    "ryzen": dict(cpu="AMD Ryzen 7 9800X3D 8-Core Processor", cores=8, threads=16, mhz=4700, p_cores=8, e_cores=0,
+                  gpus=[("NVIDIA GeForce RTX 5070", 12.0, "2025-10-01"),
+                        ("AMD Radeon(TM) Graphics", 0.5, "2025-06-01")],
+                  ram=[(16, 6000, 6000, 30)] * 2, chassis=[3], disk=("SSD", "NVMe", "Samsung SSD 990 PRO"),
+                  battery=False, lid=False, aoac=False, refresh=(240, 240), vbs=2, os=("Windows 11 Pro", "26100"),
+                  vendor="Micro-Star International Co., Ltd.", wifi=False, ethernet=True,
+                  display_gpu="NVIDIA GeForce RTX 5070",
+                  disks=[("0", "Samsung SSD 990 PRO 2TB", "NVMe", "NVMe", "Healthy", 2000, 1, 36, ["C"])],
+                  pci=[("NVIDIA GeForce RTX 5070", 16, 16, 5, 5, 16384)], topo={},
+                  thermal=dict(zone=44, passive=100, perf=100, gpu=35)),
     "xeon": dict(cpu="Intel(R) Xeon(R) CPU E5-2680 v4 @ 2.40GHz", cores=14, threads=28, mhz=2400, p_cores=14,
                  e_cores=0, gpus=[("NVIDIA GeForce GTX 1660 SUPER", 6.0, "2023-06-01")],
                  ram=[(16, 2400, 2133, 26)] * 1, chassis=[3], disk=("SSD", "SATA", "Kingston A400"), battery=False,
@@ -297,6 +308,9 @@ def _finish(hw: dict) -> dict:
     hw["cpu_vendor"] = "intel" if "intel" in cpu.lower() else "amd" if ("amd" in cpu.lower() or "ryzen" in cpu.lower()) \
         else "other"
     hw["hybrid"] = hw.get("e_cores", 0) > 0
+    # 7.5.1: AMD Ryzen — свої правила живлення: Precision Boost / CPPC піднімають частоту робочих ядер, коли решта
+    # «спить», тож план «Максимальна продуктивність», заборона паркування й мінімум 100% лише забирають запас
+    hw["amd_cpu"] = hw["cpu_vendor"] == "amd"
     hw["x3d"] = "X3D" in cpu
     hw["x3d_dual"] = bool(re.search(r"\b(79[05]0|99[05]0)X3D", cpu))
     hw["xeon"] = "xeon" in cpu.lower()
@@ -827,7 +841,8 @@ def _vram_from_registry(name: str) -> float:
 def analyze(hw: dict) -> dict:
     """Рівень оптимізації, приватності, потенціал прискорення, найслабше місце."""
     prof = hw.get("profile", "M")
-    rec = [t for t in E.TWEAKS if prof in t.p and t.reversible and E.compat(t, hw)[0] in ("ok", "warn")]
+    rec = [t for t in E.TWEAKS if prof in t.p and t.reversible and E.compat(t, hw)[0] in ("ok", "warn")
+           and E.auto_ok(t, hw)]
     applied = [t for t in rec if E.probe(t)]
     priv = [t for t in E.TWEAKS if t.group == "privacy"]
     priv_on = [t for t in priv if E.probe(t)]
@@ -1043,7 +1058,9 @@ def build_check(hw: dict, games=None) -> list:
     except Exception:
         pass
     if E.IS_WIN and E.active_scheme() == E.POWER_SAVER and not hw.get("battery"):
-        add("power", "warn", ("tweak", "ultimate_power"))
+        # 7.5.1: на Ryzen — назад до «Збалансованого» (у налаштуваннях Windows), а не Ultimate
+        fix = ("settings", "ms-settings:powersleep") if hw.get("amd_cpu") else ("tweak", "ultimate_power")
+        add("power", "warn", fix)
     gm = E.reg_get(r"HKCU\Software\Microsoft\GameBar", "AutoGameModeEnabled")
     if gm and gm[1] == 0:
         add("gamemode", "info", ("tweak", "game_mode_on"))
@@ -1054,6 +1071,12 @@ def build_check(hw: dict, games=None) -> list:
         add("vbs", "info", ("tweak", "disable_vbs"))
     if hw.get("x3d_dual"):
         add("x3d", "info")
+    if hw.get("amd_cpu"):  # 7.5.1: зміни живлення, що на Ryzen забирають буст, — якщо їх уже застосовано, відкотити
+        bad = [E.BY_ID[i].title for i in E.RYZEN_HARM if E.JOURNAL.has(i)]
+        if bad:
+            add("ryzen", "warn", ("page", "backup"), list=", ".join(bad))
+        else:
+            add("ryzen", "ok")
     # монітор під'єднано до материнської плати. Майнінгова карта виходів не має: монітор у материнській платі — це
     # правильно, тож замість «перекиньте кабель» пояснюємо, як на ній грати.
     shown = hw.get("display_gpu") or ""

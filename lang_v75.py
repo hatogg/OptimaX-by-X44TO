@@ -343,7 +343,19 @@ STRINGS = {
                  "«Вернуть как было».",
                  "NVIDIA driver profiles are restored in OptimaX itself: Library → game → NVIDIA driver → Restore."),
 
-    # ── «Що нового» 7.5.0 ──
+    # ── «Що нового» 7.5.1 ──
+    "wn.751.ryzen": ("AMD Ryzen: OptimaX сама розпізнає процесор і підбирає зміни під нього — лишає «Збалансований» "
+                     "план і паркування ядер, не забороняє простій. На Ryzen (зокрема 9800X3D) Ultimate Performance "
+                     "і ці зміни забирали буст і робили кадри рваними. Якщо вони вже діють, «Перевірка збірки» "
+                     "підкаже відкотити.",
+                     "AMD Ryzen: OptimaX сама распознаёт процессор и подбирает изменения под него — оставляет "
+                     "«Сбалансированный» план и парковку ядер, не запрещает простой. На Ryzen (в том числе 9800X3D) "
+                     "Ultimate Performance и эти изменения отнимали буст и делали кадры рваными. Если они уже "
+                     "действуют, «Проверка сборки» подскажет откатить.",
+                     "AMD Ryzen: OptimaX now recognises the CPU and tunes for it — it keeps the Balanced plan and core "
+                     "parking and doesn't block idle. On Ryzen (including the 9800X3D) Ultimate Performance and these "
+                     "changes cost boost clock and hurt frame pacing. If they're already applied, Build check will "
+                     "suggest rolling them back."),
     "wn.751.safe": ("Стрес-тести тепер завершуються разом з OptimaX: якщо програму закрили чи вона впала посеред "
                     "тесту, навантаження не триває без контролю температури. Тест відеокарти в «Бенчмарках» сам "
                     "зупиняється при перегріві.",
@@ -380,6 +392,8 @@ STRINGS = {
                       "Smoother in games: process sampling, memory cleanup and saving long overlay sessions run in the "
                       "background. The window fits 1366×768 screens and handhelds, and the ad blocker's DNS is "
                       "restored fully, including IPv6."),
+
+    # ── «Що нового» 7.5.0 ──
     "wn.750.gpu": ("«Розумна оптимізація» більше не міряє вбудовану графіку замість ігрової карти: на ноутбуках з "
                    "двома відеокартами й ПК з майнінговою картою OptimaX сама знаходить ігрову, а якщо треба — "
                    "пропонує Mesa чи «Високу продуктивність» Windows.",

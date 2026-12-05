@@ -1022,7 +1022,7 @@ def build_plan(ans: dict, hw: dict) -> list:
         t = E.BY_ID.get(i)
         if not t or t.group in ("visual",):
             continue
-        if E.compat(t, hw)[0] in ("na", "block"):
+        if E.compat(t, hw)[0] in ("na", "block") or not E.auto_ok(t, hw):  # 7.5.1: правила платформи (Ryzen)
             continue
         plan.append(i)
     return plan

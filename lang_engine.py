@@ -228,6 +228,22 @@ STRINGS = {
                          "драйверами аппаратное планирование GPU часто заканчивается синим экраном.",
                          "Not for mining cards: their picture goes out through another GPU, and with patched drivers "
                          "hardware-accelerated GPU scheduling often ends in a blue screen."),
+    # 7.5.1: AMD Ryzen
+    "block.amd_cpu": ("Заблоковано для AMD Ryzen: замість сну ядра крутяться в циклі й забирають ресурси "
+                      "сусіднього потоку, а Precision Boost втрачає запас частоти. FPS і стабільність кадрів падають.",
+                      "Заблокировано для AMD Ryzen: вместо сна ядра крутятся в цикле и отнимают ресурсы "
+                      "соседнего потока, а Precision Boost теряет запас частоты. FPS и стабильность кадров падают.",
+                      "Blocked on AMD Ryzen: instead of sleeping, cores spin in a loop and take resources from the "
+                      "sibling thread, and Precision Boost loses frequency headroom. FPS and frame pacing drop."),
+    "auto_off.amd_cpu": ("AMD Ryzen: OptimaX не додає це в автоматичні плани. Precision Boost піднімає частоту "
+                         "робочих ядер, коли решта сплять, — з цією зміною буст нижчий, а кадри можуть стати "
+                         "рваними. AMD радить звичайний «Збалансований» план.",
+                         "AMD Ryzen: OptimaX не добавляет это в автоматические планы. Precision Boost поднимает "
+                         "частоту рабочих ядер, когда остальные спят, — с этим изменением буст ниже, а кадры могут "
+                         "стать рваными. AMD советует обычный «Сбалансированный» план.",
+                         "AMD Ryzen: OptimaX keeps this out of automatic plans. Precision Boost raises the clock of "
+                         "busy cores while the rest sleep — with this change boost is lower and frame pacing may "
+                         "suffer. AMD recommends the regular Balanced plan."),
     "warn.laptop": ("Ноутбук: сильніше гріється і швидше сідає батарея.", "Ноутбук: сильнее греется и быстрее садится батарея.",
                     "Laptop: runs hotter and drains the battery faster."),
     "warn.hybrid": ("Для процесорів з P/E-ядрами краще підходить «Ігри на P-ядрах».",
@@ -444,6 +460,22 @@ STRINGS = {
     "bc.x3d.info.d": ("OptimaX не вимикатиме Game Bar і паркування ядер — вони потрібні драйверу AMD.",
                       "OptimaX не будет отключать Game Bar и парковку ядер — они нужны драйверу AMD.",
                       "OptimaX won't turn off Game Bar or core parking — the AMD driver needs them."),
+    "bc.ryzen.ok.t": ("AMD Ryzen: живлення як радить AMD", "AMD Ryzen: питание как советует AMD",
+                      "AMD Ryzen: power set up the way AMD recommends"),
+    "bc.ryzen.ok.d": ("OptimaX не вмикає на Ryzen Ultimate Performance, заборону паркування й простою — "
+                      "Precision Boost дає більше, коли вільні ядра сплять.",
+                      "OptimaX не включает на Ryzen Ultimate Performance, запрет парковки и простоя — "
+                      "Precision Boost даёт больше, когда свободные ядра спят.",
+                      "On Ryzen, OptimaX doesn't turn on Ultimate Performance or block core parking and idle — "
+                      "Precision Boost gives more when spare cores sleep."),
+    "bc.ryzen.warn.t": ("AMD Ryzen: ці зміни забирають буст", "AMD Ryzen: эти изменения отнимают буст",
+                        "AMD Ryzen: these changes cost boost clock"),
+    "bc.ryzen.warn.d": ("Застосовано: {list}. На Ryzen вони тримають усі ядра активними — частота в грі нижча, "
+                        "frametime росте. Відкотіть їх у «Резервних копіях».",
+                        "Применено: {list}. На Ryzen они держат все ядра активными — частота в игре ниже, "
+                        "frametime растёт. Откатите их в «Резервных копиях».",
+                        "Applied: {list}. On Ryzen they keep every core active — in-game clocks drop and frametime "
+                        "rises. Roll them back in Backups."),
     "hint.bios.t": ("Як увімкнути XMP / EXPO", "Как включить XMP / EXPO", "How to turn on XMP / EXPO"),
     "hint.bios.d": ("1. Перезавантажте ПК і натискайте Delete або F2, щоб увійти в BIOS.\n"
                     "2. Знайдіть параметр XMP (Intel), EXPO або DOCP (AMD) — зазвичай на головному екрані або в "

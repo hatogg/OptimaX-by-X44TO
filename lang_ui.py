@@ -566,6 +566,13 @@ STRINGS = {
                         "парковку ядер, поэтому OptimaX их не отключит, а Ultimate Performance заблокирован.",
                         "Games must run on the 3D V-Cache die. The AMD driver uses Game Bar and core parking for that, "
                         "so OptimaX won't turn them off and Ultimate Performance is blocked."),
+    "plat.amd_cpu.t": ("Процесор AMD Ryzen", "Процессор AMD Ryzen", "AMD Ryzen CPU"),
+    "plat.amd_cpu.d": ("OptimaX підбирає зміни під Ryzen: лишає «Збалансований» план живлення й паркування ядер, "
+                       "не забороняє простій — так Precision Boost дає найвищу частоту в іграх.",
+                       "OptimaX подбирает изменения под Ryzen: оставляет «Сбалансированный» план питания и парковку "
+                       "ядер, не запрещает простой — так Precision Boost даёт самую высокую частоту в играх.",
+                       "OptimaX tunes for Ryzen: it keeps the Balanced power plan and core parking and doesn't block "
+                       "idle — that's how Precision Boost reaches the highest in-game clocks."),
     "plat.hybrid.t": ("Процесор з P- і E-ядрами", "Процессор с P- и E-ядрами", "CPU with P- and E-cores"),
     "plat.hybrid.d": ("Увімкніть «Ігри на P-ядрах» у розділі «Залізо і драйвери» — Windows відправлятиме ігри на продуктивні ядра.",
                       "Включите «Игры на P-ядрах» в разделе «Железо и драйверы» — Windows будет отправлять игры на "

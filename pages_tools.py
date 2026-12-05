@@ -586,7 +586,9 @@ class BuildCheck:
 
     def set_hw(self, hw: dict, checks: list):
         clear_layout(self.notes)
-        for key in ("x3d_dual", "hybrid", "xeon", "old", "handheld", "laptop"):
+        for key in ("x3d_dual", "amd_cpu", "hybrid", "xeon", "old", "handheld", "laptop"):
+            if key == "amd_cpu" and hw.get("x3d_dual"):  # у двокристальних X3D своя картка
+                continue
             if hw.get(key) and not (key == "laptop" and hw.get("handheld")):
                 f = QFrame()
                 f.setObjectName("bannerWarn" if key in ("x3d_dual", "old") else "bannerInfo")

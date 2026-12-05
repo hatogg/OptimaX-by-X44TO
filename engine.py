@@ -34,7 +34,7 @@ APP_TITLE = f"{APP_NAME} by {AUTHOR}"
 VERSION = "7.5.1"
 IS_WIN = sys.platform == "win32"
 DRY_RUN = (not IS_WIN) or ("--dry-run" in sys.argv)
-DEMO = os.environ.get("OPTIMAX_DEMO", "gaming")  # демо-залізо поза Windows: gaming/laptop/old/x3d/xeon
+DEMO = os.environ.get("OPTIMAX_DEMO", "gaming")  # демо-залізо поза Windows: gaming/laptop/old/x3d/ryzen/xeon
 
 
 # ───────────────────────── скасування ─────────────────────────
@@ -2780,6 +2780,7 @@ class Tweak:
     needs: str = ""  # ключ заліза, без якого твік недоступний
     warn_on: tuple = ()  # ключі заліза, на яких твік працює, але з попередженням
     block_on: tuple = ()  # ключі заліза, на яких твік шкодить і заблокований
+    auto_off: tuple = ()  # 7.5.1: ключі заліза, на яких твік не йде в автоматичні плани (вручну — з попередженням)
     conflicts: tuple = ()
     win11: bool = False
     win10: bool = False  # лише для Windows 10 (у Windows 11 цих елементів немає)
@@ -2866,18 +2867,23 @@ WIFI_SUB, WIFI_SET = "19cbb8fa-5279-450e-9fac-8a3d5fedd0c1", "12bbebe6-58d6-4636
 NONE_SUB, STANDBY_NET = "fea3413e-7e05-4911-9a71-700331f1c294", "f15576e8-98b7-4186-b944-eafa664402d9"
 X3D = ("x3d_dual",)
 LAP = ("laptop",)
+RYZEN = ("amd_cpu",)
 
 # ── Продуктивність процесора і пам'яті ──
+# 7.5.1: на Ryzen — не в автоматичних планах. AMD радить звичайний «Збалансований»: Precision Boost / CPPC піднімають
+# частоту ядер, що працюють, за рахунок тих, що сплять. Ultimate, заборона паркування й мінімум 100% тримають усі ядра
+# активними — гра отримує нижчий буст і рвані кадри (9800X3D + RTX 5070 у CS2: frametime 1.9 → 5–6 мс)
 tw("ultimate_power", "perf", [F(f_ultimate)], off=[C(f"powercfg -setactive {BALANCED}")], p="FMX",
-   warn_on=LAP, block_on=X3D, min_build=17134)
-# 6.17: не в профілях — на CPU з Turbo / PBO і SMT заборона простою знижує частоту під навантаженням
-tw("processor_idle", "perf", [P("IDLEDISABLE", 1)], impact="medium", warn_on=LAP, block_on=X3D)
+   warn_on=LAP, block_on=X3D, auto_off=RYZEN, min_build=17134)
+# 6.17: не в профілях — на CPU з Turbo / PBO і SMT заборона простою знижує частоту під навантаженням.
+# 7.5.1: на Ryzen заблоковано — простій замість сну крутиться в циклі й забирає ресурси сусіднього потоку SMT
+tw("processor_idle", "perf", [P("IDLEDISABLE", 1)], impact="medium", warn_on=LAP, block_on=X3D + RYZEN)
 tw("core_parking", "perf", [P("CPMINCORES", 100), P("CPMAXCORES", 100)], p="FMX", warn_on=LAP + ("hybrid",),
-   block_on=X3D)
+   block_on=X3D, auto_off=RYZEN)
 tw("power_throttling", "perf", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling",
                                   "PowerThrottlingOff", 1), P("PROCTHROTTLEMAX", 100)], p="FMX", warn_on=LAP)
 tw("turbo_aggressive", "perf", [P("PERFBOOSTMODE", 2)], p="FX", warn_on=LAP, conflicts=("cool_mode", "laptop_ac_max"))
-tw("min_cpu_state", "perf", [P("PROCTHROTTLEMIN", 100)], p="X", impact="medium", warn_on=LAP)
+tw("min_cpu_state", "perf", [P("PROCTHROTTLEMIN", 100)], p="X", impact="medium", warn_on=LAP, auto_off=RYZEN)
 tw("lock_power", "perf", [R(r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings", "ActivePowerScheme",
                             active_scheme, "sz")], p="FMX", block_on=LAP)
 tw("cpu_scheduling", "perf", [R(PRIO, "Win32PrioritySeparation", 38)], p="FMX")
@@ -3262,6 +3268,8 @@ tw("sel_color", "visual", custom=True)
 tw("sel_text_color", "visual", custom=True)
 
 BY_ID = {t.id: t for t in TWEAKS}
+# 7.5.1: зміни, що на AMD Ryzen забирають буст (перевірка збірки радить їх відкотити, якщо вони вже діють)
+RYZEN_HARM = tuple(t.id for t in TWEAKS if set(RYZEN) & set(t.auto_off + t.block_on))
 
 
 def _conflict_map() -> dict:
@@ -3520,10 +3528,19 @@ def compat(t: Tweak, hw: dict):
     for k in t.block_on:
         if hw.get(k):
             return "block", tr(f"block.{k}")
+    for k in t.auto_off:
+        if hw.get(k):
+            return "warn", tr(f"auto_off.{k}")
     for k in t.warn_on:
         if hw.get(k):
             return "warn", tr(f"warn.{k}")
     return "ok", ""
+
+
+def auto_ok(t: Tweak, hw: dict) -> bool:
+    """7.5.1: чи може зміна потрапити в автоматичний план (майстер, режими, «розумна оптимізація») на цьому залізі.
+    Вручну її можна застосувати й так — compat покаже попередження."""
+    return not any((hw or {}).get(k) for k in t.auto_off)
 
 
 def describe_ops(t: Tweak) -> list:

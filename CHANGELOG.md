@@ -2,13 +2,21 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
-## [7.5.1] — 2026-12-07
+## [7.5.1] — 2026-12-05
 
 Повний аудит коду шістьма незалежними перевірками: ядро й журнал, інтерфейс, залізо й сенсори, тести, розгін GPU,
 миші й мережа.
 
 ### Виправлено
 
+- **AMD Ryzen: автоматичні плани більше не забирають буст.** OptimaX розпізнає процесор (AMD чи Intel) і на Ryzen
+  не додає в майстер, режими й «Розумну оптимізацію» Ultimate Performance, заборону паркування ядер і мінімальний
+  стан процесора 100%: Precision Boost / CPPC піднімають частоту робочих ядер, коли решта сплять, а ці зміни тримали
+  всі ядра активними. Звіт користувача: 9800X3D + RTX 5070, Windows 11, CS2 — frametime 1,9 → 5–6 мс. Вручну ці
+  зміни доступні з попередженням; заборона простою на Ryzen заблокована (ядра крутяться в циклі й забирають ресурси
+  сусіднього потоку SMT). Intel — без змін.
+- «Економія енергії» на Ryzen і обмеження частоти в моніторі ведуть до налаштувань живлення Windows
+  («Збалансований»), а не до Ultimate Performance.
 - **Стрес-тести** (CPU, GPU, відеопам'ять, профілі стабільності) тривали після закриття чи падіння OptimaX — уже без
   аварійної зупинки за температурою. Тепер процеси тестів у об'єкті завдання Windows і завершуються разом із
   програмою; PresentMon «Монітора на телефоні» — теж. Тест GPU у «Бенчмарках» зупиняється при перегріві.
@@ -48,6 +56,12 @@
   мастер «мінімальна затримка» не додає параметри «лише вручну»; недокачане оновлення видаляється; оновлення winget з
   обрізаним ID; тест затримки на ПК з понад 64 потоками; шлях гри Epic лише всередині її теки.
 
+### Додано
+
+- «Перевірка збірки»: картка «AMD Ryzen» — якщо зміни, що забирають буст, уже застосовано, називає їх і веде до
+  «Резервних копій». Картка платформи «Процесор AMD Ryzen» у Hardware Center. Демо-залізо `OPTIMAX_DEMO=ryzen`
+  (9800X3D + RTX 5070).
+
 <details>
 <summary>English</summary>
 
@@ -62,6 +76,13 @@ chkdsk, DNS/Winsock reset, TRIM and WinSxS cleanup. Ad blocker DNS is restored p
 Hardware: driverless GPUs, UPS vs laptop, Intel Arc Pro, AMD Tctl offsets, stale GPU LUIDs. Mice: Logitech MK combos,
 ATK model detection. Responsiveness: background process sampling, standby purge and overlay session saving; the window
 fits small screens.
+
+**Fixed (AMD Ryzen):** OptimaX detects the CPU (AMD or Intel) and on Ryzen keeps Ultimate Performance, core parking
+disable and 100% minimum processor state out of automatic plans — Precision Boost / CPPC boosts busy cores while
+the rest sleep (user report: 9800X3D + RTX 5070, Windows 11, CS2 — frametime 1.9 → 5–6 ms). They stay available
+manually with a warning; processor idle disable is blocked on Ryzen; Intel is unchanged. Power saver on Ryzen points to
+Windows power settings (Balanced). **Added:** a Build check card for already-applied boost-costing changes, an AMD
+Ryzen platform card, demo hardware `OPTIMAX_DEMO=ryzen`.
 
 </details>
 
