@@ -199,18 +199,49 @@ def _vulkan_devices() -> list:
     return out
 
 
+def _dump(out: str, res: dict) -> None:
+    with open(out, "w", encoding="utf-8") as f:
+        json.dump(res, f, ensure_ascii=False)
+
+
 def probe_child(argv) -> int:
-    """Точка входу процесу перевірки: OptimaX.exe --gpu-probe --out=<json>."""
+    """Точка входу процесу перевірки: OptimaX.exe --gpu-probe --out=<json>.
+
+    7.5.3 (аудит): файл пишеться після кожного кроку. Раніше — один раз у кінці, і падіння чи зависання у Vulkan
+    (сторонній шар оверлея, старий драйвер — це вже код поза Python) губило й перелік DXGI: «Розумна оптимізація»
+    лишалася без переліку карт і на ноутбуці не переводила тест на дискретну (звіт: Ryzen + RTX 2050)."""
     out = next((a.split("=", 1)[1] for a in argv if a.startswith("--out=")), "")
-    res = {"ts": int(time.time()), "dxgi": [], "vulkan": [], "errors": []}
+    res = {"ts": int(time.time()), "dxgi": [], "vulkan": [], "errors": [], "stage": ""}
     for key, fn in (("dxgi", _dxgi_adapters), ("vulkan", _vulkan_devices)):
+        res["stage"] = key  # процес упав чи завис на цьому кроці — це видно в журналі
+        _dump(out, res)
         try:
             res[key] = fn()
         except Exception as e:
             res["errors"].append(f"{key}: {type(e).__name__}: {e}"[:300])
-    with open(out, "w", encoding="utf-8") as f:
-        json.dump(res, f, ensure_ascii=False)
+    res["stage"] = "done"
+    _dump(out, res)
     return 0
+
+
+def read_probe(out: str, errors: list) -> dict:
+    """Результат процесу перевірки — навіть після його падіння чи тайм-ауту: те, що він устиг записати (DXGI)."""
+    res = {"ts": int(time.time()), "dxgi": [], "vulkan": [], "errors": list(errors)}
+    try:
+        with open(out, encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError) as e:
+        res["errors"].append(f"{type(e).__name__}: {e}"[:300])
+        return res
+    if not isinstance(got, dict):
+        return res
+    for k in ("dxgi", "vulkan"):
+        if isinstance(got.get(k), list):
+            res[k] = got[k]
+    res["errors"] += [str(e) for e in got.get("errors") or []]
+    if got.get("stage") not in (None, "done"):
+        res["errors"].append(f"stopped at {got.get('stage')}")
+    return res
 
 
 # ───────────────────────── перевірка з програми ─────────────────────────
@@ -261,8 +292,9 @@ def probe(force: bool = False) -> dict:
     драйвер міг оновитися чи змінити режим карти (TCC / WDDM)."""
     import features as F
     cached = F.CFG["gpu_probe"]
+    # 7.5.3 (аудит): невдалу перевірку (карт не видно, є помилки) не повторюємо з кешу 6 годин — пробуємо знову
     if (not force and isinstance(cached, dict) and time.time() - cached.get("ts", 0) < 6 * 3600
-            and cached.get("ts", 0) >= boot_time()):
+            and cached.get("ts", 0) >= boot_time() and (cached.get("dxgi") or not cached.get("errors"))):
         return cached
     if not E.IS_WIN:
         res = dict(DEMO_PROBE.get(E.DEMO) or {"dxgi": [], "vulkan": []}, ts=int(time.time()), errors=[])
@@ -270,18 +302,19 @@ def probe(force: bool = False) -> dict:
         import gpubench as GB
         out = os.path.join(tempfile.gettempdir(), f"optimax-gpuprobe-{os.getpid()}-{int(time.time() * 1000)}.json")
         here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        res = {"ts": int(time.time()), "dxgi": [], "vulkan": [], "errors": []}
+        errors = []
         try:
             p = subprocess.run(GB.self_command() + ["--gpu-probe", f"--out={out}"], cwd=here, timeout=PROBE_TIMEOUT,
                                creationflags=E.CREATE_NO_WINDOW)
-            with open(out, encoding="utf-8") as f:
-                res = json.load(f)
             if p.returncode:
-                res.setdefault("errors", []).append(f"exit {p.returncode}")
+                errors.append(f"exit {p.returncode}")
         except subprocess.TimeoutExpired:
-            res["errors"].append("timeout")
-        except (OSError, ValueError) as e:  # процес перевірки впав — найчастіше драйвер; це теж відповідь
-            res["errors"].append(f"{type(e).__name__}: {e}"[:300])
+            errors.append("timeout")
+        except OSError as e:  # процес перевірки не запустився
+            errors.append(f"{type(e).__name__}: {e}"[:300])
+        try:
+            # процес перевірки впав чи завис (найчастіше драйвер) — беремо те, що він устиг записати
+            res = read_probe(out, errors)
         finally:
             try:
                 os.remove(out)

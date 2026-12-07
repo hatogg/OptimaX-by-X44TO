@@ -336,3 +336,37 @@ def test_auto_pref_only_once_and_only_when_needed():
         assert GS.auto_pref(lap) == ""  # режим перегляду нічого не змінює
     finally:
         E.IS_WIN, E.DRY_RUN, GS.exe_path, GS.winpref, E.JOURNAL.has = old
+
+
+def test_gpu_probe_keeps_dxgi_when_vulkan_crashes(tmp_path=None):
+    """Аудит 7.5.3: процес перевірки відеокарт падав у Vulkan (код поза Python) — і губився перелік DXGI, а з ним
+    вибір карти для GPU-тесту на ноутбуці. Тепер DXGI записано до Vulkan, і програма бере те, що процес устиг."""
+    import subprocess
+    import sys
+    import tempfile
+    import gpuinfo as GI
+    out = os.path.join(tempfile.mkdtemp(), "probe.json")
+    code = ("import os, optimax_path, gpuinfo as GI\n"
+            "GI._dxgi_adapters = lambda: [dict(name='NVIDIA GeForce RTX 2050', ven=0x10DE)]\n"
+            "GI._vulkan_devices = lambda: os._exit(3)\n"  # падіння в драйвері / шарі: процес просто зникає
+            f"GI.probe_child(['--out={out}'])\n")
+    p = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    assert p.returncode == 3
+    res = GI.read_probe(out, ["exit 3"])
+    assert [a["name"] for a in res["dxgi"]] == ["NVIDIA GeForce RTX 2050"]
+    assert "exit 3" in res["errors"] and "stopped at vulkan" in res["errors"]
+    assert GI.read_probe(out + ".missing", ["timeout"])["dxgi"] == []  # процес не встиг нічого — чесна помилка
+
+
+def test_failed_gpu_probe_is_not_served_from_cache():
+    import time
+    import features as F
+    import gpuinfo as GI
+    old = F.CFG["gpu_probe"]
+    try:
+        F.CFG["gpu_probe"] = {"ts": int(time.time()), "dxgi": [], "vulkan": [], "errors": ["timeout"]}
+        assert GI.probe()["errors"] == []  # поза Windows — демо-перелік, тобто справді перевірили знову
+        F.CFG["gpu_probe"] = {"ts": int(time.time()), "dxgi": [{"name": "x"}], "vulkan": [], "errors": []}
+        assert GI.probe()["dxgi"] == [{"name": "x"}]  # вдалу — з кешу
+    finally:
+        F.CFG["gpu_probe"] = old
