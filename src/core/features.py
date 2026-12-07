@@ -258,6 +258,16 @@ CFG = Config()
 # ───────────────────────── режим гри ─────────────────────────
 HEAVY_KEYS = ("services", "kill", "purge")  # важкі дії режиму гри — після завантаження гри, якщо він увімкнувся сам
 DEFER_S = 60
+# 7.5.3: слабкий процесор — 4 логічні потоки й менше (i5-3570K тощо). Тут гра й так забирає весь ЦП, тож будь-яка
+# фонова робота OptimaX посеред гри помітна у фреймтаймі: бенчмарк CS2 давав фриз із OptimaX і жодного без неї
+WEAK_CPU_THREADS = 4
+
+
+def weak_cpu(threads: int = None) -> bool:
+    if threads is None and not E.IS_WIN:
+        return E.DEMO == "old"  # поза Windows — демо-залізо «старий ПК» (Celeron, 2 потоки)
+    n = threads if threads is not None else (os.cpu_count() or 0)
+    return 0 < n <= WEAK_CPU_THREADS
 PURGE_FREE_MB = 1024  # очищати standby, лише коли вільної пам'яті менше
 BOOST_SERVICES = ["WSearch", "SysMain", "DiagTrack", "WerSvc", "BITS", "DoSvc", "wuauserv", "Spooler", "MapsBroker"]
 BOOST_KILL = ["OneDrive.exe", "MicrosoftEdgeUpdate.exe", "Widgets.exe", "WidgetService.exe",
@@ -361,7 +371,12 @@ class GameBooster:
                 if rc == 0:  # 7.5.1: не «схему ввімкнено», якщо powercfg відмовив
                     log(tr("g.plan"))
         heavy = {k: bool(opt.get(k)) for k in HEAVY_KEYS}
-        if auto and any(heavy.values()):
+        if auto and any(heavy.values()) and weak_cpu():
+            # 7.5.3: на слабкому ЦП відкладені дії спрацьовували вже посеред гри (зупинка служб, taskkill, очищення
+            # кешу пам'яті) і давали фриз; а одразу під час запуску — уповільнюють завантаження гри (7.3). Тож
+            # у автоматичному режимі гри їх немає зовсім; вручну увімкнений режим гри робить їх, як і раніше
+            log(tr("g.weak_skip"))
+        elif auto and any(heavy.values()):
             # 7.3: гра щойно запустилась і вантажиться — зупинка 9 служб, taskkill і очищення standby в цю мить
             # забирали диск і процесор у самої гри (CS2 запускалась помітно довше). Тепер — коли вона завантажилась
             state["deferred"] = dict(heavy, at=int(time.time()) + DEFER_S)

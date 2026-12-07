@@ -478,6 +478,10 @@ class Main(QWidget):
             return
         if not LB.fps_due(fg, self.tracker.started_at(fg), self._fps_try.get(fg, 0)):
             return
+        # 7.5.3: слабкий ЦП — PresentMon посеред гри сам забирає процесор; один замір (для «Розумного ліміту»
+        # кадрів) — так, повторні кожні 15 хв — ні
+        if F.weak_cpu() and LB.fps_history([fg]):
+            return
         self._fps_try[fg] = time.time()
 
         def job(log, p):
@@ -489,7 +493,9 @@ class Main(QWidget):
     def _pm_sessions(self, res: dict):
         """Фонові процеси під час гри (procmon): запис від запуску гри до її закриття, потім — підсумок."""
         import procmon as PM
-        if F.CFG["pm_auto"]:
+        # 7.5.3: слабкий ЦП — запис фону сам був фоном: кожні 2 с OpenProcess для всіх процесів і лічильники
+        # «GPU Engine» (їх опитування в Windows смикає кадри). Під час гри на ≤4 потоках не пишемо
+        if F.CFG["pm_auto"] and not F.weak_cpu():
             for exe in res.get("started") or []:
                 if exe not in self.pm_rec:
                     self.pm_rec[exe] = PM.Recorder(exe)

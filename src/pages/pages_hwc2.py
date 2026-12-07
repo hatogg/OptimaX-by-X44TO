@@ -50,6 +50,8 @@ def build_procs(page, v):
     r.addWidget(page.pm_rec_btn)
     cv.addLayout(r)
     cv.addWidget(page._note(tr("pm.note")))
+    if F.weak_cpu():  # 7.5.3: автоматичний запис під час ігор на слабкому ЦП не працює — кажемо, чому
+        cv.addWidget(page._note(tr("pm.weak")))
     prog, view = page.test_area(cv, ("procs",))
     page.pm_box = page.make_box(prog, view, page.pm_rec_btn)
     page.pm_view = view

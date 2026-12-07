@@ -144,6 +144,12 @@ STRINGS = {
     "g.deferred": ("  · служби, фонові програми й кеш пам'яті — через {s} с, коли гра завантажиться",
                    "  · службы, фоновые программы и кэш памяти — через {s} с, когда игра загрузится",
                    "  · services, background apps and memory cache — in {s} s, once the game has loaded"),
+    "g.weak_skip": ("  · служби, фонові програми й кеш пам'яті не чіпаємо: процесор на 4 потоки, посеред гри "
+                    "це дає фриз",
+                    "  · службы, фоновые программы и кэш памяти не трогаем: процессор на 4 потока, посреди игры это "
+                    "даёт фриз",
+                    "  · services, background apps and memory cache left alone: a 4-thread CPU stutters if they're "
+                    "touched mid-game"),
     "g.purge_skip": ("  · кеш пам'яті не чіпаємо: вільно {mb} МБ — Windows і так віддасть його грі",
                      "  · кэш памяти не трогаем: свободно {mb} МБ — Windows и так отдаст его игре",
                      "  · memory cache left alone: {mb} MB free — Windows hands it to the game anyway"),

@@ -490,6 +490,43 @@ def restore(rec: dict, log) -> None:
         s.close()
 
 
+# ───────────────────────── розумний ліміт кадрів ─────────────────────────
+# 7.5.3: коли гра впирається в процесор, кадри скачуть від максимуму до 1% low (CS2 на i5-3570K: 190 → 85). Ліміт
+# трохи вище 1% low лишає процесору запас — рівніший фреймтайм ціною кількох кадрів середнього FPS. Число — із заміру
+# саме цієї гри; результат перевіряє тест FPS до/після, а не обіцянка
+SMART_HEADROOM = 1.15  # ліміт = 1% low + 15%
+SMART_BELOW_AVG = 0.95  # і нижче середнього FPS — інакше ліміт не діє
+SMART_MIN = 30
+SMART_RUNS = 3  # медіана останніх замірів: один невдалий не задає ліміт
+
+
+def smart_cap(low1, avg) -> int:
+    """-> ліміт FPS або 0, якщо даних замало."""
+    try:
+        low1, avg = float(low1 or 0), float(avg or 0)
+    except (TypeError, ValueError):
+        return 0
+    if low1 <= 0 or avg <= 0 or low1 > avg:
+        return 0
+    cap = int(round(low1 * SMART_HEADROOM / 5) * 5)
+    cap = min(cap, int(avg * SMART_BELOW_AVG))
+    return cap if SMART_MIN <= cap <= FPS_MAX else 0
+
+
+def smart_from_history(rows) -> dict:
+    """rows — історія FPS гри (library.fps_history). -> {cap, low1, avg, runs} або {}."""
+    good = [r for r in rows or [] if isinstance(r, dict) and r.get("low1") and r.get("avg")][-SMART_RUNS:]
+    if not good:
+        return {}
+
+    def med(key):
+        vals = sorted(float(r[key]) for r in good)
+        return vals[len(vals) // 2]
+    low1, avg = med("low1"), med("avg")
+    cap = smart_cap(low1, avg)
+    return dict(cap=cap, low1=round(low1), avg=round(avg), runs=len(good)) if cap else {}
+
+
 # ───────────────────────── тексти ─────────────────────────
 def label(key: str, value) -> str:
     if key == "fps":

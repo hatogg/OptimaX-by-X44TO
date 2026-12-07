@@ -426,3 +426,68 @@ def test_missing_own_exe_is_named_in_the_error():
         else:
             sys.frozen = old[0]
         sys.executable = old[1]
+
+
+# ───────── 7.5.3: слабкий процесор (≤4 потоки) — OptimaX не смикає кадри у грі ─────────
+WEAK = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+import engine as E
+E.IS_WIN = False
+import features as F
+F.CFG["booster"] = dict(F.CFG["booster"], services=True, kill=True, purge=True, timer=True, dnd=False, power=True)
+F.service_running = lambda s: s in ("SysMain", "WSearch")
+cmds = []
+E.run = lambda cmd, *a, **k: (cmds.append(cmd), (0, ""))[1]
+logs = []
+F.BOOSTER.start(logs.append, game=None, auto=True)
+R = {"weak": F.weak_cpu(), "stops": [c for c in cmds if "net stop" in str(c)],
+     "deferred": "deferred" in F.CFG["booster_state"], "said": any(E.tr("g.weak_skip") in x for x in logs)}
+F.BOOSTER.stop(logs.append)
+cmds.clear()
+F.BOOSTER.start(logs.append)  # вручну — як і раніше
+R["manual"] = [c for c in cmds if "net stop" in str(c)]
+F.BOOSTER.stop(logs.append)
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_weak_cpu_threshold():
+    import features as F
+    assert F.weak_cpu(4) and F.weak_cpu(2) and not F.weak_cpu(6) and not F.weak_cpu(0)
+
+
+def test_weak_cpu_auto_game_mode_never_touches_services_mid_game():
+    import json
+    import subprocess
+    from _util import env_for, tail
+    p = subprocess.run([sys.executable, "-c", WEAK], cwd=ROOT, env=env_for("old"), capture_output=True, timeout=60)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, tail(out)
+    r = json.loads(line[7:])
+    assert r["weak"] and not r["stops"] and not r["deferred"] and r["said"]
+    assert len(r["manual"]) == 2, "вручну увімкнений режим гри зупиняє служби, як і раніше"
+
+
+def test_smart_fps_cap():
+    import nvdrs as NV
+    assert NV.smart_cap(85, 119) == 100  # CS2 на i5-3570K
+    assert NV.smart_cap(100, 100) == 95, "ліміт нижче середнього — інакше він не діє"
+    assert NV.smart_cap(0, 120) == 0 and NV.smart_cap(90, 0) == 0 and NV.smart_cap(130, 120) == 0
+    assert NV.smart_cap(20, 25) == 0, "менше 30 FPS — не ліміт"
+    assert NV.smart_cap("x", None) == 0
+    assert NV.valid_value("fps", NV.smart_cap(141, 212))
+    rows = [dict(avg=119, low1=85), dict(avg=60, low1=10), dict(avg=121, low1=86), dict(avg=118, low1=84),
+            dict(avg=0, low1=0)]
+    sm = NV.smart_from_history(rows)
+    assert sm == dict(cap=95, low1=84, avg=118, runs=3), sm  # невдалий замір (10) медіана відкидає
+    assert NV.smart_from_history([]) == {} and NV.smart_from_history(None) == {}
+
+
+def test_weak_cpu_background_guards_in_source():
+    from _util import src_path
+    with open(src_path("optimizer.py"), encoding="utf-8") as f:
+        s = f.read()
+    assert 'F.CFG["pm_auto"] and not F.weak_cpu()' in s
+    assert "F.weak_cpu() and LB.fps_history([fg])" in s

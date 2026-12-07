@@ -29,6 +29,7 @@ class NvProfileDialog(QDialog):
         super().__init__(parent)
         self.exe = exe
         self.path = g.get("main") if isinstance(g.get("main"), str) else ""
+        self.g = g
         self.action = None
         self.wanted = {}
         self.setWindowTitle(tr("nvp.title", game=g.get("name", "")))
@@ -61,8 +62,13 @@ class NvProfileDialog(QDialog):
             col.addLayout(h)
             self.segs[key] = (cb, [None] + [x for x, _t in opts])
             v.addWidget(box)
+        # 7.5.3: «Розумний ліміт» — ліміт кадрів із заміру цієї гри (1% low + 15%) і максимальна продуктивність
+        self.smart_l = label("", "desc", wrap=True)
+        self.smart_l.setVisible(False)
+        v.addWidget(self.smart_l)
         v.addSpacing(6)
         h = hbox(spacing=8)
+        h.addWidget(button(tr("nvp.smart"), "ghost", self._smart))
         self.btn_restore = button(tr("nvp.restore"), "ghost", self._restore)
         self.btn_restore.setVisible(E.JOURNAL.has(NV.tweak_id(exe)))
         h.addWidget(self.btn_restore)
@@ -100,6 +106,22 @@ class NvProfileDialog(QDialog):
             if val is not None:
                 out[key] = val
         return out
+
+    def _smart(self):
+        import library as LB
+        sm = NV.smart_from_history(LB.fps_history(self.g.get("exes") or [self.exe.lower()]))
+        self.smart_l.setVisible(True)
+        if not sm:
+            self.smart_l.setText(tr("nvp.smart_none"))
+            return
+        cb, values = self.segs["fps"]
+        if sm["cap"] not in values:
+            cb.addItem(NV.label("fps", sm["cap"]))
+            values.append(sm["cap"])
+        cb.setCurrentIndex(values.index(sm["cap"]))
+        pcb, pvalues = self.segs["power"]
+        pcb.setCurrentIndex(pvalues.index(NV.SETTINGS["power"][1]["max"]))
+        self.smart_l.setText(tr("nvp.smart_set", cap=sm["cap"], low=sm["low1"], avg=sm["avg"], n=sm["runs"]))
 
     def _apply(self):
         self.wanted = self.selected()

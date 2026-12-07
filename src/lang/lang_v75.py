@@ -280,6 +280,25 @@ STRINGS = {
     "nvp.cur": ("Зараз: {v}", "Сейчас: {v}", "Now: {v}"),
     "nvp.cur_none": ("Зараз: заводське значення драйвера", "Сейчас: заводское значение драйвера",
                      "Now: driver default"),
+    "nvp.smart": ("Розумний ліміт", "Умный лимит", "Smart limit"),
+    "nvp.smart_none": ("Ще немає заміру FPS цієї гри. Пограйте 3–4 хвилини — бібліотека заміряє FPS сама (потрібен "
+                       "PresentMon і ввімкнений запис FPS для гри), — і натисніть «Розумний ліміт» ще раз.",
+                       "Ещё нет замера FPS этой игры. Поиграйте 3–4 минуты — библиотека замерит FPS сама (нужен "
+                       "PresentMon и включённая запись FPS для игры), — и нажмите «Умный лимит» ещё раз.",
+                       "No FPS measurement for this game yet. Play for 3–4 minutes — the library measures FPS by "
+                       "itself (needs PresentMon and FPS recording on for the game) — then press Smart limit again."),
+    "nvp.smart_set": ("Вибрано ліміт {cap} FPS і максимальну продуктивність. У замірах (останніх: {n}) середній "
+                      "FPS {avg}, 1% low {low}: кадри скачуть, бо гра впирається в процесор. Ліміт трохи вище 1% low "
+                      "лишає процесору запас — фреймтайм рівніший, середній FPS трохи нижчий. Натисніть «Застосувати», "
+                      "потім тест FPS до/після; не стало краще — «Повернути як було».",
+                      "Выбран лимит {cap} FPS и максимальная производительность. В замерах (последних: {n}) средний "
+                      "FPS {avg}, 1% low {low}: кадры скачут, потому что игра упирается в процессор. Лимит чуть выше "
+                      "1% low оставляет процессору запас — фреймтайм ровнее, средний FPS чуть ниже. Нажмите "
+                      "«Применить», затем тест FPS до/после; не стало лучше — «Вернуть как было».",
+                      "Selected a {cap} FPS limit and maximum performance. Your measurements (last {n}): average "
+                      "{avg} FPS, 1% low {low} — frames jump because the game is CPU-bound. A limit just above the "
+                      "1% low leaves the CPU headroom: smoother frametime, slightly lower average FPS. Press Apply, "
+                      "then run an FPS test before/after; if it's not better — Restore."),
     "nvp.apply": ("Застосувати", "Применить", "Apply"),
     "nvp.restore": ("Повернути як було", "Вернуть как было", "Restore"),
     "nvp.nothing": ("Нічого не вибрано — змінювати нічого.", "Ничего не выбрано — менять нечего.",
