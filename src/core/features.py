@@ -81,6 +81,7 @@ DEFAULTS = {
     "hwc_reports": [],  # Hardware Center: збережені звіти {path, ts, status, title}
     "pm_sessions": [],  # фонові процеси під час ігор (procmon.analyze), останні 20
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки
+    "warmup_maps": [],  # 7.5.3: карти CS2 для «Прогріву гри» (HDD)
     "inspect": None,  # перевірка ПК перед покупкою: {ts, claimed, steps: {id: status}}
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,
                 "white": [], "black": [], "auto": True},  # FPS-оверлей (overlay.py)

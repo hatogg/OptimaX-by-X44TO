@@ -165,6 +165,8 @@ class LibraryPage(QWidget):
         bh.addWidget(self.btn_mining)
         self.btn_nvdrs = button(tr("nvp.btn"), "ghost", self.open_nvdrs)  # 7.5: профіль драйвера NVIDIA
         bh.addWidget(self.btn_nvdrs)
+        self.btn_warm = button(tr("wu.btn"), "ghost", self.open_warmup)  # 7.5.3: прогрів карт для HDD
+        bh.addWidget(self.btn_warm)
         bh.addStretch()
         dv.addLayout(bh)
         self.det_mining = label("", "desc", wrap=True)
@@ -300,6 +302,8 @@ class LibraryPage(QWidget):
             self.det_fps.setText(tr("lib.fps_none") if FT.find_presentmon() else tr("lib.fps_need_pm"))
         import pages_nvdrs as PNV
         self.btn_nvdrs.setVisible(bool((self.main.hw or {}).get("nvidia")) and bool(PNV.game_exe(g)))
+        import warmup as WU
+        self.btn_warm.setVisible(bool(WU.cs2_root(str(g.get("dir") or ""))))
         mining = self.main.hw and self.main.hw.get("mining_gpu")
         self.btn_mining.setVisible(bool(mining))
         self.det_mining.setVisible(bool(mining))
@@ -362,6 +366,30 @@ class LibraryPage(QWidget):
             t = NV.change_tweak(exe, dlg.wanted, path=dlg.path)
             job = lambda log, p: E.apply_tweaks([t], log, header=False)  # noqa: E731
         self.main.run_quick(tr("nvp.title", game=g["name"]), job, busy=self.btn_nvdrs)
+
+    def open_warmup(self):
+        """7.5.3: «Прогрів гри» — файли вибраних карт у кеш Windows, щоб гра на HDD не дочитувала їх посеред раунду;
+        за бажанням — і заборона HDD засинати (через журнал, відкат як у будь-якої зміни)."""
+        import hardware as H
+        import pages_warmup as PW
+        import warmup as WU
+        g = self.sel
+        root = WU.cs2_root(str((g or {}).get("dir") or ""))
+        if not root:
+            return
+        dlg = PW.WarmupDialog(self, g, root, self.main.hw or {}, H.memory_lists())
+        self.main.warmup_dialog = dlg  # для перевірки інтерфейсу
+        if dlg.exec() != dlg.DialogCode.Accepted:
+            return
+        chosen, no_sleep = dlg.chosen, dlg.no_sleep
+
+        def job(log, p):
+            if no_sleep:
+                E.apply_tweaks([E.BY_ID[PW.NO_SLEEP_ID]], log, header=False)
+            return WU.warm(root, chosen, log, p) if chosen else {"mb": 0}
+        self.main.run_quick(tr("wu.title", game=g["name"]), job, busy=self.btn_warm,
+                            on_done=lambda r: self.main.toast(tr("wu.toast", mb=r.get("mb", 0)), "ok")
+                            if isinstance(r, dict) and "error" not in r else None)
 
     def open_folder(self):
         if self.sel and E.IS_WIN and not E.DRY_RUN:

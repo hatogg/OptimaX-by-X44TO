@@ -272,6 +272,13 @@ TEXTS = {
         "Эффективнее использует канал; ECN отключён для совместимости с большинством роутеров.",
         "Compound TCP",
         "Uses bandwidth more efficiently; ECN is off for compatibility with most routers."),
+    "hdd_no_sleep": (
+        "Не зупиняти жорсткий диск (HDD)",
+        "Windows зупиняє HDD після простою, а гра, що посеред раунду дочитує файли, чекає 1–3 с, поки він розкрутиться.",
+        "Не останавливать жёсткий диск (HDD)",
+        "Windows останавливает HDD после простоя, а игра, дочитывающая файлы посреди раунда, ждёт 1–3 с, пока он раскрутится.",
+        "Keep hard drives (HDD) spinning",
+        "Windows spins an idle HDD down, and a game loading files mid-round waits 1–3 s for it to spin back up."),
     "nic_power": (
         "Вимкнути енергозбереження мережевих адаптерів",
         "Energy Efficient Ethernet, Green Ethernet, економія Wi-Fi і вимкнення адаптера системою — менше пінгу й обривів.",

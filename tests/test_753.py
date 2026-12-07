@@ -491,3 +491,48 @@ def test_weak_cpu_background_guards_in_source():
         s = f.read()
     assert 'F.CFG["pm_auto"] and not F.weak_cpu()' in s
     assert "F.weak_cpu() and LB.fps_history([fg])" in s
+
+
+# ───────── 7.5.3: «Прогрів гри» для HDD ─────────
+def _fake_cs2(tmp):
+    root = os.path.join(tmp, "Counter-Strike Global Offensive", "game", "csgo")
+    os.makedirs(os.path.join(root, "maps"))
+    for name, size in (("de_mirage.vpk", 3), ("de_mirage_vanity.vpk", 1), ("de_dust2.vpk", 2), ("readme.txt", 1)):
+        with open(os.path.join(root, "maps", name), "wb") as f:
+            f.write(b"x" * size * 2**20)
+    with open(os.path.join(root, "pak01_dir.vpk"), "wb") as f:
+        f.write(b"y" * 2**20)
+    os.symlink(os.path.join(root, "pak01_dir.vpk"), os.path.join(root, "maps", "de_evil.vpk"))
+    return os.path.dirname(os.path.dirname(root)), root
+
+
+def test_warmup_reads_only_map_files_inside_the_game(tmp_path, monkeypatch):
+    import engine as E
+    import hardware as H
+    import warmup as WU
+    monkeypatch.setattr(E, "IS_WIN", True)
+    game, root = _fake_cs2(str(tmp_path))
+    assert WU.cs2_root(game) == root and WU.cs2_root(str(tmp_path)) == ""
+    ms = {m["name"]: m for m in WU.maps(root)}
+    assert set(ms) == {"de_mirage", "de_dust2"}, "підфайл — частина карти; не .vpk і посилання — не карти"
+    assert ms["de_mirage"]["mb"] == 4 and len(ms["de_mirage"]["files"]) == 2
+    monkeypatch.setattr(H, "memory_lists", lambda: dict(free_mb=2048 + 5, standby_mb=0, total_mb=16384))
+    logs = []
+    r = WU.warm(root, ["de_mirage", "de_dust2", "nope"], logs.append)
+    assert r["maps"] == ["de_mirage"] and r["skipped"] == ["de_dust2"], r  # бюджет 5 МБ
+    assert r["mb"] == 5, "карта (4 МБ) і покажчик pak01_dir (1 МБ)"
+
+
+def test_warmup_budget_and_hdd():
+    import warmup as WU
+    assert WU.budget_mb(dict(free_mb=4000, standby_mb=6000, total_mb=16384)) == 7952  # 10000 − 2048 запасу
+    assert WU.budget_mb(dict(free_mb=9000, standby_mb=0, total_mb=8192)) == 4096
+    assert WU.budget_mb(dict(free_mb=1000, standby_mb=500, total_mb=8192)) == 0
+    hw = dict(disks=[dict(media="SSD", letters=["C"]), dict(media="HDD", letters=["D", "E"])])
+    assert WU.on_hdd("D:\\Steam\\cs2", hw) and not WU.on_hdd("C:\\Games", hw) and not WU.on_hdd("", hw)
+
+
+def test_hdd_no_sleep_is_a_journaled_power_tweak():
+    import engine as E
+    t = E.BY_ID["hdd_no_sleep"]
+    assert t.ops == [("pw", "SUB_DISK", "DISKIDLE", 0, "ac")] and not t.p

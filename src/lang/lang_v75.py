@@ -299,6 +299,51 @@ STRINGS = {
                       "{avg} FPS, 1% low {low} — frames jump because the game is CPU-bound. A limit just above the "
                       "1% low leaves the CPU headroom: smoother frametime, slightly lower average FPS. Press Apply, "
                       "then run an FPS test before/after; if it's not better — Restore."),
+    # ── прогрів гри для HDD (warmup.py, 7.5.3) ──
+    "wu.btn": ("Прогрів (HDD)", "Прогрев (HDD)", "Warm-up (HDD)"),
+    "wu.title": ("Прогрів гри · {game}", "Прогрев игры · {game}", "Game warm-up · {game}"),
+    "wu.sub": ("Перед матчем OptimaX читає файли вибраних карт — Windows тримає їх у кеші пам'яті, і гра бере їх "
+               "з ОЗП, а не дочитує з жорсткого диска посеред раунду. Нічого в системі не змінюється; кеш Windows сама "
+               "віддає іншим програмам, коли пам'ять потрібна. Прогрівайте перед грою — після перезавантаження кеш "
+               "порожній.",
+               "Перед матчем OptimaX читает файлы выбранных карт — Windows держит их в кэше памяти, и игра берёт их "
+               "из ОЗУ, а не дочитывает с жёсткого диска посреди раунда. Ничего в системе не меняется; кэш Windows "
+               "сама отдаёт другим программам, когда память нужна. Прогревайте перед игрой — после перезагрузки кэш "
+               "пуст.",
+               "Before a match OptimaX reads the selected maps' files — Windows keeps them in its memory cache, so the "
+               "game loads them from RAM instead of the hard drive mid-round. Nothing in the system changes; Windows "
+               "gives the cache to other apps when memory is needed. Warm up before playing — the cache is empty "
+               "after a restart."),
+    "wu.hdd": ("Гра на жорсткому диску (HDD) — прогрів має сенс.", "Игра на жёстком диске (HDD) — прогрев имеет смысл.",
+               "The game is on a hard drive (HDD) — warm-up makes sense."),
+    "wu.ssd": ("Гра не на HDD (або тип диска не визначено) — з SSD гра й так читає швидко, ефект буде малий.",
+               "Игра не на HDD (или тип диска не определён) — с SSD игра и так читает быстро, эффект будет мал.",
+               "The game isn't on an HDD (or the drive type is unknown) — an SSD is fast already, so the effect is "
+               "small."),
+    "wu.budget": ("Можна прогріти до {mb} МБ (вільна пам'ять і кеш мінус 2 ГБ запасу, не більше половини ОЗП). Що не "
+                  "влізе — пропускається.",
+                  "Можно прогреть до {mb} МБ (свободная память и кэш минус 2 ГБ запаса, не больше половины ОЗУ). Что "
+                  "не влезет — пропускается.",
+                  "Up to {mb} MB can be warmed up (free memory and cache minus 2 GB headroom, at most half the RAM). "
+                  "Whatever doesn't fit is skipped."),
+    "wu.map": ("{name} · {mb} МБ", "{name} · {mb} МБ", "{name} · {mb} MB"),
+    "wu.no_maps": ("Карт у папці гри не знайдено.", "Карт в папке игры не найдено.",
+                   "No maps found in the game folder."),
+    "wu.no_sleep": ("Також заборонити HDD засинати (розкрутка — фриз на 1–3 с). Через журнал, відкат одним кліком.",
+                    "Также запретить HDD засыпать (раскрутка — фриз на 1–3 с). Через журнал, откат одним кликом.",
+                    "Also keep the HDD from spinning down (spin-up means a 1–3 s freeze). Journaled, one-click undo."),
+    "wu.no_sleep_on": ("HDD вже не засинає (зміна OptimaX у журналі).",
+                       "HDD уже не засыпает (изменение OptimaX в журнале).",
+                       "The HDD already stays awake (an OptimaX change in the journal)."),
+    "wu.go": ("Прогріти", "Прогреть", "Warm up"),
+    "wu.nothing": ("Нічого не вибрано.", "Ничего не выбрано.", "Nothing selected."),
+    "wu.skip_mem": ("  · не влізли в пам'ять ({mb} МБ): {maps}", "  · не влезли в память ({mb} МБ): {maps}",
+                    "  · didn't fit in memory ({mb} MB): {maps}"),
+    "wu.read_err": ("  · {f}: не прочитано ({err})", "  · {f}: не прочитано ({err})", "  · {f}: not read ({err})"),
+    "wu.done": ("  · прогріто {mb} МБ, карт: {n}, за {s} с", "  · прогрето {mb} МБ, карт: {n}, за {s} с",
+                "  · warmed up {mb} MB, maps: {n}, in {s} s"),
+    "wu.toast": ("Прогріто {mb} МБ — можна грати", "Прогрето {mb} МБ — можно играть",
+                 "Warmed up {mb} MB — ready to play"),
     "nvp.apply": ("Застосувати", "Применить", "Apply"),
     "nvp.restore": ("Повернути як було", "Вернуть как было", "Restore"),
     "nvp.nothing": ("Нічого не вибрано — змінювати нічого.", "Ничего не выбрано — менять нечего.",

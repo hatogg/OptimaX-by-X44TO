@@ -3000,6 +3000,9 @@ tw("keyboard_fast", "gaming", [R(KBD, "KeyboardDelay", "0", "sz"), R(KBD, "Keybo
 tw("hybrid_cores", "hw", [P("SCHEDPOLICY", 2), P("SHORTSCHEDPOLICY", 2), P("CPMINCORES1", 100)], p="FMT",
    needs="hybrid")
 tw("msi_gpu", "hw", [D(dyn_msi_gpu)], p="F", reboot=True, impact="medium")
+# 7.5.3: HDD, що заснув, розкручується 1–3 с — гра, яка дочитує файли посеред раунду, стоїть. Лише вручну
+# (і з «Прогріву гри»): на SSD параметр нічого не дає
+tw("hdd_no_sleep", "hw", [P("DISKIDLE", 0, "SUB_DISK")])
 tw("nvidia_telemetry", "hw", [S("NvTelemetryContainer"), D(dyn_nvidia_tasks),
                               R(r"HKLM\SOFTWARE\NVIDIA Corporation\NvControlPanel2\Client", "OptInOrOutPreference", 0),
                               R(r"HKLM\SOFTWARE\NVIDIA Corporation\Global\FTS", "EnableRID44231", 0),
