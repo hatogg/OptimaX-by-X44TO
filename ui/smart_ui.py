@@ -92,15 +92,22 @@ LOG_MAX = 512 * 1024  # 7.5.3: файл журналу розумної опти
 
 
 def log_path() -> str:
-    return os.path.join(E.DATA_DIR, "logs", "smart.log")
+    """Файл журналу: %ProgramData%\\OptimaX\\logs (захищена папка, як у maintenance.log), а не %APPDATA%: туди пише
+    будь-яка програма користувача, і посилання на місці logs\\ змусило б OptimaX з правами адміністратора дописувати
+    й перейменовувати файли в чужій папці. "" — папку не вдалося підготувати (тоді журнал лише у вікні)."""
+    try:
+        return os.path.join(E.admin_dir("logs"), "smart.log")
+    except OSError:
+        return ""
 
 
 def _log_to_file(text: str) -> None:
     """7.5.3: журнал сесії — ще й у файл, щоб користувач міг надіслати його розробнику навіть після закриття
     вікна. Лише запис тексту (це дані, а не команда); не вдалося — вікно й сесія працюють як раніше."""
     p = log_path()
+    if not p:
+        return
     try:
-        os.makedirs(os.path.dirname(p), exist_ok=True)
         if os.path.isfile(p) and os.path.getsize(p) > LOG_MAX:
             os.replace(p, p + ".1")
         with open(p, "a", encoding="utf-8") as f:
@@ -226,7 +233,8 @@ class SmartDialog(QDialog):
         u = E.other_user()
         if u:
             self.log(tr("sm.other_user", sess=u[0], proc=u[1]))
-        self.log(tr("sm.log_file", path=log_path()))
+        if log_path():
+            self.log(tr("sm.log_file", path=log_path()))
 
     def copy_log(self):
         QApplication.clipboard().setText(self.logw.toPlainText())

@@ -35,7 +35,7 @@
 - Докладніший журнал «Розумної оптимізації»: версія, збірка Windows і відеокарти на початку; для параметрів у
   спільному рядку — що саме лежить у рядку, коли перевірка не збіглася; попередження, якщо OptimaX запущено від
   імені іншого користувача, ніж той, що увійшов у Windows (зміни HKCU тоді йдуть в інший профіль).
-- Журнал зберігається й у файл `%APPDATA%\OptimaX\logs\smart.log`; кнопка «Копіювати журнал» у вікні.
+- Журнал зберігається й у файл `%ProgramData%\OptimaX\logs\smart.log`; кнопка «Копіювати журнал» у вікні.
 
 <details>
 <summary>English</summary>
@@ -47,7 +47,7 @@
   real result.
 - More detailed Smart optimization log (version, Windows build, GPUs; the actual string when a check fails; a
   warning when OptimaX runs as a different user than the one signed in), saved to
-  `%APPDATA%\OptimaX\logs\smart.log`, plus a Copy log button.
+  `%ProgramData%\OptimaX\logs\smart.log`, plus a Copy log button.
 - When the runs after the changes come out worse, Smart optimization now takes 2 more runs of the same state before
   searching for a culprit. In 7.5.2 one unlucky set (1% low −4.8% against a 4% threshold) gave “worse, no single
   cause found” even though the 12 search runs didn't confirm it. Reported on a Ryzen PC.

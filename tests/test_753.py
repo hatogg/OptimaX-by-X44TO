@@ -279,3 +279,19 @@ def test_laptop_without_gpu_list_still_offers_high_performance(monkeypatch=None)
         assert SU.SmartDialog._retry_gpu(stub, res) is False
     finally:
         E.IS_WIN, GS.winpref = old
+
+
+def test_smart_log_lives_in_the_protected_folder():
+    """Аудит 7.5.3: журнал розумної оптимізації пишеться з правами адміністратора — лише в захищену папку
+    (E.admin_dir: %ProgramData%\\OptimaX\\logs), а не в %APPDATA%, куди пише будь-яка програма користувача."""
+    import smart_ui as SU
+    seen = []
+    old = E.admin_dir
+    E.admin_dir = lambda sub, users_read=True: seen.append(sub) or os.path.join("C:\\ProgramData\\OptimaX", sub)
+    try:
+        assert SU.log_path().startswith("C:\\ProgramData\\OptimaX") and seen == ["logs"]
+        E.admin_dir = lambda sub, users_read=True: (_ for _ in ()).throw(PermissionError("icacls"))
+        assert SU.log_path() == ""  # папку не підготовано — журнал лише у вікні, сесія не падає
+        SU._log_to_file("x")
+    finally:
+        E.admin_dir = old
