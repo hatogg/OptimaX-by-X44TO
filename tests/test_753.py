@@ -349,7 +349,7 @@ def test_gpu_probe_keeps_dxgi_when_vulkan_crashes(tmp_path=None):
     code = ("import os, optimax_path, gpuinfo as GI\n"
             "GI._dxgi_adapters = lambda: [dict(name='NVIDIA GeForce RTX 2050', ven=0x10DE)]\n"
             "GI._vulkan_devices = lambda: os._exit(3)\n"  # падіння в драйвері / шарі: процес просто зникає
-            f"GI.probe_child(['--out={out}'])\n")
+            f"GI.probe_child([{'--out=' + out!r}])\n")  # repr: шлях Windows з «\\t» не стане табуляцією
     p = subprocess.run([sys.executable, "-c", code], cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     assert p.returncode == 3
     res = GI.read_probe(out, ["exit 3"])
