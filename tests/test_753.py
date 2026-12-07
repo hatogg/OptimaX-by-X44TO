@@ -556,5 +556,15 @@ def test_render_check_not_repeated_on_weak_cpu_after_a_good_result(monkeypatch):
     from _util import src_path
     with open(src_path("optimizer.py"), encoding="utf-8") as f:
         s = f.read()
-    assert "and not self.tracker.active" in s and "MG.recently_checked(g)" in s
+    assert "and not self.game_running()" in s and "MG.recently_checked(g)" in s
     assert F.weak_cpu(4)
+
+
+def test_quiet_mode_during_games_on_weak_cpu_in_source():
+    from _util import src_path
+    with open(src_path("optimizer.py"), encoding="utf-8") as f:
+        s = f.read()
+    assert 'quiet = F.weak_cpu() and self.game_running()' in s
+    assert "G.due() and not self.game_running()" in s and "(auto and self.game_running())" in s
+    assert 'if c.get("enabled") and not quiet:' in s
+    assert 'F.CFG["booster"].get("balance_always")) and not quiet:' in s

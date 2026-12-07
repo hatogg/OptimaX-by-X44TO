@@ -1120,10 +1120,15 @@ class Main(QWidget):
             self.gameprof_tick(procs=procs)
         except Exception as e:
             LOG.write(f"  gameprof: {type(e).__name__}: {e}")
+        # 7.5.3: тихий режим — слабкий ЦП (≤4 потоки) і гра працює: OptimaX у фоні нічого не робить. Бенчмарк CS2 на
+        # i5-3570K: з OptimaX найгірший кадр 12–100 мс, без неї — 8 мс. Схема живлення й таймер режиму гри вже
+        # перемкнулися під час запуску гри; балансувальник і очищення пам'яті — після гри (ядра для ігор користувач
+        # призначив сам, вони лишаються)
+        quiet = F.weak_cpu() and self.game_running()
         # фоновий чистильник пам'яті
         c = F.CFG["cleaner"]
         games = F.CFG["games"] or []
-        if c.get("enabled"):
+        if c.get("enabled") and not quiet:
             info = H.memory_lists()
             loading = self._games_loading(games, procs)
             if (info["standby_mb"] >= c.get("standby_mb", 1024) and info["free_mb"] <= c.get("free_mb", 1024)
@@ -1145,7 +1150,7 @@ class Main(QWidget):
             self.cores.tick(games, self.hw, LOG.write)
         # балансувальник фону: на час гри або (7.4) завжди — тоді лише коли процесора не вистачає. 7.3: усі відомі ігри
         game_bal = F.BOOSTER.active and F.CFG["booster"].get("balance")
-        if game_bal or F.CFG["booster"].get("balance_always"):
+        if (game_bal or F.CFG["booster"].get("balance_always")) and not quiet:
             self.balancer.tick(self._game_names(games), LOG.write, fg_pid=M.foreground_pid(), busy_only=not game_bal)
         elif self.balancer.lowered:
             self.balancer.restore_all(LOG.write)
@@ -1156,7 +1161,7 @@ class Main(QWidget):
         # працює: оптимізація, відкат чи розумна оптимізація пишуть той самий журнал відкату
         # 7.5.3: пошук ігор у бібліотеках Steam/Epic… читає диск (на HDD — ривки) — не поки гра працює
         if (self.hw and MG.active(self.hw) and MG.auto_due(F.CFG) and not self._workers and not MG.busy()
-                and not self.tracker.active
+                and not self.game_running()
                 and QApplication.activeModalWidget() is None and not E.JOURNAL.op()):
             MG.mark_scan(F.CFG)
             hw = self.hw
@@ -1178,7 +1183,7 @@ class Main(QWidget):
                 if fresh:
                     self.toast(tr("mg.new_games", n=len(fresh), names=", ".join(fresh[:3])))
             self.run_quick(tr("mg.title", gpu=MG.model(hw)), job, silent=True, on_done=done)
-        elif (F.CFG["booster"].get("found") and F.game_exes_due() and not self._workers
+        elif (F.CFG["booster"].get("found") and F.game_exes_due() and not self._workers and not self.game_running()
               and QApplication.activeModalWidget() is None):
             F.mark_game_exes()
             self.run_quick("games", lambda log, p: LB.refresh(), silent=True)
@@ -1410,8 +1415,13 @@ class Main(QWidget):
         self.refresh_all()
 
     # ── сторож налаштувань ──
+    def game_running(self) -> bool:
+        """7.5.3: запущена гра з бібліотеки — фонові перевірки (оновлення, «Захист змін», пошук ігор) чекають, поки її
+        закриють: вони запускають процеси й читають диск, а посеред гри це ривки."""
+        return bool(self.tracker.active)
+
     def _guard_tick(self):
-        if (F.CFG["guard"] or {}).get("enabled", True) and E.JOURNAL.count() and G.due():
+        if (F.CFG["guard"] or {}).get("enabled", True) and E.JOURNAL.count() and G.due() and not self.game_running():
             self.guard_check()
 
     def guard_check(self, manual: bool = False, btn=None):
@@ -1641,7 +1651,7 @@ class Main(QWidget):
     # ── оновлення ──
     def check_updates(self, auto: bool = False, btn=None, startup: bool = False):
         cfg = F.CFG["updates"] or {}
-        if not U.enabled() or (auto and not cfg.get("auto", True)):
+        if not U.enabled() or (auto and not cfg.get("auto", True)) or (auto and self.game_running()):
             return
         if (auto and not U.due(cfg)) or self._upd_busy:
             if startup:
