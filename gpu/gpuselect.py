@@ -145,6 +145,30 @@ def pref_tweak(exe: str = None) -> E.Tweak:
     return t
 
 
+def laptop_dgpu(hw: dict) -> str:
+    """7.5.3: ноутбук із вбудованою й дискретною відеокартою -> назва дискретної; інакше ""."""
+    import hardware as H
+    if not (hw or {}).get("laptop"):
+        return ""
+    gpus = [(n, vr) for n, vr, *_ in hw.get("gpus") or [] if n]
+    igpu = [n for n, vr in gpus if H.is_integrated(n, vr)]
+    # без драйвера («Microsoft Basic Display Adapter») чи віддалений адаптер — не дискретна карта
+    dgpu = [n for n, vr in gpus if not H.is_integrated(n, vr) and H._gpu_vendor(n) in ("nvidia", "amd", "intel")]
+    return dgpu[0] if igpu and dgpu else ""
+
+
+def auto_pref(hw: dict, done: str = "") -> str:
+    """7.5.3: чи виставити OptimaX «Високу продуктивність» самій, без питання -> назва дискретної карти або "".
+    Лише ноутбук із двома картами, лише раз для цього exe (done — шлях, для якого вже виставляли: якщо користувач
+    зміну відкотив, вдруге не нав'язуємо), і лише якщо Windows ще не дає OptimaX дискретну карту. На ноутбуці без
+    цього GPU-тест часто малює вбудована графіка (звіти: RTX 4060, Ryzen + RTX 2050)."""
+    exe = exe_path()
+    if not (E.IS_WIN and not E.DRY_RUN) or E.JOURNAL.has(PREF_ID) or (done or "").lower() == exe.lower():
+        return ""
+    gpu = laptop_dgpu(hw)
+    return gpu if gpu and winpref(exe) != 2 else ""
+
+
 def plan(target: dict, ads: list, mesa_dir: str = "", prefer_mesa: bool = False) -> dict:
     """Як запустити процес тесту, щоб малювала target.
 

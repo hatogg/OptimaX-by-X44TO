@@ -356,12 +356,14 @@ STRINGS = {
                        "ещё 2 замера, а в итоге пишет, какая метрика решила и с какой погрешностью.",
                        "One unlucky run no longer means \u201cworse\u201d: if things look worse after the changes, "
                        "OptimaX takes 2 more runs, and the summary says which metric decided and its error."),
-    "wn.753.laptop": ("Ноутбук із двома відеокартами: якщо GPU-тест малювала вбудована графіка, OptimaX запропонує "
-                      "«Високу продуктивність» для себе одним натисканням (з відкатом).",
-                      "Ноутбук с двумя видеокартами: если GPU-тест рисовала встроенная графика, OptimaX предложит "
-                      "«Высокую производительность» для себя одним нажатием (с откатом).",
-                      "Laptop with two GPUs: if the GPU test ran on the integrated graphics, OptimaX offers High "
-                      "performance for itself in one click (with rollback)."),
+    "wn.753.laptop": ("Ноутбук із двома відеокартами: OptimaX сама виставляє собі «Високу продуктивність» у "
+                      "налаштуваннях «Графіка» Windows, тож GPU-тест працює на дискретній карті. Відкат — у «Резервних "
+                      "копіях».",
+                      "Ноутбук с двумя видеокартами: OptimaX сама выставляет себе «Высокую производительность» в "
+                      "настройках «Графика» Windows, так что GPU-тест работает на дискретной карте. Откат — в "
+                      "«Резервных копиях».",
+                      "Laptop with two GPUs: OptimaX sets High performance for itself in the Windows Graphics "
+                      "setting, so the GPU test runs on the discrete card. Revert it under Backups."),
     "wn.753.log": ("Журнал «Розумної оптимізації» докладніший і зберігається у файл, а кнопка «Копіювати журнал» "
                    "допоможе надіслати його розробнику.",
                    "Журнал «Умной оптимизации» подробнее и сохраняется в файл, а кнопка «Копировать журнал» поможет "
@@ -565,6 +567,15 @@ STRINGS = {
                        "до, {na} после).",
                        "Decided by 1% low: {d}% with its error ±{m}% (average FPS error ±{ma}%; {nb} runs before, "
                        "{na} after)."),
+    "gs.auto_on": ("Ноутбук із двома відеокартами: OptimaX тепер працює на {gpu} («Висока продуктивність» у "
+                   "налаштуваннях «Графіка» Windows). Відкотити можна в «Резервних копіях».",
+                   "Ноутбук с двумя видеокартами: OptimaX теперь работает на {gpu} («Высокая производительность» в "
+                   "настройках «Графика» Windows). Откатить можно в «Резервных копиях».",
+                   "Laptop with two GPUs: OptimaX now runs on the {gpu} (High performance in the Windows Graphics "
+                   "setting). You can revert it under Backups."),
+    "gs.auto_fail": ("Не вдалося виставити OptimaX «Високу продуктивність» — подробиці в журналі.",
+                     "Не удалось выставить OptimaX «Высокую производительность» — подробности в журнале.",
+                     "Couldn't set High performance for OptimaX — see the log for details."),
     "sm.gpu_probe_err": ("[!] Перелік відеокарт не отримано: {err}", "[!] Список видеокарт не получен: {err}",
                          "[!] Couldn't get the list of graphics cards: {err}"),
     "sm.log_file": ("[i] Журнал зберігається й у файл: {path}", "[i] Журнал сохраняется и в файл: {path}",

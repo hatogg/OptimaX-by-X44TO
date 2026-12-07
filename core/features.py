@@ -73,6 +73,7 @@ DEFAULTS = {
     "motion": True,  # плавні анімації
     "splash": True,  # заставка під час запуску
     "snow": True,  # 7.5.2: легкий сніг у вікні взимку (грудень — лютий)
+    "auto_gpu_pref": "",  # 7.5.3: exe, якому OptimaX уже сама виставила «Високу продуктивність» (ноутбук, 2 карти)
     "rail_pinned": False,  # бічне меню закріплене розгорнутим (інакше розгортається при наведенні)
     "gpu_probe": None,  # що бачать DirectX і Vulkan (gpuinfo.probe)
     "hwc_last": {},  # Hardware Center: останній результат кожного тесту {test: result} (hwtests.result)

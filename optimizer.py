@@ -975,6 +975,7 @@ class Main(QWidget):
             stale = []
         if stale:
             self.toast(tr("irq.stale_toast", n=len(stale)), kind="warn")
+        self._auto_gpu_pref()
         if AB.Backend(F.CFG).mode == "filter":  # після оновлення програми чи збою фільтр має знову працювати
             self.run_quick("adblock", lambda log, p: AB.Backend(F.CFG).ensure_running(log), silent=True)
         if F.CFG["first_run"]:
@@ -982,6 +983,23 @@ class Main(QWidget):
             self.collect_metrics(snapshot=True, quiet=True)
         else:
             self.collect_metrics(quiet=True)
+
+    def _auto_gpu_pref(self):
+        """7.5.3: ноутбук із двома відеокартами — OptimaX сама просить у Windows «Високу продуктивність» для себе
+        (через журнал, відкочується в «Резервних копіях»), щоб GPU-тест і оверлей працювали на дискретній карті."""
+        import gpuselect as GS
+        if not ADMIN:
+            return
+        gpu = GS.auto_pref(self.hw, F.CFG["auto_gpu_pref"] or "")
+        if not gpu:
+            return
+        F.CFG["auto_gpu_pref"] = GS.exe_path()  # раз для цього exe: відкотили — вдруге не виставляємо
+        t = GS.pref_tweak()
+
+        def done(res):
+            ok = isinstance(res, dict) and res.get("ok") and not res.get("fail") and not res.get("partial")
+            self.toast(tr("gs.auto_on", gpu=gpu) if ok else tr("gs.auto_fail"), kind="ok" if ok else "warn")
+        self.run_quick("gpu-pref", lambda log, p: E.apply_tweaks([t], log, header=False), silent=True, on_done=done)
 
     def refresh_live(self):
         """6.14: фоном прочитати справжній стан (мережеві адаптери, живлення, задачі, програми) і показати

@@ -18,6 +18,9 @@
   «гірше, причину не знайдено», хоча 12 замірів пошуку погіршення не підтвердили. Звіт користувача: Ryzen.
 - **Підсумок «Розумної оптимізації»** називає метрику, що вирішила вердикт, і її похибку («Вирішив 1% low: −4,8% при
   похибці ±4,1%»), а колір великого числа — за вердиктом, а не за знаком середнього FPS.
+- **Ноутбук із двома відеокартами:** OptimaX при запуску сама виставляє собі «Високу продуктивність» у налаштуваннях
+  «Графіка» Windows (через журнал, відкат — у «Резервних копіях»; раз для цього exe — відкотили, вдруге не ставить),
+  щоб GPU-тест і «Розумна оптимізація» працювали на дискретній карті. Звіти: RTX 4060, Ryzen + RTX 2050.
 - **Ноутбук без переліку відеокарт:** якщо перелік карт не отримано, а GPU-тест сам побачив, що NVIDIA простоювала,
   OptimaX пропонує «Високу продуктивність» для себе в налаштуваннях «Графіка» Windows (за згодою, з відкатом), а не
   одразу пише «перевести тест не вдалося». Причина, чому перелік не отримано, — у журналі. Звіт: Ryzen + RTX 2050.
@@ -53,6 +56,9 @@
   cause found” even though the 12 search runs didn't confirm it. Reported on a Ryzen PC.
 - The Smart optimization summary names the metric that decided the verdict and its error, and the big number is
   coloured by the verdict, not by the sign of the average FPS.
+- Laptop with two GPUs: on start OptimaX sets High performance for itself in the Windows Graphics setting (through
+  the journal, revert under Backups; once per exe — if reverted, it isn't set again), so the GPU test and Smart
+  optimization run on the discrete card.
 - Laptop without a GPU list: if the list of graphics cards couldn't be read but the GPU test saw the NVIDIA card sit
   idle, OptimaX offers High performance for itself in the Windows Graphics setting (with consent and rollback)
   instead of failing straight away. Why the list is missing is logged. Reported on Ryzen + RTX 2050.

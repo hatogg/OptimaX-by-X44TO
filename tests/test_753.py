@@ -295,3 +295,44 @@ def test_smart_log_lives_in_the_protected_folder():
         SU._log_to_file("x")
     finally:
         E.admin_dir = old
+
+
+def test_laptop_dgpu_detection():
+    import gpuselect as GS
+    lap = {"laptop": True, "gpus": [("AMD Radeon(TM) Graphics", 0.5, ""), ("NVIDIA GeForce RTX 2050", 4.0, "")]}
+    assert GS.laptop_dgpu(lap) == "NVIDIA GeForce RTX 2050"
+    intel = {"laptop": True, "gpus": [("Intel(R) Iris(R) Xe Graphics", 0.1, ""), ("NVIDIA GeForce RTX 4060 Laptop GPU",
+                                                                                    8.0, "")]}
+    assert GS.laptop_dgpu(intel) == "NVIDIA GeForce RTX 4060 Laptop GPU"
+    assert GS.laptop_dgpu(dict(lap, laptop=False)) == ""  # настільний ПК (і майнінгова карта) — не чіпаємо
+    assert GS.laptop_dgpu({"laptop": True, "gpus": [("Intel(R) UHD Graphics", 0.1, "")]}) == ""
+    assert GS.laptop_dgpu({"laptop": True, "gpus": [("NVIDIA GeForce RTX 4070 Laptop GPU", 8.0, "")]}) == ""
+    basic = {"laptop": True, "gpus": [("Intel(R) UHD Graphics", 0.1, ""), ("Microsoft Basic Display Adapter", 0, "")]}
+    assert GS.laptop_dgpu(basic) == ""  # дискретна без драйвера — нічого не виставляємо
+
+
+def test_auto_pref_only_once_and_only_when_needed():
+    """Ноутбук із двома картами: OptimaX сама виставляє собі «Високу продуктивність» — раз для цього exe, не поверх
+    уже виставленої й не вдруге, якщо користувач її відкотив."""
+    import gpuselect as GS
+    lap = {"laptop": True, "gpus": [("AMD Radeon(TM) Graphics", 0.5, ""), ("NVIDIA GeForce RTX 2050", 4.0, "")]}
+    exe = r"C:\Program Files\OptimaX\OptimaX.exe"
+    old = (E.IS_WIN, E.DRY_RUN, GS.exe_path, GS.winpref, E.JOURNAL.has)
+    pref = {"v": 0}
+    E.IS_WIN, E.DRY_RUN = True, False
+    GS.exe_path, GS.winpref = (lambda: exe), (lambda exe=None: pref["v"])
+    E.JOURNAL.has = lambda tid: False
+    try:
+        assert GS.auto_pref(lap) == "NVIDIA GeForce RTX 2050"
+        assert GS.auto_pref(lap, done=exe.upper()) == ""  # уже виставляли для цього exe (а потім відкотили)
+        assert GS.auto_pref(lap, done=r"D:\old\OptimaX.exe") == "NVIDIA GeForce RTX 2050"  # портативну перенесли
+        pref["v"] = 2
+        assert GS.auto_pref(lap) == ""  # Windows уже дає дискретну
+        pref["v"] = 0
+        E.JOURNAL.has = lambda tid: tid == GS.PREF_ID
+        assert GS.auto_pref(lap) == ""  # уже в журналі
+        E.JOURNAL.has = lambda tid: False
+        E.DRY_RUN = True
+        assert GS.auto_pref(lap) == ""  # режим перегляду нічого не змінює
+    finally:
+        E.IS_WIN, E.DRY_RUN, GS.exe_path, GS.winpref, E.JOURNAL.has = old
