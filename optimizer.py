@@ -1761,12 +1761,6 @@ class Main(QWidget):
         self.pages["optimize"].expert.set_selected(data.get("selected", []))
         self.toast(tr("bk.imported", n=len(data.get("selected", []))))
 
-    def restart_admin(self):
-        if relaunch(True, ("--restarted",)):
-            self.quit_app()
-        else:
-            self.toast(tr("app.admin_fail"), "bad")
-
     def restart_app(self):
         if E.IS_WIN and relaunch(not E.DRY_RUN and ADMIN, ("--restarted",)):
             self.quit_app()

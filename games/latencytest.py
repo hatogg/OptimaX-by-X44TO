@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import bisect
 import gc
-import json
 import math
 import os
 import struct

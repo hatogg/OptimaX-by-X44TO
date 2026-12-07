@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import ntpath
 
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QComboBox, QDialog, QFrame
 
 import engine as E

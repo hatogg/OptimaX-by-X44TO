@@ -10,7 +10,6 @@ from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
 from PyQt6.QtGui import QColor, QPainter, QPen, QFont
 from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QProgressBar
 
-import engine as E
 import features as F
 import memtools as MT
 import ui_kit as UK

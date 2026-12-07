@@ -453,11 +453,6 @@ def ram_short(avail_mb, total_mb, pages_in=None, commit_pct=None) -> bool:
     return low and paging
 
 
-def has_disk_latency(samples) -> bool:
-    """Чи є в замірах затримка диска (у старих записах і без лічильників — немає: тоді судимо за % зайнятості)."""
-    return any(s.get("disk_ms") is not None for s in samples or [])
-
-
 def disk_slow(s: dict) -> bool:
     """Секунда, коли диск не встигав: довге читання або велика черга. Без лічильника затримки — за % зайнятості."""
     if s.get("disk_ms") is None and s.get("disk_q") is None:

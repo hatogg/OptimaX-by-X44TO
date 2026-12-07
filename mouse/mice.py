@@ -331,7 +331,7 @@ def _in_len(api, h) -> int:
 
 
 def _info(api, h) -> dict:
-    hid, W = api["hid"], api["W"]
+    hid = api["hid"]
     a = api["ATTR"]()
     a.Size = ctypes.sizeof(a)
     if not hid.HidD_GetAttributes(h, ctypes.byref(a)):

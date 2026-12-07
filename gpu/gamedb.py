@@ -53,7 +53,6 @@ BUILTIN = {
 ENGINE_FILES = (("UnityPlayer.dll", "Unity"), ("shaderapidx9.dll", "Source"), (os.path.join("bin", "shaderapidx9.dll"),
                                                                                   "Source"))
 ENGINE_NOTES = {"Unity": ["unity"], "Source": ["source"]}
-USER_FILE = "gamedb_user.json"
 RESULTS = ("ok", "bad")  # оцінка користувача для режиму: працює / не працює
 
 

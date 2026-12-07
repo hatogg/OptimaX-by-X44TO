@@ -3370,24 +3370,6 @@ def _admin_record(rec: dict) -> bool:
     return rec.get("t") != "live"
 
 
-COLORS_KEY = r"HKCU\Control Panel\Colors"
-COLOR_NAMES = {"sel_color": ["Hilight", "HotTrackingColor"], "sel_text_color": ["HilightText"]}
-
-
-def color_tweak(tid: str, rgb) -> Tweak:
-    val = " ".join(str(int(c)) for c in rgb)
-    return Tweak(tid, "visual", [R(COLORS_KEY, n, val, "sz") for n in COLOR_NAMES[tid]] + [X("syscolor")], custom=True)
-
-
-def current_color(tid: str, default=(0, 120, 215)):
-    v = reg_get(COLORS_KEY, COLOR_NAMES[tid][0])
-    try:
-        r, g, b = [int(x) for x in str(v[1]).split()[:3]]
-        return r, g, b
-    except Exception:
-        return default
-
-
 # ───────────────────────── справжній стан твіків (6.14) ─────────────────────────
 # Раніше «застосовано» визначалося за реєстром лише для твіків із записами реєстру, а для решти (мережа, живлення,
 # служби, задачі, програми) — лише за журналом OptimaX: зроблене вручну програма не бачила й «застосовувала» знову.

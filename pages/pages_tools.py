@@ -138,7 +138,7 @@ class GameRow(QFrame):
         self.chips["cores"].setToolTip(tr(f"games.opt.cores.tip.{mode}") if mode else tr("games.opt.cores.na"))
 
 
-from pages_mining import MiningCard, MiningGameRow  # noqa: E402,F401  (розділ майнінгової карти)
+from pages_mining import MiningCard  # noqa: E402,F401  (розділ майнінгової карти)
 
 
 class GamesPage(QWidget):

@@ -12,7 +12,6 @@ import tempfile
 import threading
 import time
 import xml.etree.ElementTree as ET
-from datetime import datetime
 from typing import Optional
 
 import engine as E
@@ -866,13 +865,6 @@ def analyze(hw: dict) -> dict:
 
 
 # ───────────────────────── перевірка збірки ─────────────────────────
-def _driver_age_days(date: str) -> int:
-    try:
-        return (datetime.now() - datetime.strptime(date[:10], "%Y-%m-%d")).days
-    except Exception:
-        return -1
-
-
 DRIVER_URLS = {"nvidia": "https://www.nvidia.com/Download/index.aspx",
                "amd": "https://www.amd.com/en/support/download/drivers.html",
                "intel": "https://www.intel.com/content/www/us/en/support/detect.html"}
