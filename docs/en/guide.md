@@ -306,10 +306,6 @@ Either way the scheduled tasks (autostart, trial mode, maintenance, crash watch,
 
 Silent install for administrators: `OptimaX-Setup-<version>.exe /VERYSILENT /SUPPRESSMSGBOXES /TASKS="desktopicon,autostart"`.
 
-### Portable version
-
-`OptimaX-<version>-portable.exe` is a single file that runs without installation (from a USB stick, for example). It only downloads updates; it doesn't install them itself.
-
 ### One copy of the program
 
 Starting OptimaX again doesn't open a second window; it shows the one already running, even if it's minimized to the tray.

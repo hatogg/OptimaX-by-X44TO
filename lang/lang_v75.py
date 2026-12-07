@@ -364,6 +364,12 @@ STRINGS = {
                       "«Резервных копиях».",
                       "Laptop with two GPUs: OptimaX sets High performance for itself in the Windows Graphics "
                       "setting, so the GPU test runs on the discrete card. Revert it under Backups."),
+    "wn.753.setup": ("Портативної версії більше немає: OptimaX ставиться й оновлюється лише інсталятором — так GPU-тест "
+                     "не ламається, якщо файл перемістили, а підмінити його іншій програмі неможливо.",
+                     "Портативной версии больше нет: OptimaX ставится и обновляется только инсталлятором — так GPU-тест "
+                     "не ломается, если файл переместили, а подменить его другой программе невозможно.",
+                     "The portable version is gone: OptimaX is installed and updated only with the installer, so the "
+                     "GPU test doesn't break when the file is moved and no other program can swap it."),
     "wn.753.log": ("Журнал «Розумної оптимізації» докладніший і зберігається у файл, а кнопка «Копіювати журнал» "
                    "допоможе надіслати його розробнику.",
                    "Журнал «Умной оптимизации» подробнее и сохраняется в файл, а кнопка «Копировать журнал» поможет "

@@ -42,7 +42,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
 - [ ] `python -m pytest tests` проходить.
 - [ ] Нові рядки інтерфейсу є всіма трьома мовами з однаковими `{підстановками}`.
 - [ ] Кожна зміна системи потрапляє в журнал відкату.
-- [ ] `packaging\build.bat` і `packaging\build_installer.bat` лише ASCII з CRLF; новий модуль доданий в обидва списки файлів і `--hidden-import` (це перевіряє `tests/test_static.py`).
+- [ ] `packaging\build_installer.bat` лише ASCII з CRLF; новий модуль доданий у список файлів і `--hidden-import` (це перевіряє `tests/test_static.py`).
 - [ ] Список оптимізацій оновлено (`tools/gen_docs.py`), якщо змінювались твіки.
 
 > `tests/windows/tweak_roundtrip.py` **змінює систему** — він для одноразових машин CI. Не запускайте його на своєму ПК.
@@ -87,7 +87,7 @@ The registry (`R`, `RD`), services (`S`), tasks (`TK`) and power settings (`P`) 
 - [ ] `python -m pytest tests` passes.
 - [ ] New interface strings exist in all three languages with the same `{placeholders}`.
 - [ ] Every system change goes to the rollback journal.
-- [ ] `packaging\build.bat` and `packaging\build_installer.bat` are ASCII with CRLF; a new module is in both file lists and `--hidden-import` (`tests/test_static.py` checks this).
+- [ ] `packaging\build_installer.bat` is ASCII with CRLF; a new module is in the file list and `--hidden-import` (`tests/test_static.py` checks this).
 - [ ] The optimization list is updated (`tools/gen_docs.py`) if tweaks changed.
 
 > `tests/windows/tweak_roundtrip.py` **changes the system**; it's for disposable CI machines. Don't run it on your PC.

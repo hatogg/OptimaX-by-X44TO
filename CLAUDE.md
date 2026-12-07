@@ -60,8 +60,9 @@ APPDATA=$(mktemp -d) OPTIMAX_DEMO=gaming|old|laptop python3 optimizer.py     # �
    Defender, `MouseDataQueueSize`, `OverlayTestMode`, RWEverything/запис у пам'ять пристроїв.
 7. **Три мови.** Кожен ключ — кортеж `(uk, ru, en)`, твік — `(uk-назва, uk-опис, ru-назва, ru-опис, en-назва,
    en-опис)`; плейсхолдери однакові в усіх мовах (це перевіряє `tests/test_i18n.py`).
-8. **Новий модуль** — у папку за темою (не в корінь) і в `packaging/build.bat` та `packaging/build_installer.bat`
-   (список файлів зі шляхом `папка\модуль.py` і `--hidden-import`). Нова папка — ще й в `optimax_path.DIRS` і `--paths`.
+8. **Новий модуль** — у папку за темою (не в корінь) і в `packaging/build_installer.bat` (список файлів зі шляхом
+   `папка\модуль.py` і `--hidden-import`). Нова папка — ще й в `optimax_path.DIRS` і `--paths`. Портативної збірки
+   з 7.5.3 немає — лише інсталятор (оновлення теж лише ним).
 9. Чужий код із закритою ліцензією не копіювати — лише ідеї.
 
 ## Випуск версії

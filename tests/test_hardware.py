@@ -88,7 +88,8 @@ def test_update_schedule_and_snooze():
     assert r["snoozed"] == [True, False, False]
     setup, portable, old = r["release"]
     assert setup["url"] == "https://e/s.exe" and setup["kind"] == "setup"
-    assert portable["url"] == "https://e/p.exe" and old is None
+    # 7.5.3: копія поза Program Files теж оновлюється інсталятором (портативної версії більше немає)
+    assert portable["url"] == "https://e/s.exe" and portable["kind"] == "setup" and old is None
     notes = r["notes"]
     assert notes.startswith("Виправлено") and "English" not in notes and "**" not in notes and "Files" not in notes
     assert len(notes) <= 1502

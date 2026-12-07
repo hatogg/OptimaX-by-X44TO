@@ -125,7 +125,8 @@ def test_from_release_channels():
         assert b["version"] == "7.2.0-beta.1" and b["beta"] is True
         assert b["name"] == "OptimaX-Setup-7.2.0-beta.1.exe" and U.release_url(b["url"], b["name"])
         p = U.from_release(rel("v7.2.0-beta.1", prerelease=True), False, "beta")
-        assert p["name"] == "OptimaX-7.2.0-beta.1-portable.exe" and p["kind"] == "portable"
+        # 7.5.3: портативної версії немає — і копія поза Program Files оновлюється інсталятором
+        assert p["name"] == "OptimaX-Setup-7.2.0-beta.1.exe" and p["kind"] == "setup"
         assert U.from_release(rel("v7.2.0-beta.1", prerelease=True), True, "stable") is None
         assert U.from_release(rel("v7.2.0-beta.1"), True, "stable") is None, "beta tag without the pre-release flag"
         assert U.from_release(rel("v7.2.0", prerelease=True), True, "stable") is None
@@ -207,8 +208,7 @@ def test_demo_check_per_channel():
 
 # ───────────────────────── імена файлів бети ─────────────────────────
 def test_beta_asset_names():
-    for good, kind in (("OptimaX-Setup-7.2.0-beta.1.exe", "setup"), ("OptimaX-7.2.0-beta.1-portable.exe", "portable"),
-                       ("OptimaX-Setup-7.1.1.exe", "setup"), ("OptimaX-6.15-portable.exe", "portable")):
+    for good, kind in (("OptimaX-Setup-7.2.0-beta.1.exe", "setup"), ("OptimaX-Setup-7.1.1.exe", "setup")):
         assert U.asset_name_ok(good, kind), good
     for bad, kind in (("OptimaX-Setup-7.2.0-beta.exe", "setup"), ("OptimaX-Setup-7.2.0-rc.1.exe", "setup"),
                       ("OptimaX-Setup-7.2.0-beta.1.exe\n", "setup"), ("..\\OptimaX-Setup-7.2.0-beta.1.exe", "setup"),
@@ -216,7 +216,7 @@ def test_beta_asset_names():
                       ("OptimaX-Setup-7.2.0-beta.12345.exe", "setup"),
                       ("OptimaX-Setup-7.2.0-beta.1-beta.2.exe", "setup"),
                       ("OptimaX-7.2.0-beta.1-portable.exe", "setup"),
-                      ("OptimaX-Setup-7.2.0-beta.1.exe", "portable"), ("OptimaX-7.2.0-beta.-portable.exe", "portable")):
+                      ("OptimaX-7.2.0-beta.1-portable.exe", "portable")):
         assert not U.asset_name_ok(bad, kind), bad
     base = f"https://github.com/{U._trusted_repo()}/releases/download/v7.2.0-beta.1/"
     assert U.release_url(base + "OptimaX-Setup-7.2.0-beta.1.exe", "OptimaX-Setup-7.2.0-beta.1.exe")

@@ -17,8 +17,6 @@
 <p align="center">
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest"><img alt="Завантажити інсталятор" src="https://img.shields.io/badge/%D0%97%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B8%D1%82%D0%B8-%D1%96%D0%BD%D1%81%D1%82%D0%B0%D0%BB%D1%8F%D1%82%D0%BE%D1%80-5B8CFF?style=for-the-badge&logo=windows&logoColor=white"></a>
   &nbsp;
-  <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest"><img alt="Портативна версія" src="https://img.shields.io/badge/%D0%9F%D0%BE%D1%80%D1%82%D0%B0%D1%82%D0%B8%D0%B2%D0%BD%D0%B0-%D0%B2%D0%B5%D1%80%D1%81%D1%96%D1%8F-181D27?style=for-the-badge"></a>
-  &nbsp;
   <a href="https://hatogg.github.io/OptimaX-by-X44TO/"><img alt="Сайт програми" src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%B8-181D27?style=for-the-badge"></a>
 </p>
 
@@ -141,7 +139,7 @@ DNS-фільтр прямо на ПК: статистика, журнал зап
 2. Виберіть мову (українська, русский, English) — вона ж стане мовою програми.
 3. На головному екрані натисніть «Почати майстер» або відкрийте експертне меню.
 
-Портативна версія `OptimaX-<версія>-portable.exe` працює без встановлення. Потрібні Windows 10 1809+ або Windows 11 (64-bit) і права адміністратора — програма попросить їх сама.
+Потрібні Windows 10 1809+ або Windows 11 (64-bit) і права адміністратора — програма попросить їх сама.
 
 > Windows SmartScreen може показати «Невідомий видавець», бо файл не підписаний платним сертифікатом. Натисніть «Докладніше» → «Виконати в будь-якому разі». Перевірити, що файл не підмінено, можна за `SHA256SUMS.txt` у релізі.
 

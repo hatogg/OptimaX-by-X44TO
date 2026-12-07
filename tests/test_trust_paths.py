@@ -61,7 +61,7 @@ def test_traversal_names_are_rejected():
     for bad in ("..\\..\\OptimaX-Setup-99.0.exe", "OptimaX-Setup-99.0.exe\n", "x/OptimaX-Setup-99.0.exe",
                 "OptimaX-99.0-portable.exe"):
         assert not U.asset_name_ok(bad, "setup"), bad
-    assert U.asset_name_ok(SETUP, "setup") and U.asset_name_ok("OptimaX-99.0-portable.exe", "portable")
+    assert U.asset_name_ok(SETUP, "setup") and not U.asset_name_ok("OptimaX-99.0-portable.exe", "portable")
     assert U.asset_name_ok("OptimaX-Mesa-25.1.zip") and not U.asset_name_ok("..zip") \
         and not U.asset_name_ok("..\\x.zip") and not U.asset_name_ok("a/b.zip")
 
@@ -175,12 +175,11 @@ def test_launch_runs_silently_only_an_installer_name():
     calls = []
     p = _touch(tempfile.mkdtemp(prefix="oxl_"), "OptimaX-99.0-portable.exe")
     sha = hashlib.sha256(b"MZ").hexdigest()
-    # 7.3: папку показує explorer.exe (обробник користувача), а не os.startfile з правами адміністратора
+    # 7.5.3: портативної версії немає — файл не з ім'ям інсталятора взагалі не запускається й не відкривається
     with patched(E, IS_WIN=True, DRY_RUN=False), patched(U, _VERIFIED={p: sha}), \
-            patched(V, own_publisher=lambda: ""), patched(U.subprocess, Popen=lambda *a, **k: calls.append(a)), \
-            patched(U.SF, open_external=lambda d: calls.append(("open", d)) or True):
-        assert U.launch(p, "setup"), U.LAST_ERROR
-    assert calls == [("open", os.path.dirname(p))], calls
+            patched(V, own_publisher=lambda: ""), patched(U.subprocess, Popen=lambda *a, **k: calls.append(a)):
+        assert not U.launch(p, "setup") and not U.launch(p, "portable")
+    assert calls == [], calls
 
 
 # ───────────────────────── репозиторій оновлень ─────────────────────────

@@ -194,9 +194,6 @@ footer a:hover { color: var(--text); }
           <a class="btn primary" id="dl-setup" href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest">
             <span data-t="dl_setup"></span><small id="dl-setup-meta" data-t="dl_meta"></small>
           </a>
-          <a class="btn quiet" id="dl-portable" href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest">
-            <span data-t="dl_portable"></span><small id="dl-portable-meta" data-t="dl_portable_meta"></small>
-          </a>
         </div>
         <p class="req" data-t="req"></p>
       </div>
@@ -307,7 +304,7 @@ const T = {
     nav_screens: "Інтерфейс", nav_how: "Як це працює", nav_safe: "Безпека", nav_faq: "Питання",
     h1: "Оптимізація Windows, яку видно в замірах",
     lead: "OptimaX розбирається, що за залізо у вашому ПК, показує кожну зміну до застосування, перевіряє результат FPS-тестом і повертає будь-що до вашого значення.",
-    dl_setup: "Завантажити для Windows", dl_meta: "інсталятор", dl_portable: "Портативна версія", dl_portable_meta: "без встановлення",
+    dl_setup: "Завантажити для Windows", dl_meta: "інсталятор",
     req: "Windows 10 (1809+) і Windows 11, 64-bit. Безкоштовно, з відкритим кодом.",
     trace_title: "Графік часу кадру: до оптимізації — нерівний із фризами, після — нижчий і рівний",
     before: "до", after: "після OptimaX", ms60: "16,7 мс (60 FPS)", ms120: "8,3 мс (120 FPS)",
@@ -358,7 +355,7 @@ const T = {
     ],
     foot: "OptimaX by X44TO. Ліцензія GNU AGPL-3.0.",
     f_code: "Код", f_rel: "Релізи", f_docs: "Посібник", f_changes: "Історія змін", f_issue: "Повідомити про помилку", f_support: "Підтримати",
-    docs: "docs/uk/guide.md", version: "версія {v}, {mb} МБ", portable_meta: "без встановлення, {mb} МБ",
+    docs: "docs/uk/guide.md", version: "версія {v}, {mb} МБ",
     tabs: [
       ["analysis", "Дашборд", "Оцінка ПК від 0 до 100, рівень оптимізації й приватності, найслабше місце, швидкі дії та живі показники."],
       ["memory", "Пам'ять", "Скільки RAM зайнято насправді, хто її тримає, і звільнення лише програм, що сплять у фоні."],
@@ -373,7 +370,7 @@ const T = {
     nav_screens: "Interface", nav_how: "How it works", nav_safe: "Safety", nav_faq: "Questions",
     h1: "Windows optimization you can measure",
     lead: "OptimaX figures out what hardware your PC has, shows every change before it's applied, checks the result with an FPS test and rolls anything back to your own value.",
-    dl_setup: "Download for Windows", dl_meta: "installer", dl_portable: "Portable version", dl_portable_meta: "no installation",
+    dl_setup: "Download for Windows", dl_meta: "installer",
     req: "Windows 10 (1809+) and Windows 11, 64-bit. Free and open source.",
     trace_title: "Frame-time graph: before optimization it is uneven with stutters, after it is lower and flat",
     before: "before", after: "after OptimaX", ms60: "16.7 ms (60 FPS)", ms120: "8.3 ms (120 FPS)",
@@ -424,7 +421,7 @@ const T = {
     ],
     foot: "OptimaX by X44TO. GNU AGPL-3.0 license.",
     f_code: "Code", f_rel: "Releases", f_docs: "Guide", f_changes: "Changelog", f_issue: "Report a bug", f_support: "Support",
-    docs: "docs/en/guide.md", version: "version {v}, {mb} MB", portable_meta: "no installation, {mb} MB",
+    docs: "docs/en/guide.md", version: "version {v}, {mb} MB",
     tabs: [
       ["analysis", "Dashboard", "A 0–100 PC score, optimization and privacy levels, the weakest spot, quick actions and live readings."],
       ["memory", "Memory", "How much RAM is really in use, what holds it, and a clean-up that touches only apps asleep in the background."],
@@ -550,15 +547,10 @@ function renderRelease() {
   if (!release) return;
   const t = T[lang], mb = a => Math.round(a.size / 1048576);
   const setup = release.assets.find(a => /^OptimaX-Setup-[\d.]+\.exe$/i.test(a.name));
-  const port = release.assets.find(a => /^OptimaX-[\d.]+-portable\.exe$/i.test(a.name));
   const v = (release.tag_name || "").replace(/^v/i, "");
   if (setup) {
     document.getElementById("dl-setup").href = setup.browser_download_url;
     document.getElementById("dl-setup-meta").textContent = fmt(t.version, { v, mb: mb(setup) });
-  }
-  if (port) {
-    document.getElementById("dl-portable").href = port.browser_download_url;
-    document.getElementById("dl-portable-meta").textContent = fmt(t.portable_meta, { mb: mb(port) });
   }
 }
 

@@ -24,7 +24,6 @@ python optimizer.py --selftest=report.json --selftest-ui   # самоперев�
 | Скрипт | Що робить | Результат |
 | --- | --- | --- |
 | `packaging\build_installer.bat` | Збирає папку програми (PyInstaller, onedir) та інсталятор (Inno Setup) | `Output\OptimaX-Setup-<версія>.exe` і маніфести winget |
-| `packaging\build.bat` | Портативний один файл (PyInstaller, onefile) | `Output\OptimaX-<версія>-portable.exe` |
 
 Потрібні Python 3.10+, а для інсталятора — [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+ або 7 (`winget install JRSoftware.InnoSetup`). Версія задається в одному місці — `VERSION` в `core/engine.py`; `version_info.txt`, інсталятор і маніфести підхоплюють її самі.
 
@@ -46,13 +45,13 @@ packaging\build_installer.bat
 
 ### Публікація релізу
 
-**Своя збірка:** запустіть `packaging\build_installer.bat` і `packaging\build.bat`, потім `tools\publish_github.ps1 -Release`. Скрипт створить реліз `v<версія>` з файлами з `Output\` і їхніми `SHA256SUMS.txt`; workflow релізу в CI побачить, що реліз уже є, і ваші файли не чіпатиме.
+**Своя збірка:** запустіть `packaging\build_installer.bat`, потім `tools\publish_github.ps1 -Release`. Скрипт створить реліз `v<версія>` з файлами з `Output\` і їхніми `SHA256SUMS.txt`; workflow релізу в CI побачить, що реліз уже є, і ваші файли не чіпатиме.
 
 **Збірка в GitHub Actions:** вкладка Actions → **Release** → **Run workflow** — реліз версії з `VERSION` в `core/engine.py`, тег `v<версія>` workflow створить сам. Або тегом:
 
 1. Підніміть `VERSION` в `core/engine.py`, виконайте `python packaging/release.py version-info` і закомітьте.
 2. `git tag v6.3 && git push origin v6.3` — або одним кроком разом із кодом: `tools\publish_github.ps1 -Tag`.
-3. Workflow **Release** перевірить, що тег збігається з версією, прожене весь CI (зокрема твіки на справжній Windows), збере інсталятор і портативну версію з репозиторієм оновлень = цей репозиторій і опублікує реліз: `OptimaX-Setup-<версія>.exe`, `OptimaX-<версія>-portable.exe`, `OptimaX-Rescue.cmd`, `SHA256SUMS.txt`, маніфести winget. Встановлені копії побачать оновлення протягом доби.
+3. Workflow **Release** перевірить, що тег збігається з версією, прожене весь CI (зокрема твіки на справжній Windows), збере інсталятор з репозиторієм оновлень = цей репозиторій і опублікує реліз: `OptimaX-Setup-<версія>.exe`, `OptimaX-Rescue.cmd`, `SHA256SUMS.txt`, маніфести winget. Встановлені копії побачать оновлення протягом доби.
 
 **Бета-версія.** Схема тегу — `v<версія>-beta.<n>`, наприклад `v7.2.0-beta.1` (порядок: `7.2.0-beta.1` < `7.2.0-beta.2` < `7.2.0` < `7.2.1-beta.1`). Задайте `VERSION = "7.2.0-beta.1"` в `engine.py` і `MyAppVersion` у `packaging/OptimaX.iss`, виконайте `python packaging/release.py version-info`, закомітьте й запустіть **Release** з увімкненим перемикачем **prerelease** (`gh workflow run release.yml --ref main -f prerelease=true -f full_checks=true`) або поставте тег `v7.2.0-beta.1`. Реліз позначиться pre-release: його отримають лише ті, хто вибрав у налаштуваннях канал «Бета»; канал «Стабільний» бере тільки `releases/latest`. Workflow не дасть опублікувати бету без перемикача, а стабільну версію — з ним. Нотатки бети — розділ `## [7.2.0-beta.1]` у CHANGELOG.md або `docs/releases/7.2.0-beta.1.md`; «Що нового» — ключ `"7.2.0-beta.1"` у `whatsnew.NOTES`.
 
@@ -69,7 +68,7 @@ packaging\build_installer.bat
 | **linux** | Ubuntu 24.04 | Переклади, усі твіки на п'яти демо-конфігураціях (застосувати → журнал → відкотити), Rescue-файл і порядок відкату, логіка розумної оптимізації, DNS-фільтр наживо (сокети, кеш, TCP, API, DoH), сцена GPU-тесту на Mesa OpenGL, головне вікно на справжньому PyQt6 (offscreen) з усіма сценаріями, фальшива Windows для перевірки самої перевірки, посилання в документації |
 | **windows-tests** | Windows Server 2022 і 2025 | Ті самі тести, а також самоперевірка з вихідних файлів на справжньому залізі й Qt — лише в режимі перегляду |
 | **windows-tweaks** | Windows Server 2022 і 2025 | **Справжня система.** Кожен твік: застосувати → значення справді змінились → відкотити → *кожен* запис журналу повернув початковий стан (реєстр, служби, задачі, живлення) + побічні зміни (схема живлення, BCD, TCP, служби). Потім пакетом, як у програмі: відкат через `OptimaX-Rescue.cmd /all` і окремо через журнал |
-| **windows-build** | Windows Server 2022 | Інсталятор і портативна версія, `--selftest-ui` обох exe, тихе встановлення → файли, ярлики, запис у «Програмах» → запускач Rescue → тихе видалення → нічого не лишилось |
+| **windows-build** | Windows Server 2022 | Інсталятор, `--selftest-ui` програми, тихе встановлення → файли, ярлики, запис у «Програмах» → запускач Rescue → тихе видалення → нічого не лишилось |
 
 Підсумки кожного завдання видно на сторінці запуску, звіти й знімки вікна — в артефактах.
 
@@ -111,7 +110,7 @@ OptimaX/
 ├── assets/            ← icon.ico, icon.png, bench.png (прев'ю сцени GPU-тесту)
 ├── native/            ← Rust-помічник optimax-native (Cargo)
 ├── pawnio/            ← модулі PawnIO (кладе CI)
-├── packaging/         ← build_installer.bat (інсталятор), build.bat (портативна), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
+├── packaging/         ← build_installer.bat (інсталятор), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
 ├── tests/             ← тести (pytest), tests/windows/ — перевірка на справжній Windows для CI
 ├── .github/           ← ci.yml, release.yml, pages.yml, шаблони issues і PR
 ├── docs/              ← посібник, часті питання, список оптимізацій (uk, en), картинки

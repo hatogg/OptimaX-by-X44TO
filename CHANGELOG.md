@@ -36,6 +36,11 @@
 
 ### Змінено
 
+- **Портативної версії більше немає — лише інсталятор.** Портативний exe лежав там, куди його поклали (часто в
+  «Завантаженнях»), а OptimaX з правами адміністратора запускає саму себе для GPU-тесту й перевірок: файл, який
+  перемістили чи забрав антивірус, ламав тест («[WinError 2]», звіт: RTX 3060 Laptop), а підмінений іншою програмою —
+  запустився б з правами адміністратора. Автозапуск, розклад і DNS-фільтр і так працювали лише у встановленій версії.
+  Оновлення тепер лише інсталятором; портативні 7.5.0–7.5.2 за кнопкою «Оновити» відкриють сторінку релізу.
 - **Код розкладено по папках** (для розробників): `core/`, `ui/`, `pages/`, `lang/`, `hw/`, `gpu/`, `games/`,
   `mouse/`, `net/`, `programs/`; картинки — в `assets/`, скрипти збірки й `version_info.txt` — у `packaging/`. Імпорти
   лишилися пласкими (`import engine as E`) — папки в `sys.path` додає `optimax_path.py`. Програма для користувача не
@@ -77,6 +82,9 @@
 - Laptop without a GPU list: if the list of graphics cards couldn't be read but the GPU test saw the NVIDIA card sit
   idle, OptimaX offers High performance for itself in the Windows Graphics setting (with consent and rollback)
   instead of failing straight away. Why the list is missing is logged. Reported on Ryzen + RTX 2050.
+- The portable version is gone — installer only. The portable exe lived wherever it was put, and OptimaX (running as
+  administrator) launches itself for the GPU test and checks: a moved or quarantined file broke the test, and a file
+  swapped by another program would have run as administrator. Updates now come only through the installer.
 - For developers: the code is now laid out in folders (`core/`, `ui/`, `pages/`, `lang/`, `hw/`, `gpu/`, `games/`,
   `mouse/`, `net/`, `programs/`), pictures in `assets/`, build scripts in `packaging/`. Imports stay flat;
   `optimax_path.py` puts the folders on `sys.path`. Nothing changes for users.

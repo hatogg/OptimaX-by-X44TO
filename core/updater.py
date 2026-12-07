@@ -1,8 +1,8 @@
 """
 OptimaX — оновлення через GitHub Releases.
 
-У релізі мають лежати OptimaX-Setup-<версія>.exe (для встановленої програми) і, за бажанням,
-OptimaX-<версія>-portable.exe. Тег релізу — версія: v6.1, 6.1 тощо.
+У релізі має лежати OptimaX-Setup-<версія>.exe (7.5.3: портативної версії більше немає — оновлення лише
+інсталятором). Тег релізу — версія: v6.1, 6.1 тощо.
 
 Канали (7.2): «стабільний» — лише релізи без позначки pre-release (releases/latest); «бета» — найновіший з усіх
 опублікованих, зокрема pre-release з тегом v<версія>-beta.<n> (v7.2.0-beta.1). Порядок версій:
@@ -27,7 +27,6 @@ import urllib.parse
 import urllib.request
 
 import engine as E
-import secfs as SF
 import lifecycle as L
 from i18n import tr
 
@@ -58,7 +57,6 @@ UPDATE_REPO = _configured_repo()
 SUMS_NAME = "SHA256SUMS.txt"
 # 7.2: необов'язковий суфікс бети — лише «-beta.<число>», без нових символів, якими можна вийти з папки
 SETUP_RE = re.compile(r"^OptimaX-Setup-[\d.]+(?:-beta\.\d{1,4})?\.exe$", re.I)
-PORTABLE_RE = re.compile(r"^OptimaX-[\d.]+(?:-beta\.\d{1,4})?-portable\.exe$", re.I)
 CHECK_EVERY = 6 * 3600   # автоматична перевірка не частіше
 RETRY_AFTER = 30 * 60    # після невдалої спроби (немає мережі, GitHub недоступний)
 SNOOZE = 24 * 3600       # «Пізніше» ховає повідомлення про цю версію на добу
@@ -224,7 +222,7 @@ def _synth(tag: str, page: str, prerelease: bool = False) -> dict:
     base = f"https://github.com/{UPDATE_REPO}/releases/download/{urllib.parse.quote(tag)}/"
     return {"tag_name": tag, "html_url": page, "body": "", "prerelease": prerelease,
             "assets": [{"name": n, "browser_download_url": base + n, "size": 0}
-                       for n in (f"OptimaX-Setup-{ver}.exe", f"OptimaX-{ver}-portable.exe", SUMS_NAME)]}
+                       for n in (f"OptimaX-Setup-{ver}.exe", SUMS_NAME)]}
 
 
 def _api_releases() -> list:
@@ -329,14 +327,14 @@ def from_release(rel: dict, installed: bool, chan: str = None):
     ver = str(rel.get("tag_name") or "").lstrip("vV")
     if not newer(ver, E.VERSION):
         return None
-    pattern = SETUP_RE if installed else PORTABLE_RE
+    # 7.5.3: портативної версії більше немає — оновлення (і з копії поза Program Files) лише інсталятором
     assets = rel.get("assets", [])
-    asset = next((a for a in assets if pattern.match(a.get("name", ""))), None)
+    asset = next((a for a in assets if SETUP_RE.match(a.get("name", ""))), None)
     sums = next((a for a in assets if a.get("name", "").lower() == SUMS_NAME.lower()), None)
     import verify as V
     info = dict(version=ver, notes=clean_notes(rel.get("body") or ""), page=rel.get("html_url", ""), beta=is_beta(ver),
                 url=asset["browser_download_url"] if asset else "", size=asset.get("size", 0) if asset else 0,
-                kind="setup" if installed else "portable", name=asset.get("name", "") if asset else "",
+                kind="setup", name=asset.get("name", "") if asset else "",
                 sha256=V.digest_of(asset), sums_url=sums["browser_download_url"] if sums else "")
     # 6.17: download() бере адресу й суму лише звідси (дані, щойно отримані з GitHub у цьому процесі), а не з того,
     # що йому передали, — передане могло прийти з settings.json
@@ -431,32 +429,31 @@ def release_url(url, name: str = None) -> bool:
 
 def asset_name_ok(name, kind: str = None) -> bool:
     """Ім'я файлу, з якого складається шлях у папці завантажень: інсталятор/портативна OptimaX — лише за шаблоном
-    SETUP_RE / PORTABLE_RE, інше — просте ім'я без папок і «..»."""
+    SETUP_RE, інше — просте ім'я без папок і «..»."""
     if not isinstance(name, str) or not name:
         return False
     if kind == "setup":
         return bool(SETUP_RE.fullmatch(name))
-    if kind == "portable":
-        return bool(PORTABLE_RE.fullmatch(name))
+    if kind is not None:  # 7.5.3: інших видів файлів OptimaX (портативної) більше немає
+        return False
     return bool(SAFE_NAME_RE.fullmatch(name)) and ".." not in name
 
 
 def _trusted_info(info: dict, log) -> dict:
-    """Дані для завантаження. Оновлення самої OptimaX (kind setup/portable або дані з cached() без адреси) — лише
+    """Дані для завантаження. Оновлення самої OptimaX (kind setup або дані з cached() без адреси) — лише
     з релізу, отриманого з GitHub у цьому процесі; якщо такого немає — перевіряємо GitHub заново (check)."""
     import verify as V
     info = info if isinstance(info, dict) else {}
     kind = info.get("kind")
-    if kind in ("setup", "portable") or not info.get("url"):
-        own = kind if kind in ("setup", "portable") else "setup" if L.is_installed() else "portable"
-        fresh = _FRESH.get((str(info.get("version") or ""), own))
+    if kind == "setup" or not info.get("url"):
+        fresh = _FRESH.get((str(info.get("version") or ""), "setup"))
         if fresh is None:
             new = check(log)
             fresh = _FRESH.get((new["version"], new["kind"])) if isinstance(new, dict) and new.get("url") else None
         if not fresh or not fresh.get("url"):
             raise V.VerifyError("vf.no_hash", name=f"{E.APP_NAME} {info.get('version') or ''}".strip())
         info = dict(fresh)
-    kind = info.get("kind") if info.get("kind") in ("setup", "portable") else None
+    kind = "setup" if info.get("kind") == "setup" else None
     name = info.get("name") or urllib.parse.unquote(str(info.get("url") or "").rsplit("/", 1)[-1])
     if not asset_name_ok(name, kind) or not release_url(info.get("url"), name):
         raise V.VerifyError("vf.no_hash", name=re.sub(r"[^\w.+-]", "_", str(name))[:80] or "?")
@@ -610,7 +607,9 @@ def launch(path: str, kind: str) -> bool:
     if not path or not E.IS_WIN or E.DRY_RUN:
         return False
     # 6.17: kind приходить разом із даними про версію; тихий запуск — лише для перевіреного файлу з ім'ям інсталятора
-    kind = "setup" if kind == "setup" and SETUP_RE.fullmatch(os.path.basename(path)) else "portable"
+    if kind != "setup" or not SETUP_RE.fullmatch(os.path.basename(path)):
+        LAST_ERROR = os.path.basename(path)  # 7.5.3: запускаємо лише інсталятор OptimaX
+        return False
     import verify as V
     # 7.1.1: без прав адміністратора файл лежить у %TEMP% (download_dir) — тримаємо його відкритим від повторної
     # перевірки до запуску, щоб його не підмінили в проміжку. Папка оновлень адміністратора й так захищена.
@@ -621,11 +620,8 @@ def launch(path: str, kind: str) -> bool:
         if os.name == "nt" and not E.is_admin():
             held = _hold(path)
         V.check_file(path, _VERIFIED[path], name=os.path.basename(path))
-        if kind == "setup":
-            subprocess.Popen([path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/UPDATE=1"],
-                             creationflags=E.CREATE_NO_WINDOW)
-        else:
-            SF.open_external(os.path.dirname(path))  # портативна версія — показуємо завантажений файл
+        subprocess.Popen([path, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS", "/UPDATE=1"],
+                         creationflags=E.CREATE_NO_WINDOW)
     except (V.VerifyError, OSError) as e:
         LAST_ERROR = str(e)
         return False

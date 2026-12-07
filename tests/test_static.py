@@ -22,7 +22,7 @@ def test_python_compiles():
 
 
 def test_batch_files_ascii_crlf():
-    for rel in (os.path.join("packaging", "build.bat"), os.path.join("packaging", "build_installer.bat")):
+    for rel in (os.path.join("packaging", "build_installer.bat"),):  # 7.5.3: портативної збірки немає
         b = read(rel)
         b.decode("ascii")  # cmd.exe читає .bat у кодовій сторінці OEM — лише ASCII
         assert b.count(b"\n") == b.count(b"\r\n"), f"{rel}: LF without CR"
@@ -58,7 +58,7 @@ def _for_list(bat: str, marker: str) -> set:
 
 def test_build_scripts_list_every_module():
     """Новий модуль, забутий у скриптах збірки, — найчастіша причина «у мене не запускається exe»."""
-    for rel in (os.path.join("packaging", "build.bat"), os.path.join("packaging", "build_installer.bat")):
+    for rel in (os.path.join("packaging", "build_installer.bat"),):  # 7.5.3: портативної збірки немає
         bat = read(rel).decode("ascii")
         files = {f.replace("\\", "/").rsplit("/", 1)[-1][:-3] for f in _for_list(bat, "optimizer.py")}
         for f in _for_list(bat, "optimizer.py"):  # 7.5.3: шлях у списку справді існує

@@ -10,9 +10,9 @@
 
 ## Code signing policy
 
-OptimaX's Windows files (the installer, the portable version and `OptimaX.exe` itself) are signed with free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Signed releases start with the first release after SignPath Foundation approves the application; earlier releases are unsigned and have `SHA256SUMS.txt`.
+OptimaX's Windows files (the installer and `OptimaX.exe` itself) are signed with free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Signed releases start with the first release after SignPath Foundation approves the application; earlier releases are unsigned and have `SHA256SUMS.txt`.
 
-- **What gets signed.** Only files built by GitHub Actions from this repository (`.github/workflows/release.yml`): first `OptimaX.exe` and the portable version, then the installer, which already contains the signed `OptimaX.exe`. Files built anywhere else are never signed.
+- **What gets signed.** Only files built by GitHub Actions from this repository (`.github/workflows/release.yml`): first `OptimaX.exe`, then the installer, which already contains the signed `OptimaX.exe`. Files built anywhere else are never signed.
 - **Every signature is approved by hand** in SignPath, for each release separately.
 - **Roles:**
   - committers (may change the code): [X44TO (@hatogg)](https://github.com/hatogg);

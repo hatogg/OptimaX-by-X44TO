@@ -7,7 +7,7 @@
 
   Без параметрів:  завантажує код у репозиторій, ставить опис, сайт і теми, створює мітки для issues,
                    вмикає GitHub Pages і приватні звіти про вразливості.
-  -Release:        ще й створює реліз v<версія> з файлів Output\ (спершу packaging\build_installer.bat і build.bat)
+  -Release:        ще й створює реліз v<версія> з файлів Output\ (спершу packaging\build_installer.bat)
                    разом із SHA256SUMS.txt, OptimaX-Rescue.cmd і маніфестами winget.
   -Tag:            замість власної збірки ставить тег v<версія>: exe збирає GitHub Actions, проганяє всі
                    перевірки (зокрема твіки на справжній Windows) і сам публікує реліз.
@@ -141,10 +141,8 @@ if ($Release) {
     Step "Реліз v$Version"
     $out = [IO.Path]::Combine($Root, "Output")
     $setup = [IO.Path]::Combine($out, "OptimaX-Setup-$Version.exe")
-    $portable = [IO.Path]::Combine($out, "OptimaX-$Version-portable.exe")
     if (-not (Test-Path $setup)) { Fail "немає $setup — спершу запустіть packaging\build_installer.bat" }
     $files = @($setup)
-    if (Test-Path $portable) { $files += $portable } else { Say "Портативної версії немає (packaging\build.bat) — реліз буде без неї." Yellow }
     $files += [IO.Path]::Combine($Root, "packaging", "OptimaX-Rescue.cmd")
 
     $sums = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), (Split-Path $f -Leaf) }
@@ -162,7 +160,7 @@ if ($Release) {
     $log = [IO.File]::ReadAllText([IO.Path]::Combine($Root, "CHANGELOG.md"), $Utf8)
     $m = [regex]::Match($log, "(?ms)^## \[?" + [regex]::Escape($Version) + "\]?[^\r\n]*\r?\n(.*?)(?=^## |^\[\d|\z)")
     $notes = if ($m.Success) { $m.Groups[1].Value.Trim() } else { "OptimaX $Version" }
-    $notes += "`n`n---`n`n" + ('**Файли · Files:** `OptimaX-Setup-{0}.exe` — інсталятор · installer, `OptimaX-{0}-portable.exe` — без встановлення · portable, `OptimaX-Rescue.cmd` — аварійний відкат · emergency rollback. Контрольні суми · checksums: `SHA256SUMS.txt`.' -f $Version)
+    $notes += "`n`n---`n`n" + ('**Файли · Files:** `OptimaX-Setup-{0}.exe` — інсталятор · installer, `OptimaX-Rescue.cmd` — аварійний відкат · emergency rollback. Контрольні суми · checksums: `SHA256SUMS.txt`.' -f $Version)
     $notesPath = [IO.Path]::Combine([IO.Path]::GetTempPath(), "optimax-release-notes.md")
     [IO.File]::WriteAllText($notesPath, $notes, $Utf8)
 
