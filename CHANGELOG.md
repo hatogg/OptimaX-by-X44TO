@@ -28,6 +28,8 @@
 - **Перевірка відеокарт** записує перелік DirectX ще до Vulkan: падіння чи зависання у Vulkan (сторонній шар оверлея,
   старий драйвер) раніше губило весь перелік, і GPU-тест не знав, яку карту просити. Невдала перевірка більше не
   береться з кешу на 6 годин, а повторюється.
+- **GPU-тест не запускався з «[WinError 2] The system cannot find the file specified»:** тепер помилка називає файл
+  і причину — exe OptimaX перемістили, перейменували чи забрав антивірус після запуску (звіт: RTX 3060 Laptop, 7.5.0).
 - **FPS-оверлей:** PresentMon завершується разом з OptimaX, а не лишається працювати у фоні після її падіння.
 - **«Вимкнути AMD ULPS»** — лише для дискретної Radeon: вбудовану графіку Ryzen із UMA 1–2 ГБ уже не вважаємо
   відеокартою AMD; на ноутбуці твік позначено попередженням (без ULPS дискретна карта не засинає).
@@ -67,6 +69,8 @@
   optimization run on the discrete card.
 - The GPU check writes the DirectX list before Vulkan, so a crash or hang in Vulkan no longer loses it; a failed
   check is retried instead of served from the 6-hour cache.
+- The GPU test's bare "[WinError 2] The system cannot find the file specified" now names the file and the likely cause
+  (the OptimaX exe was moved, renamed or taken by antivirus after it started).
 - FPS overlay: PresentMon now exits together with OptimaX.
 - "Turn off AMD ULPS" only targets a discrete Radeon (Ryzen integrated graphics with 1–2 GB UMA no longer counts) and
   is marked with a warning on laptops.

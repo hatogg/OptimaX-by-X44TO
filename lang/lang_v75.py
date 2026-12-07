@@ -567,6 +567,12 @@ STRINGS = {
                        "до, {na} после).",
                        "Decided by 1% low: {d}% with its error ±{m}% (average FPS error ±{ma}%; {nb} runs before, "
                        "{na} after)."),
+    "gb.exe_missing": ("файл OptimaX не знайдено там, звідки її запущено ({path}): його перемістили, перейменували чи "
+                       "забрав антивірус. Перезапустіть OptimaX",
+                       "файл OptimaX не найден там, откуда её запустили ({path}): его переместили, переименовали или "
+                       "забрал антивирус. Перезапустите OptimaX",
+                       "the OptimaX file is no longer where it was started from ({path}): it was moved, renamed or "
+                       "taken by antivirus. Restart OptimaX"),
     "gs.auto_on": ("Ноутбук із двома відеокартами: OptimaX тепер працює на {gpu} («Висока продуктивність» у "
                    "налаштуваннях «Графіка» Windows). Відкотити можна в «Резервних копіях».",
                    "Ноутбук с двумя видеокартами: OptimaX теперь работает на {gpu} («Высокая производительность» в "

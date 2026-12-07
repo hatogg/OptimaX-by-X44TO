@@ -405,3 +405,24 @@ def test_apu_graphics_is_not_an_amd_card_for_ulps():
         H.DEMO_HW["x3d"] = old
     assert E._integrated_gpu("AMD Radeon(TM) Graphics") and not E._integrated_gpu("AMD Radeon RX 6400")
     assert "laptop" in E.BY_ID["amd_ulps"].warn_on
+
+
+def test_missing_own_exe_is_named_in_the_error():
+    """Звіт 7.5.0 (RTX 3060 Laptop): GPU-тест падав з голим «[WinError 2] … cannot find the file specified» — exe
+    OptimaX зник з місця запуску. Тепер помилка каже, який файл і що робити."""
+    import sys
+    import gpubench as GB
+    old = (getattr(sys, "frozen", None), sys.executable)
+    sys.frozen, sys.executable = True, os.path.join(os.sep, "nowhere", "OptimaX-7.5.0-portable.exe")
+    try:
+        GB.self_command()
+    except FileNotFoundError as e:
+        assert "OptimaX-7.5.0-portable.exe" in str(e)
+    else:
+        raise AssertionError("must fail with the path")
+    finally:
+        if old[0] is None:
+            del sys.frozen
+        else:
+            sys.frozen = old[0]
+        sys.executable = old[1]

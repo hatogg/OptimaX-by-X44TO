@@ -1138,6 +1138,11 @@ def run_child(argv) -> int:
 # ───────────────────────── запуск із програми ─────────────────────────
 def self_command() -> list:
     if getattr(sys, "frozen", False):
+        # 7.5.3: exe перемістили, перейменували чи забрав антивірус уже після запуску — Windows казала лише «[WinError
+        # 2] The system cannot find the file specified» без шляху (звіт: GPU-тест на RTX 3060 Laptop). Кажемо, що й де
+        if not os.path.isfile(sys.executable):
+            from i18n import tr
+            raise FileNotFoundError(tr("gb.exe_missing", path=sys.executable))
         return [sys.executable]
     exe = sys.executable
     if E.IS_WIN:
@@ -1197,7 +1202,10 @@ class Run:
             env.setdefault(MG.ADAPTER_VAR, MG.ADAPTER_NAME)
         self.mesa = bool(mesa)
         here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        self.proc = subprocess.Popen(cmd, cwd=here, env=env)
+        try:
+            self.proc = subprocess.Popen(cmd, cwd=here, env=env)
+        except FileNotFoundError as e:  # 7.5.3: у журналі — який саме файл Windows не знайшла
+            raise FileNotFoundError(f"{e} — {cmd[0]}") from e
         E.bind_child(self.proc)  # 7.5.1: OptimaX закрився чи впав — тест завершується разом із ним
         self.started = time.time()
         self.stopped = False
