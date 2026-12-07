@@ -1154,7 +1154,9 @@ class Main(QWidget):
             self.rfp.tick(F.CFG["refresh_power"], LOG.write)
         # майнінгова карта: нові ігри — на неї (раз на 15 хвилин, якщо ввімкнено). Лише коли нічого іншого не
         # працює: оптимізація, відкат чи розумна оптимізація пишуть той самий журнал відкату
+        # 7.5.3: пошук ігор у бібліотеках Steam/Epic… читає диск (на HDD — ривки) — не поки гра працює
         if (self.hw and MG.active(self.hw) and MG.auto_due(F.CFG) and not self._workers and not MG.busy()
+                and not self.tracker.active
                 and QApplication.activeModalWidget() is None and not E.JOURNAL.op()):
             MG.mark_scan(F.CFG)
             hw = self.hw
@@ -1221,14 +1223,18 @@ class Main(QWidget):
         names = names if names is not None else F.running_game_names()
         now = time.time()
         seen = self._render_seen
+        weak = F.weak_cpu()
         for n in list(seen):
-            if n not in names:
-                seen.pop(n, None)  # гру закрили — наступний запуск перевіримо знову
+            if n not in names and not weak:
+                seen.pop(n, None)  # гру закрили — наступний запуск перевіримо знову (7.5.3: слабкий ЦП — раз за сесію)
         g = next((g for g in games for x in g["exes"] if ntpath.basename(x["path"]).lower() in names
                   and x["api"] != "other"), None)
         if not g:
             return
         exe = next(ntpath.basename(x["path"]).lower() for x in g["exes"] if ntpath.basename(x["path"]).lower() in names)
+        if weak and exe not in seen and MG.recently_checked(g):
+            seen[exe] = None  # 7.5.3: уже перевірено цього тижня — 5 с «GPU Engine» посеред гри не повторюємо
+            return
         first = seen.setdefault(exe, now)
         if first is None or now - first < 40:
             return

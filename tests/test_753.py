@@ -536,3 +536,25 @@ def test_hdd_no_sleep_is_a_journaled_power_tweak():
     import engine as E
     t = E.BY_ID["hdd_no_sleep"]
     assert t.ops == [("pw", "SUB_DISK", "DISKIDLE", 0, "ac")] and not t.p
+
+
+def test_render_check_not_repeated_on_weak_cpu_after_a_good_result(monkeypatch):
+    import time as _t
+    import features as F
+    import mining as MG
+    g = dict(name="CS2", dir="D:\\Steam\\cs2", exes=[])
+    now = _t.time()
+    monkeypatch.setattr(MG, "current_mode", lambda _g: "auto")
+    for checks, want in (([], False),
+                         ([dict(ts=now - 3600, mode="auto", verdict="mining")], True),
+                         ([dict(ts=now - 8 * 86400, mode="auto", verdict="mining")], False),
+                         ([dict(ts=now - 60, mode="auto", verdict="igpu")], False),
+                         ([dict(ts=now - 60, mode="native", verdict="mining")], False),
+                         ([dict(ts="x", mode="auto", verdict="mining")], False)):
+        monkeypatch.setattr(MG, "profile", lambda _g, c=checks: dict(checks=c))
+        assert MG.recently_checked(g, now) is want, checks
+    from _util import src_path
+    with open(src_path("optimizer.py"), encoding="utf-8") as f:
+        s = f.read()
+    assert "and not self.tracker.active" in s and "MG.recently_checked(g)" in s
+    assert F.weak_cpu(4)

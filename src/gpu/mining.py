@@ -1150,6 +1150,22 @@ def record_check(g: dict, res: dict) -> dict:
     return set_profile(g, checks=checks[-KEEP_CHECKS:])
 
 
+RECHECK_WEAK = 7 * 24 * 3600
+
+
+def recently_checked(g: dict, now: float = None) -> bool:
+    """7.5.3: гру в поточному режимі вже бачили на майнінговій карті за останній тиждень. Тоді на слабкому ЦП
+    перевірку рендерингу (5 с лічильників «GPU Engine» посеред гри — фриз) не повторюємо на кожному запуску."""
+    mode = current_mode(g)
+    for c in reversed(profile(g).get("checks") or []):
+        if isinstance(c, dict) and c.get("mode") == mode:
+            try:
+                return c.get("verdict") == "mining" and (now or time.time()) - float(c.get("ts") or 0) < RECHECK_WEAK
+            except (TypeError, ValueError):
+                return False
+    return False
+
+
 def probe_summary() -> dict:
     """Що показала перевірка DirectX / Vulkan ({} — її ще не було). probed — перевірка була."""
     import gpuinfo as GI
