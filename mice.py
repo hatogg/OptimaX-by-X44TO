@@ -48,6 +48,10 @@ MAX_NAME = 64
 POINTER_TYPES = (3, 4, 5)  # HID++ DeviceName.getDeviceType: миша, тачпад, трекбол
 KEYBOARD_TYPES = (0, 2)  # клавіатура, цифровий блок
 KEYBOARD_NAME = re.compile(r"keyboard|keypad|клавіат|клавиат|\bkb\b", re.I)
+# 7.5.2: приймачі, що першим інтерфейсом показують клавіатуру, хоча за ними миша (VXE R1 SE+ — Compx 3554:f58f,
+# «Wireless mouse-1k dongle»). ATK / VXE (VID 0x373B) роблять лише миші й їхні приймачі.
+MOUSE_NAME = re.compile(r"mouse|миша|мышь", re.I)
+RECEIVER_MICE = {(0x3554, 0xF58F): "VXE"}
 
 
 class HidppError(Exception):
@@ -438,7 +442,11 @@ def _device_key(path: str) -> str:
     return f"{m.group(1)}:{m.group(2)}" if m else path.lower()
 
 
-def vendor_name(vid: int, maker: str = "") -> str:
+def vendor_name(vid: int, maker: str = "", pid: int = 0, name: str = "") -> str:
+    if (vid, pid) in RECEIVER_MICE:  # 7.5.2: марка миші, а не виробника чипа приймача (Compx)
+        return RECEIVER_MICE[(vid, pid)]
+    if vid == ATK.VID:
+        return "VXE" if "vxe" in (name or "").lower() else "ATK"
     return VENDORS.get(vid) or (maker or "").strip() or f"VID {vid:04X}"
 
 
@@ -498,7 +506,7 @@ def _scan_windows() -> dict:
         asus = d.pop("asus", [])
         if not d["source"] and asus and _read_asus(api, d, asus):
             kind = POINTER_TYPES[0]  # приймач Omni несе й клавіатуру — але відповіла миша
-        what = classify(d["cols"], d["name"], kind)
+        what = classify(d["cols"], d["name"], kind, d["vid"], d["pid"])
         if what == "mouse":
             out["mice"].append(_finish(d))
         elif what == "keyboard":
@@ -611,26 +619,30 @@ def _interface(path: str):
     return int(m.group(1), 16) if m else -1
 
 
-def is_mouse(cols, name: str = "", hidpp_type=None) -> bool:
+def is_mouse(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0) -> bool:
     """Чи це миша, а не клавіатура з «мишачою» колекцією для макросів (і навпаки: ігрові миші мають колекцію
-    клавіатури для макрокнопок). Logitech сама каже тип через HID++; інакше вирішує перший інтерфейс пристрою —
-    у мишей це колекція миші, у клавіатур — клавіатури — і назва."""
+    клавіатури для макрокнопок). Logitech сама каже тип через HID++; відомі приймачі мишей і назва з «mouse» —
+    миша; інакше вирішує перший інтерфейс пристрою — у мишей це колекція миші, у клавіатур — клавіатури."""
     if hidpp_type is not None:
         return hidpp_type in POINTER_TYPES
     if not any(page == 0x01 and usage == 0x02 for _mi, page, usage in cols):
         return False
+    if vid == ATK.VID or (vid, pid) in RECEIVER_MICE:  # 7.5.2: приймач миші першим інтерфейсом має клавіатуру
+        return True
     if KEYBOARD_NAME.search(name or ""):
         return False
+    if MOUSE_NAME.search(name or ""):
+        return True
     first = min(mi for mi, _p, _u in cols)
     head = {(page, usage) for mi, page, usage in cols if mi == first}
     return not ((0x01, 0x06) in head and (0x01, 0x02) not in head)
 
 
-def classify(cols, name: str = "", hidpp_type=None):
+def classify(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0):
     """"mouse", "keyboard" чи None (ні те, ні інше: геймпад, гарнітура, приймач без пристрою…)."""
     if hidpp_type is not None:
         return "mouse" if hidpp_type in POINTER_TYPES else "keyboard" if hidpp_type in KEYBOARD_TYPES else None
-    if is_mouse(cols, name):
+    if is_mouse(cols, name, None, vid, pid):
         return "mouse"
     return "keyboard" if any(page == 0x01 and usage == 0x06 for _mi, page, usage in cols) else None
 
@@ -638,7 +650,7 @@ def classify(cols, name: str = "", hidpp_type=None):
 def _finish(d: dict, kind: str = "mouse") -> dict:
     default = "USB mouse" if kind == "mouse" else "USB keyboard"
     name = re.sub(r"\s+", " ", d.get("name") or "").strip() or default
-    vendor = d.get("vendor") or vendor_name(d.get("vid") or 0, d.get("maker", ""))
+    vendor = d.get("vendor") or vendor_name(d.get("vid") or 0, d.get("maker", ""), d.get("pid") or 0, name)
     return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
                 dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb",
                 index=d.get("index"), mode=d.get("mode"), dpis=list(d.get("dpis") or []),

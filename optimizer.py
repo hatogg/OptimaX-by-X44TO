@@ -241,6 +241,8 @@ class Main(QWidget):
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),
             ("settings", SettingsPage)))
         self.pages["home"]  # головна — одразу; решта добудовується після показу вікна (_build_pages)
+        self.snow = UM.SnowLayer(self)  # 7.5.2: сніг узимку; тост і скляні вікна з'являються поверх нього
+        self.sync_snow()
         self._toast = Toast(self)
         self._tray()
         self.go("home")
@@ -683,6 +685,17 @@ class Main(QWidget):
     def set_motion(self, on: bool):
         F.CFG["motion"] = bool(on)
         UK.MOTION["on"] = bool(on)
+        self.sync_snow()
+
+    def set_snow(self, on: bool):
+        F.CFG["snow"] = bool(on)
+        self.sync_snow()
+
+    def sync_snow(self):
+        """7.5.2: сніг — лише взимку, з увімкненим перемикачем і «Плавними анімаціями»."""
+        on = F.CFG["snow"] is not False and F.CFG["motion"] is not False and UM.snow_season()
+        if on != self.snow.running:
+            self.snow.set_on(on)
 
     def free_memory(self):
         """Швидка дія «Звільнити пам'ять»: сторінка «Пам'ять» і одразу звільнення."""

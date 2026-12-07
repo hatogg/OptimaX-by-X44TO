@@ -1451,6 +1451,7 @@ class SettingsPage(QWidget):
         avl.addLayout(box)
         for key, cb, state in (("motion", main.set_motion, F.CFG["motion"] is not False),
                                ("rail", main.pin_rail, bool(F.CFG["rail_pinned"])),
+                               ("snow", main.set_snow, F.CFG["snow"] is not False),
                                ("splash", self.set_splash, F.CFG["splash"] is not False)):
             r = hbox(margins=(14, 4, 14, 4), spacing=12)
             sw = Switch()

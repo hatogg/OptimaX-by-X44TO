@@ -1038,15 +1038,9 @@ def build_check(hw: dict, games=None) -> list:
     if nodrv:  # 7.5.1: карта працює на «Microsoft Basic Display Adapter» — 3D й ігри без драйвера не працюють
         v = next((x for x in nodrv if x in DRIVER_URLS), "")
         add("driver", "fail", ("url", DRIVER_URLS[v]) if v else None, vendor=v.upper() if v else "?")
-    for name, _vram, date in [] if nodrv else hw.get("gpus", []):
-        if name in mining:  # звичайний драйвер з nvidia.com вимкне 3D на майнінговій карті — оновлюють лише пропатчений
-            continue
-        age = _driver_age_days(date or "")
-        vendor = _gpu_vendor(name)
-        if age > 365 and vendor in DRIVER_URLS:
-            add("driver", "warn", ("url", DRIVER_URLS[vendor]), gpu=name, months=age // 30)
-            break
-    else:
+    elif hw.get("gpus"):
+        # 7.5.2: вік драйвера більше не попередження — дата в Windows часто стара й у свіжого драйвера (AMD, OEM
+        # ноутбуків), а «оновіть» без доказу користі суперечить чесності каталогу. Лишилося лише «драйвера немає»
         add("driver", "ok")
     try:
         u = shutil.disk_usage((os.environ.get("SystemDrive", "C:") + "\\") if E.IS_WIN else "/")

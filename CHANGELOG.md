@@ -2,6 +2,50 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.5.2] — 2026-12-07
+
+### Додано
+
+- **Сніг узимку:** легкий сніг у вікні з грудня по лютий. Перемальовує лише ділянки навколо сніжинок, стоїть на
+  паузі, коли OptimaX згорнута, у треї чи неактивна (і під час гри), вимикається в «Налаштування → Вигляд» і разом із
+  «Плавними анімаціями».
+
+### Виправлено
+
+- **«Розумна оптимізація» на AMD:** пошук шкоди зупинявся з «не вдалося відкотити чи повернути змін для заміру: 1»,
+  коли повернута зміна вже діяла в системі (службу вже вимкнено, задачі немає) і тому не мала записів відкату. Тепер
+  це не вважається збоєм; зупиняють пошук лише справжня помилка, частковий результат чи пропуск. Звіт користувача:
+  Radeon RX 6400.
+- **Тест клавіатури:** Home, End, PgUp, PgDn, Ins, Del, стрілки, правий Ctrl і Alt, Menu, PrtSc, / і Enter
+  цифрового блоку світили не ту клавішу (цифровий блок, лівий Ctrl / Alt). Qt з 6.7 віддає ознаку розширеної
+  клавіші як 0xE0xx замість 0x1xx, і вона губилася; тепер її беремо з обох форм і з nativeModifiers. Звіт
+  користувача: клавіатура Hator.
+- **Миша не знаходилась:** приймач VXE R1 SE+ («Wireless mouse-1k dongle», Compx 3554:f58f) першим інтерфейсом має
+  клавіатуру, і OptimaX записувала його в клавіатури. Тепер мишею вважається відомий приймач, пристрій ATK / VXE
+  (VID 0x373B) або пристрій зі словом «mouse» у назві (якщо в ньому є колекція миші). Марка — VXE / ATK, а не Compx.
+
+### Змінено
+
+- «Перевірка збірки» більше не радить оновити драйвер відеокарти лише через його дату: дата в Windows часто стара
+  й у свіжого драйвера. Попередження, якщо драйвера немає взагалі, лишилося.
+
+<details>
+<summary>English</summary>
+
+- Added light snow in the window from December to February: only small areas around the flakes are repainted, it
+  pauses while OptimaX is minimized, in the tray or inactive (and during games), and can be turned off in Settings →
+  Appearance or together with Smooth animations.
+- Smart optimization (AMD, RX 6400 report): the harm search stopped with "could not roll back or re-apply 1 change"
+  when a re-applied change was already in effect and therefore had no undo records. That is no longer a failure.
+- Keyboard test: Home/End/PgUp/PgDn/Ins/Del, the arrows, right Ctrl/Alt, Menu, PrtSc, numpad / and Enter lit the
+  wrong key — Qt 6.7+ reports the extended flag as 0xE0xx, which the 0x1FF mask dropped.
+- Mice on receivers that expose a keyboard interface first (VXE R1 SE+, Compx 3554:f58f) were listed as keyboards;
+  known receivers, ATK / VXE devices and devices named "mouse" (with a mouse collection) are now mice.
+- The build check no longer suggests updating the graphics driver just because of its date; the "no driver" warning
+  stays.
+
+</details>
+
 ## [7.5.1] — 2026-12-05
 
 Повний аудит коду шістьма незалежними перевірками: ядро й журнал, інтерфейс, залізо й сенсори, тести, розгін GPU,

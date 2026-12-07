@@ -343,6 +343,38 @@ STRINGS = {
                  "«Вернуть как было».",
                  "NVIDIA driver profiles are restored in OptimaX itself: Library → game → NVIDIA driver → Restore."),
 
+    # ── «Що нового» 7.5.2 ──
+    "wn.752.snow": ("Узимку у вікні OptimaX падає легкий сніг. Під час гри він на паузі й процесор не навантажує, а "
+                    "вимкнути його можна в «Налаштування → Вигляд».",
+                    "Зимой в окне OptimaX идёт лёгкий снег. Во время игры он на паузе и процессор не нагружает, а "
+                    "выключить его можно в «Настройки → Вид».",
+                    "Light snow falls in the OptimaX window in winter. It pauses during games and doesn't load the "
+                    "CPU; turn it off in Settings → Appearance."),
+    "wn.752.smart": ("«Розумна оптимізація» на відеокартах AMD доходить до кінця: зміна, яка вже діяла в системі, "
+                     "більше не зупиняє пошук шкоди помилкою (звіт із Radeon RX 6400).",
+                     "«Умная оптимизация» на видеокартах AMD доходит до конца: изменение, которое уже действовало в "
+                     "системе, больше не останавливает поиск вреда ошибкой (отчёт с Radeon RX 6400).",
+                     "Smart optimization now finishes on AMD graphics: a change that was already in effect no longer "
+                     "stops the harm search with an error (reported on a Radeon RX 6400)."),
+    "wn.752.keys": ("Тест клавіатури показує натиснуту клавішу на її місці: Home, End, PgUp, PgDn, Ins, Del, "
+                    "стрілки, правий Ctrl і Alt більше не підсвічують цифровий блок і ліві клавіші.",
+                    "Тест клавиатуры показывает нажатую клавишу на её месте: Home, End, PgUp, PgDn, Ins, Del, "
+                    "стрелки, правый Ctrl и Alt больше не подсвечивают цифровой блок и левые клавиши.",
+                    "The keyboard test lights the key you pressed: Home, End, PgUp, PgDn, Ins, Del, the arrows and "
+                    "right Ctrl and Alt no longer light the numpad or the left-hand keys."),
+    "wn.752.mouse": ("Миші з бездротовим приймачем, який першим називає себе клавіатурою (VXE R1 SE+ та інші ATK / "
+                     "VXE), тепер у розділі «Миша», а не серед клавіатур.",
+                     "Мыши с беспроводным приёмником, который первым называет себя клавиатурой (VXE R1 SE+ и другие "
+                     "ATK / VXE), теперь в разделе «Мышь», а не среди клавиатур.",
+                     "Mice whose wireless receiver reports a keyboard first (VXE R1 SE+ and other ATK / VXE mice) now "
+                     "show up under Mouse instead of among keyboards."),
+    "wn.752.driver": ("«Перевірка збірки» більше не радить оновити драйвер відеокарти лише через його дату — лише "
+                      "коли драйвера немає зовсім.",
+                      "«Проверка сборки» больше не советует обновить драйвер видеокарты только из-за его даты — лишь "
+                      "когда драйвера нет совсем.",
+                      "The build check no longer suggests updating the graphics driver just because of its date — only "
+                      "when there is no driver at all."),
+
     # ── «Що нового» 7.5.1 ──
     "wn.751.ryzen": ("AMD Ryzen: OptimaX сама розпізнає процесор і підбирає зміни під нього — лишає «Збалансований» "
                      "план і паркування ядер, не забороняє простій. На Ryzen (зокрема 9800X3D) Ultimate Performance "
@@ -446,4 +478,13 @@ STRINGS = {
                   "profile “{prof}” is now “{now}” (or the game was moved) — OptimaX values may remain there; "
                   "restore them in NVIDIA Profile Inspector or rename the profile back"),
     "nvp.reading": ("Читаю профіль драйвера…", "Читаю профиль драйвера…", "Reading the driver profile…"),
+
+    # ── сніг узимку (7.5.2) ──
+    "set.snow": ("Сніг узимку", "Снег зимой", "Snow in winter"),
+    "set.snow.d": ("Легкий сніг у вікні з грудня по лютий. Стоїть на паузі, коли OptimaX згорнута чи неактивна (і під "
+                   "час гри), і вимикається разом із «Плавними анімаціями».",
+                   "Лёгкий снег в окне с декабря по февраль. Стоит на паузе, когда OptimaX свёрнута или неактивна "
+                   "(и во время игры), и выключается вместе с «Плавными анимациями».",
+                   "Light snow in the window from December to February. Pauses while OptimaX is minimized or inactive "
+                   "(and during games) and turns off together with Smooth animations."),
 }

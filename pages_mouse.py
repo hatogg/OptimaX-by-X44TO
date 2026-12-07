@@ -1341,10 +1341,30 @@ _QT_SC = {**{getattr(Qt.Key, f"Key_{c}").value: sc for c, sc in _LETTERS},
           Qt.Key.Key_Right.value: 0x14D, Qt.Key.Key_Up.value: 0x148, Qt.Key.Key_Down.value: 0x150}
 
 
+EXTENDED_MOD = 0x01000000  # біт розширеної клавіші (KF_EXTENDED << 16) у nativeModifiers Qt під Windows
+
+
+def sc_from_native(raw: int, mods: int = 0) -> int:
+    """Скан-код set 1 з розширеним бітом 0x100 — з nativeScanCode / nativeModifiers події Qt.
+
+    7.5.2: Qt з 6.7 віддає розширену клавішу як 0xE0xx, а не 0x1xx; маска 0x1FF цю ознаку губила, і Home/End,
+    PgUp/PgDn, Ins/Del, стрілки, правий Ctrl/Alt світили цифровий блок і ліві клавіші (звіт: Hator HTK-520)."""
+    raw = int(raw or 0)
+    sc = raw & 0xFF
+    if not sc:
+        return 0
+    ext = bool(raw & 0x100) or (raw & 0xFF00) == 0xE000 or bool(int(mods or 0) & EXTENDED_MOD)
+    return sc | (0x100 if ext else 0)
+
+
 def scan_code(e) -> int:
     """Скан-код клавіші події Qt (Windows: nativeScanCode з бітом розширеної клавіші 0x100)."""
     if E.IS_WIN:
-        sc = e.nativeScanCode() & 0x1FF
+        try:
+            mods = e.nativeModifiers()
+        except (AttributeError, RuntimeError):
+            mods = 0
+        sc = sc_from_native(e.nativeScanCode(), mods)
         if sc:
             return sc
     return _QT_SC.get(e.key(), 0)

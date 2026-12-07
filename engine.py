@@ -31,7 +31,7 @@ from i18n import tr, tweak_text
 APP_NAME = "OptimaX"
 AUTHOR = "X44TO"
 APP_TITLE = f"{APP_NAME} by {AUTHOR}"
-VERSION = "7.5.1"
+VERSION = "7.5.2"
 IS_WIN = sys.platform == "win32"
 DRY_RUN = (not IS_WIN) or ("--dry-run" in sys.argv)
 DEMO = os.environ.get("OPTIMAX_DEMO", "gaming")  # демо-залізо поза Windows: gaming/laptop/old/x3d/ryzen/xeon
@@ -3946,6 +3946,7 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
     total = len(items) + (2 if sfc else 0) + (1 if restore_point else 0)
     ok = fail = skipped = partial = already = 0
     failed_items: list = []
+    status: dict = {}  # 7.5.2: підсумок кожної зміни (ok / already / partial / fail / skipped) — для smart_ui
     reboot = False
     step = 0
     error = None
@@ -3990,22 +3991,28 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
             log(tr("e.journal_fail", err=str(e)))
             error = "journal"
             fail += 1
+            status[t.id] = "fail"
             break
         if res is None:
             skipped += 1
+            status[t.id] = "skipped"
             continue
         if res == "already":
             already += 1
+            status[t.id] = "already"
             continue
         if res == "partial":
             partial += 1
+            status[t.id] = "partial"
             failed_items.append(t.id)
             log(tr("e.done_partial", n=len(ctx.failed)))
         elif res:
             ok += 1
+            status[t.id] = "ok"
             log(tr("e.done_reboot") if t.reboot else tr("e.done"))
         else:
             fail += 1
+            status[t.id] = "fail"
             failed_items.append(t.id)
             if ctx.failed:
                 log(tr("e.not_applied"))
@@ -4033,7 +4040,8 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
         log("═" * 58)
     invalidate_live()  # знімок стану для «застосовано» застарів — інтерфейс прочитає новий
     res = {"ok": ok, "fail": fail, "skipped": skipped + len(retired), "reboot": reboot, "conflicts": dropped,
-           "partial": partial, "failed_items": [entry_title(i) for i in failed_items], "already": already}
+           "partial": partial, "failed_items": [entry_title(i) for i in failed_items], "already": already,
+           "status": status}
     if CANCEL.is_set():
         res["cancelled"] = True
     if error:

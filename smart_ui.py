@@ -75,6 +75,18 @@ def to_restore(s) -> list:
     return [i for i in s.applied_live() if not E.JOURNAL.has(i)]
 
 
+def step_bad(do: str, ids, res, has) -> list:
+    """7.5.1: які зміни кроку пошуку не дійшли до потрібного стану: відкочена лишилася в журналі, повернута — ні.
+
+    7.5.2: повернута зміна, а система вже в потрібному стані («вже діє» чи кроки, яким нічого міняти, — службу вже
+    вимкнено, задачі немає), записів відкату не має. Це не збій: на AMD (RX 6400) через це пошук зупинявся з «не
+    вдалося відкотити чи повернути змін: 1». Збій — лише помилка, частковий результат чи пропуск (немає прав)."""
+    if do == "undo":
+        return [i for i in ids if has(i)]
+    st = (res.get("status") if isinstance(res, dict) else None) or {}
+    return [i for i in ids if not has(i) and st.get(i) not in ("ok", "already")]
+
+
 class SmartDialog(QDialog):
     def __init__(self, main, session: AB.Session, restore_point: bool = False):
         super().__init__(main)
@@ -475,8 +487,7 @@ class SmartDialog(QDialog):
             # 7.5.1: відкат для заміру не вдався (частково, потрібні права) чи зміну не повернуто — замір порівнював би
             # той самий стан, а «винна» зміна лишилася б у системі. Зупиняємо пошук чесно, а не йдемо далі
             if a["why"] != "apply":
-                bad = [i for i in ids if E.JOURNAL.has(i)] if a["do"] == "undo" \
-                    else [i for i in ids if not E.JOURNAL.has(i)]
+                bad = step_bad(a["do"], ids, res, E.JOURNAL.has)
                 if bad:
                     self.s.pending = None
                     self._fail(tr("sm.step_fail", n=len(bad)))

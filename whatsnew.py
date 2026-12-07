@@ -12,6 +12,8 @@ import features as F
 TELEGRAM_URL = "https://t.me/OptimaX_by_X44TO"
 
 NOTES = {
+    # 7.5.2 — сніг узимку, розумна оптимізація на AMD, тест клавіатури, миші на приймачах VXE / ATK, драйвер
+    "7.5.2": ["wn.752.snow", "wn.752.smart", "wn.752.keys", "wn.752.mouse", "wn.752.driver"],
     # 7.5.1 — AMD Ryzen (живлення під платформу) + повний аудит коду: безпека тестів, чесні результати, розгін GPU,
     # журнал відкату, залізо
     "7.5.1": ["wn.751.ryzen", "wn.751.safe", "wn.751.honest", "wn.751.hw", "wn.751.smooth"],

@@ -1331,3 +1331,140 @@ class ThemeCard(QAbstractButton):
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(13, QFont.Weight.Medium if on else QFont.Weight.Normal))
         p.drawText(QRectF(r.left() + 34, cy - 10, r.width() - 40, 20), Qt.AlignmentFlag.AlignVCenter, self.title)
+
+
+# ───────────────────────── сніг (7.5.2) ─────────────────────────
+def snow_season(today=None) -> bool:
+    """Зима: з 1 грудня до кінця лютого."""
+    import datetime
+    return (today or datetime.date.today()).month in (12, 1, 2)
+
+
+class SnowLayer(QWidget):
+    """Легкий сніг поверх вікна. Мишу не ловить. Щоб не їсти процесор, перемальовує лише клаптики навколо сніжинок,
+    а не все вікно, і стоїть на паузі, коли вікно згорнуте, сховане в трей чи неактивне (зокрема під час гри)."""
+
+    FPS_MS = 40  # 25 кадрів/с — для повільного снігу досить
+    IDLE_MS = 700  # на паузі лише перевіряємо, чи вікно знову активне
+    AREA_PER_FLAKE = 17000  # 1280×840 ≈ 63 сніжинки — «трохи», а не хуртовина
+    MAX_FLAKES = 110
+
+    def __init__(self, parent: QWidget):
+        super().__init__(parent)
+        import random
+        import time
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._rnd = random.Random()
+        self._clock = time.monotonic
+        self._last = self._clock()
+        self.flakes: list = []  # [x, y, r, vy, phase, sway, alpha]
+        self.running = False
+        self.paused = False
+        self.force_active = False  # тести й демо-відео: не чекати активного вікна
+        self.dirty_area = 0  # площа останнього перемальовування (тест: сніг не перемальовує все вікно)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self.hide()
+        parent.installEventFilter(self)
+
+    # ── увімкнення ──
+    def set_on(self, on: bool) -> None:
+        self.running = bool(on)
+        if self.running:
+            self.setGeometry(self.parentWidget().rect())
+            self._fill()
+            self.raise_()
+            self.show()
+            self._last = self._clock()
+            self.paused = False
+            self.timer.start(self.FPS_MS)
+        else:
+            self.timer.stop()
+            self.flakes = []
+            self.hide()
+
+    def _count(self) -> int:
+        return max(12, min(self.MAX_FLAKES, self.width() * self.height() // self.AREA_PER_FLAKE))
+
+    def _new(self, top: bool = False) -> list:
+        r = self._rnd.uniform(1.2, 3.2)
+        y = -r - self._rnd.uniform(0, 40) if top else self._rnd.uniform(0, max(1, self.height()))
+        return [self._rnd.uniform(0, max(1, self.width())), y, r, 16 + r * 11, self._rnd.uniform(0, 6.28),
+                self._rnd.uniform(5, 16), self._rnd.uniform(0.35, 0.85)]
+
+    def _fill(self) -> None:
+        self.flakes = [self._new() for _ in range(self._count())]
+
+    def active(self) -> bool:
+        if self.force_active:
+            return True
+        w = self.window()
+        return w.isVisible() and not w.isMinimized() and w.isActiveWindow()
+
+    @staticmethod
+    def _rect(f) -> QRect:
+        d = int(f[2]) + 3
+        x = f[0] + math.sin(f[4]) * f[5]
+        return QRect(int(x) - d, int(f[1]) - d, 2 * d + 1, 2 * d + 1)
+
+    def step(self, dt: float):
+        """Зсуває сніжинки на dt секунд -> ділянки, які треба перемалювати."""
+        h = self.height()
+        dirty = []
+        for f in self.flakes:
+            dirty.append(self._rect(f))
+            f[1] += f[3] * dt
+            f[4] += dt * 0.9
+            if f[1] - f[2] > h:
+                f[:] = self._new(top=True)
+            dirty.append(self._rect(f))
+        return dirty
+
+    def _tick(self) -> None:
+        now = self._clock()
+        dt, self._last = min(0.1, now - self._last), now
+        if not self.active():
+            if not self.paused:
+                self.paused = True
+                self.timer.setInterval(self.IDLE_MS)
+            return
+        if self.paused:  # повернулися до вікна — без стрибка сніжинок за час паузи
+            self.paused = False
+            self.timer.setInterval(self.FPS_MS)
+            return
+        rects = self.step(dt)
+        self.dirty_area = sum(r.width() * r.height() for r in rects)
+        for r in rects:
+            self.update(r)
+
+    def eventFilter(self, obj, ev):
+        if obj is self.parentWidget() and ev.type() == ev.Type.Resize and self.running:
+            self.setGeometry(obj.rect())
+            n = self._count()
+            if len(self.flakes) < n:
+                self.flakes += [self._new() for _ in range(n - len(self.flakes))]
+            else:
+                del self.flakes[n:]
+            self.raise_()
+        return False
+
+    def paintEvent(self, e):
+        if not self.flakes:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        dark = QColor(T["bg"]).lightness() < 128
+        base = QColor("#FFFFFF") if dark else QColor("#9DB2C7")  # на світлій темі білий сніг не видно
+        clip = e.rect()
+        for f in self.flakes:
+            r = self._rect(f)
+            if not clip.intersects(r):
+                continue
+            c = QColor(base)
+            c.setAlphaF(f[6])
+            p.setBrush(c)
+            p.drawEllipse(QPointF(f[0] + math.sin(f[4]) * f[5], f[1]), f[2], f[2])
+        p.end()
