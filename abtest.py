@@ -22,6 +22,9 @@ PERF_GROUPS = ("perf", "gaming", "hw", "lite", "svc", "visual", "laptop")
 MIN_NOISE = 0.02  # навіть стабільний тест «гуляє» на 1–2% між запусками
 MAX_ROUNDS = 12
 MAX_CULPRITS = 2
+# 7.5.3: заміри «після» показали «гірше» — спершу ще стільки замірів того ж стану, і лише тоді пошук шкоди: у 7.5.2
+# бейдж «гірше» ставили три заміри «після», навіть коли 1% low ледь перевищив поріг, а пошук погіршення не підтвердив
+RECHECK_RUNS = 2
 # Скільки замірів «до» і «після» (6.4): медіана трьох прогонів не зсувається від одного невдалого, а розкид між
 # ними показує похибку — приріст, менший за неї, не вважається доведеним.
 BASE_RUNS = 3
@@ -108,6 +111,7 @@ class Session:
         self.final = None
         self.pending = None
         self.checks = []  # 7.1.1: заміри перевірки поточного підозрюваного (винним він стає лише за двома)
+        self.recheck = []  # 7.5.3: контрольні заміри, коли «після» вийшло гірше (вони ж додаються до after)
         self.skipped = []  # 7.5.3: зміни, які не вдалося тимчасово відкотити чи повернути, — у пошуку не беруть участі
         self.events = []  # [(ключ, параметри)] — для журналу в інтерфейсі
         self.power = ""  # 7.5.1: "ac" / "battery" — від чого живився ноутбук під час першого заміру
@@ -155,7 +159,7 @@ class Session:
         for k in ("queue", "half", "removed"):
             setattr(s, k, [i for i in getattr(s, k) if i in own])
         s.scan_halves = [[i for i in h if i in own] for h in s.scan_halves if isinstance(h, list)]
-        for k in ("base", "after", "probes", "checks"):
+        for k in ("base", "after", "probes", "checks", "recheck"):
             setattr(s, k, [m for m in getattr(s, k) if _metric_ok(m)])
         for k in ("current", "final"):
             if getattr(s, k) is not None and not _metric_ok(getattr(s, k)):
@@ -209,14 +213,23 @@ class Session:
 
     def after_verdict(self) -> str:
         """Медіана замірів «після» проти медіани «до»: зміна має перевищити похибку (margin), інакше same."""
+        return self.decided()[0]
+
+    def decided(self) -> tuple:
+        """7.5.3: (вердикт, метрика, що його визначила: avg | low1 | "") — щоб підсумок показав саме її похибку,
+        а не похибку середнього FPS, коли «гірше» поставив 1% low."""
         m, b = mean_metric(self.after), self.baseline
         da, dl = rel(m["avg"], b["avg"]), rel(m["low1"], b["low1"])
         ma, ml = self.margin("avg"), self.margin("low1")
-        if da < -ma or dl < -ml:
-            return "worse"
-        if da > ma or dl > ml:
-            return "better"
-        return "same"
+        if da < -ma:
+            return "worse", "avg"
+        if dl < -ml:
+            return "worse", "low1"
+        if da > ma:
+            return "better", "avg"
+        if dl > ml:
+            return "better", "low1"
+        return "same", ""
 
     def delta(self, m: dict) -> dict:
         b = self.baseline
@@ -293,17 +306,24 @@ class Session:
             v = self.after_verdict()
             self.current = self.final = mean_metric(self.after)
             self.overall = v
-            live = self.applied_live()
-            if v == "worse":
-                self._log("sm.ev_worse", **self.delta(self.current))
-                if not live:
-                    return self._finish("unexplained")
-                self.queue, self.stage = live, "search"
-            elif len(live) >= 4:  # навіть якщо загалом краще — шукаємо зміну, що тихо з'їдає частину приросту
-                self.scan_halves, self.scan_i, self.stage = list(self._halves(live)), 0, "scan"
-            else:
-                return self._finish(v)
-            return self.next()
+            if v == "worse" and not self.recheck:
+                # 7.5.3: перш ніж шукати винну — ще 2 заміри того ж стану. Один невдалий набір «після» (у 7.5.2:
+                # 1% low −4.8% на Ryzen) інакше давав або «гірше, причину не знайдено», або «винну» навмання: будь-який
+                # звичайний замір без підозрюваної виглядав «кращим» за той невдалий набір
+                self._log("sm.ev_recheck", **self.delta(self.current))
+                self.stage = "recheck"
+                return self.next()
+            return self._after_done(v)
+        if st == "recheck":
+            if len(self.recheck) < RECHECK_RUNS:
+                return self._act("measure", label="recheck", n=len(self.recheck) + 1)
+            # контрольні заміри вже в after: вердикт — за всіма замірами поточного стану, з похибкою за ними ж
+            v = self.after_verdict()
+            self.current = self.final = mean_metric(self.after)
+            self.overall = v
+            if v != "worse":
+                self._log("sm.ev_recheck_ok")
+            return self._after_done(v)
         if st == "scan":
             if self.scan_i >= len(self.scan_halves) or self.rounds >= MAX_ROUNDS:
                 return self._finish("fixed" if self.removed else self.overall)
@@ -331,6 +351,20 @@ class Session:
         if st == "done":
             return dict(do="done", result=self.result)
         raise ValueError(st)
+
+    def _after_done(self, v: str) -> dict:
+        """Вердикт «після» відомий (з контрольними замірами, якщо були): шукати шкоду чи завершувати."""
+        live = self.applied_live()
+        if v == "worse":
+            self._log("sm.ev_worse", **self.delta(self.current))
+            if not live:
+                return self._finish("unexplained")
+            self.queue, self.stage = live, "search"
+        elif len(live) >= 4:  # навіть якщо загалом краще — шукаємо зміну, що тихо з'їдає частину приросту
+            self.scan_halves, self.scan_i, self.stage = list(self._halves(live)), 0, "scan"
+        else:
+            return self._finish(v)
+        return self.next()
 
     def _finish(self, result: str) -> dict:
         self.result = result
@@ -377,6 +411,10 @@ class Session:
             self._log("sm.ev_base", n=len(self.base), avg=round(m["avg"], 1))
         elif label_ == "after":
             self.after.append(m)
+            self._log("sm.ev_after", avg=round(m["avg"], 1), d=self.delta(m)["avg"])
+        elif label_ == "recheck":
+            self.recheck.append(m)
+            self.after.append(m)  # той самий стан, що й «після»: більше замірів — точніша медіана й похибка
             self._log("sm.ev_after", avg=round(m["avg"], 1), d=self.delta(m)["avg"])
         elif label_ == "probe":
             self.rounds += 1
@@ -429,9 +467,15 @@ class Session:
         final = self.final or (mean_metric(self.after) if self.after else None)
         delta = self.delta(final) if (final and self.base) else None
         mg = round(self.margin("avg") * 100, 1) if (self.base and self.after) else None
+        # 7.5.3: за якою метрикою вирішено і її похибка — лише коли final і є медіаною «після» (без прибраних змін)
+        by, mg_low = "", None
+        if self.base and self.after and not self.removed:
+            by = self.decided()[1]
+            mg_low = round(self.margin("low1") * 100, 1)
         return dict(result=self.result, mode=self.mode, provider=self.provider, game=self.game,
                     base=self.baseline if self.base else None, final=final, delta=delta,
                     margin=mg, significant=bool(delta and mg is not None and abs(delta["avg"]) > mg),
+                    margin_low1=mg_low, by=by,
                     runs={"base": len(self.base), "after": len(self.after)}, removed=list(self.removed),
                     skipped=list(self.skipped),
                     kept=[i for i in self.live + self.boot + self.other if i not in self.removed],
@@ -441,13 +485,13 @@ class Session:
 
 # 7.1.1: що можна відновити з settings.json, і якого типу
 _STAGES = ("init", "base", "apply", "reboot", "after", "scan", "search", "probe", "reapply", "confirm", "restore",
-           "done")
+           "recheck", "done")
 _OPT_STR, _OPT_DICT = (str, type(None)), (dict, type(None))
 _FIELDS = {"mode": str, "provider": str, "game": _OPT_STR, "live": list, "boot": list, "other": list, "stage": str,
            "base": list, "after": list, "probes": list, "current": _OPT_DICT, "overall": _OPT_STR, "queue": list,
            "half": list, "removed": list, "scan_halves": list, "scan_i": int, "purpose": _OPT_STR, "rounds": int,
            "result": _OPT_STR, "final": _OPT_DICT, "pending": _OPT_DICT, "checks": list, "events": list, "ts": int,
-           "gpu_via": str, "power": str, "skipped": list}
+           "gpu_via": str, "power": str, "skipped": list, "recheck": list}
 
 
 def update_evidence(ev: dict, sm: dict, now: int = None) -> dict:

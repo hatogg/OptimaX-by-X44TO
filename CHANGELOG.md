@@ -13,6 +13,15 @@
 - **Відкат параметра в спільному рядку реєстру** (DirectX: ігри у вікні, VRR, Auto HDR) тепер перевіряє справжній
   результат, як і звичайний запис: якщо рядок тут же переписала Windows чи інша програма, відкат не вважається
   вдалим.
+- **«Гірше» через випадковий замір:** якщо заміри «після» вийшли гіршими, OptimaX тепер робить ще 2 заміри того ж
+  стану і лише тоді шукає винну зміну. У 7.5.2 один невдалий набір замірів (1% low −4,8% при порозі 4%) давав бейдж
+  «гірше, причину не знайдено», хоча 12 замірів пошуку погіршення не підтвердили. Звіт користувача: Ryzen.
+- **Підсумок «Розумної оптимізації»** називає метрику, що вирішила вердикт, і її похибку («Вирішив 1% low: −4,8% при
+  похибці ±4,1%»), а колір великого числа — за вердиктом, а не за знаком середнього FPS.
+- **Ноутбук без переліку відеокарт:** якщо перелік карт не отримано, а GPU-тест сам побачив, що NVIDIA простоювала,
+  OptimaX пропонує «Високу продуктивність» для себе в налаштуваннях «Графіка» Windows (за згодою, з відкатом), а не
+  одразу пише «перевести тест не вдалося». Причина, чому перелік не отримано, — у журналі. Звіт: Ryzen + RTX 2050.
+- Тест «інший користувач» на справжній Windows (CI) враховує, що функція там працює.
 
 ### Додано
 
@@ -32,6 +41,14 @@
 - More detailed Smart optimization log (version, Windows build, GPUs; the actual string when a check fails; a
   warning when OptimaX runs as a different user than the one signed in), saved to
   `%APPDATA%\OptimaX\logs\smart.log`, plus a Copy log button.
+- When the runs after the changes come out worse, Smart optimization now takes 2 more runs of the same state before
+  searching for a culprit. In 7.5.2 one unlucky set (1% low −4.8% against a 4% threshold) gave “worse, no single
+  cause found” even though the 12 search runs didn't confirm it. Reported on a Ryzen PC.
+- The Smart optimization summary names the metric that decided the verdict and its error, and the big number is
+  coloured by the verdict, not by the sign of the average FPS.
+- Laptop without a GPU list: if the list of graphics cards couldn't be read but the GPU test saw the NVIDIA card sit
+  idle, OptimaX offers High performance for itself in the Windows Graphics setting (with consent and rollback)
+  instead of failing straight away. Why the list is missing is logged. Reported on Ryzen + RTX 2050.
 
 </details>
 

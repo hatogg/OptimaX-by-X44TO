@@ -28,7 +28,7 @@ SMART_TASK = "OptimaX Smart"
 GAME_SECONDS = 45
 STEP_KEYS = ("base", "apply", "after", "search", "done")
 STAGE_STEP = {"init": 0, "base": 0, "apply": 1, "reboot": 1, "after": 2, "scan": 3, "search": 3, "probe": 3,
-              "reapply": 3, "confirm": 3, "restore": 3, "done": 4}
+              "reapply": 3, "confirm": 3, "restore": 3, "recheck": 3, "done": 4}
 RESULT_KIND = {"better": "ok", "same": "acc", "fixed": "ok", "unexplained": "warn"}
 
 
@@ -308,6 +308,10 @@ class SmartDialog(QDialog):
             return
         import gpuselect as GS
         plan = self._gpu_selection()
+        errs = (GS.cached_probe() or F.CFG["gpu_probe"] or {}).get("errors") if E.IS_WIN else None
+        if not plan and errs:
+            # 7.5.3: без переліку карт тест не знає, яку просити, — причину видно в журналі, а не лише її наслідок
+            self.log(tr("sm.gpu_probe_err", err="; ".join(str(e) for e in errs)[:300]))
         s = self.s
         if s.base or s.after or s.probes or s.checks or s.current:
             # сесія продовжується (після перезавантаження): спосіб уже вибрано першими замірами — нічого не питаємо
@@ -402,6 +406,12 @@ class SmartDialog(QDialog):
             return False
         plan = self.gpu_plan or {}
         how = GS.next_fix(plan, self.gpu_tried, GS.winpref())
+        if not how and not plan.get("name") and res.get("idle_gpu") and E.IS_WIN and "pref" not in self.gpu_tried \
+                and GS.winpref() != 2:
+            # 7.5.3: перелік відеокарт не отримано (план порожній), але тест сам побачив, що NVIDIA простоювала.
+            # У 7.5.2 тут одразу була помилка «перевести не вдалося», хоча нічого не пробували (звіт: Ryzen + RTX 2050).
+            # «Висока продуктивність» для exe OptimaX не потребує переліку карт: її слухають і Optimus, і AMD
+            how = "pref"
         if not how:
             return False
         self.gpu_tried.add(how)
@@ -590,13 +600,19 @@ class SmartDialog(QDialog):
         d = sm.get("delta") or {}
         self.res.show()
         self.res_big.setText(f"{d.get('avg', 0):+.1f}%" if d else "—")
-        good = (d.get("avg") or 0) >= -0.5
-        self.res_big.setStyleSheet(f"color:{T['ok'] if good else T['warn']};")
+        # 7.5.3: колір — за вердиктом, а не за знаком середнього FPS (зелений «+0,8%» поруч із «гірше» плутав)
+        col = T["ok"] if res in ("better", "fixed") else T["warn"] if res == "unexplained" else T["text"]
+        self.res_big.setStyleSheet(f"color:{col};")
         self.res_t.setText(tr(f"sm.r.{res}.t", n=len(sm["removed"])))
         self.res_d.setText(tr("sm.r.detail", avg0=f"{(sm.get('base') or {}).get('avg', 0):.0f}",
                               avg1=f"{(sm.get('final') or {}).get('avg', 0):.0f}",
                               low=f"{d.get('low1', 0):+.1f}", n=sm["measures"]) + " " + tr(f"sm.r.{res}.d"))
-        if sm.get("margin") is not None and d:  # чи перевищує зміна похибку вимірювання
+        if sm.get("by") == "low1" and sm.get("margin_low1") is not None and d:
+            # 7.5.3: вердикт поставив 1% low — показуємо його зміну і його похибку, а не похибку середнього FPS
+            self.res_margin.setText(tr("sm.margin_low1", d=f"{d.get('low1', 0):+.1f}", m=f"{sm['margin_low1']:.1f}",
+                                       ma=f"{sm['margin']:.1f}", nb=sm["runs"]["base"], na=sm["runs"]["after"]))
+            self.res_margin.show()
+        elif sm.get("margin") is not None and d:  # чи перевищує зміна похибку вимірювання
             self.res_margin.setText(tr("sm.margin_sig" if sm.get("significant") else "sm.margin_ns",
                                        m=f"{sm['margin']:.1f}", nb=sm["runs"]["base"], na=sm["runs"]["after"]))
             self.res_margin.show()

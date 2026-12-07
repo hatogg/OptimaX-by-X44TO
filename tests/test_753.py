@@ -162,5 +162,120 @@ def test_kv_show_is_one_short_line():
     assert "\n" not in v and len(v) <= 101
 
 
-def test_other_user_off_windows():
-    assert E.session_users() is None and E.other_user() is None
+def test_other_user():
+    # 7.5.3: поза Windows дізнатися нема як; на Windows (CI) OptimaX працює від того ж, хто увійшов
+    if not E.IS_WIN:
+        assert E.session_users() is None and E.other_user() is None
+        return
+    u = E.session_users()
+    assert u is None or (len(u) == 2 and all(u))
+    assert E.other_user() is None
+
+
+# ── 7.5.3: контрольні заміри перед «гірше» і метрика вердикту ──
+def drive(measure, n_live=6, limit=200):
+    """Сесія з заданою функцією заміру measure(label, applied, i) -> {"avg", "low1"}."""
+    live = [f"t{i}" for i in range(n_live)]
+    applied, labels = set(), []
+    s = AB.Session(live, [], [])
+    for i in range(limit):
+        a = s.next()
+        if a["do"] == "done":
+            return s, labels
+        if a["do"] == "measure":
+            labels.append(a["label"])
+            s.feed(measure(a["label"], applied, i))
+        elif a["do"] == "apply":
+            applied |= set(a["ids"])
+            s.ok(applied=sorted(applied))
+        elif a["do"] == "undo":
+            applied -= set(a["ids"])
+            s.ok()
+        else:
+            s.ok()
+    raise AssertionError("session did not finish")
+
+
+def test_random_low1_drop_is_not_reported_as_worse():
+    """Звіт 7.5.2 (Ryzen): заміри «після» дали 1% low −4.8% — «гірше», пошук шкоди нічого не знайшов, а бейдж лишався.
+    Тепер ще два заміри того ж стану ще до пошуку показують, що це був розкид: підсумок «у межах похибки», а не
+    «гірше» і не «винна» зміна навмання."""
+    ups = iter([1.0, 1.01, 0.99])
+    lows = iter([57.1, 56.5, 58.0])
+
+    def m(label, applied, i):
+        if label == "base":
+            return {"avg": 97 * next(ups), "low1": 60}
+        if label == "after":
+            return {"avg": 98, "low1": next(lows)}  # невдалий набір «після»
+        return {"avg": 98, "low1": 60}
+    s, labels = drive(m)
+    sm = s.summary()
+    assert labels[6:8] == ["recheck", "recheck"], labels  # одразу після «після», до будь-якого пошуку
+    assert sm["result"] == "same" and not sm["removed"], sm
+    assert sm["runs"]["after"] == AB.AFTER_RUNS + AB.RECHECK_RUNS, sm
+    assert ("sm.ev_recheck_ok", {}) in s.events and not any(k == "sm.ev_worse" for k, _ in s.events)
+
+
+def test_real_spread_drop_stays_unexplained():
+    """Кожна зміна трохи шкодить, окремої винної немає: контрольні заміри погіршення підтверджують."""
+    def m(label, applied, i):
+        f = 0.985 ** len(applied)
+        return {"avg": 100 * f * (1 + 0.002 * (i % 3)), "low1": 80 * f}
+    s, labels = drive(m, n_live=8)
+    sm = s.summary()
+    assert sm["result"] == "unexplained" and labels.count("recheck") == AB.RECHECK_RUNS, (sm, labels)
+    assert sm["by"] == "avg", sm
+
+
+def test_summary_names_low1_when_it_decides():
+    s = AB.Session(["a"], [], [])
+    s.base = [{"avg": 100, "low1": 80, "low01": 70}] * 2 + [{"avg": 101, "low1": 81, "low01": 70}]
+    s.after = [{"avg": 100.5, "low1": 70, "low01": 60}] * 3
+    s.result = "unexplained"
+    sm = s.summary()
+    assert sm["by"] == "low1" and sm["margin_low1"] >= 4.0, sm
+
+
+def test_recheck_stage_survives_resume():
+    s = AB.Session(["a"], [], [])
+    s.base = [{"avg": 100, "low1": 80, "low01": 70}] * 3
+    s.after = [{"avg": 90, "low1": 70, "low01": 60}] * 4
+    s.recheck = [{"avg": 90, "low1": 70, "low01": 60}]
+    s.stage = "recheck"
+    from types import SimpleNamespace as NS
+    tw = {"a": NS(group="perf", reversible=True, custom=False, reboot=False, risky="", retired="", p="F")}
+    r = AB.Session.from_dict(json_roundtrip(s.to_dict()), tw)
+    assert r.stage == "recheck" and len(r.recheck) == 1
+    a = r.next()
+    assert a["do"] == "measure" and a["label"] == "recheck" and a["n"] == 2, a
+
+
+def json_roundtrip(d):
+    import json
+    return json.loads(json.dumps(d))
+
+
+def test_laptop_without_gpu_list_still_offers_high_performance(monkeypatch=None):
+    """Звіт 7.5.2: Ryzen + RTX 2050, перелік відеокарт не отримано (план порожній) — і одразу «перевести тест не
+    вдалося», хоча нічого не пробували. Тепер OptimaX пропонує «Високу продуктивність» для себе."""
+    import smart_ui as SU
+    import gpuselect as GS
+    from types import SimpleNamespace as NS
+    asked = []
+    stub = NS(s=NS(base=[], after=[], probes=[], checks=[], current=None), gpu_plan={}, gpu_tried=set(),
+              log=lambda t: None, _bench=lambda: None, _offer_mesa=lambda *a: asked.append("mesa"),
+              _allow_pref=lambda then: asked.append("pref") or True)
+    old = (E.IS_WIN, GS.winpref)
+    E.IS_WIN, GS.winpref = True, (lambda exe=None: 0)
+    try:
+        res = {"gpu": "AMD Radeon(TM) Graphics", "idle_gpu": "NVIDIA GeForce RTX 2050"}
+        assert SU.SmartDialog._retry_gpu(stub, res) is True and asked == ["pref"]
+        # вдруге — уже пробували: чесна помилка, без нескінченного кола
+        assert SU.SmartDialog._retry_gpu(stub, res) is False and asked == ["pref"]
+        # «Висока продуктивність» уже стоїть — пропонувати нічого
+        stub.gpu_tried = set()
+        GS.winpref = lambda exe=None: 2
+        assert SU.SmartDialog._retry_gpu(stub, res) is False
+    finally:
+        E.IS_WIN, GS.winpref = old

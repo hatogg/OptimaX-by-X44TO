@@ -350,6 +350,18 @@ STRINGS = {
                      "откатить или вернуть: оно убрано из поиска, остальные проверены. Какое именно — видно в итоге.",
                      "Smart optimization no longer stops when one change can't be rolled back or re-applied for a "
                      "measurement: it's left out of the search and the rest are tested. The summary names it."),
+    "wn.753.verdict": ("Один невдалий замір більше не дає «гірше»: якщо після змін вийшло гірше, OptimaX робить ще 2 "
+                       "заміри, а в підсумку пише, яка метрика вирішила і з якою похибкою.",
+                       "Один неудачный замер больше не даёт «хуже»: если после изменений вышло хуже, OptimaX делает "
+                       "ещё 2 замера, а в итоге пишет, какая метрика решила и с какой погрешностью.",
+                       "One unlucky run no longer means \u201cworse\u201d: if things look worse after the changes, "
+                       "OptimaX takes 2 more runs, and the summary says which metric decided and its error."),
+    "wn.753.laptop": ("Ноутбук із двома відеокартами: якщо GPU-тест малювала вбудована графіка, OptimaX запропонує "
+                      "«Високу продуктивність» для себе одним натисканням (з відкатом).",
+                      "Ноутбук с двумя видеокартами: если GPU-тест рисовала встроенная графика, OptimaX предложит "
+                      "«Высокую производительность» для себя одним нажатием (с откатом).",
+                      "Laptop with two GPUs: if the GPU test ran on the integrated graphics, OptimaX offers High "
+                      "performance for itself in one click (with rollback)."),
     "wn.753.log": ("Журнал «Розумної оптимізації» докладніший і зберігається у файл, а кнопка «Копіювати журнал» "
                    "допоможе надіслати його розробнику.",
                    "Журнал «Умной оптимизации» подробнее и сохраняется в файл, а кнопка «Копировать журнал» поможет "
@@ -536,6 +548,25 @@ STRINGS = {
     "sm.copied": ("Журнал скопійовано — вставте його в повідомлення розробнику",
                   "Журнал скопирован — вставьте его в сообщение разработчику",
                   "Log copied — paste it into a message to the developer"),
+    # 7.5.3: контрольні заміри, коли «після» гірше; метрика вердикту; перелік відеокарт
+    "sm.m.recheck": ("Контрольний замір ({n} з 2)", "Контрольный замер ({n} из 2)", "Control run ({n} of 2)"),
+    "sm.ev_recheck": ("  · після змін гірше (FPS {avg}%, 1% low {low1}%) — ще 2 заміри, щоб відрізнити це від "
+                      "випадковості",
+                      "  · после изменений хуже (FPS {avg}%, 1% low {low1}%) — ещё 2 замера, чтобы отличить это от "
+                      "случайности",
+                      "  · worse after the changes (FPS {avg}%, 1% low {low1}%) — 2 more runs to tell it from "
+                      "chance"),
+    "sm.ev_recheck_ok": ("  · контрольні заміри погіршення не підтвердили — це був розкид між замірами",
+                         "  · контрольные замеры ухудшение не подтвердили — это был разброс между замерами",
+                         "  · the control runs didn't confirm the drop — it was run-to-run spread"),
+    "sm.margin_low1": ("Вирішив 1% low: {d}% при його похибці ±{m}% (похибка середнього FPS ±{ma}%; заміри: {nb} до, "
+                       "{na} після).",
+                       "Решил 1% low: {d}% при его погрешности ±{m}% (погрешность среднего FPS ±{ma}%; замеры: {nb} "
+                       "до, {na} после).",
+                       "Decided by 1% low: {d}% with its error ±{m}% (average FPS error ±{ma}%; {nb} runs before, "
+                       "{na} after)."),
+    "sm.gpu_probe_err": ("[!] Перелік відеокарт не отримано: {err}", "[!] Список видеокарт не получен: {err}",
+                         "[!] Couldn't get the list of graphics cards: {err}"),
     "sm.log_file": ("[i] Журнал зберігається й у файл: {path}", "[i] Журнал сохраняется и в файл: {path}",
                     "[i] The log is also saved to: {path}"),
 }
