@@ -25,6 +25,12 @@
   OptimaX пропонує «Високу продуктивність» для себе в налаштуваннях «Графіка» Windows (за згодою, з відкатом), а не
   одразу пише «перевести тест не вдалося». Причина, чому перелік не отримано, — у журналі. Звіт: Ryzen + RTX 2050.
 - Тест «інший користувач» на справжній Windows (CI) враховує, що функція там працює.
+- **Перевірка відеокарт** записує перелік DirectX ще до Vulkan: падіння чи зависання у Vulkan (сторонній шар оверлея,
+  старий драйвер) раніше губило весь перелік, і GPU-тест не знав, яку карту просити. Невдала перевірка більше не
+  береться з кешу на 6 годин, а повторюється.
+- **FPS-оверлей:** PresentMon завершується разом з OptimaX, а не лишається працювати у фоні після її падіння.
+- **«Вимкнути AMD ULPS»** — лише для дискретної Radeon: вбудовану графіку Ryzen із UMA 1–2 ГБ уже не вважаємо
+  відеокартою AMD; на ноутбуці твік позначено попередженням (без ULPS дискретна карта не засинає).
 
 ### Змінено
 
@@ -59,6 +65,11 @@
 - Laptop with two GPUs: on start OptimaX sets High performance for itself in the Windows Graphics setting (through
   the journal, revert under Backups; once per exe — if reverted, it isn't set again), so the GPU test and Smart
   optimization run on the discrete card.
+- The GPU check writes the DirectX list before Vulkan, so a crash or hang in Vulkan no longer loses it; a failed
+  check is retried instead of served from the 6-hour cache.
+- FPS overlay: PresentMon now exits together with OptimaX.
+- "Turn off AMD ULPS" only targets a discrete Radeon (Ryzen integrated graphics with 1–2 GB UMA no longer counts) and
+  is marked with a warning on laptops.
 - Laptop without a GPU list: if the list of graphics cards couldn't be read but the GPU test saw the NVIDIA card sit
   idle, OptimaX offers High performance for itself in the Windows Graphics setting (with consent and rollback)
   instead of failing straight away. Why the list is missing is logged. Reported on Ryzen + RTX 2050.
