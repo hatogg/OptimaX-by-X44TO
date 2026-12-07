@@ -172,6 +172,9 @@ class Stream:
             [pm, "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name",
              self.session],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=E.CREATE_NO_WINDOW if E.IS_WIN else 0)
+        # 7.5.3 (аудит): OptimaX закрилася чи впала — PresentMon оверлея завершується разом із нею (як у «Моніторі на
+        # телефоні» з 7.5.1); інакше він лишався працювати у фоні без кінця
+        E.bind_child(self.proc)
         self.thread = threading.Thread(target=self._read, name="OptimaX overlay frames", daemon=True)
         self.thread.start()
         threading.Thread(target=self._read_err, name="OptimaX overlay PresentMon errors", daemon=True).start()

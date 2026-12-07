@@ -370,3 +370,21 @@ def test_failed_gpu_probe_is_not_served_from_cache():
         assert GI.probe()["dxgi"] == [{"name": "x"}]  # вдалу — з кешу
     finally:
         F.CFG["gpu_probe"] = old
+
+
+def test_overlay_presentmon_dies_with_optimax():
+    """Аудит 7.5.3: PresentMon FPS-оверлея — у тому ж об'єкті завдання, що й інші дочірні процеси (E.bind_child)."""
+    import subprocess
+    import overlay as OV
+    bound, old = [], (E.IS_WIN, E.bind_child, subprocess.Popen)
+
+    class FakeProc:
+        def __init__(self, *a, **k):
+            import io
+            self.stdout, self.stderr = io.BytesIO(), io.BytesIO()
+    E.IS_WIN, E.bind_child, subprocess.Popen = False, bound.append, FakeProc
+    try:
+        s = OV.Stream("PresentMon.exe", 1234, "game.exe")
+        assert bound == [s.proc]
+    finally:
+        E.IS_WIN, E.bind_child, subprocess.Popen = old
