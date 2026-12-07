@@ -16,6 +16,7 @@ OptimaX — що насправді бачать графічні API і на я
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import ctypes
 import json
 import os
@@ -301,7 +302,7 @@ def probe(force: bool = False) -> dict:
     else:
         import gpubench as GB
         out = os.path.join(tempfile.gettempdir(), f"optimax-gpuprobe-{os.getpid()}-{int(time.time() * 1000)}.json")
-        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        here = None if getattr(sys, "frozen", False) else optimax_path.ROOT
         errors = []
         try:
             p = subprocess.run(GB.self_command() + ["--gpu-probe", f"--out={out}"], cwd=here, timeout=PROBE_TIMEOUT,

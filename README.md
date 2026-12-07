@@ -157,7 +157,7 @@ DNS-фільтр прямо на ПК: статистика, журнал зап
 
 ## Участь
 
-Знайшли помилку чи маєте ідею нової оптимізації — [відкрийте issue](https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose). Pull request вітаються: як додати оптимізацію за два рядки й прогнати тести, написано в [CONTRIBUTING.md](CONTRIBUTING.md). Про вразливості — приватно, за [SECURITY.md](SECURITY.md).
+Знайшли помилку чи маєте ідею нової оптимізації — [відкрийте issue](https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose). Pull request вітаються: як додати оптимізацію за два рядки й прогнати тести, написано в [CONTRIBUTING.md](.github/CONTRIBUTING.md). Про вразливості — приватно, за [SECURITY.md](.github/SECURITY.md).
 
 ## Підтримати
 

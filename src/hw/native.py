@@ -12,6 +12,7 @@ Rust-версія має той самий інтерфейс, що й Python-п
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import json
 import os
 import subprocess
@@ -31,7 +32,7 @@ _bad: set = set()  # тести, що впали в Rust у цьому запу�
 
 def _dev_path() -> str:
     """Запуск із вихідного коду: збірка cargo в native/target/release."""
-    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    here = optimax_path.ROOT
     return os.path.join(here, "native", "target", "release", EXE)
 
 

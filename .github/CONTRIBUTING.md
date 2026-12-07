@@ -23,7 +23,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
 
 ### Як додати оптимізацію
 
-1. Рядок `tw(...)` у `core/engine.py`, у потрібному розділі:
+1. Рядок `tw(...)` у `src/core/engine.py`, у потрібному розділі:
 
    ```python
    tw("w10_ink_off", "lite", [R(r"HKLM\SOFTWARE\Policies\Microsoft\WindowsInkWorkspace", "AllowWindowsInkWorkspace", 0)],
@@ -31,7 +31,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
    ```
 
    `p` — профілі (F, M, L, T — ноутбук, O — старий ПК, X — Xeon), `impact` — `safe` / `medium` / `habits`, `reboot=True`, якщо діє після перезавантаження. Для заліза — `needs`, `warn_on`, `block_on`.
-2. Назва й опис трьома мовами в `lang/lang_tweaks.py`: `(uk назва, uk опис, ru назва, ru опис, en назва, en опис)`.
+2. Назва й опис трьома мовами в `src/lang/lang_tweaks.py`: `(uk назва, uk опис, ru назва, ru опис, en назва, en опис)`.
 3. `python tools/gen_docs.py` — оновить список у `docs/uk/tweaks.md` і `docs/en/tweaks.md`.
 4. `python -m pytest tests`.
 
@@ -76,7 +76,7 @@ Outside Windows the program runs on demo hardware (`OPTIMAX_DEMO=gaming|laptop|o
    ```
 
    `p` is the profiles (F, M, L, T for laptop, O for old PC, X for Xeon), `impact` is `safe` / `medium` / `habits`, `reboot=True` if it works after a restart. For hardware: `needs`, `warn_on`, `block_on`.
-2. A title and description in three languages in `lang/lang_tweaks.py`: `(uk title, uk description, ru title, ru description, en title, en description)`.
+2. A title and description in three languages in `src/lang/lang_tweaks.py`: `(uk title, uk description, ru title, ru description, en title, en description)`.
 3. `python tools/gen_docs.py` updates the list in `docs/uk/tweaks.md` and `docs/en/tweaks.md`.
 4. `python -m pytest tests`.
 

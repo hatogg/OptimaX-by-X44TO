@@ -3,6 +3,7 @@ OptimaX — набір інтерфейсу: тема, іконки, перем�
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import ctypes
 import html
 import os
@@ -21,7 +22,7 @@ import engine as E
 from i18n import tr
 
 FROZEN = getattr(sys, "frozen", False)
-APP_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP_DIR = os.path.dirname(sys.executable) if FROZEN else optimax_path.ROOT
 BUNDLE_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 
 

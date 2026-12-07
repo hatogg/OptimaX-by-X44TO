@@ -21,6 +21,7 @@ OptimaX Hardware Center — тести заліза: процесор, опер�
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import hashlib
 import json
 import math
@@ -172,7 +173,7 @@ class TestProc:
         if not cmd:
             extra = [f"--{k}={v}" for k, v in args.items()]
             cmd = GB.self_command() + [f"--hw-test={kind}", f"--out={self.out}"] + extra
-        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        here = None if getattr(sys, "frozen", False) else optimax_path.ROOT
         flags = E.CREATE_NO_WINDOW if E.IS_WIN else 0
         self.proc = subprocess.Popen(cmd, cwd=here, creationflags=flags, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL)

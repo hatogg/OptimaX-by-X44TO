@@ -31,6 +31,7 @@ Power-Troubleshooter 1) — це не фриз, такий запис відки
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import ctypes
 import json
 import os
@@ -902,7 +903,7 @@ def self_command() -> list:
     if E.IS_WIN:
         pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
         exe = pyw if os.path.exists(pyw) else exe
-    return [exe, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "optimizer.py")]
+    return [exe, os.path.join(optimax_path.ROOT, "optimizer.py")]
 
 
 def _cfg() -> dict:
@@ -949,7 +950,7 @@ class Catcher:
             cmd = self_command() + ["--freeze-watch", f"--parent={os.getpid()}"] + (["--deep=1"] if deep else []) + \
                 (["--dry-run"] if E.DRY_RUN else [])
             here = None if getattr(sys, "frozen", False) else \
-                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                optimax_path.ROOT
             self.proc = subprocess.Popen(cmd, cwd=here, creationflags=E.CREATE_NO_WINDOW,
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         except OSError as e:

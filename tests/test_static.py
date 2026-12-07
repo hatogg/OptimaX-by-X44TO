@@ -73,7 +73,7 @@ def test_build_scripts_list_every_module():
 
 
 def test_version_everywhere():
-    eng = read(os.path.join("core", "engine.py")).decode("utf-8")
+    eng = read(os.path.join("src", "core", "engine.py")).decode("utf-8")
     v = re.search(r'^VERSION = "([^"]+)"', eng, re.M).group(1)
     vi = read(os.path.join("packaging", "version_info.txt")).decode("utf-8")
     quad = ".".join((re.findall(r"\d+", v) + ["0"] * 4)[:4])

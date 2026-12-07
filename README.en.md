@@ -157,7 +157,7 @@ You need Windows 10 1809+ or Windows 11 (64-bit) and administrator rights; the p
 
 ## Contributing
 
-Found a bug or have an idea for a new optimization? [Open an issue](https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose). Pull requests are welcome: how to add an optimization in two lines and run the tests is in [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+Found a bug or have an idea for a new optimization? [Open an issue](https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose). Pull requests are welcome: how to add an optimization in two lines and run the tests is in [CONTRIBUTING.md](.github/CONTRIBUTING.md). Report vulnerabilities privately as described in [SECURITY.md](.github/SECURITY.md).
 
 ## Support
 

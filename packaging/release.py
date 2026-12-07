@@ -32,7 +32,7 @@ def update_repo() -> str:
 
 
 def version() -> str:
-    with open(os.path.join(ROOT, "core", "engine.py"), encoding="utf-8") as f:
+    with open(os.path.join(ROOT, "src", "core", "engine.py"), encoding="utf-8") as f:
         return re.search(r'^VERSION = "([^"]+)"', f.read(), re.M).group(1)
 
 

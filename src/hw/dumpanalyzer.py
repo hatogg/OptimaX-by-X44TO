@@ -17,6 +17,7 @@ FAILURE_BUCKET_ID, PROCESS_NAME, STACK_TEXT і підозрюваний драй
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import glob
 import os
 import re
@@ -44,7 +45,7 @@ def _app_dir() -> str:
     import sys
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 7.5.3: модуль лежить у папці, корінь — вище
+    return optimax_path.ROOT  # 7.5.3: модуль лежить у папці, корінь — вище
 
 
 def _pf_dirs() -> tuple:

@@ -2,7 +2,7 @@
 
 [← Back to the main page](../../README.en.md) · [Guide](guide.md) · [All optimizations](tweaks.md) · [FAQ](faq.md) · [For developers](development.md) · [Українська](../uk/development.md)
 
-How to run OptimaX from source, build the installer, run the tests and publish a release. Before a pull request, read [CONTRIBUTING.md](../../CONTRIBUTING.md).
+How to run OptimaX from source, build the installer, run the tests and publish a release. Before a pull request, read [CONTRIBUTING.md](../../.github/CONTRIBUTING.md).
 
 ## Running from source
 
@@ -25,7 +25,7 @@ The **self-test** `--selftest` runs with a temporary settings folder and in prev
 | --- | --- | --- |
 | `packaging\build_installer.bat` | Builds the program folder (PyInstaller, onedir) and the installer (Inno Setup) | `Output\OptimaX-Setup-<version>.exe` and winget manifests |
 
-You need Python 3.10+, and for the installer [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+ or 7 (`winget install JRSoftware.InnoSetup`). The version is set in one place, `VERSION` in `core/engine.py`; `version_info.txt`, the installer and the manifests pick it up themselves.
+You need Python 3.10+, and for the installer [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+ or 7 (`winget install JRSoftware.InnoSetup`). The version is set in one place, `VERSION` in `src/core/engine.py`; `version_info.txt`, the installer and the manifests pick it up themselves.
 
 The `packaging/` folder: `OptimaX.iss` (installer script), `OptimaX-Rescue.cmd` (the emergency rollback launcher for the Start menu), installer wizard images, `release.py` (version, `version_info.txt`, `buildinfo.py`, winget manifests, SHA256SUMS). In CI neither build script waits for a key press (the `CI` variable).
 
@@ -47,9 +47,9 @@ The script signs `OptimaX.exe`, the installer and the uninstaller (`signtool` fr
 
 **Your own build:** run `packaging\build_installer.bat`, then `tools\publish_github.ps1 -Release`. The script creates the `v<version>` release with the files from `Output\` and their `SHA256SUMS.txt`; the CI release workflow sees that the release already exists and leaves your files as they are.
 
-**Built by GitHub Actions:** the Actions tab → **Release** → **Run workflow** releases the version from `VERSION` in `core/engine.py`, and the workflow creates the `v<version>` tag itself. Or with a tag:
+**Built by GitHub Actions:** the Actions tab → **Release** → **Run workflow** releases the version from `VERSION` in `src/core/engine.py`, and the workflow creates the `v<version>` tag itself. Or with a tag:
 
-1. Bump `VERSION` in `core/engine.py`, run `python packaging/release.py version-info` and commit.
+1. Bump `VERSION` in `src/core/engine.py`, run `python packaging/release.py version-info` and commit.
 2. `git tag v6.3 && git push origin v6.3`, or in one step together with the code: `tools\publish_github.ps1 -Tag`.
 3. The **Release** workflow checks that the tag matches the version, runs the whole CI (including the tweaks on real Windows), builds the installer and publishes the release: `OptimaX-Setup-<version>.exe`, `OptimaX-Rescue.cmd`, `SHA256SUMS.txt`, winget manifests. Installed copies see the update within a day.
 
@@ -89,37 +89,38 @@ The tests run only in preview mode with a temporary settings folder and change n
 OptimaX/
 ├── optimizer.py       ← main window, sidebar, tray, background timers, hotkeys
 ├── optimax_path.py    ← puts the module folders on sys.path (imports stay flat: import engine as E)
-├── core/              ← engine: tweak catalog and journal (engine.py), settings, languages, path safety, updates, rollback, smart optimization
-│     abtest baseline bugreport engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest transfer updater verify whatsnew
-├── ui/                ← widgets and theme, motion, smart optimization window, FPS overlay, result card, QR
-│     overlay_ui qr sharecard smart_ui ui_kit ui_motion
-├── pages/             ← app pages (pages_*.py)
-├── lang/              ← uk / ru / en strings (lang_*.py), registered in core/i18n.py
-├── hw/                ← hardware and diagnostics: detection, sensors, CPU-Z, Hardware Center tests, drives, BSOD, PC Health
-│     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
-├── gpu/               ← graphics cards: GPU test, card selection, GPU-Z, fans and undervolt, NVIDIA profile, mining cards
-│     gamedb gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vramtest
-├── games/             ← games: library, game profiles, FPS test, latency test, freeze catcher
-│     fpstest freezecatch gameprof latencytest library
-├── mouse/             ← mice: detection, ASUS / ATK / Razer protocols, settings
-│     mice mouse_asus mouse_atk mouse_razer mousetools
-├── net/               ← network: DNS and ping, ad blocking (DNS filter), phone monitor
-│     adblock netlab phonemon
-├── programs/          ← programs: winget, Repair winget, third-party benchmarks
-│     apps benchtools wingetfix
+├── src/               ← program code (folders below)
+│   ├── core/          ← engine: tweak catalog and journal (engine.py), settings, languages, path safety, updates, rollback, smart optimization
+│   │     abtest baseline bugreport engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest transfer updater verify whatsnew
+│   ├── ui/            ← widgets and theme, motion, smart optimization window, FPS overlay, result card, QR
+│   │     overlay_ui qr sharecard smart_ui ui_kit ui_motion
+│   ├── pages/         ← app pages (pages_*.py)
+│   ├── lang/          ← uk / ru / en strings (lang_*.py), registered in core/i18n.py
+│   ├── hw/            ← hardware and diagnostics: detection, sensors, CPU-Z, Hardware Center tests, drives, BSOD, PC Health
+│   │     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
+│   ├── gpu/           ← graphics cards: GPU test, card selection, GPU-Z, fans and undervolt, NVIDIA profile, mining cards
+│   │     gamedb gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vramtest
+│   ├── games/         ← games: library, game profiles, FPS test, latency test, freeze catcher
+│   │     fpstest freezecatch gameprof latencytest library
+│   ├── mouse/         ← mice: detection, ASUS / ATK / Razer protocols, settings
+│   │     mice mouse_asus mouse_atk mouse_razer mousetools
+│   ├── net/           ← network: DNS and ping, ad blocking (DNS filter), phone monitor
+│   │     adblock netlab phonemon
+│   ├── programs/      ← programs: winget, Repair winget, third-party benchmarks
+│   │     apps benchtools wingetfix
 ├── assets/            ← icon.ico, icon.png, bench.png (GPU test scene preview)
 ├── native/            ← optimax-native Rust helper (Cargo)
 ├── pawnio/            ← PawnIO modules (put there by CI)
 ├── packaging/         ← build_installer.bat (installer), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
 ├── tests/             ← tests (pytest), tests/windows/ — real-Windows checks for CI
-├── .github/           ← ci.yml, release.yml, pages.yml, issue and PR templates
+├── .github/           ← CODE_OF_CONDUCT.md, CONTRIBUTING.md, SECURITY.md, ci.yml, release.yml, pages.yml, issue and PR templates
 ├── docs/              ← guide, FAQ, list of optimizations (uk, en), pictures
 ├── site/              ← the program's GitHub Pages site
 ├── tools/             ← gen_docs.py (optimization list from code), build_site.py, publish_github.ps1
 └── requirements.txt
 ```
 
-To add your own optimization, one `tw(...)` line in `engine.py` and a line with its title and description in `lang/lang_tweaks.py` are enough: the interface, profiles, search, review, guard and rollback pick it up on their own.
+To add your own optimization, one `tw(...)` line in `engine.py` and a line with its title and description in `src/lang/lang_tweaks.py` are enough: the interface, profiles, search, review, guard and rollback pick it up on their own.
 
 ## Optimization list in the docs
 

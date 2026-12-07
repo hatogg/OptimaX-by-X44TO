@@ -41,8 +41,9 @@
   перемістили чи забрав антивірус, ламав тест («[WinError 2]», звіт: RTX 3060 Laptop), а підмінений іншою програмою —
   запустився б з правами адміністратора. Автозапуск, розклад і DNS-фільтр і так працювали лише у встановленій версії.
   Оновлення тепер лише інсталятором; портативні 7.5.0–7.5.2 за кнопкою «Оновити» відкриють сторінку релізу.
-- **Код розкладено по папках** (для розробників): `core/`, `ui/`, `pages/`, `lang/`, `hw/`, `gpu/`, `games/`,
-  `mouse/`, `net/`, `programs/`; картинки — в `assets/`, скрипти збірки й `version_info.txt` — у `packaging/`. Імпорти
+- **Код розкладено по папках** (для розробників): уся програма — у `src/` (`core/`, `ui/`, `pages/`, `lang/`, `hw/`,
+  `gpu/`, `games/`, `mouse/`, `net/`, `programs/`); картинки — в `assets/`, скрипти збірки й `version_info.txt` — у
+  `packaging/`, правила для учасників (CONTRIBUTING, SECURITY, CODE_OF_CONDUCT) — у `.github/`. Імпорти
   лишилися пласкими (`import engine as E`) — папки в `sys.path` додає `optimax_path.py`. Програма для користувача не
   змінилася.
 
@@ -85,8 +86,8 @@
 - The portable version is gone — installer only. The portable exe lived wherever it was put, and OptimaX (running as
   administrator) launches itself for the GPU test and checks: a moved or quarantined file broke the test, and a file
   swapped by another program would have run as administrator. Updates now come only through the installer.
-- For developers: the code is now laid out in folders (`core/`, `ui/`, `pages/`, `lang/`, `hw/`, `gpu/`, `games/`,
-  `mouse/`, `net/`, `programs/`), pictures in `assets/`, build scripts in `packaging/`. Imports stay flat;
+- For developers: the code now lives in `src/` (`core/`, `ui/`, `pages/`, `lang/`, `hw/`, `gpu/`, `games/`,
+  `mouse/`, `net/`, `programs/`), pictures in `assets/`, build scripts in `packaging/`, contributor files in `.github/`. Imports stay flat;
   `optimax_path.py` puts the folders on `sys.path`. Nothing changes for users.
 
 </details>

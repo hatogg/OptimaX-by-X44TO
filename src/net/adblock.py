@@ -17,6 +17,7 @@ OptimaX — блокування реклами як Pi-hole: власний DNS
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import collections
 import http.client
 import http.server
@@ -1346,7 +1347,7 @@ def _self_command() -> list:
         return [sys.executable]
     exe = sys.executable
     pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 7.5.3: модуль лежить у папці net\
+    root = optimax_path.ROOT  # 7.5.3: модуль лежить у папці net\
     return [pyw if os.path.exists(pyw) else exe, os.path.join(root, "optimizer.py")]
 
 

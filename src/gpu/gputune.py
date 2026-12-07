@@ -24,6 +24,7 @@ OptimaX — керування відеокартою: кулери й анде�
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import ctypes
 import os
 import subprocess
@@ -1350,7 +1351,7 @@ def start_watchdog(t: Tuner):
     uuid = getattr(t, "uuid", "") or ""
     if uuid and all(c.isalnum() or c == "-" for c in uuid):
         cmd.append(f"--uuid={uuid}")
-    here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    here = None if getattr(sys, "frozen", False) else optimax_path.ROOT
     try:
         return subprocess.Popen(cmd, cwd=here, creationflags=E.CREATE_NO_WINDOW if E.IS_WIN else 0,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

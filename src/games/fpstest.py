@@ -6,6 +6,7 @@ PresentMon не входить у програму: OptimaX шукає його 
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import csv
 import glob
 import json
@@ -39,7 +40,7 @@ def _app_dir() -> str:
     import sys
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 7.5.3: модуль лежить у папці, корінь — вище
+    return optimax_path.ROOT  # 7.5.3: модуль лежить у папці, корінь — вище
 
 
 def _read_manifest(d: str) -> dict:

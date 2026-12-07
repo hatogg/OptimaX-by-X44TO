@@ -75,7 +75,7 @@ def test_no_key_in_two_language_files():
     import importlib
     where = {}
     dup = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "lang", "lang_*.py"))):
+    for path in sorted(glob.glob(os.path.join(ROOT, "src", "lang", "lang_*.py"))):
         mod = importlib.import_module(os.path.basename(path)[:-3])
         for k in getattr(mod, "STRINGS", {}):
             if k in where and getattr(sys.modules[where[k]], "STRINGS")[k] != mod.STRINGS[k]:

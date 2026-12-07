@@ -4,6 +4,7 @@ OptimaX — життєвий цикл програми: одна копія (д�
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import ctypes
 import os
 import sys
@@ -22,7 +23,7 @@ _handles: list = []
 def app_dir() -> str:
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
-    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 7.5.3: модуль лежить у папці, корінь — вище
+    return optimax_path.ROOT  # 7.5.3: модуль лежить у папці, корінь — вище
 
 
 def is_installed() -> bool:

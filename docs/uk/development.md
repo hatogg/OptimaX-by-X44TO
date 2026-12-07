@@ -2,7 +2,7 @@
 
 [← На головну](../../README.md) · [Посібник](guide.md) · [Усі оптимізації](tweaks.md) · [Часті питання](faq.md) · [Для розробників](development.md) · [English](../en/development.md)
 
-Як запустити OptimaX із коду, зібрати інсталятор, прогнати тести й випустити реліз. Перед pull request прочитайте [CONTRIBUTING.md](../../CONTRIBUTING.md).
+Як запустити OptimaX із коду, зібрати інсталятор, прогнати тести й випустити реліз. Перед pull request прочитайте [CONTRIBUTING.md](../../.github/CONTRIBUTING.md).
 
 ## Запуск із коду
 
@@ -25,7 +25,7 @@ python optimizer.py --selftest=report.json --selftest-ui   # самоперев�
 | --- | --- | --- |
 | `packaging\build_installer.bat` | Збирає папку програми (PyInstaller, onedir) та інсталятор (Inno Setup) | `Output\OptimaX-Setup-<версія>.exe` і маніфести winget |
 
-Потрібні Python 3.10+, а для інсталятора — [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+ або 7 (`winget install JRSoftware.InnoSetup`). Версія задається в одному місці — `VERSION` в `core/engine.py`; `version_info.txt`, інсталятор і маніфести підхоплюють її самі.
+Потрібні Python 3.10+, а для інсталятора — [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+ або 7 (`winget install JRSoftware.InnoSetup`). Версія задається в одному місці — `VERSION` в `src/core/engine.py`; `version_info.txt`, інсталятор і маніфести підхоплюють її самі.
 
 Папка `packaging/`: `OptimaX.iss` (скрипт інсталятора), `OptimaX-Rescue.cmd` (запускач аварійного відкату для меню «Пуск»), картинки майстра встановлення, `release.py` (версія, `version_info.txt`, `buildinfo.py`, маніфести winget, SHA256SUMS). Обидва скрипти збірки в CI не чекають натискання клавіші (змінна `CI`).
 
@@ -47,9 +47,9 @@ packaging\build_installer.bat
 
 **Своя збірка:** запустіть `packaging\build_installer.bat`, потім `tools\publish_github.ps1 -Release`. Скрипт створить реліз `v<версія>` з файлами з `Output\` і їхніми `SHA256SUMS.txt`; workflow релізу в CI побачить, що реліз уже є, і ваші файли не чіпатиме.
 
-**Збірка в GitHub Actions:** вкладка Actions → **Release** → **Run workflow** — реліз версії з `VERSION` в `core/engine.py`, тег `v<версія>` workflow створить сам. Або тегом:
+**Збірка в GitHub Actions:** вкладка Actions → **Release** → **Run workflow** — реліз версії з `VERSION` в `src/core/engine.py`, тег `v<версія>` workflow створить сам. Або тегом:
 
-1. Підніміть `VERSION` в `core/engine.py`, виконайте `python packaging/release.py version-info` і закомітьте.
+1. Підніміть `VERSION` в `src/core/engine.py`, виконайте `python packaging/release.py version-info` і закомітьте.
 2. `git tag v6.3 && git push origin v6.3` — або одним кроком разом із кодом: `tools\publish_github.ps1 -Tag`.
 3. Workflow **Release** перевірить, що тег збігається з версією, прожене весь CI (зокрема твіки на справжній Windows), збере інсталятор з репозиторієм оновлень = цей репозиторій і опублікує реліз: `OptimaX-Setup-<версія>.exe`, `OptimaX-Rescue.cmd`, `SHA256SUMS.txt`, маніфести winget. Встановлені копії побачать оновлення протягом доби.
 
@@ -89,37 +89,38 @@ python -m pytest tests -v          # або без pytest: python tests/run_test
 OptimaX/
 ├── optimizer.py       ← головне вікно, бічне меню, трей, фонові таймери, гарячі клавіші
 ├── optimax_path.py    ← додає папки модулів у sys.path (імпорти пласкі: import engine as E)
-├── core/              ← рушій: каталог твіків і журнал (engine.py), налаштування, мови, безпека шляхів, оновлення, відкат, розумна оптимізація
-│     abtest baseline bugreport engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest transfer updater verify whatsnew
-├── ui/                ← віджети й тема, анімації, вікно розумної оптимізації, FPS-оверлей, картка результату, QR
-│     overlay_ui qr sharecard smart_ui ui_kit ui_motion
-├── pages/             ← сторінки програми (pages_*.py)
-├── lang/              ← переклади uk / ru / en (lang_*.py), реєструються в core/i18n.py
-├── hw/                ← залізо й діагностика: визначення заліза, датчики, CPU-Z, тести Hardware Center, накопичувачі, BSOD, «Здоров'я ПК»
-│     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
-├── gpu/               ← відеокарти: GPU-тест, вибір карти, GPU-Z, кулери й андервольт, NVIDIA Profile, майнінгові карти
-│     gamedb gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vramtest
-├── games/             ← ігри: бібліотека, профілі ігор, тест FPS, тест затримки, ловець фризів
-│     fpstest freezecatch gameprof latencytest library
-├── mouse/             ← миші: виявлення, протоколи ASUS / ATK / Razer, налаштування
-│     mice mouse_asus mouse_atk mouse_razer mousetools
-├── net/               ← мережа: DNS і пінг, блокування реклами (DNS-фільтр), монітор на телефоні
-│     adblock netlab phonemon
-├── programs/          ← програми: winget, «Відновити winget», сторонні бенчмарки
-│     apps benchtools wingetfix
+├── src/               ← код програми (папки нижче)
+│   ├── core/          ← рушій: каталог твіків і журнал (engine.py), налаштування, мови, безпека шляхів, оновлення, відкат, розумна оптимізація
+│   │     abtest baseline bugreport engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest transfer updater verify whatsnew
+│   ├── ui/            ← віджети й тема, анімації, вікно розумної оптимізації, FPS-оверлей, картка результату, QR
+│   │     overlay_ui qr sharecard smart_ui ui_kit ui_motion
+│   ├── pages/         ← сторінки програми (pages_*.py)
+│   ├── lang/          ← переклади uk / ru / en (lang_*.py), реєструються в core/i18n.py
+│   ├── hw/            ← залізо й діагностика: визначення заліза, датчики, CPU-Z, тести Hardware Center, накопичувачі, BSOD, «Здоров'я ПК»
+│   │     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
+│   ├── gpu/           ← відеокарти: GPU-тест, вибір карти, GPU-Z, кулери й андервольт, NVIDIA Profile, майнінгові карти
+│   │     gamedb gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vramtest
+│   ├── games/         ← ігри: бібліотека, профілі ігор, тест FPS, тест затримки, ловець фризів
+│   │     fpstest freezecatch gameprof latencytest library
+│   ├── mouse/         ← миші: виявлення, протоколи ASUS / ATK / Razer, налаштування
+│   │     mice mouse_asus mouse_atk mouse_razer mousetools
+│   ├── net/           ← мережа: DNS і пінг, блокування реклами (DNS-фільтр), монітор на телефоні
+│   │     adblock netlab phonemon
+│   ├── programs/      ← програми: winget, «Відновити winget», сторонні бенчмарки
+│   │     apps benchtools wingetfix
 ├── assets/            ← icon.ico, icon.png, bench.png (прев'ю сцени GPU-тесту)
 ├── native/            ← Rust-помічник optimax-native (Cargo)
 ├── pawnio/            ← модулі PawnIO (кладе CI)
 ├── packaging/         ← build_installer.bat (інсталятор), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
 ├── tests/             ← тести (pytest), tests/windows/ — перевірка на справжній Windows для CI
-├── .github/           ← ci.yml, release.yml, pages.yml, шаблони issues і PR
+├── .github/           ← CODE_OF_CONDUCT.md, CONTRIBUTING.md, SECURITY.md, ci.yml, release.yml, pages.yml, шаблони issues і PR
 ├── docs/              ← посібник, часті питання, список оптимізацій (uk, en), картинки
 ├── site/              ← сторінка програми для GitHub Pages
 ├── tools/             ← gen_docs.py (список оптимізацій з коду), build_site.py, publish_github.ps1
 └── requirements.txt
 ```
 
-Щоб додати свою оптимізацію, достатньо одного рядка `tw(...)` в `core/engine.py` і рядка з назвою та описом у `lang/lang_tweaks.py` — інтерфейс, профілі, пошук, перегляд змін, сторож і відкат підхоплять її самі.
+Щоб додати свою оптимізацію, достатньо одного рядка `tw(...)` в `src/core/engine.py` і рядка з назвою та описом у `src/lang/lang_tweaks.py` — інтерфейс, профілі, пошук, перегляд змін, сторож і відкат підхоплять її самі.
 
 ## Список оптимізацій у документації
 

@@ -71,8 +71,8 @@ if (-not (Quiet "gh" @("repo", "view", $Repo, "--json", "name"))) {
     Fail "репозиторій $Repo не знайдено або цей акаунт не має до нього доступу."
 }
 $Login = (& gh api user --jq .login).Trim()
-$Version = [regex]::Match([IO.File]::ReadAllText([IO.Path]::Combine($Root, "core", "engine.py"), $Utf8), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
-if (-not $Version) { Fail "не вдалося прочитати VERSION з core\engine.py" }
+$Version = [regex]::Match([IO.File]::ReadAllText([IO.Path]::Combine($Root, "src", "core", "engine.py"), $Utf8), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
+if (-not $Version) { Fail "не вдалося прочитати VERSION з src\core\engine.py" }
 Say ("Акаунт: {0}   Репозиторій: {1}   Версія: {2}" -f $Login, $Repo, $Version) Green
 
 # ── 2. код ────────────────────────────────────────────────────────────
@@ -180,7 +180,7 @@ if ($Tag) {
     Step "Тег v$Version — реліз збере GitHub Actions"
     $remoteTag = & git ls-remote --tags origin "refs/tags/v$Version"
     if ($remoteTag) {
-        Say "Тег v$Version уже є на GitHub. Для нової версії підніміть VERSION в core\engine.py." Yellow
+        Say "Тег v$Version уже є на GitHub. Для нової версії підніміть VERSION в src\core\engine.py." Yellow
     } elseif (Confirm "Поставити тег v$Version і запустити збірку релізу?") {
         if (-not (Quiet "git" @("rev-parse", "--verify", "refs/tags/v$Version"))) {
             Run "git" @("tag", "-a", "v$Version", "-m", "OptimaX $Version")

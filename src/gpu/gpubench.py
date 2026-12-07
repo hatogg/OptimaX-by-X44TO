@@ -15,6 +15,7 @@ OptimaX — власний тест відеокарти: важка 3D-сцен
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import array
 import ctypes
 import hashlib
@@ -1148,7 +1149,7 @@ def self_command() -> list:
     if E.IS_WIN:
         pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
         exe = pyw if os.path.exists(pyw) else exe
-    return [exe, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "optimizer.py")]
+    return [exe, os.path.join(optimax_path.ROOT, "optimizer.py")]
 
 
 def _plan_args(adapter: dict, mesa: str) -> tuple:
@@ -1201,7 +1202,7 @@ class Run:
             cmd.append(f"--mesa={mesa}")
             env.setdefault(MG.ADAPTER_VAR, MG.ADAPTER_NAME)
         self.mesa = bool(mesa)
-        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        here = None if getattr(sys, "frozen", False) else optimax_path.ROOT
         try:
             self.proc = subprocess.Popen(cmd, cwd=here, env=env)
         except FileNotFoundError as e:  # 7.5.3: у журналі — який саме файл Windows не знайшла

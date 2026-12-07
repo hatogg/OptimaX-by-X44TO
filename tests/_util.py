@@ -15,13 +15,13 @@ if ROOT not in sys.path:
 import optimax_path  # noqa: E402,F401
 
 # і для дочірніх процесів тестів (python -c …, скрипти з tests/scripts): ті самі папки через PYTHONPATH
-os.environ["PYTHONPATH"] = os.pathsep.join([os.path.join(ROOT, d) for d in optimax_path.DIRS] + [ROOT] + (
+os.environ["PYTHONPATH"] = os.pathsep.join([os.path.join(optimax_path.SRC, d) for d in optimax_path.DIRS] + [ROOT] + (
     [os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else []))
 
 # модулі програми: optimizer.py і optimax_path.py у корені, решта — у папках optimax_path.DIRS
 APP_FILES = sorted([os.path.join(ROOT, "optimizer.py"), os.path.join(ROOT, "optimax_path.py")] + [
-    os.path.join(ROOT, d, f) for d in optimax_path.DIRS
-    for f in os.listdir(os.path.join(ROOT, d)) if f.endswith(".py")])
+    os.path.join(optimax_path.SRC, d, f) for d in optimax_path.DIRS
+    for f in os.listdir(os.path.join(optimax_path.SRC, d)) if f.endswith(".py")])
 
 
 def src_path(name: str) -> str:

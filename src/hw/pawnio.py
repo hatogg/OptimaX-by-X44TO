@@ -23,6 +23,7 @@ OptimaX свого драйвера не має й PawnIO сам не встан
 """
 from __future__ import annotations
 
+import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import hashlib
 import math
 import os
@@ -55,8 +56,7 @@ MODULE_SHA256 = {
 
 def module_dir() -> str:
     """Теку модулів кладе збірка (PyInstaller: _MEIPASS або _internal); під час розробки — pawnio\\ у репозиторії."""
-    here = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(
-        os.path.dirname(os.path.abspath(__file__)))
+    here = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else optimax_path.ROOT
     return os.path.join(getattr(sys, "_MEIPASS", here), "pawnio")
 
 
