@@ -23,6 +23,13 @@
   одразу пише «перевести тест не вдалося». Причина, чому перелік не отримано, — у журналі. Звіт: Ryzen + RTX 2050.
 - Тест «інший користувач» на справжній Windows (CI) враховує, що функція там працює.
 
+### Змінено
+
+- **Код розкладено по папках** (для розробників): `core/`, `ui/`, `pages/`, `lang/`, `hw/`, `gpu/`, `games/`,
+  `mouse/`, `net/`, `programs/`; картинки — в `assets/`, скрипти збірки й `version_info.txt` — у `packaging/`. Імпорти
+  лишилися пласкими (`import engine as E`) — папки в `sys.path` додає `optimax_path.py`. Програма для користувача не
+  змінилася.
+
 ### Додано
 
 - Докладніший журнал «Розумної оптимізації»: версія, збірка Windows і відеокарти на початку; для параметрів у
@@ -49,6 +56,9 @@
 - Laptop without a GPU list: if the list of graphics cards couldn't be read but the GPU test saw the NVIDIA card sit
   idle, OptimaX offers High performance for itself in the Windows Graphics setting (with consent and rollback)
   instead of failing straight away. Why the list is missing is logged. Reported on Ryzen + RTX 2050.
+- For developers: the code is now laid out in folders (`core/`, `ui/`, `pages/`, `lang/`, `hw/`, `gpu/`, `games/`,
+  `mouse/`, `net/`, `programs/`), pictures in `assets/`, build scripts in `packaging/`. Imports stay flat;
+  `optimax_path.py` puts the folders on `sys.path`. Nothing changes for users.
 
 </details>
 

@@ -20,7 +20,9 @@ _handles: list = []
 
 
 def app_dir() -> str:
-    return os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 7.5.3: модуль лежить у папці, корінь — вище
 
 
 def is_installed() -> bool:

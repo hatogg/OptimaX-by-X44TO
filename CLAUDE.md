@@ -23,16 +23,22 @@ APPDATA=$(mktemp -d) OPTIMAX_DEMO=gaming|old|laptop python3 optimizer.py     # �
 
 ## Карта коду
 
+Модулі лежать у папках за темою: `core/` (рушій, налаштування, мови, безпека, відкат), `ui/`, `pages/` (сторінки),
+`lang/` (переклади), `hw/` (залізо й діагностика), `gpu/`, `games/`, `mouse/`, `net/`, `programs/`. Імпорти пласкі
+(`import engine as E`): `optimax_path.py` додає папки в `sys.path` — його першим імпортує кожна точка входу з
+вихідного коду (`optimizer.py`, `tests/_util.py`, скрипти в `tests/scripts`, `tools/gen_docs.py`). Картинки — в
+`assets/` (`ui_kit.asset`), скрипти збірки й `version_info.txt` — у `packaging/`.
+
 | Файл | Що там |
 | --- | --- |
-| `engine.py` | Каталог твіків (`tw`, `TWEAKS`, `BY_ID`), виконавець (`run`, `ps`, `exec_op`, `apply_tweaks`), журнал (`Journal`, `valid_undo`), дії (`a_*`) |
-| `optimizer.py` | Головне вікно `Main`, навігація (`NAV`), фоновий такт, `run_quick` / `RunDialog` |
-| `features.py` | `CFG` (settings.json), режим гри `BOOSTER`, автозапуск |
-| `pages_*.py` | Сторінки; `ui_kit.py` — віджети (`section_card`, `button`, `Ask`, `RunDialog`, `Worker`, `Ring`) |
-| `lang_*.py` + `i18n.py` | Тексти; новий файл мов реєструється в `i18n._load()` |
-| `rescue.py` | Генерує `OptimaX-Rescue.cmd` (аварійний відкат без Python, з безпечного режиму) |
-| `secfs.py` | Довірені шляхи, захищені папки (`admin_dir`), `sysexe` |
-| `healthcheck.py`, `crashlog.py`, `latencytest.py`, `freezecatch.py`… | Діагностика (лише читання) |
+| `core/engine.py` | Каталог твіків (`tw`, `TWEAKS`, `BY_ID`), виконавець (`run`, `ps`, `exec_op`, `apply_tweaks`), журнал (`Journal`, `valid_undo`), дії (`a_*`) |
+| `optimizer.py` (корінь) | Головне вікно `Main`, навігація (`NAV`), фоновий такт, `run_quick` / `RunDialog` |
+| `core/features.py` | `CFG` (settings.json), режим гри `BOOSTER`, автозапуск |
+| `pages/pages_*.py` | Сторінки; `ui/ui_kit.py` — віджети (`section_card`, `button`, `Ask`, `RunDialog`, `Worker`, `Ring`) |
+| `lang/lang_*.py` + `core/i18n.py` | Тексти; новий файл мов реєструється в `i18n._load()` |
+| `core/rescue.py` | Генерує `OptimaX-Rescue.cmd` (аварійний відкат без Python, з безпечного режиму) |
+| `core/secfs.py` | Довірені шляхи, захищені папки (`admin_dir`), `sysexe` |
+| `hw/healthcheck.py`, `hw/crashlog.py`, `games/latencytest.py`, `games/freezecatch.py`… | Діагностика (лише читання) |
 
 ## Непорушні правила
 
@@ -54,12 +60,13 @@ APPDATA=$(mktemp -d) OPTIMAX_DEMO=gaming|old|laptop python3 optimizer.py     # �
    Defender, `MouseDataQueueSize`, `OverlayTestMode`, RWEverything/запис у пам'ять пристроїв.
 7. **Три мови.** Кожен ключ — кортеж `(uk, ru, en)`, твік — `(uk-назва, uk-опис, ru-назва, ru-опис, en-назва,
    en-опис)`; плейсхолдери однакові в усіх мовах (це перевіряє `tests/test_i18n.py`).
-8. **Новий модуль** — у `build.bat` і `build_installer.bat` (список файлів і `--hidden-import`).
+8. **Новий модуль** — у папку за темою (не в корінь) і в `packaging/build.bat` та `packaging/build_installer.bat`
+   (список файлів зі шляхом `папка\модуль.py` і `--hidden-import`). Нова папка — ще й в `optimax_path.DIRS` і `--paths`.
 9. Чужий код із закритою ліцензією не копіювати — лише ідеї.
 
 ## Випуск версії
 
-1. `VERSION` в `engine.py`, `MyAppVersion` у `packaging/OptimaX.iss`, `python3 packaging/release.py version-info`,
+1. `VERSION` в `core/engine.py`, `MyAppVersion` у `packaging/OptimaX.iss`, `python3 packaging/release.py version-info`,
    `python3 tools/gen_docs.py`.
 2. `CHANGELOG.md` (розділ `## [x.y] — дата`, Додано / Виправлено / Змінено + English) і «Що нового»
    (`whatsnew.NOTES["x.y"]` + ключі `wn.xyz.*`).

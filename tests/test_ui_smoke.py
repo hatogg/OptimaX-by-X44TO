@@ -1,5 +1,5 @@
 """Головне вікно на справжньому PyQt6 (у CI — offscreen) з демо-залізом: усі розділи та основні сценарії."""
-from _util import IS_WIN, cases, has_qt, run_script, skip, tail
+from _util import cases, has_qt, IS_WIN, run_script, skip, src_path, tail
 
 CONFIGS = [("gaming", "uk"), ("laptop", "ru"), ("old", "en")]
 SIMPLE_NAV = {"home", "library", "games", "diagnose", "backup", "settings"}
@@ -63,7 +63,7 @@ def hwc_sections() -> tuple:
     import ast
     import os
     from _util import ROOT
-    tree = ast.parse(open(os.path.join(ROOT, "pages_hwcenter.py"), encoding="utf-8").read())
+    tree = ast.parse(open(src_path("pages_hwcenter.py"), encoding="utf-8").read())
     for node in tree.body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "SECTIONS":
             return ast.literal_eval(node.value)
@@ -179,7 +179,7 @@ def test_hwc_groups_cover_every_section_once():
     import ast
     import os
     from _util import ROOT
-    tree = ast.parse(open(os.path.join(ROOT, "pages_hwcenter.py"), encoding="utf-8").read())
+    tree = ast.parse(open(src_path("pages_hwcenter.py"), encoding="utf-8").read())
     groups = next(ast.literal_eval(n.value) for n in tree.body
                   if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "GROUPS")
     flat = [s for _g, secs in groups for s in secs]

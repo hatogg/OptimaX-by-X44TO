@@ -542,6 +542,7 @@ os.environ["CI"] = "true"
 os.environ["APPDATA"] = tempfile.mkdtemp(prefix="fakewin_app_")
 os.environ["ProgramData"] = tempfile.mkdtemp(prefix="fakewin_pd_")
 sys.path.insert(0, ROOT)
+import optimax_path  # noqa: E402,F401  (7.5.3: папки модулів)
 import engine as E  # noqa: E402
 import hardware as H  # noqa: E402
 

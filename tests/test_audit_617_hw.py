@@ -10,7 +10,7 @@ import sys
 import tempfile
 import types
 
-from _util import ROOT
+from _util import ROOT, src_path
 
 sys.path.insert(0, ROOT)
 import adblock as AB  # noqa: E402
@@ -190,7 +190,7 @@ def test_surface_scan_child_accepts_size_gb_argument():
 
 
 def test_hwcenter_passes_exact_bytes_to_the_scan():
-    src = open(os.path.join(ROOT, "pages_hwcenter.py"), encoding="utf-8").read()
+    src = open(src_path("pages_hwcenter.py"), encoding="utf-8").read()
     assert 'size=int(d.get("size_bytes") or 0)' in src and "size_gb=d.get(\"size_gb\")" in src
     assert '* 1e9)))' not in src.split("def start_scan", 1)[1].split("def ", 1)[0]
 

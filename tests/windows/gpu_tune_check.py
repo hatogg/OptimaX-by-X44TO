@@ -23,6 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 os.environ["APPDATA"] = tempfile.mkdtemp(prefix="oxgtc_")  # налаштування OptimaX — тимчасові
 sys.path.insert(0, ROOT)
+import optimax_path  # noqa: E402,F401  (7.5.3: папки модулів)
 
 import engine as E  # noqa: E402
 import gputune as GT  # noqa: E402

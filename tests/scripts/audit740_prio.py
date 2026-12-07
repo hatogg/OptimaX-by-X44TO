@@ -8,6 +8,7 @@ import tempfile
 sys.argv = ["x", "--dry-run", "--lang=en"]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+import optimax_path  # noqa: E402,F401  (7.5.3: папки модулів)
 
 import engine as E  # noqa: E402
 

@@ -56,7 +56,7 @@ MODULE_SHA256 = {
 def module_dir() -> str:
     """Теку модулів кладе збірка (PyInstaller: _MEIPASS або _internal); під час розробки — pawnio\\ у репозиторії."""
     here = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(
-        os.path.abspath(__file__))
+        os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(getattr(sys, "_MEIPASS", here), "pawnio")
 
 

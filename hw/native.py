@@ -31,7 +31,7 @@ _bad: set = set()  # тести, що впали в Rust у цьому запу�
 
 def _dev_path() -> str:
     """Запуск із вихідного коду: збірка cargo в native/target/release."""
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     return os.path.join(here, "native", "target", "release", EXE)
 
 

@@ -4,7 +4,7 @@ import os
 import sys
 import tempfile
 
-from _util import ROOT, env_for, tail
+from _util import env_for, ROOT, src_path, tail
 
 sys.path.insert(0, ROOT)
 if "engine" not in sys.modules:
@@ -345,5 +345,5 @@ def test_openmouse_target_needs_chromium():
     finally:
         E.IS_WIN, E.reg_get = old
     assert MC.OPENMOUSE_URL == "https://control.openmouse.app/"
-    src = open(os.path.join(ROOT, "pages_mouse.py"), encoding="utf-8").read()
+    src = open(src_path("pages_mouse.py"), encoding="utf-8").read()
     assert 'tr("mouse.om.open")' in src and "SF.open_external(target)" in src

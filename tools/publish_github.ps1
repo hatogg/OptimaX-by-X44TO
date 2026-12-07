@@ -7,7 +7,7 @@
 
   Без параметрів:  завантажує код у репозиторій, ставить опис, сайт і теми, створює мітки для issues,
                    вмикає GitHub Pages і приватні звіти про вразливості.
-  -Release:        ще й створює реліз v<версія> з файлів Output\ (спершу build_installer.bat і build.bat)
+  -Release:        ще й створює реліз v<версія> з файлів Output\ (спершу packaging\build_installer.bat і build.bat)
                    разом із SHA256SUMS.txt, OptimaX-Rescue.cmd і маніфестами winget.
   -Tag:            замість власної збірки ставить тег v<версія>: exe збирає GitHub Actions, проганяє всі
                    перевірки (зокрема твіки на справжній Windows) і сам публікує реліз.
@@ -71,8 +71,8 @@ if (-not (Quiet "gh" @("repo", "view", $Repo, "--json", "name"))) {
     Fail "репозиторій $Repo не знайдено або цей акаунт не має до нього доступу."
 }
 $Login = (& gh api user --jq .login).Trim()
-$Version = [regex]::Match([IO.File]::ReadAllText([IO.Path]::Combine($Root, "engine.py"), $Utf8), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
-if (-not $Version) { Fail "не вдалося прочитати VERSION з engine.py" }
+$Version = [regex]::Match([IO.File]::ReadAllText([IO.Path]::Combine($Root, "core", "engine.py"), $Utf8), '(?m)^VERSION = "([^"]+)"').Groups[1].Value
+if (-not $Version) { Fail "не вдалося прочитати VERSION з core\engine.py" }
 Say ("Акаунт: {0}   Репозиторій: {1}   Версія: {2}" -f $Login, $Repo, $Version) Green
 
 # ── 2. код ────────────────────────────────────────────────────────────
@@ -142,9 +142,9 @@ if ($Release) {
     $out = [IO.Path]::Combine($Root, "Output")
     $setup = [IO.Path]::Combine($out, "OptimaX-Setup-$Version.exe")
     $portable = [IO.Path]::Combine($out, "OptimaX-$Version-portable.exe")
-    if (-not (Test-Path $setup)) { Fail "немає $setup — спершу запустіть build_installer.bat" }
+    if (-not (Test-Path $setup)) { Fail "немає $setup — спершу запустіть packaging\build_installer.bat" }
     $files = @($setup)
-    if (Test-Path $portable) { $files += $portable } else { Say "Портативної версії немає (build.bat) — реліз буде без неї." Yellow }
+    if (Test-Path $portable) { $files += $portable } else { Say "Портативної версії немає (packaging\build.bat) — реліз буде без неї." Yellow }
     $files += [IO.Path]::Combine($Root, "packaging", "OptimaX-Rescue.cmd")
 
     $sums = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), (Split-Path $f -Leaf) }
@@ -182,7 +182,7 @@ if ($Tag) {
     Step "Тег v$Version — реліз збере GitHub Actions"
     $remoteTag = & git ls-remote --tags origin "refs/tags/v$Version"
     if ($remoteTag) {
-        Say "Тег v$Version уже є на GitHub. Для нової версії підніміть VERSION в engine.py." Yellow
+        Say "Тег v$Version уже є на GitHub. Для нової версії підніміть VERSION в core\engine.py." Yellow
     } elseif (Confirm "Поставити тег v$Version і запустити збірку релізу?") {
         if (-not (Quiet "git" @("rev-parse", "--verify", "refs/tags/v$Version"))) {
             Run "git" @("tag", "-a", "v$Version", "-m", "OptimaX $Version")

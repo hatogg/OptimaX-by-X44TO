@@ -21,13 +21,13 @@ import engine as E
 from i18n import tr
 
 FROZEN = getattr(sys, "frozen", False)
-APP_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
+APP_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUNDLE_DIR = getattr(sys, "_MEIPASS", APP_DIR)
 
 
 def asset(name: str):
     for d in (APP_DIR, BUNDLE_DIR):
-        p = os.path.join(d, name)
+        p = os.path.join(d, "assets", name)  # 7.5.3: картинки лежать в assets\ (і в зібраній програмі теж)
         if os.path.exists(p):
             return p
     return None

@@ -9,6 +9,24 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# 7.5.3: модулі програми лежать у папках (core/, ui/, pages/…) — optimax_path додає їх у sys.path
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+import optimax_path  # noqa: E402,F401
+
+# і для дочірніх процесів тестів (python -c …, скрипти з tests/scripts): ті самі папки через PYTHONPATH
+os.environ["PYTHONPATH"] = os.pathsep.join([os.path.join(ROOT, d) for d in optimax_path.DIRS] + [ROOT] + (
+    [os.environ["PYTHONPATH"]] if os.environ.get("PYTHONPATH") else []))
+
+# модулі програми: optimizer.py і optimax_path.py у корені, решта — у папках optimax_path.DIRS
+APP_FILES = sorted([os.path.join(ROOT, "optimizer.py"), os.path.join(ROOT, "optimax_path.py")] + [
+    os.path.join(ROOT, d, f) for d in optimax_path.DIRS
+    for f in os.listdir(os.path.join(ROOT, d)) if f.endswith(".py")])
+
+
+def src_path(name: str) -> str:
+    """Шлях до файлу модуля за ім'ям («engine.py»): у корені чи в одній із папок."""
+    return next((p for p in APP_FILES if os.path.basename(p) == name), os.path.join(ROOT, name))
 SCRIPTS = os.path.join(ROOT, "tests", "scripts")
 IS_WIN = sys.platform == "win32"
 

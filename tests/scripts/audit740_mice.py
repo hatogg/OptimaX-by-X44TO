@@ -7,6 +7,7 @@ import sys
 sys.argv = ["x", "--dry-run", "--lang=en"]
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+import optimax_path  # noqa: E402,F401  (7.5.3: папки модулів)
 sys.path.insert(0, os.path.join(ROOT, "tests", "scripts"))
 
 import engine as E  # noqa: E402

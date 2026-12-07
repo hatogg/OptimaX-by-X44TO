@@ -902,7 +902,7 @@ def self_command() -> list:
     if E.IS_WIN:
         pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
         exe = pyw if os.path.exists(pyw) else exe
-    return [exe, os.path.join(os.path.dirname(os.path.abspath(__file__)), "optimizer.py")]
+    return [exe, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "optimizer.py")]
 
 
 def _cfg() -> dict:
@@ -948,7 +948,8 @@ class Catcher:
                 pass
             cmd = self_command() + ["--freeze-watch", f"--parent={os.getpid()}"] + (["--deep=1"] if deep else []) + \
                 (["--dry-run"] if E.DRY_RUN else [])
-            here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+            here = None if getattr(sys, "frozen", False) else \
+                os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
             self.proc = subprocess.Popen(cmd, cwd=here, creationflags=E.CREATE_NO_WINDOW,
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
         except OSError as e:

@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 
-from _util import ROOT, env_for, has_qt, skip, tail
+from _util import env_for, has_qt, ROOT, skip, src_path, tail
 
 SCRIPT = r'''
 import json, sys
@@ -89,7 +89,7 @@ MY_FILES = ("optimizer.py", "pages_optimize.py", "pages_extra.py", "pages_lab.py
 
 
 def _src(name):
-    with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+    with open(src_path(name), encoding="utf-8") as f:
         return f.read()
 
 

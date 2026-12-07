@@ -2,7 +2,7 @@
 а бали вбудованої графіки не порівнюються з балами ігрової карти."""
 import sys
 
-from _util import ROOT
+from _util import ROOT, src_path
 
 sys.path.insert(0, ROOT)
 import gpubench as GB  # noqa: E402  (без Qt і без змін у системі)
@@ -88,7 +88,7 @@ def test_nvml_ok_is_a_property_everywhere():
     import re
     assert isinstance(GB.Nvml.__dict__["ok"], property)
     for name in ("monitor.py", "pages_mining.py", "phonemon.py", "hwtests.py", "overlay.py", "hwinfo.py"):
-        path = os.path.join(ROOT, name)
+        path = src_path(name)
         if os.path.exists(path):
             src = open(path, encoding="utf-8").read()
             assert not re.search(r"\b(nv|n|self\.nv)\.ok\(\)", src), f"{name}: Nvml.ok is a property, not a method"

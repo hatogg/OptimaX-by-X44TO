@@ -37,7 +37,9 @@ def tools_dir() -> str:
 
 def _app_dir() -> str:
     import sys
-    return os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 7.5.3: модуль лежить у папці, корінь — вище
 
 
 def _read_manifest(d: str) -> dict:

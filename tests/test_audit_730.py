@@ -5,7 +5,7 @@ import re
 import sys
 import tempfile
 
-from _util import ROOT
+from _util import APP_FILES, ROOT, src_path
 
 sys.path.insert(0, ROOT)
 if "engine" not in sys.modules:
@@ -18,7 +18,7 @@ import secfs as SF  # noqa: E402
 
 
 def _src(name: str) -> str:
-    with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+    with open(src_path(name), encoding="utf-8") as f:
         return f.read()
 
 
@@ -43,8 +43,8 @@ def test_path_and_pathext_are_system_only():
 def test_no_shellexecute_from_the_admin_process():
     """os.startfile / webbrowser / QDesktopServices беруть обробник і з HKCU\\Software\\Classes."""
     bad = []
-    for f in sorted(os.listdir(ROOT)):
-        if not f.endswith(".py") or f == "secfs.py":
+    for f in sorted(os.path.basename(p) for p in APP_FILES):
+        if f == "secfs.py":
             continue
         for i, line in enumerate(_src(f).splitlines(), 1):
             code = line.split("#", 1)[0]

@@ -24,6 +24,7 @@ import traceback
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, ROOT)
+import optimax_path  # noqa: E402,F401  (7.5.3: папки модулів)
 
 # Не в CI: вони перепідключають мережеві адаптери — машина CI втратить зв'язок із GitHub
 SKIP = {

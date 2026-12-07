@@ -3,10 +3,9 @@ import glob
 import os
 import re
 
-from _util import ROOT
+from _util import APP_FILES, ROOT
 
-APP_MODULES = sorted(os.path.basename(p)[:-3] for p in glob.glob(os.path.join(ROOT, "*.py"))
-                     if os.path.basename(p) not in ("buildinfo.py",))
+APP_MODULES = sorted(os.path.basename(p)[:-3] for p in APP_FILES if os.path.basename(p) != "optimax_path.py")
 
 
 def read(rel: str) -> bytes:
@@ -15,7 +14,7 @@ def read(rel: str) -> bytes:
 
 
 def test_python_compiles():
-    files = glob.glob(os.path.join(ROOT, "*.py")) + glob.glob(os.path.join(ROOT, "packaging", "*.py")) + \
+    files = APP_FILES + glob.glob(os.path.join(ROOT, "packaging", "*.py")) + \
         glob.glob(os.path.join(ROOT, "tests", "**", "*.py"), recursive=True)
     for p in files:
         with open(p, encoding="utf-8") as f:
@@ -23,7 +22,7 @@ def test_python_compiles():
 
 
 def test_batch_files_ascii_crlf():
-    for rel in ("build.bat", "build_installer.bat"):
+    for rel in (os.path.join("packaging", "build.bat"), os.path.join("packaging", "build_installer.bat")):
         b = read(rel)
         b.decode("ascii")  # cmd.exe читає .bat у кодовій сторінці OEM — лише ASCII
         assert b.count(b"\n") == b.count(b"\r\n"), f"{rel}: LF without CR"
@@ -59,9 +58,11 @@ def _for_list(bat: str, marker: str) -> set:
 
 def test_build_scripts_list_every_module():
     """Новий модуль, забутий у скриптах збірки, — найчастіша причина «у мене не запускається exe»."""
-    for rel in ("build.bat", "build_installer.bat"):
+    for rel in (os.path.join("packaging", "build.bat"), os.path.join("packaging", "build_installer.bat")):
         bat = read(rel).decode("ascii")
-        files = {f[:-3] for f in _for_list(bat, "optimizer.py")}
+        files = {f.replace("\\", "/").rsplit("/", 1)[-1][:-3] for f in _for_list(bat, "optimizer.py")}
+        for f in _for_list(bat, "optimizer.py"):  # 7.5.3: шлях у списку справді існує
+            assert os.path.exists(os.path.join(ROOT, *f.split("\\"))), f"{rel}: {f} not found"
         hidden = _for_list(bat, "PyQt6.QtNetwork")
         missing = [m for m in APP_MODULES if m not in files]
         assert not missing, f"{rel}: not in the file check: {missing}"
@@ -72,9 +73,9 @@ def test_build_scripts_list_every_module():
 
 
 def test_version_everywhere():
-    eng = read("engine.py").decode("utf-8")
+    eng = read(os.path.join("core", "engine.py")).decode("utf-8")
     v = re.search(r'^VERSION = "([^"]+)"', eng, re.M).group(1)
-    vi = read("version_info.txt").decode("utf-8")
+    vi = read(os.path.join("packaging", "version_info.txt")).decode("utf-8")
     quad = ".".join((re.findall(r"\d+", v) + ["0"] * 4)[:4])
     assert f"'FileVersion', '{quad}'" in vi, "run: python packaging/release.py version-info"
     iss = read(os.path.join("packaging", "OptimaX.iss")).decode("utf-8-sig")
@@ -84,8 +85,10 @@ def test_version_everywhere():
 def test_workflows_reference_existing_files():
     for wf in glob.glob(os.path.join(ROOT, ".github", "workflows", "*.yml")):
         s = open(wf, encoding="utf-8").read()
-        for rel in re.findall(r"(tests/[\w/.-]+\.(?:py|ps1)|build(?:_installer)?\.bat|packaging/[\w.-]+\.py)", s):
-            assert os.path.exists(os.path.join(ROOT, rel)), f"{os.path.basename(wf)}: {rel} not found"
+        refs = r"(tests/[\w/.-]+\.(?:py|ps1)|packaging[/\\]build(?:_installer)?\.bat|packaging/[\w.-]+\.py)"
+        for rel in re.findall(refs, s):
+            path = os.path.join(ROOT, *re.split(r"[/\\]", rel))
+            assert os.path.exists(path), f"{os.path.basename(wf)}: {rel} not found"
 
 
 def test_powershell_scripts_encoding():

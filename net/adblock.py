@@ -1346,7 +1346,8 @@ def _self_command() -> list:
         return [sys.executable]
     exe = sys.executable
     pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
-    return [pyw if os.path.exists(pyw) else exe, os.path.join(os.path.dirname(os.path.abspath(__file__)), "optimizer.py")]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))  # 7.5.3: модуль лежить у папці net\
+    return [pyw if os.path.exists(pyw) else exe, os.path.join(root, "optimizer.py")]
 
 
 def _ps_quote(s: str) -> str:

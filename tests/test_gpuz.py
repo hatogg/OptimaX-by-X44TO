@@ -6,7 +6,7 @@ import struct
 import sys
 import tempfile
 
-from _util import ROOT
+from _util import ROOT, src_path
 
 sys.path.insert(0, ROOT)
 if "engine" not in sys.modules:
@@ -220,5 +220,5 @@ def test_panel_timer_stops_when_hidden():
     if not has_qt():
         from _util import skip
         skip("PyQt6 is not installed")
-    src = open(os.path.join(ROOT, "pages_gpuz.py"), encoding="utf-8").read()
+    src = open(src_path("pages_gpuz.py"), encoding="utf-8").read()
     assert "def hideEvent" in src and "WindowStateChange" in src and "self.timer.stop()" in src

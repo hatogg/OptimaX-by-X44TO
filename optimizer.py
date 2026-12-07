@@ -10,6 +10,7 @@ OptimaX by X44TO — оптимізація Windows 10 / 11 для ігрови�
 """
 from __future__ import annotations
 
+import optimax_path  # noqa: F401  (7.5.3: модулі лежать у папках core/, ui/, pages/… — додає їх у sys.path)
 import ctypes
 import ntpath
 import os

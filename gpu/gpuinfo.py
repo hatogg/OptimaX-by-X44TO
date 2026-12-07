@@ -269,7 +269,7 @@ def probe(force: bool = False) -> dict:
     else:
         import gpubench as GB
         out = os.path.join(tempfile.gettempdir(), f"optimax-gpuprobe-{os.getpid()}-{int(time.time() * 1000)}.json")
-        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         res = {"ts": int(time.time()), "dxgi": [], "vulkan": [], "errors": []}
         try:
             p = subprocess.run(GB.self_command() + ["--gpu-probe", f"--out={out}"], cwd=here, timeout=PROBE_TIMEOUT,

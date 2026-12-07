@@ -23,7 +23,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
 
 ### Як додати оптимізацію
 
-1. Рядок `tw(...)` у `engine.py`, у потрібному розділі:
+1. Рядок `tw(...)` у `core/engine.py`, у потрібному розділі:
 
    ```python
    tw("w10_ink_off", "lite", [R(r"HKLM\SOFTWARE\Policies\Microsoft\WindowsInkWorkspace", "AllowWindowsInkWorkspace", 0)],
@@ -31,7 +31,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
    ```
 
    `p` — профілі (F, M, L, T — ноутбук, O — старий ПК, X — Xeon), `impact` — `safe` / `medium` / `habits`, `reboot=True`, якщо діє після перезавантаження. Для заліза — `needs`, `warn_on`, `block_on`.
-2. Назва й опис трьома мовами в `lang_tweaks.py`: `(uk назва, uk опис, ru назва, ru опис, en назва, en опис)`.
+2. Назва й опис трьома мовами в `lang/lang_tweaks.py`: `(uk назва, uk опис, ru назва, ru опис, en назва, en опис)`.
 3. `python tools/gen_docs.py` — оновить список у `docs/uk/tweaks.md` і `docs/en/tweaks.md`.
 4. `python -m pytest tests`.
 
@@ -42,7 +42,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
 - [ ] `python -m pytest tests` проходить.
 - [ ] Нові рядки інтерфейсу є всіма трьома мовами з однаковими `{підстановками}`.
 - [ ] Кожна зміна системи потрапляє в журнал відкату.
-- [ ] `build.bat` і `build_installer.bat` лише ASCII з CRLF; новий модуль доданий в обидва списки файлів і `--hidden-import` (це перевіряє `tests/test_static.py`).
+- [ ] `packaging\build.bat` і `packaging\build_installer.bat` лише ASCII з CRLF; новий модуль доданий в обидва списки файлів і `--hidden-import` (це перевіряє `tests/test_static.py`).
 - [ ] Список оптимізацій оновлено (`tools/gen_docs.py`), якщо змінювались твіки.
 
 > `tests/windows/tweak_roundtrip.py` **змінює систему** — він для одноразових машин CI. Не запускайте його на своєму ПК.
@@ -76,7 +76,7 @@ Outside Windows the program runs on demo hardware (`OPTIMAX_DEMO=gaming|laptop|o
    ```
 
    `p` is the profiles (F, M, L, T for laptop, O for old PC, X for Xeon), `impact` is `safe` / `medium` / `habits`, `reboot=True` if it works after a restart. For hardware: `needs`, `warn_on`, `block_on`.
-2. A title and description in three languages in `lang_tweaks.py`: `(uk title, uk description, ru title, ru description, en title, en description)`.
+2. A title and description in three languages in `lang/lang_tweaks.py`: `(uk title, uk description, ru title, ru description, en title, en description)`.
 3. `python tools/gen_docs.py` updates the list in `docs/uk/tweaks.md` and `docs/en/tweaks.md`.
 4. `python -m pytest tests`.
 
@@ -87,7 +87,7 @@ The registry (`R`, `RD`), services (`S`), tasks (`TK`) and power settings (`P`) 
 - [ ] `python -m pytest tests` passes.
 - [ ] New interface strings exist in all three languages with the same `{placeholders}`.
 - [ ] Every system change goes to the rollback journal.
-- [ ] `build.bat` and `build_installer.bat` are ASCII with CRLF; a new module is in both file lists and `--hidden-import` (`tests/test_static.py` checks this).
+- [ ] `packaging\build.bat` and `packaging\build_installer.bat` are ASCII with CRLF; a new module is in both file lists and `--hidden-import` (`tests/test_static.py` checks this).
 - [ ] The optimization list is updated (`tools/gen_docs.py`) if tweaks changed.
 
 > `tests/windows/tweak_roundtrip.py` **changes the system**; it's for disposable CI machines. Don't run it on your PC.

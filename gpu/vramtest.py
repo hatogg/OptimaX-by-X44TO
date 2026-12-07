@@ -332,7 +332,7 @@ class Run:
         if mesa:
             cmd.append(f"--mesa={mesa}")
         env = GS.child_env(self.adapter)
-        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         import subprocess
         self.proc = subprocess.Popen(cmd, cwd=here, env=env)
         E.bind_child(self.proc)  # 7.5.1: OptimaX закрився чи впав — тест завершується разом із ним

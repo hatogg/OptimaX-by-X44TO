@@ -23,10 +23,10 @@ The **self-test** `--selftest` runs with a temporary settings folder and in prev
 
 | Script | What it does | Result |
 | --- | --- | --- |
-| `build_installer.bat` | Builds the program folder (PyInstaller, onedir) and the installer (Inno Setup) | `Output\OptimaX-Setup-<version>.exe` and winget manifests |
-| `build.bat` | A single portable file (PyInstaller, onefile) | `Output\OptimaX-<version>-portable.exe` |
+| `packaging\build_installer.bat` | Builds the program folder (PyInstaller, onedir) and the installer (Inno Setup) | `Output\OptimaX-Setup-<version>.exe` and winget manifests |
+| `packaging\build.bat` | A single portable file (PyInstaller, onefile) | `Output\OptimaX-<version>-portable.exe` |
 
-You need Python 3.10+, and for the installer [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+ or 7 (`winget install JRSoftware.InnoSetup`). The version is set in one place, `VERSION` in `engine.py`; `version_info.txt`, the installer and the manifests pick it up themselves.
+You need Python 3.10+, and for the installer [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+ or 7 (`winget install JRSoftware.InnoSetup`). The version is set in one place, `VERSION` in `core/engine.py`; `version_info.txt`, the installer and the manifests pick it up themselves.
 
 The `packaging/` folder: `OptimaX.iss` (installer script), `OptimaX-Rescue.cmd` (the emergency rollback launcher for the Start menu), installer wizard images, `release.py` (version, `version_info.txt`, `buildinfo.py`, winget manifests, SHA256SUMS). In CI neither build script waits for a key press (the `CI` variable).
 
@@ -39,18 +39,18 @@ Without a digital signature Windows SmartScreen shows “Unknown publisher”, a
 ```bat
 set OPTIMAX_PFX=C:\certs\x44to.pfx
 set OPTIMAX_PFX_PASS=password
-build_installer.bat
+packaging\build_installer.bat
 ```
 
 The script signs `OptimaX.exe`, the installer and the uninstaller (`signtool` from the Windows SDK).
 
 ### Publishing a release
 
-**Your own build:** run `build_installer.bat` and `build.bat`, then `tools\publish_github.ps1 -Release`. The script creates the `v<version>` release with the files from `Output\` and their `SHA256SUMS.txt`; the CI release workflow sees that the release already exists and leaves your files as they are.
+**Your own build:** run `packaging\build_installer.bat` and `packaging\build.bat`, then `tools\publish_github.ps1 -Release`. The script creates the `v<version>` release with the files from `Output\` and their `SHA256SUMS.txt`; the CI release workflow sees that the release already exists and leaves your files as they are.
 
-**Built by GitHub Actions:** the Actions tab → **Release** → **Run workflow** releases the version from `VERSION` in `engine.py`, and the workflow creates the `v<version>` tag itself. Or with a tag:
+**Built by GitHub Actions:** the Actions tab → **Release** → **Run workflow** releases the version from `VERSION` in `core/engine.py`, and the workflow creates the `v<version>` tag itself. Or with a tag:
 
-1. Bump `VERSION` in `engine.py`, run `python packaging/release.py version-info` and commit.
+1. Bump `VERSION` in `core/engine.py`, run `python packaging/release.py version-info` and commit.
 2. `git tag v6.3 && git push origin v6.3`, or in one step together with the code: `tools\publish_github.ps1 -Tag`.
 3. The **Release** workflow checks that the tag matches the version, runs the whole CI (including the tweaks on real Windows), builds the installer and the portable version and publishes the release: `OptimaX-Setup-<version>.exe`, `OptimaX-<version>-portable.exe`, `OptimaX-Rescue.cmd`, `SHA256SUMS.txt`, winget manifests. Installed copies see the update within a day.
 
@@ -88,68 +88,39 @@ The tests run only in preview mode with a temporary settings folder and change n
 
 ```
 OptimaX/
-├── optimizer.py        ← main window, sidebar, tray, background timers, hotkeys
-├── pages_optimize.py   ← Analysis, wizard, expert menu, review of changes
-├── pages_tools.py      ← Games, Laptop, Cleanup, Startup apps, Backups, Settings, build check
-├── pages_extra.py      ← Diagnostics, Network, Apps, disk analyzer, old drivers
-├── pages_lab.py        ← Benchmarks, Ad blocker
-├── ui_kit.py           ← theme, switches, cards, charts, dialogs, run console
-├── engine.py           ← optimization catalogue, execution, rollback journal, hardware compatibility
-├── hardware.py         ← hardware detection, analysis, build check, MSI Mode, battery, metrics
-├── hwnative.py         ← hardware detection without PowerShell: SMBIOS, registry, SetupAPI, disk IOCTLs
-├── features.py         ← game mode, games, startup, autostart, profiles, wizard
-├── monitor.py          ← Windows counters, Why is it lagging?, background balancer, cores for games
-├── fpstest.py          ← FPS test through PresentMon
-├── netlab.py           ← DNS, ping to regions, bufferbloat
-├── gpubench.py         ← GPU test: shader, OpenGL, test window, stress test, NVIDIA sensors
-├── gpuselect.py        ← which GPU the GPU test renders on (hybrid laptops, mining card), checking who rendered
-├── hwtests.py          ← Hardware Center: CPU, RAM and disk tests in a separate process, sensors, emergency stop
-├── vramtest.py         ← Hardware Center: video memory check through OpenGL buffers
-├── storagehealth.py    ← SMART, NVMe health log, Windows reliability counters
-├── hwinfo.py           ← CPU instruction sets, SMBIOS (board, BIOS, memory slots), EDID, network adapters
-├── dumpanalyzer.py     ← blue screen dumps via cdb.exe (if installed), Windows diagnostics, SFC / DISM
-├── procmon.py          ← background processes during games
-├── overlay.py          ← FPS overlay: PresentMon stream, game detection, session report
-├── overlay_ui.py       ← FPS overlay window and its controller (Qt)
-├── perfdiag.py         ← what limits performance, undervolting advice
-├── latencytest.py      ← latency test: program stalls per core, DPC / ISR from the kernel event log (ETW) by driver
-├── gputune.py          ← GPU fans & undervolt: NVML (NVIDIA), ADLX (AMD), fan watchdog, auto-tune
-├── freezecatch.py      ← Why does it freeze?: the freeze catcher (separate --freeze-watch process), black box, verdict, WPR
-├── inspection.py       ← pre-purchase PC check
-├── hwreport.py         ← Hardware Center reports: HTML, JSON, PDF, comparison
-├── pages_hwcenter.py   ← Hardware Center page
-├── pages_hwc2.py       ← Hardware Center: background processes, pre-purchase check, reports, overlay
-├── pages_gputune.py    ← Hardware Center: the Fans & undervolt section
-├── benchtools.py       ← FurMark 2, Superposition, Cinebench, OCCT, CrystalDiskMark, 3DMark
-├── adblock.py          ← DNS filter: server, lists, cache, DoH, statistics, service, system DNS
-├── guard.py            ← settings guard, trial mode, scheduled maintenance
-├── rescue.py           ← emergency rollback: change batches, crash watch, OptimaX-Rescue.cmd
-├── abtest.py           ← smart optimization logic: measurements, noise, halving
-├── smart_ui.py         ← smart optimization window and card
-├── sharecard.py        ← result card for social networks
-├── selftest.py         ← build self-test (--selftest)
-├── apps.py             ← winget, old drivers, disk analyzer
-├── power.py            ← refresh rate by power source, charge limit
-├── report.py           ← forum report
-├── lifecycle.py        ← single instance, installer modes, uninstall
-├── updater.py          ← updates through GitHub Releases
-├── hotkeys.py          ← global hotkeys
-├── i18n.py             ← language selection
-├── lang_*.py           ← translations (uk, ru, en)
-├── icon.ico, icon.png  ← program icon
-├── bench.png           ← GPU test scene preview
-├── packaging/          ← Inno Setup installer, OptimaX-Rescue.cmd, wizard images, release.py
-├── tests/              ← tests (pytest); tests/windows/ is the real-Windows check for CI
-├── .github/            ← ci.yml, release.yml, pages.yml, issue and PR templates
-├── docs/               ← guide, FAQ, optimization list (uk, en), images
-├── site/               ← the program's page for GitHub Pages
-├── tools/              ← gen_docs.py (optimization list from code), publish_github.ps1
-├── build_installer.bat ← installer
-├── build.bat           ← portable version
-├── version_info.txt, requirements.txt
+├── optimizer.py       ← main window, sidebar, tray, background timers, hotkeys
+├── optimax_path.py    ← puts the module folders on sys.path (imports stay flat: import engine as E)
+├── core/              ← engine: tweak catalog and journal (engine.py), settings, languages, path safety, updates, rollback, smart optimization
+│     abtest baseline bugreport engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest transfer updater verify whatsnew
+├── ui/                ← widgets and theme, motion, smart optimization window, FPS overlay, result card, QR
+│     overlay_ui qr sharecard smart_ui ui_kit ui_motion
+├── pages/             ← app pages (pages_*.py)
+├── lang/              ← uk / ru / en strings (lang_*.py), registered in core/i18n.py
+├── hw/                ← hardware and diagnostics: detection, sensors, CPU-Z, Hardware Center tests, drives, BSOD, PC Health
+│     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
+├── gpu/               ← graphics cards: GPU test, card selection, GPU-Z, fans and undervolt, NVIDIA profile, mining cards
+│     gamedb gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vramtest
+├── games/             ← games: library, game profiles, FPS test, latency test, freeze catcher
+│     fpstest freezecatch gameprof latencytest library
+├── mouse/             ← mice: detection, ASUS / ATK / Razer protocols, settings
+│     mice mouse_asus mouse_atk mouse_razer mousetools
+├── net/               ← network: DNS and ping, ad blocking (DNS filter), phone monitor
+│     adblock netlab phonemon
+├── programs/          ← programs: winget, Repair winget, third-party benchmarks
+│     apps benchtools wingetfix
+├── assets/            ← icon.ico, icon.png, bench.png (GPU test scene preview)
+├── native/            ← optimax-native Rust helper (Cargo)
+├── pawnio/            ← PawnIO modules (put there by CI)
+├── packaging/         ← build_installer.bat (installer), build.bat (portable), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
+├── tests/             ← tests (pytest), tests/windows/ — real-Windows checks for CI
+├── .github/           ← ci.yml, release.yml, pages.yml, issue and PR templates
+├── docs/              ← guide, FAQ, list of optimizations (uk, en), pictures
+├── site/              ← the program's GitHub Pages site
+├── tools/             ← gen_docs.py (optimization list from code), build_site.py, publish_github.ps1
+└── requirements.txt
 ```
 
-To add your own optimization, one `tw(...)` line in `engine.py` and a line with its title and description in `lang_tweaks.py` are enough: the interface, profiles, search, review, guard and rollback pick it up on their own.
+To add your own optimization, one `tw(...)` line in `engine.py` and a line with its title and description in `lang/lang_tweaks.py` are enough: the interface, profiles, search, review, guard and rollback pick it up on their own.
 
 ## Optimization list in the docs
 

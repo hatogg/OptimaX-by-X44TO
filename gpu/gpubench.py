@@ -1143,7 +1143,7 @@ def self_command() -> list:
     if E.IS_WIN:
         pyw = os.path.join(os.path.dirname(exe), "pythonw.exe")
         exe = pyw if os.path.exists(pyw) else exe
-    return [exe, os.path.join(os.path.dirname(os.path.abspath(__file__)), "optimizer.py")]
+    return [exe, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "optimizer.py")]
 
 
 def _plan_args(adapter: dict, mesa: str) -> tuple:
@@ -1196,7 +1196,7 @@ class Run:
             cmd.append(f"--mesa={mesa}")
             env.setdefault(MG.ADAPTER_VAR, MG.ADAPTER_NAME)
         self.mesa = bool(mesa)
-        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        here = None if getattr(sys, "frozen", False) else os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.proc = subprocess.Popen(cmd, cwd=here, env=env)
         E.bind_child(self.proc)  # 7.5.1: OptimaX закрився чи впав — тест завершується разом із ним
         self.started = time.time()

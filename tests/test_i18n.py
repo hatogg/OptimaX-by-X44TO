@@ -5,7 +5,7 @@ import re
 import string
 import sys
 
-from _util import ROOT
+from _util import APP_FILES, ROOT
 
 sys.path.insert(0, ROOT)
 import i18n  # noqa: E402  (без Qt і без стану — можна в цьому ж процесі)
@@ -45,7 +45,7 @@ def test_tweak_texts():
 
 def test_keys_used_in_code_exist():
     missing = {}
-    for p in glob.glob(os.path.join(ROOT, "*.py")):
+    for p in APP_FILES:
         name = os.path.basename(p)
         if name.startswith("lang_"):
             continue
@@ -75,7 +75,7 @@ def test_no_key_in_two_language_files():
     import importlib
     where = {}
     dup = []
-    for path in sorted(glob.glob(os.path.join(ROOT, "lang_*.py"))):
+    for path in sorted(glob.glob(os.path.join(ROOT, "lang", "lang_*.py"))):
         mod = importlib.import_module(os.path.basename(path)[:-3])
         for k in getattr(mod, "STRINGS", {}):
             if k in where and getattr(sys.modules[where[k]], "STRINGS")[k] != mod.STRINGS[k]:
