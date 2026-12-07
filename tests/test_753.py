@@ -1,0 +1,166 @@
+"""7.5.3: розумна оптимізація не зупиняється через одну зміну, яку не вдалося відкотити чи повернути; відкат
+параметра в спільному рядку реєстру (KV) перевіряє справжній результат."""
+import os
+import random
+import sys
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from _util import ROOT, cases
+
+sys.path.insert(0, ROOT)
+import abtest as AB  # noqa: E402
+import engine as E  # noqa: E402
+
+
+def simulate(bad=(), stuck_undo=(), stuck_apply=(), seed=1, n_live=12):
+    """Як у test_abtest, але частина змін «вперта»: stuck_undo не відкочується (лишається застосованою),
+    stuck_apply після тимчасового відкату не повертається. Інтерфейс (smart_ui) у такому разі викликає exclude."""
+    rnd = random.Random(seed)
+    live = [f"t{i}" for i in range(n_live)]
+    applied = set()
+    s = AB.Session(live, [], [])
+    for _ in range(400):
+        a = s.next()
+        if a["do"] == "done":
+            break
+        if a["do"] == "measure":
+            f = 1.0
+            for t in applied:
+                f *= 0.93 if t in bad else 1.004
+            f *= 1 + rnd.uniform(-0.004, 0.004)
+            s.feed({"avg": 200 * f, "low1": 160 * f})
+        elif a["do"] == "apply":
+            first = a.get("why") == "apply"
+            ok = [i for i in a["ids"] if first or i not in stuck_apply]
+            applied |= set(ok)
+            failed = [i for i in a["ids"] if i not in ok]
+            if failed:
+                assert s.exclude(failed) == failed
+            s.ok(applied=sorted(applied))
+        elif a["do"] == "undo":
+            ok = [i for i in a["ids"] if i not in stuck_undo]
+            applied -= set(ok)
+            failed = [i for i in a["ids"] if i not in ok]
+            if failed:
+                assert s.exclude(failed) == failed
+            s.ok()
+        else:
+            s.ok()
+    else:
+        raise AssertionError("session did not finish")
+    return dict(s.summary(), applied=applied, session=s)
+
+
+@cases("seed", (1, 2, 3))
+def test_stuck_undo_does_not_stop_search(seed):
+    r = simulate(bad={"t9"}, stuck_undo={"t2"}, seed=seed)
+    assert r["result"] == "fixed" and r["removed"] == ["t9"], r
+    assert "t2" in r["applied"] and "t2" not in r["kept"]
+    assert r["skipped"] in ([], ["t2"])  # t2 могла й не потрапити в перевірювану половину
+
+
+@cases("seed", (1, 2, 3))
+def test_stuck_reapply_does_not_stop_search(seed):
+    r = simulate(bad={"t9"}, stuck_apply={"t1", "t2", "t3"}, seed=seed)
+    assert r["result"] == "fixed" and r["removed"] == ["t9"], r
+    for i in r["skipped"]:
+        assert i not in r["applied"] and i not in r["kept"]
+
+
+def test_whole_half_excluded_moves_on():
+    s = AB.Session(["a", "b", "c", "d"], [], [])
+    s.stage, s.queue, s.half, s.purpose = "probe", ["a", "b", "c", "d"], ["a", "b"], "search"
+    s.base = [{"avg": 100.0, "low1": 80.0}] * 3
+    assert s.exclude(["a", "b", "zzz"]) == ["a", "b"]
+    assert s.skipped == ["a", "b"] and s.queue == ["c", "d"] and s.live == ["c", "d"]
+    a = s.next()
+    assert a["do"] == "undo" and a["ids"] == ["c"], a  # пошук іде далі серед решти
+
+
+def test_restore_after_exclusion_does_not_crash():
+    s = AB.Session(["a"], [], [])
+    s.stage, s.half, s.queue = "restore", ["a"], ["a"]
+    s.pending = {"do": "apply", "ids": ["a"], "why": "restore"}
+    s.exclude(["a"])
+    s.ok()
+    assert s.next()["do"] == "done"
+
+
+def _catalog():
+    ids = [t.id for t in E.TWEAKS if t.group in AB.PERF_GROUPS and t.reversible and not t.custom
+           and not t.retired and not getattr(t, "risky", "") and getattr(t, "p", "") and not t.reboot][:4]
+    return ids
+
+
+def test_skipped_saved_and_restored():
+    ids = _catalog()
+    s = AB.Session(ids, [], [])
+    s.exclude(ids[:1])
+    d = s.to_dict()
+    s2 = AB.Session.from_dict(d)
+    assert s2.skipped == ids[:1] and ids[0] not in s2.live
+    d["skipped"] = ["no_such_tweak", ids[0]]
+    assert AB.Session.from_dict(d).skipped == [ids[0]]
+
+
+# ── відкат параметра в спільному рядку реєстру перевіряє справжній результат ──
+class FakeReg:
+    def __init__(self, value, rewrite=None):
+        self.value, self.rewrite = value, rewrite
+
+    def get(self, p, n):
+        return None if self.value is None else (1, self.value)
+
+    def set(self, p, n, v, kind):
+        self.value = self.rewrite(v) if self.rewrite else v
+
+    def delete(self, p, n):
+        self.value = None
+
+
+def _undo(reg, rec):
+    old = (E.reg_get, E.reg_set, E.reg_del_value)
+    E.reg_get, E.reg_set, E.reg_del_value = reg.get, reg.set, reg.delete
+    try:
+        E._undo_kv(rec)
+    finally:
+        E.reg_get, E.reg_set, E.reg_del_value = old
+
+
+REC = {"t": "reg", "p": r"HKCU\Software\Microsoft\DirectX\UserGpuPreferences", "n": "DirectXUserGlobalSettings",
+       "old": None, "kv": "SwapEffectUpgradeEnable", "kvold": None}
+
+
+def test_kv_undo_keeps_foreign_params():
+    reg = FakeReg("SwapEffectUpgradeEnable=1;VRROptimizeEnable=1;")
+    _undo(reg, REC)
+    assert reg.value == "VRROptimizeEnable=1;"
+
+
+def test_kv_undo_removes_value_it_created():
+    reg = FakeReg("SwapEffectUpgradeEnable=1;")
+    _undo(reg, REC)
+    assert reg.value is None
+
+
+def test_kv_undo_rewritten_by_windows_is_reported():
+    # хтось (Windows, інша програма) тут же дописує параметр назад — відкат не має вважатися вдалим
+    reg = FakeReg("SwapEffectUpgradeEnable=1;VRROptimizeEnable=1;",
+                  rewrite=lambda v: E.kv_set(v, "SwapEffectUpgradeEnable", "1"))
+    try:
+        _undo(reg, REC)
+    except RuntimeError as e:
+        assert "SwapEffectUpgradeEnable" in str(e) and "VRROptimizeEnable=1" in str(e)
+    else:
+        raise AssertionError("undo must fail")
+
+
+def test_kv_show_is_one_short_line():
+    assert E.kv_show(None) == "—"
+    v = E.kv_show("a=1;\nb=2;" + "x" * 300)
+    assert "\n" not in v and len(v) <= 101
+
+
+def test_other_user_off_windows():
+    assert E.session_users() is None and E.other_user() is None

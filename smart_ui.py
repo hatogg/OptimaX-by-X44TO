@@ -7,11 +7,12 @@ OptimaX продовжує з того ж місця.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import time
 
 from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QDialog, QProgressBar, QPlainTextEdit, QWidget
+from PyQt6.QtWidgets import QApplication, QDialog, QProgressBar, QPlainTextEdit, QWidget
 
 import abtest as AB
 import engine as E
@@ -87,6 +88,27 @@ def step_bad(do: str, ids, res, has) -> list:
     return [i for i in ids if not has(i) and st.get(i) not in ("ok", "already")]
 
 
+LOG_MAX = 512 * 1024  # 7.5.3: файл журналу розумної оптимізації — останні ~0,5 МБ
+
+
+def log_path() -> str:
+    return os.path.join(E.DATA_DIR, "logs", "smart.log")
+
+
+def _log_to_file(text: str) -> None:
+    """7.5.3: журнал сесії — ще й у файл, щоб користувач міг надіслати його розробнику навіть після закриття
+    вікна. Лише запис тексту (це дані, а не команда); не вдалося — вікно й сесія працюють як раніше."""
+    p = log_path()
+    try:
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        if os.path.isfile(p) and os.path.getsize(p) > LOG_MAX:
+            os.replace(p, p + ".1")
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text.replace("\n", "\n    ") + "\n")
+    except OSError:
+        pass  # журнал на диску — лише копія того, що видно у вікні
+
+
 class SmartDialog(QDialog):
     def __init__(self, main, session: AB.Session, restore_point: bool = False):
         super().__init__(main)
@@ -151,6 +173,9 @@ class SmartDialog(QDialog):
         rv.addWidget(self.res_margin)
         self.res_removed = label("", "desc", wrap=True)
         rv.addWidget(self.res_removed)
+        self.res_skipped = label("", "desc", wrap=True)
+        rv.addWidget(self.res_skipped)
+        self.res_skipped.hide()
         self.res.hide()
         v.addWidget(self.res)
 
@@ -170,6 +195,7 @@ class SmartDialog(QDialog):
         self.btn_noeffect.hide()
         bh.addWidget(self.btn_noeffect)
         bh.addStretch()
+        bh.addWidget(button(tr("sm.copy_log"), "ghost", self.copy_log))
         self.btn_main = button(tr("run.stop"), None, self._main_clicked)
         bh.addWidget(self.btn_main)
         v.addLayout(bh)
@@ -183,11 +209,28 @@ class SmartDialog(QDialog):
         super().showEvent(e)
         if not self.started:
             self.started = True
+            self._diag_header()
             QTimer.singleShot(250, self.step)
 
     def log(self, text: str):
         append_log(self.logw, text)
         LOG.write(text)
+        _log_to_file(text)
+
+    def _diag_header(self):
+        """7.5.3: на початку журналу — версія, Windows і відеокарти, а якщо OptimaX запущено від імені іншого
+        користувача, ніж той, що увійшов у Windows, — попередження: зміни HKCU тоді йдуть не в той профіль."""
+        _log_to_file("─" * 40)
+        gpus = ", ".join(str(g[0]) for g in (self.main.hw or {}).get("gpus") or [] if g) or "?"
+        self.log(tr("sm.diag", v=E.VERSION, build=E.win_build(), gpu=gpus))
+        u = E.other_user()
+        if u:
+            self.log(tr("sm.other_user", sess=u[0], proc=u[1]))
+        self.log(tr("sm.log_file", path=log_path()))
+
+    def copy_log(self):
+        QApplication.clipboard().setText(self.logw.toPlainText())
+        self.main.toast(tr("sm.copied"))
 
     def save(self):
         F.CFG["smart"] = self.s.to_dict() if self.s.stage != "done" else None
@@ -488,7 +531,11 @@ class SmartDialog(QDialog):
             # той самий стан, а «винна» зміна лишилася б у системі. Зупиняємо пошук чесно, а не йдемо далі
             if a["why"] != "apply":
                 bad = step_bad(a["do"], ids, res, E.JOURNAL.has)
-                if bad:
+                # 7.5.3: такі зміни прибираємо з пошуку й ідемо далі; зупиняємося, лише якщо прибрати не вдалося
+                gone = self.s.exclude(bad) if bad else []
+                for i in gone:
+                    self.log(tr("sm.skip_undo" if a["do"] == "undo" else "sm.skip_apply", title=E.entry_title(i)))
+                if set(bad) - set(gone):
                     self.s.pending = None
                     self._fail(tr("sm.step_fail", n=len(bad)))
                     return
@@ -560,6 +607,11 @@ class SmartDialog(QDialog):
             self.res_removed.show()
         else:
             self.res_removed.hide()
+        skipped = sm.get("skipped") or []
+        self.res_skipped.setVisible(bool(skipped))
+        if skipped:
+            self.res_skipped.setText(tr("sm.skipped", items=", ".join(E.entry_title(i) for i in skipped)))
+            self.log(tr("sm.skipped_log", n=len(skipped)))
         self.status.setText(tr("sm.done_status", kept=len(sm["kept"])))
         self.log(tr("sm.done_log", res=tr(f"sm.r.{res}.badge"), d=f"{d.get('avg', 0):+.1f}"))
         self.btn_share.show()

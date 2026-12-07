@@ -2,6 +2,39 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.5.3] — 2026-12-07
+
+### Виправлено
+
+- **«Розумна оптимізація» зупинялася через одну зміну:** якщо зміну не вдавалося тимчасово відкотити (лишалася
+  застосованою) чи повернути (лишалася відкоченою), увесь пошук шкоди зупинявся з «не вдалося відкотити чи повернути
+  змін для заміру». Тепер таку зміну прибрано з пошуку (її стан далі не змінюється, тож порівняння лишається чесним),
+  а решту перевірено; у підсумку вона названа окремо. Звіт користувача: «Оптимізація ігор у вікні», Radeon RX 6400.
+- **Відкат параметра в спільному рядку реєстру** (DirectX: ігри у вікні, VRR, Auto HDR) тепер перевіряє справжній
+  результат, як і звичайний запис: якщо рядок тут же переписала Windows чи інша програма, відкат не вважається
+  вдалим.
+
+### Додано
+
+- Докладніший журнал «Розумної оптимізації»: версія, збірка Windows і відеокарти на початку; для параметрів у
+  спільному рядку — що саме лежить у рядку, коли перевірка не збіглася; попередження, якщо OptimaX запущено від
+  імені іншого користувача, ніж той, що увійшов у Windows (зміни HKCU тоді йдуть в інший профіль).
+- Журнал зберігається й у файл `%APPDATA%\OptimaX\logs\smart.log`; кнопка «Копіювати журнал» у вікні.
+
+<details>
+<summary>English</summary>
+
+- Smart optimization no longer stops the whole harm search when one change can't be rolled back or re-applied for
+  a measurement: that change is left out of the search (its state no longer changes, so comparisons stay fair) and
+  is named in the summary. Reported for "Optimizations for windowed games" on a Radeon RX 6400.
+- Rolling back a parameter in a shared registry string (DirectX windowed games, VRR, Auto HDR) now verifies the
+  real result.
+- More detailed Smart optimization log (version, Windows build, GPUs; the actual string when a check fails; a
+  warning when OptimaX runs as a different user than the one signed in), saved to
+  `%APPDATA%\OptimaX\logs\smart.log`, plus a Copy log button.
+
+</details>
+
 ## [7.5.2] — 2026-12-07
 
 ### Додано

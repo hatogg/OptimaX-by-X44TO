@@ -343,6 +343,19 @@ STRINGS = {
                  "«Вернуть как было».",
                  "NVIDIA driver profiles are restored in OptimaX itself: Library → game → NVIDIA driver → Restore."),
 
+    # ── «Що нового» 7.5.3 ──
+    "wn.753.smart": ("«Розумна оптимізація» більше не зупиняється, якщо одну зміну не вдалося тимчасово відкотити "
+                     "чи повернути: її прибрано з пошуку, а решту перевірено. Яку саме — видно в підсумку.",
+                     "«Умная оптимизация» больше не останавливается, если одно изменение не удалось временно "
+                     "откатить или вернуть: оно убрано из поиска, остальные проверены. Какое именно — видно в итоге.",
+                     "Smart optimization no longer stops when one change can't be rolled back or re-applied for a "
+                     "measurement: it's left out of the search and the rest are tested. The summary names it."),
+    "wn.753.log": ("Журнал «Розумної оптимізації» докладніший і зберігається у файл, а кнопка «Копіювати журнал» "
+                   "допоможе надіслати його розробнику.",
+                   "Журнал «Умной оптимизации» подробнее и сохраняется в файл, а кнопка «Копировать журнал» поможет "
+                   "отправить его разработчику.",
+                   "The Smart optimization log is more detailed and is also saved to a file; the Copy log button "
+                   "makes it easy to send to the developer."),
     # ── «Що нового» 7.5.2 ──
     "wn.752.snow": ("Узимку у вікні OptimaX падає легкий сніг. Під час гри він на паузі й процесор не навантажує, а "
                     "вимкнути його можна в «Налаштування → Вигляд».",
@@ -487,4 +500,42 @@ STRINGS = {
                    "(и во время игры), и выключается вместе с «Плавными анимациями».",
                    "Light snow in the window from December to February. Pauses while OptimaX is minimized or inactive "
                    "(and during games) and turns off together with Smooth animations."),
+    # ── 7.5.3: розумна оптимізація не зупиняється через одну зміну; детальніший журнал ──
+    "e.kv_now": ("  · {param}: потрібно {want}, а в рядку зараз: {now}",
+                 "  · {param}: нужно {want}, а в строке сейчас: {now}",
+                 "  · {param}: expected {want}, the string now reads: {now}"),
+    "e.kv_undo": ("{param}: після відкату мало бути {want}, а в рядку зараз: {now}",
+                  "{param}: после отката должно быть {want}, а в строке сейчас: {now}",
+                  "{param}: expected {want} after the rollback, the string now reads: {now}"),
+    "sm.skip_undo": ("[!] {title}: не вдалося тимчасово відкотити — лишається застосованою, у пошуку далі не бере "
+                     "участі",
+                     "[!] {title}: не удалось временно откатить — остаётся применённым, в поиске дальше не "
+                     "участвует",
+                     "[!] {title}: couldn't be rolled back temporarily — stays applied and is left out of the search"),
+    "sm.skip_apply": ("[!] {title}: не вдалося повернути — лишається відкоченою. Застосуйте її знову на сторінці "
+                      "«Оптимізація».",
+                      "[!] {title}: не удалось вернуть — остаётся откаченным. Примените его снова на странице "
+                      "«Оптимизация».",
+                      "[!] {title}: couldn't be re-applied — stays rolled back. Apply it again on the Optimize "
+                      "page."),
+    "sm.skipped": ("Не перевірено (не вдалося відкотити чи повернути): {items}",
+                   "Не проверено (не удалось откатить или вернуть): {items}",
+                   "Not tested (couldn't be rolled back or re-applied): {items}"),
+    "sm.skipped_log": ("[i] Не перевірено змін: {n} — причина в рядках «⚠» і «[!]» вище",
+                       "[i] Не проверено изменений: {n} — причина в строках «⚠» и «[!]» выше",
+                       "[i] Changes not tested: {n} — see the «⚠» and «[!]» lines above for the reason"),
+    "sm.other_user": ("[!] OptimaX працює від імені «{proc}», а в Windows увійшов «{sess}». Зміни для поточного "
+                      "користувача (ігри у вікні, Game Bar, миша) потрапляють у профіль «{proc}».",
+                      "[!] OptimaX работает от имени «{proc}», а в Windows вошёл «{sess}». Изменения для текущего "
+                      "пользователя (игры в окне, Game Bar, мышь) попадают в профиль «{proc}».",
+                      "[!] OptimaX runs as «{proc}», but «{sess}» is signed in to Windows. Per-user changes "
+                      "(windowed games, Game Bar, mouse) go to the «{proc}» profile."),
+    "sm.diag": ("[i] OptimaX {v} · Windows {build} · {gpu}", "[i] OptimaX {v} · Windows {build} · {gpu}",
+                "[i] OptimaX {v} · Windows {build} · {gpu}"),
+    "sm.copy_log": ("Копіювати журнал", "Копировать журнал", "Copy log"),
+    "sm.copied": ("Журнал скопійовано — вставте його в повідомлення розробнику",
+                  "Журнал скопирован — вставьте его в сообщение разработчику",
+                  "Log copied — paste it into a message to the developer"),
+    "sm.log_file": ("[i] Журнал зберігається й у файл: {path}", "[i] Журнал сохраняется и в файл: {path}",
+                    "[i] The log is also saved to: {path}"),
 }

@@ -108,6 +108,7 @@ class Session:
         self.final = None
         self.pending = None
         self.checks = []  # 7.1.1: заміри перевірки поточного підозрюваного (винним він стає лише за двома)
+        self.skipped = []  # 7.5.3: зміни, які не вдалося тимчасово відкотити чи повернути, — у пошуку не беруть участі
         self.events = []  # [(ключ, параметри)] — для журналу в інтерфейсі
         self.power = ""  # 7.5.1: "ac" / "battery" — від чого живився ноутбук під час першого заміру
         self.gpu_via = ""  # 7.4.3: "mesa" — GPU-тест цієї сесії йде через Mesa (бали з Mesa — лише між собою)
@@ -150,6 +151,7 @@ class Session:
         s.boot = [i for i in s.boot if i in boot]
         s.other = [i for i in s.other if i in plan and i not in s.live + s.boot]
         own = set(s.live + s.boot + s.other)
+        s.skipped = [i for i in dict.fromkeys(s.skipped) if ok_id(i) and i not in own]
         for k in ("queue", "half", "removed"):
             setattr(s, k, [i for i in getattr(s, k) if i in own])
         s.scan_halves = [[i for i in h if i in own] for h in s.scan_halves if isinstance(h, list)]
@@ -234,6 +236,25 @@ class Session:
     def applied_live(self) -> list:
         return [i for i in self.live if i not in self.removed]
 
+    def exclude(self, ids) -> list:
+        """7.5.3: зміни, які не вдалося тимчасово відкотити (лишилися застосованими) чи повернути (лишилися
+        відкоченими), прибираємо з пошуку, а не зупиняємо всю сесію (у 7.5.1–7.5.2 одна така зміна — напр.
+        «Оптимізація ігор у вікні» — зупиняла пошук). Їхній стан далі не змінюється, тож у кожному наступному
+        замірі він однаковий і порівняння лишається чесним. -> які id справді прибрано."""
+        bad = [i for i in dict.fromkeys(ids) if i in self.live or i in self.boot]
+        if not bad:
+            return []
+        for i in bad:
+            if i not in self.skipped:
+                self.skipped.append(i)
+
+        def drop(xs):
+            return [x for x in xs if x not in bad]
+        self.live, self.boot = drop(self.live), drop(self.boot)
+        self.queue, self.half = drop(self.queue), drop(self.half)
+        self.scan_halves = [drop(h) for h in self.scan_halves]
+        return bad
+
     def _halves(self, ids: list) -> tuple:
         k = len(ids) // 2
         return ids[:k], ids[k:]
@@ -242,6 +263,15 @@ class Session:
         if self.pending:
             return self.pending
         st = self.stage
+        if st in ("probe", "reapply", "confirm", "restore") and not self.half:
+            # 7.5.3: усю перевірювану половину прибрано з пошуку (exclude) — міряти нема чого, ідемо далі
+            self.checks = []
+            if self.purpose == "scan" and st in ("probe", "reapply"):
+                self.scan_i += 1
+                self.stage = "scan"
+            else:
+                self.stage = "search"
+            return self.next()
         if st == "init":
             if self.mode == "audit" and self.live:
                 return self._act("undo", ids=list(self.live), why="audit")
@@ -330,7 +360,8 @@ class Session:
             else:
                 self.stage = "search"
         elif a["do"] == "apply" and why == "restore":
-            self._log("sm.ev_false", id=self.half[0])
+            if self.half:  # 7.5.3: підозрювану могли щойно прибрати з пошуку (exclude)
+                self._log("sm.ev_false", id=self.half[0])
             self.stage = "search"
             self.queue = []  # підозра не підтвердилась — більше не шукаємо
         elif a["do"] == "reboot":
@@ -402,6 +433,7 @@ class Session:
                     base=self.baseline if self.base else None, final=final, delta=delta,
                     margin=mg, significant=bool(delta and mg is not None and abs(delta["avg"]) > mg),
                     runs={"base": len(self.base), "after": len(self.after)}, removed=list(self.removed),
+                    skipped=list(self.skipped),
                     kept=[i for i in self.live + self.boot + self.other if i not in self.removed],
                     measured=[i for i in self.live + self.boot if i not in self.removed],
                     measures=len(self.base) + len(self.after) + len(self.probes), ts=self.ts)
@@ -415,7 +447,7 @@ _FIELDS = {"mode": str, "provider": str, "game": _OPT_STR, "live": list, "boot":
            "base": list, "after": list, "probes": list, "current": _OPT_DICT, "overall": _OPT_STR, "queue": list,
            "half": list, "removed": list, "scan_halves": list, "scan_i": int, "purpose": _OPT_STR, "rounds": int,
            "result": _OPT_STR, "final": _OPT_DICT, "pending": _OPT_DICT, "checks": list, "events": list, "ts": int,
-           "gpu_via": str, "power": str}
+           "gpu_via": str, "power": str, "skipped": list}
 
 
 def update_evidence(ev: dict, sm: dict, now: int = None) -> dict:

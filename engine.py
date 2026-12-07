@@ -31,7 +31,7 @@ from i18n import tr, tweak_text
 APP_NAME = "OptimaX"
 AUTHOR = "X44TO"
 APP_TITLE = f"{APP_NAME} by {AUTHOR}"
-VERSION = "7.5.2"
+VERSION = "7.5.3"
 IS_WIN = sys.platform == "win32"
 DRY_RUN = (not IS_WIN) or ("--dry-run" in sys.argv)
 DEMO = os.environ.get("OPTIMAX_DEMO", "gaming")  # демо-залізо поза Windows: gaming/laptop/old/x3d/ryzen/xeon
@@ -179,6 +179,39 @@ def is_admin() -> bool:
         return bool(ctypes.windll.shell32.IsUserAnAdmin())
     except Exception:
         return False
+
+
+def session_users():
+    """7.5.3: (хто увійшов у Windows, від чийого імені працює OptimaX) або None, якщо дізнатися не вдалося.
+    Різні імена — OptimaX запустили з паролем іншого адміністратора: тоді її HKCU — профіль того адміністратора,
+    і зміни «для поточного користувача» (ігри у вікні, Game Bar, миша) потрапляють не тому, хто грає."""
+    if not IS_WIN:
+        return None
+    try:
+        from ctypes import wintypes
+        buf, n = ctypes.c_wchar_p(), wintypes.DWORD()
+        wts = ctypes.windll.wtsapi32
+        # WTS_CURRENT_SERVER_HANDLE = 0, WTS_CURRENT_SESSION = -1, WTSUserName = 5
+        if not wts.WTSQuerySessionInformationW(None, wintypes.DWORD(0xFFFFFFFF), 5, ctypes.byref(buf),
+                                               ctypes.byref(n)):
+            return None
+        try:
+            sess = buf.value or ""
+        finally:
+            wts.WTSFreeMemory(buf)
+        size = wintypes.DWORD(257)
+        name = ctypes.create_unicode_buffer(257)
+        if not ctypes.windll.advapi32.GetUserNameW(name, ctypes.byref(size)):
+            return None
+        return (sess, name.value) if sess and name.value else None
+    except Exception:  # діагностика: без неї OptimaX працює як і раніше
+        return None
+
+
+def other_user():
+    """7.5.3: (увійшов, OptimaX) — лише якщо це різні користувачі, інакше None."""
+    u = session_users()
+    return u if u and u[0].lower() != u[1].lower() else None
 
 
 def win_build() -> int:
@@ -1309,6 +1342,8 @@ def exec_op(op, ctx: Ctx) -> None:
             now = reg_get(path, name)
             if now is None or str(kv_get(now[1], key) or "").lower() != str(value).lower():
                 log(tr("e.reg_verify", path=path, name=name))
+                # 7.5.3: що саме лежить у рядку — видно, чи його переписала Windows / інша програма
+                log(tr("e.kv_now", param=key, want=value, now=kv_show(now[1] if now is not None else None)))
                 ctx.fail(f"reg {name}")
     elif k == "svc":
         _, name, start = op
@@ -1525,6 +1560,14 @@ def kv_restored(cur, rec: dict):
     return s
 
 
+def kv_show(v) -> str:
+    """7.5.3: рядок KV для журналу — один рядок, обрізаний (його пише будь-яка програма користувача)."""
+    if v is None:
+        return "—"
+    v = str(v).replace("\r", " ").replace("\n", " ")
+    return v if len(v) <= 100 else v[:100] + "…"
+
+
 def _undo_kv(rec: dict) -> None:
     cur = reg_get(rec["p"], rec["n"])
     new = kv_restored(cur[1] if cur is not None else "", rec)
@@ -1532,6 +1575,13 @@ def _undo_kv(rec: dict) -> None:
         reg_del_value(rec["p"], rec["n"])
     else:
         reg_set(rec["p"], rec["n"], new, "sz")
+    # 7.5.3: перевіряємо справжній результат, як і для звичайного запису: інакше відкат «вдавався», а параметр
+    # лишався (рядок тут же переписала Windows / інша програма) — і пошук порівнював не той стан
+    now = reg_get(rec["p"], rec["n"])
+    got = kv_get(now[1], rec["kv"]) if now is not None and isinstance(now[1], str) else None
+    if str(got or "").lower() != str(rec.get("kvold") or "").lower():
+        raise RuntimeError(tr("e.kv_undo", param=rec["kv"], want=rec.get("kvold") or "—",
+                              now=kv_show(now[1] if now is not None else None)))
 
 
 def _undo_file(rec: dict, log: Callable) -> None:
