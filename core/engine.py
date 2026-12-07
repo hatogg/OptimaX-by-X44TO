@@ -2237,6 +2237,12 @@ def dyn_msi_gpu(ctx: Ctx):
 
 
 @cmd_doc(r"Class\{4d36e968-...}\000X: EnableUlps=0")
+def _integrated_gpu(desc: str) -> bool:
+    """7.5.3 (аудит): ULPS — режим дискретної Radeon; вбудованій графіці Ryzen його не вимикаємо."""
+    import hardware as H
+    return H.is_integrated(desc)
+
+
 def dyn_amd_ulps(ctx: Ctx):
     if not IS_WIN:
         return [R(GPU_CLASS + r"\0000", "EnableUlps", 0)]
@@ -2247,7 +2253,7 @@ def dyn_amd_ulps(ctx: Ctx):
         prov = reg_get(GPU_CLASS + "\\" + sub, "ProviderName")
         desc = reg_get(GPU_CLASS + "\\" + sub, "DriverDesc")
         text = f"{prov[1] if prov else ''} {desc[1] if desc else ''}".lower()
-        if "amd" in text or "ati " in text or "radeon" in text:
+        if ("amd" in text or "ati " in text or "radeon" in text) and not _integrated_gpu(desc[1] if desc else ""):
             ops.append(R(GPU_CLASS + "\\" + sub, "EnableUlps", 0))
     return ops
 
@@ -3000,7 +3006,8 @@ tw("nvidia_telemetry", "hw", [S("NvTelemetryContainer"), D(dyn_nvidia_tasks),
                               R(r"HKLM\SOFTWARE\NVIDIA Corporation\Global\FTS", "EnableRID64640", 0),
                               R(r"HKLM\SOFTWARE\NVIDIA Corporation\Global\FTS", "EnableRID66610", 0)],
    p="FMLTOX", needs="nvidia")
-tw("amd_ulps", "hw", [D(dyn_amd_ulps)], p="FMX", needs="amd_gpu", reboot=True)
+tw("amd_ulps", "hw", [D(dyn_amd_ulps)], p="FMX", needs="amd_gpu", reboot=True,
+   warn_on=LAP)  # 7.5.3 (аудит): на ноутбуці дискретна Radeon без ULPS не засинає — батарея сідає швидше
 tw("disable_vbs", "hw", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard",
                            "EnableVirtualizationBasedSecurity", 0),
                          R(r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios"

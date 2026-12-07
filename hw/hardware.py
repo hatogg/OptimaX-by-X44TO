@@ -315,7 +315,9 @@ def _finish(hw: dict) -> dict:
     hw["xeon"] = "xeon" in cpu.lower()
     vendors = [_gpu_vendor(n) for n, _, _ in hw["gpus"]]
     hw["nvidia"] = "nvidia" in vendors
-    hw["amd_gpu"] = any(v == "amd" and vr >= 1 for v, (_, vr, _) in zip(vendors, hw["gpus"]))
+    # 7.5.3 (аудит): вбудована Radeon у Ryzen-APU (UMA 1–2 ГБ) — не відеокарта AMD: інакше їй вимикався ULPS
+    hw["amd_gpu"] = any(v == "amd" and vr >= 1 and not is_integrated(n, vr)
+                        for v, (n, vr, _) in zip(vendors, hw["gpus"]))
     hw["dgpu"] = any(v in ("nvidia", "amd", "intel") and not is_integrated(n, vr) and (vr >= 1 or ARC_DGPU.search(n))
                      for v, (n, vr, _) in zip(vendors, hw["gpus"]))
     hw["multi_gpu"] = len(hw["gpus"]) >= 2

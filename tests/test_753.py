@@ -388,3 +388,20 @@ def test_overlay_presentmon_dies_with_optimax():
         assert bound == [s.proc]
     finally:
         E.IS_WIN, E.bind_child, subprocess.Popen = old
+
+
+def test_apu_graphics_is_not_an_amd_card_for_ulps():
+    """Аудит 7.5.3: вбудована Radeon Ryzen-APU з UMA 2 ГБ рахувалась «відеокартою AMD» — і їй вимикався ULPS
+    (дискретна функція; на ноутбуці лише садить батарею). Тепер — лише дискретна Radeon; на ноутбуці — з попередженням."""
+    import copy
+    import hardware as H
+    old = copy.deepcopy(H.DEMO_HW["x3d"])
+    try:
+        H.DEMO_HW["x3d"]["gpus"] = [("AMD Radeon(TM) Graphics", 2.0, "2025-01-20")]
+        assert not H._from_demo("x3d")["amd_gpu"]
+        H.DEMO_HW["x3d"]["gpus"] = [("AMD Radeon RX 6400", 4.0, "2025-01-20"), ("AMD Radeon(TM) Graphics", 2.0, "")]
+        assert H._from_demo("x3d")["amd_gpu"]
+    finally:
+        H.DEMO_HW["x3d"] = old
+    assert E._integrated_gpu("AMD Radeon(TM) Graphics") and not E._integrated_gpu("AMD Radeon RX 6400")
+    assert "laptop" in E.BY_ID["amd_ulps"].warn_on
