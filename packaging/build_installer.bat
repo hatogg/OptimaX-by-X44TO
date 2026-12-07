@@ -133,6 +133,8 @@ if errorlevel 1 (
     echo [ERROR] Inno Setup failed. See the messages above.
     goto :fail
 )
+rem 7.5.3: the release ships OptimaX-Rescue.cmd next to the installer (build.bat used to copy it)
+copy /y packaging\OptimaX-Rescue.cmd Output\OptimaX-Rescue.cmd >nul
 
 echo.
 echo [5] winget manifests...
