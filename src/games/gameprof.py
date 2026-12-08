@@ -519,6 +519,9 @@ class Manager:
         return True
 
     def _sync_power(self, log, res: dict) -> None:
+        if F.eco_active():  # 7.6: увімкнено «Еко» — схему тримає воно (ecomode.enable уже повернуло схему профілю)
+            self.power, self.power_wait = None, False
+            return
         want = max((a.get("power") for a in self.active.values() if a.get("power") in POWER_RANK),
                    key=POWER_RANK.get, default=None)
         if want is None:

@@ -2,6 +2,60 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.6.0] — 2026-12-08
+
+### Додано
+
+- **Еко-режим для роботи від зарядної станції чи ДБЖ** (нова сторінка «Еко»). Ідея користувача: коли вимикають
+  світло, ПК з усіма оптимізаціями працює на повну й швидко розряджає станцію. Еко — один запис журналу:
+  - окрема схема живлення «OptimaX Eco» (копія «Економії енергії»): без турбо-бусту, максимальний стан процесора
+    70% (налаштовується 30–99%). Ваша схема з усіма змінами OptimaX не змінюється — «Повернути продуктивність»
+    вмикає саме ту схему, що була, і видаляє нашу. Закріплену схему (зміна «Закріпити схему живлення») політика
+    на час Еко теж тримає на «OptimaX Eco» й повертається першою;
+  - ліміт потужності відеокарти — 70% від стандартного (NVIDIA через NVML; AMD — найнижчий дозволений драйвером
+    зсув). Той самий запис журналу, що й у розділі кулерів: «Відкотити все» й OptimaX-Rescue.cmd повертають
+    заводські значення. Драйвер скидає ліміт після перезавантаження — поки Еко ввімкнено, OptimaX ставить його знову;
+  - фонові служби (індексування, SysMain, телеметрія, звіти про помилки, BITS, оптимізація доставки, карти), які
+    зараз працюють, зупиняються без зміни типу запуску; оновлення Windows — на паузі 7 днів (закінчиться сама).
+    Програми користувача не закриваються;
+  - за бажанням — частота екрана 60 Гц, повертається попередня.
+- **Перемикання без вікна OptimaX:** гаряча клавіша Ctrl+Alt+Shift+E (з Shift — щоб не забирати AltGr+E, знак €),
+  пункт у треї, ярлики «OptimaX Еко» / «OptimaX Продуктивність» на робочому столі — через задачі планувальника з
+  найвищими правами (без вікна UAC, працюють і від батареї, і коли OptimaX закрита: тоді вона запускається в трей).
+  Запущена копія отримує команду через той самий канал, що й «показати вікно»; приймаються лише дві відомі команди.
+  Параметр запуску `--profile=eco|perf`.
+- **Автоматично від батареї:** ДБЖ, підключене кабелем USB, Windows бачить як батарею — Еко вмикається саме, а коли
+  світло повертається, знову «Продуктивність» (лише якщо Еко ввімкнулося автоматично). Зарядні станції комп'ютеру
+  про відключення не повідомляють — для них ярлики й гаряча клавіша; сторінка показує, чи бачить Windows батарею.
+
+### Змінено
+
+- Поки Еко ввімкнено, режим гри й профілі ігор не перемикають схему живлення на «Максимальну продуктивність».
+  Якщо в мить ввімкнення Еко схему тримав режим гри чи профіль гри, спершу повертається їхня схема — тоді
+  «Продуктивність» поверне саме вашу.
+- Еко відкотили на сторінці «Резервні копії» в обхід «Продуктивності» — OptimaX сама повертає ліміт відеокарти й
+  частоту екрана.
+- Видалення OptimaX прибирає задачі й ярлики Еко.
+
+<details>
+<summary>English</summary>
+
+- **Eco mode for running on a power station or UPS** (new Eco page), suggested by a user. One journal entry: a
+  separate "OptimaX Eco" power plan (turbo off, max processor state 70%, adjustable) — your own plan and all OptimaX
+  changes stay untouched and Performance switches back to exactly that plan; a graphics card power limit (70% of
+  stock on NVIDIA, lowest allowed offset on AMD; re-applied after a reboot while Eco is on); running background
+  services (indexing, SysMain, telemetry, BITS…) stopped without changing their start type and Windows Update paused
+  for 7 days; optional 60 Hz refresh rate.
+- Switch without opening OptimaX: Ctrl+Alt+Shift+E, the tray menu, Eco / Performance desktop shortcuts (scheduled
+  tasks with highest privileges — no UAC prompt, they also work on battery and start OptimaX in the tray if it is
+  closed), `--profile=eco|perf`.
+- Automatic Eco when Windows reports battery power (a USB-connected UPS, laptops) and back to Performance when power
+  returns.
+- While Eco is on, game mode and game profiles no longer switch the power plan; Eco rolled back from Backups also
+  restores the GPU limit and refresh rate; uninstalling removes the Eco tasks and shortcuts.
+
+</details>
+
 ## [7.5.3] — 2026-12-07
 
 ### Виправлено

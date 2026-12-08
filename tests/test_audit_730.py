@@ -89,7 +89,8 @@ def test_balancer_skips_every_known_game():
 def test_one_copy_only():
     src = _src("optimizer.py")
     block = src.split("if not L.acquire_instance(", 1)[1].split("apply_theme(app)", 1)[0]
-    assert "sys.exit(0)" in block and "notify_running()" in block and "lc.busy" in block
+    # 7.6: notify_running(msg=…) — ярлик «Еко» передає команду запущеній копії, а не відкриває другу
+    assert "sys.exit(0)" in block and "notify_running(" in block and "lc.busy" in block
 
 
 def test_booster_records_before_changing():

@@ -105,6 +105,7 @@ def _load() -> None:
     from lang_gameprof import STRINGS as gameprof
     from lang_sensors import STRINGS as sensors
     from lang_v75 import STRINGS as v75
+    from lang_eco import STRINGS as eco
     from lang_tweaks import TEXTS
     STR.update(eng)
     STR.update(ui)
@@ -128,6 +129,7 @@ def _load() -> None:
     STR.update(gameprof)
     STR.update(sensors)
     STR.update(v75)
+    STR.update(eco)
     TWEAK_TEXT.update(TEXTS)
 
 

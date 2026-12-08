@@ -568,6 +568,9 @@ def icon_pixmap(name: str, color: str, size: int = 20) -> QPixmap:
     elif name == "monitor":
         path.addRoundedRect(QRectF(3, 4.5, 18, 12), 2, 2)
         path.moveTo(9, 20); path.lineTo(15, 20); path.moveTo(12, 16.5); path.lineTo(12, 20)
+    elif name == "leaf":  # 7.6: «Еко» — листок із прожилкою
+        path.moveTo(5, 19); path.cubicTo(4, 10, 10, 4.5, 20, 4.5); path.cubicTo(20, 14, 14.5, 20, 5, 19)
+        path.moveTo(5, 19); path.cubicTo(9, 14.5, 12.5, 11, 16, 8.5)
     elif name == "sparkle":
         path.moveTo(12, 3); path.cubicTo(12.8, 8.5, 15.5, 11.2, 21, 12)
         path.cubicTo(15.5, 12.8, 12.8, 15.5, 12, 21); path.cubicTo(11.2, 15.5, 8.5, 12.8, 3, 12)

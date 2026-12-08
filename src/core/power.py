@@ -17,17 +17,24 @@ CDS_UPDATEREGISTRY = 0x1
 _demo = {"ac": True, "hz": 144}
 
 
-def on_ac() -> bool:
-    if not E.IS_WIN:
-        return _demo["ac"]
+class _SPS(ctypes.Structure):
+    _fields_ = [("AC", ctypes.c_ubyte), ("Flag", ctypes.c_ubyte), ("Pct", ctypes.c_ubyte),
+                ("Saver", ctypes.c_ubyte), ("Life", ctypes.c_ulong), ("Full", ctypes.c_ulong)]
 
-    class SPS(ctypes.Structure):
-        _fields_ = [("AC", ctypes.c_ubyte), ("Flag", ctypes.c_ubyte), ("Pct", ctypes.c_ubyte),
-                    ("Saver", ctypes.c_ubyte), ("Life", ctypes.c_ulong), ("Full", ctypes.c_ulong)]
-    s = SPS()
-    if ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
-        return s.AC != 0
-    return True
+
+def status() -> dict:
+    """7.6: {ac, battery, pct}. battery — Windows бачить батарею: ноутбук або ДБЖ, підключене через USB (його
+    Windows показує як батарею). ac: AC=0 — від батареї; 1 і 255 («невідомо», настільні ПК) — від мережі."""
+    if not E.IS_WIN:
+        return {"ac": _demo["ac"], "battery": bool(_demo.get("battery", False)), "pct": None}
+    s = _SPS()
+    if not ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(s)):
+        return {"ac": True, "battery": False, "pct": None}
+    return {"ac": s.AC != 0, "battery": s.Flag not in (128, 255), "pct": s.Pct if s.Pct <= 100 else None}
+
+
+def on_ac() -> bool:
+    return status()["ac"]
 
 
 def rates() -> list:
