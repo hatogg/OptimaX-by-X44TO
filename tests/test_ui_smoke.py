@@ -2,7 +2,7 @@
 from _util import cases, has_qt, IS_WIN, run_script, skip, src_path, tail
 
 CONFIGS = [("gaming", "uk"), ("laptop", "ru"), ("old", "en")]
-SIMPLE_NAV = {"home", "library", "games", "diagnose", "backup", "settings"}
+SIMPLE_NAV = {"home", "eco", "library", "games", "diagnose", "backup", "settings"}  # 7.6: + «Еко»
 
 
 def check_612(st: dict) -> None:

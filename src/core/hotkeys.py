@@ -1,6 +1,6 @@
 """
 OptimaX — глобальні гарячі клавіші (працюють, навіть коли вікно згорнуте в трей).
-Ctrl+Alt+G — режим гри, Ctrl+Alt+M — очистити пам'ять.
+Ctrl+Alt+G — режим гри, Ctrl+Alt+M — очистити пам'ять, Ctrl+Alt+Shift+E — «Еко» / «Продуктивність» (7.6).
 
 Клавіші реєструє окремий потік без вікна (RegisterHotKey з hwnd = NULL): Windows кладе WM_HOTKEY в його
 чергу повідомлень, а головне вікно отримує лише сигнал Qt. Так у віконну процедуру Qt не потрапляє
@@ -15,9 +15,11 @@ import engine as E
 
 WM_HOTKEY = 0x0312
 WM_QUIT = 0x0012
-MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x0001, 0x0002, 0x4000
+MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x0001, 0x0002, 0x0004, 0x4000
+# 7.6: «Еко» — з Shift: Ctrl+Alt+E — це AltGr+E (знак € у багатьох розкладках), його не забираємо
 HOTKEYS = {1: ("boost", MOD_CONTROL | MOD_ALT, ord("G"), "Ctrl+Alt+G"),
-           2: ("clean", MOD_CONTROL | MOD_ALT, ord("M"), "Ctrl+Alt+M")}
+           2: ("clean", MOD_CONTROL | MOD_ALT, ord("M"), "Ctrl+Alt+M"),
+           3: ("eco", MOD_CONTROL | MOD_ALT | MOD_SHIFT, ord("E"), "Ctrl+Alt+Shift+E")}
 
 
 def _user32():

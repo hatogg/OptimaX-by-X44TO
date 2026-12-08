@@ -50,9 +50,12 @@ def acquire_instance(wait_s: float = 0.0) -> bool:
     return owned
 
 
-def notify_running(wait_s: float = 4.0) -> bool:
-    """Просить уже запущену копію показати вікно. 7.4: перша копія відкриває сервер лише після першого кадру —
-    якщо її запустили щойно, чекаємо до wait_s, а не відкриваємо другу копію."""
+COMMANDS = {b"profile:eco": "eco", b"profile:perf": "perf"}  # 7.6: ярлики «Еко» / «Продуктивність»
+
+
+def notify_running(wait_s: float = 4.0, msg: bytes = b"show") -> bool:
+    """Просить уже запущену копію показати вікно (або виконати команду з COMMANDS). 7.4: перша копія відкриває
+    сервер лише після першого кадру — якщо її запустили щойно, чекаємо до wait_s, а не відкриваємо другу копію."""
     try:
         from PyQt6.QtNetwork import QLocalSocket
     except ImportError:
@@ -71,14 +74,15 @@ def notify_running(wait_s: float = 4.0) -> bool:
         if time.monotonic() >= end:
             return False
         time.sleep(0.2)
-    s.write(b"show")
+    s.write(msg if msg in COMMANDS else b"show")
     s.waitForBytesWritten(1000)
     s.disconnectFromServer()
     return True
 
 
-def start_server(on_show):
-    """Слухає запити інших копій. -> об'єкт сервера (тримайте посилання) або None."""
+def start_server(on_show, on_command=None):
+    """Слухає запити інших копій. -> об'єкт сервера (тримайте посилання) або None. 7.6: on_command(назва) —
+    команда з COMMANDS; будь-що інше (і від будь-якої програми) — лише «показати вікно»."""
     try:
         from PyQt6.QtNetwork import QLocalServer
     except ImportError:
@@ -92,15 +96,20 @@ def start_server(on_show):
         while srv.hasPendingConnections():
             c = srv.nextPendingConnection()
             c.waitForReadyRead(300)
-            c.readAll()
+            data = bytes(c.readAll()).strip()
             c.disconnectFromServer()
-            on_show()
+            cmd = COMMANDS.get(data)
+            if cmd and on_command is not None:
+                on_command(cmd)
+            else:
+                on_show()
     srv.newConnection.connect(incoming)
     return srv
 
 
 # ───────────────────────── службові режими для інсталятора ─────────────────────────
 TASKS = ("OptimaX", "OptimaX Trial", "OptimaX Maintenance", "OptimaX DNS", "OptimaX Safety", "OptimaX Smart",
+         "OptimaX Eco", "OptimaX Performance",  # 7.6: ярлики «Еко» / «Продуктивність»
          E.USER_TASK)  # остання — одноразова (engine.start_as_user); лишається, лише якщо її не вдалося видалити
 
 
@@ -126,6 +135,11 @@ def uninstall_cleanup(revert: bool, log) -> dict:
         F.CFG["charge_limit"] = None
     for name in TASKS:
         E.run(["schtasks", "/Delete", "/TN", name, "/F"], 20, log)
+    try:  # 7.6: ярлики «Еко» / «Продуктивність» на робочому столі (задачі вже прибрано вище)
+        import ecomode as ECO
+        ECO.remove_links(log)
+    except Exception as e:  # noqa: BLE001
+        log(f"eco: {e}")
     try:  # монітор на телефоні: правило брандмауера
         import phonemon as PH
         PH.cleanup()

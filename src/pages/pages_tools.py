@@ -1524,10 +1524,10 @@ class SettingsPage(QWidget):
         r.addWidget(self.sw_hk)
         r.addWidget(label(tr("hk.enable"), "rowTitle"), 1)
         hv.addLayout(r)
-        for action in ("boost", "clean"):
+        for action in ("boost", "clean", "eco"):
             kr = hbox(margins=(14, 2, 14, 2), spacing=12)
             kb = label(HK.label(action), "mono")
-            kb.setFixedWidth(130)
+            kb.setFixedWidth(150)  # 7.6: «Ctrl+Alt+Shift+E»
             kr.addWidget(kb)
             kr.addWidget(label(tr(f"hk.{action}"), "desc"), 1)
             hv.addLayout(kr)

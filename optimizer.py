@@ -6,6 +6,7 @@ OptimaX by X44TO — оптимізація Windows 10 / 11 для ігрови�
           python optimizer.py --dry-run   — перегляд: нічого не змінює в системі
           python optimizer.py --tray      — запуск згорнутим у трей (так стартує автозапуск)
           python optimizer.py --lang=uk   — мова інтерфейсу: uk, ru або en
+          python optimizer.py --profile=eco|perf — «Еко» / «Продуктивність» (ярлики 7.6; працює й у запущеній копії)
           python optimizer.py --selftest=report.json [--selftest-ui] — самоперевірка, нічого не змінює
 """
 from __future__ import annotations
@@ -70,6 +71,7 @@ import rescue as RS
 import baseline as BL  # noqa: F401  (знімок початкових налаштувань перед першою зміною)
 import bugreport as BR
 import crashlog as CL
+import ecomode as ECO
 import freezecatch as FZ
 import gameprof as GP
 import library as LB
@@ -86,6 +88,7 @@ import smart_ui as SM
 from pages_optimize import OptimizePage, HomePage
 from pages_library import LibraryPage
 from pages_memory import MemoryPage
+from pages_eco import EcoPage
 import pages_life as PL
 from pages_tools import (GamesPage, LaptopPage, CleanupPage, StartupPage, BackupPage,
                          SettingsPage)
@@ -97,7 +100,7 @@ ADMIN = E.is_admin()
 
 NAV = [
     ("nav.g.optimize", [("home", "pulse", "nav.home"), ("optimize", "wand", "nav.optimize"),
-                        ("memory", "ram", "nav.memory"),
+                        ("memory", "ram", "nav.memory"), ("eco", "leaf", "nav.eco"),
                         ("library", "library", "nav.library"), ("games", "gamepad", "nav.games"),
                         ("diagnose", "gauge", "nav.diagnose"),
                         ("bench", "bolt", "nav.bench")]),
@@ -213,6 +216,8 @@ class Main(QWidget):
         M.save_lowered([])
         self.cores = M.GameCores()
         self.rfp = PW.RefreshByPower()
+        self.eco_auto = ECO.AutoSwitch()  # 7.6: «Еко» від батареї (ДБЖ через USB, ноутбук)
+        self._eco_busy = False
         self.hk_busy = []
         self.hk = HK.Listener(self.hotkey_pressed.emit)
         self.hotkey_pressed.connect(self._hotkey)
@@ -234,7 +239,8 @@ class Main(QWidget):
         self.rail_shadow = UM.RailShadow(self)
         self._sidebar()
         self.pages = Pages(self._make_page, (
-            ("home", HomePage), ("optimize", OptimizePage), ("memory", MemoryPage), ("library", LibraryPage),
+            ("home", HomePage), ("optimize", OptimizePage), ("memory", MemoryPage), ("eco", EcoPage),
+            ("library", LibraryPage),
             ("games", GamesPage),
             ("diagnose", DiagnosePage), ("bench", BenchPage), ("hwcenter", HwCenterPage),
             ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
@@ -293,6 +299,10 @@ class Main(QWidget):
         gst = F.CFG["gpu_tune"] or {}
         if gst.get("pending") or (gst.get("on_start") and gst.get("profile") and GT.enabled(F.CFG)):
             self.run_quick("gpu", lambda log, p: GT.startup(F.CFG, log), silent=True, on_done=self._gpu_started)
+        # 7.6: «Еко» ввімкнено, а драйвер відеокарти після перезавантаження скинув ліміт потужності — ставимо знову
+        if F.eco_active() or F.CFG["eco_state"]:
+            self.run_quick("eco", lambda log, p: ECO.startup(F.CFG, log), silent=True,
+                           on_done=lambda _r: self.update_eco_ui())
         # задачі з правами адміністратора, які старіші версії створили для портативного exe, — прибрати (6.7)
         self.run_quick("tasks", lambda log, p: F.audit_tasks(log), silent=True)
         broken = len(E.legacy_to_repair())
@@ -388,7 +398,7 @@ class Main(QWidget):
         self.run_quick("crash", job, silent=True, on_done=done)
 
     # ── простий вигляд, «Що нового», бібліотека ──
-    SIMPLE_NAV = ("home", "library", "games", "diagnose", "backup", "settings")
+    SIMPLE_NAV = ("home", "eco", "library", "games", "diagnose", "backup", "settings")  # 7.6: «Еко» — і в простому
 
     def open_hwc(self, section: str) -> None:
         """Hardware Center на потрібному розділі (кнопки «Усі перевірки», «Стрес-тест» тощо)."""
@@ -767,6 +777,8 @@ class Main(QWidget):
         m.addAction(tr("tray.open")).triggered.connect(self.show_window)
         self.tray_boost = m.addAction(tr("g.btn_on"))
         self.tray_boost.triggered.connect(self.toggle_booster)
+        self.tray_eco = m.addAction(tr("eco.btn_off") if F.eco_active() else tr("eco.btn_on"))
+        self.tray_eco.triggered.connect(lambda: self.set_eco(not F.eco_active()))
         m.addAction(tr("tray.clean_ram")).triggered.connect(
             lambda: self.run_action(E.ACTION_BY_ID["fu_memory"], None))
         self.tray_ab = m.addAction(tr("ab.tray_pause"))
@@ -814,7 +826,7 @@ class Main(QWidget):
 
     def _start_ipc(self):
         if self.ipc is None:
-            self.ipc = L.start_server(self.show_window)
+            self.ipc = L.start_server(self.show_window, self.eco_command)
 
     PURGE_COOLDOWN_S = 300  # 7.3: не частіше
     GAME_LOAD_S = 120       # 7.3: перші 2 хвилини гри — завантаження: кеш її файлів не чіпаємо
@@ -1146,6 +1158,16 @@ class Main(QWidget):
         # частота екрана від живлення
         if self.hw and self.hw.get("battery"):
             self.rfp.tick(F.CFG["refresh_power"], LOG.write)
+        # 7.6: «Еко» від батареї — зникло світло, ПК працює від ДБЖ (Windows бачить його як батарею)
+        if not self._eco_busy:
+            want = self.eco_auto.tick(F.CFG)
+            if want:
+                self.set_eco(want == "eco", auto=True)
+            elif F.CFG["eco_state"] and not F.eco_active() and not E.JOURNAL.op() and self._ticks % 15 == 7:
+                # Еко відкотили на сторінці «Резервні копії» — повернути й ліміт відеокарти та частоту екрана
+                self._eco_busy = True
+                self.run_quick("eco", lambda log, p: ECO.startup(F.CFG, log), silent=True,
+                               on_done=lambda _r: (setattr(self, "_eco_busy", False), self.update_eco_ui()))
         # майнінгова карта: нові ігри — на неї (раз на 15 хвилин, якщо ввімкнено). Лише коли нічого іншого не
         # працює: оптимізація, відкат чи розумна оптимізація пишуть той самий журнал відкату
         if (self.hw and MG.active(self.hw) and MG.auto_due(F.CFG) and not self._workers and not MG.busy()
@@ -1258,6 +1280,32 @@ class Main(QWidget):
         else:
             job, msg = (lambda log, p: F.BOOSTER.start(log)), tr("g.started")
         self.run_quick(tr("g.title"), job, ok_msg=msg, on_done=lambda _r: self.update_booster_ui())
+
+    # ── «Еко» / «Продуктивність» (7.6) ──
+    def set_eco(self, on: bool, auto: bool = False):
+        if self._eco_busy or on == F.eco_active():
+            self.update_eco_ui()
+            return
+        self._eco_busy = True
+        self.update_eco_ui()
+        job = (lambda log, p: ECO.enable(F.CFG, log, auto=auto)) if on else (lambda log, p: ECO.disable(F.CFG, log))
+
+        def done(_r):
+            self._eco_busy = False
+            self.update_eco_ui()
+        ok = (tr("eco.auto_started") if auto else tr("eco.started")) if on else tr("eco.stopped")
+        self.run_quick(tr("eco.title"), job, ok_msg=ok, on_done=done)
+
+    def eco_command(self, name: str):
+        """Друга копія (ярлик «Еко» / «Продуктивність», задача планувальника) — перемкнути, вікно не показувати."""
+        if name in ECO.PROFILES:
+            self.set_eco(name == "eco")
+
+    def update_eco_ui(self):
+        on = F.eco_active()
+        self.tray_eco.setText(tr("eco.btn_off") if on else tr("eco.btn_on"))
+        if self.pages.built("eco"):
+            self.pages["eco"].sync()
 
     def update_booster_ui(self):
         on = F.BOOSTER.active
@@ -1744,6 +1792,8 @@ class Main(QWidget):
             self.toggle_booster()
         elif action == "clean":
             self.run_action(E.ACTION_BY_ID["fu_memory"], None)
+        elif action == "eco":
+            self.set_eco(not F.eco_active())
 
     def create_restore_point(self, btn):
         def done(res):
@@ -1892,15 +1942,16 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName(E.APP_NAME)
     app.setQuitOnLastWindowClosed(False)
+    profile = ECO.profile_arg(sys.argv)  # 7.6: ярлик «Еко» / «Продуктивність»
     if not L.acquire_instance(10.0 if "--restarted" in sys.argv else 0.0):
         # OptimaX уже працює — показуємо його вікно. 7.3: і якщо він не відповідає, друга копія НЕ відкривається:
-        # два процеси з одним журналом відкату переписали б записи один одного
-        if not L.notify_running():
+        # два процеси з одним журналом відкату переписали б записи один одного. 7.6: ярлик — лише команда
+        if not L.notify_running(msg=f"profile:{profile}".encode() if profile else b"show"):
             from PyQt6.QtWidgets import QMessageBox
             QMessageBox.warning(None, E.APP_TITLE, tr("lc.busy"))
         sys.exit(0)
     apply_theme(app)
-    tray_start = "--tray" in sys.argv
+    tray_start = "--tray" in sys.argv or bool(profile)  # ярлик запускає OptimaX у трей і лише перемикає режим
     holder = {}
 
     def build():
@@ -1920,6 +1971,8 @@ def main():
                 w.show()
         if F.CFG["smart"]:  # розумна оптимізація чекала перезавантаження
             QTimer.singleShot(2500, w.resume_smart)
+        if profile:
+            QTimer.singleShot(1500, lambda: w.eco_command(profile))
     splash = None
     if not tray_start and UK.MOTION["on"] and F.CFG["splash"] is not False:
         splash = UM.Splash(E.APP_NAME, tr("splash.sub"))

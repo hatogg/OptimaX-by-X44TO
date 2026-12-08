@@ -94,6 +94,11 @@ DEFAULTS = {
     # був активний (для історії FPS). Стан сесії для відновлення після аварії — не тут, а в захищеній папці
     "game_profiles": {},
     "game_profile_hist": {},
+    # 7.6: «Еко» для роботи від зарядної станції чи ДБЖ (ecomode.py): налаштування й що повертати поза журналом
+    # (ліміт відеокарти, частота екрана); сам стан «увімкнено» — запис журналу ECO_ID
+    "eco": {"cpu_max": 70, "turbo_off": True, "gpu_limit": True, "gpu_pct": 70, "pause_bg": True, "hz60": False,
+            "auto": False},
+    "eco_state": None,
 }
 
 
@@ -287,6 +292,12 @@ HIGH_PRIORITY = 0x80
 PRIORITY_CLASSES = (0x40, 0x4000, 0x20, 0x8000, 0x80)
 # запис журналу схеми живлення профілів ігор (gameprof.py): поки він є, схему тримає профіль, і режим гри її не чіпає
 PROFILE_POWER_ID = "gprof:power"
+ECO_ID = "eco_mode"  # 7.6: запис журналу режиму «Еко» (ecomode.py)
+
+
+def eco_active() -> bool:
+    """7.6: увімкнено «Еко» — схему живлення тримає воно: ні режим гри, ні профілі ігор її не перемикають."""
+    return E.JOURNAL.has(ECO_ID)
 # 7.2: режим гри вмикають кнопка, автоматичний режим, «Бібліотека» і профілі ігор — з різних фонових потоків. Дві
 # одночасні спроби увімкнути перезаписували б стан одна одної (і з ним — що повертати), тож по черзі
 _BOOST_LOCK = threading.RLock()
@@ -343,6 +354,9 @@ class GameBooster:
             opt[k] = False
         if E.JOURNAL.has(PROFILE_POWER_ID):  # схему живлення вже тримає профіль гри — повертати її буде він
             opt["power"] = False
+        if eco_active():  # 7.6: від зарядної станції — схема «Еко», а не «Максимальна продуктивність»
+            opt["power"] = False
+            log(tr("eco.booster"))
         state = {"ts": int(time.time()), "services": [], "onedrive": False, "plan": None, "timer": False,
                  "dnd": None, "profile": boost_profile(game), "game": game or "", "prio": []}
         self.cfg["booster_state"] = state  # одразу зберігаємо, щоб відновити після аварійного закриття
@@ -857,7 +871,8 @@ def _self_command() -> list:
 
 
 # Задачі планувальника, які запускають OptimaX з правами адміністратора (DNS-фільтр від SYSTEM — в adblock.TASK)
-ELEVATED_TASKS = (TASK_NAME, "OptimaX Trial", "OptimaX Maintenance", "OptimaX Safety", "OptimaX Smart")
+ELEVATED_TASKS = (TASK_NAME, "OptimaX Trial", "OptimaX Maintenance", "OptimaX Safety", "OptimaX Smart",
+                  "OptimaX Eco", "OptimaX Performance")  # 7.6: ярлики «Еко» / «Продуктивність» (ecomode.TASKS)
 
 
 def elevated_tasks_ok(log=None) -> bool:
