@@ -28,6 +28,16 @@
   світло повертається, знову «Продуктивність» (лише якщо Еко ввімкнулося автоматично). Зарядні станції комп'ютеру
   про відключення не повідомляють — для них ярлики й гаряча клавіша; сторінка показує, чи бачить Windows батарею.
 
+### Виправлено
+
+- **Відкат «Максимального плану живлення»** (розумна оптимізація писала «Не перевірено (не вдалося відкотити чи
+  повернути): Максимальний план живлення»). Відкат схем живлення тепер перевіряє систему, а не просто виконує
+  записану команду: попередньої схеми вже немає — вмикається «Збалансована» замість відкату, що ніколи не вдасться й
+  тримає зміну в журналі; схему Ultimate видалили вручну — видаляти нічого.
+- **«Закріпити схему живлення» разом з Ultimate:** після відкату й повторного застосування Ultimate (кожен крок
+  розумної оптимізації) політика вказувала на вже видалену схему. Тепер закріплення йде за схемою, яку вмикає
+  OptimaX; перевірено й на справжній Windows у CI.
+
 ### Змінено
 
 - Поки Еко ввімкнено, режим гри й профілі ігор не перемикають схему живлення на «Максимальну продуктивність».
@@ -51,6 +61,9 @@
   closed), `--profile=eco|perf`.
 - Automatic Eco when Windows reports battery power (a USB-connected UPS, laptops) and back to Performance when power
   returns.
+- Fixed: Ultimate Performance rollback (Smart Optimization reported it as "could not be rolled back or
+  re-applied") — if the previous plan is gone, Balanced is used; a deleted Ultimate plan counts as rolled back; the
+  power plan lock follows the plan OptimaX switches to instead of pointing at a deleted one.
 - While Eco is on, game mode and game profiles no longer switch the power plan; Eco rolled back from Backups also
   restores the GPU limit and refresh rate; uninstalling removes the Eco tasks and shortcuts.
 

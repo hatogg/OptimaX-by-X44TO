@@ -183,6 +183,15 @@ STRINGS = {
     "eco.booster": ("  · Еко ввімкнено — режим гри не перемикає схему живлення",
                     "  · Эко включён — режим игры не переключает схему питания",
                     "  · Eco is on — game mode leaves the power plan alone"),
+    # 7.6: відкат схем живлення (engine._undo_powercfg, follow_lock)
+    "e.plan_gone": ("  · цієї схеми живлення вже немає — видаляти нічого", "  · этой схемы питания уже нет — удалять "
+                    "нечего", "  · this power plan no longer exists — nothing to delete"),
+    "e.plan_back_fallback": ("  · попередньої схеми живлення вже немає — вмикаю {guid}",
+                             "  · прежней схемы питания уже нет — включаю {guid}",
+                             "  · the previous power plan no longer exists — switching to {guid}"),
+    "e.lock_follow": ("  · закріплення схеми живлення перенесено на {guid}",
+                      "  · закрепление схемы питания перенесено на {guid}",
+                      "  · power plan lock moved to {guid}"),
     # що нового
     "wn.760.eco": ("Еко-режим для роботи від зарядної станції чи ДБЖ: процесор без турбо, ліміт відеокарти, тихий "
                    "фон. «Продуктивність» одним натиском повертає все, що ви налаштували в OptimaX. Ідея — від "
@@ -199,4 +208,13 @@ STRINGS = {
                      "Ctrl+Alt+Shift+E или автоматически, когда ИБП переходит на батарею.",
                      "Switch without opening OptimaX: Eco / Performance desktop shortcuts, Ctrl+Alt+Shift+E, or "
                      "automatically when the UPS goes on battery."),
+    "wn.760.plan": ("Надійніший відкат «Максимального плану живлення» (і в розумній оптимізації): попередньої схеми "
+                    "вже немає — вмикається «Збалансована», а закріплена схема переходить разом з активною й не "
+                    "вказує на видалену.",
+                    "Надёжнее откат «Максимального плана питания» (и в умной оптимизации): прежней схемы уже нет — "
+                    "включается «Сбалансированная», а закреплённая схема переходит вместе с активной и не указывает "
+                    "на удалённую.",
+                    "More reliable rollback of the Ultimate Performance plan (also in Smart Optimization): if the "
+                    "previous plan is gone, Balanced is used, and a locked plan follows the active one instead of "
+                    "pointing to a deleted plan."),
 }
