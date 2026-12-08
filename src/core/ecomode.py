@@ -31,7 +31,7 @@ from i18n import tr
 ECO_ID = F.ECO_ID
 ECO_GUID = "e4a9c3f1-7b2d-4c65-8f0e-3a1d9b6c5e27"  # наша схема: сталий GUID, щоб не плодити копії
 ECO_NAME = "OptimaX Eco"
-LOCK_KEY = r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings"  # те саме, що пише зміна lock_power
+LOCK_KEY = E.LOCK_KEY  # те саме, що пише зміна lock_power
 # лише ті, що й так зупиняє режим гри (features.BOOST_SERVICES), крім друку й самої служби оновлень (оновлення —
 # паузою, а не зупинкою служби посеред встановлення)
 BG_SERVICES = ("WSearch", "SysMain", "DiagTrack", "WerSvc", "BITS", "DoSvc", "MapsBroker")

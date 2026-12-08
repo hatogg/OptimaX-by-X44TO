@@ -1520,6 +1520,10 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
             if gone != 1:  # задача є (0) чи запит не вдався (тайм-аут) — не вважаємо, що повертати нічого
                 raise RuntimeError(f"schtasks /Enable {rec['n']}: {first_line(out, 70) or rc}")
     elif t == "cmd":
+        m = _PWR_UNDO.fullmatch(rec["c"].strip())
+        if m and IS_WIN and not DRY_RUN:  # 7.6: схеми живлення — з перевіркою, а не «як записано»
+            _undo_powercfg(m.group(1).lower(), m.group(2).lower(), log)
+            return
         rc, out = run(rec["c"], 1800, log)
         gone_ok = rec["c"].lower().startswith(UNDO_GONE_OK) and rc != TIMEOUT_RC  # 6.17: тайм-аут — не «вже немає»
         if rc not in (0, 3010) and not gone_ok:
@@ -1989,6 +1993,48 @@ def purge_standby() -> bool:
 
 
 # ───────────────────────── складні дії ─────────────────────────
+LOCK_KEY = r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings"  # зміна lock_power («Закріпити схему»)
+_PWR_UNDO = re.compile(r"powercfg -(setactive|delete) "
+                       r"\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?", re.I)
+
+
+def follow_lock(guid: str, log=None) -> None:
+    """7.6: «Закріпити схему живлення» тримає політику на схемі, активній у мить застосування. Коли OptimaX сама
+    вмикає іншу схему (відкат Ultimate, розумна оптимізація), закріплення переходить на неї — інакше політика
+    вказувала б на видалену схему й повертала б її. Запис lock_power у журналі однаково прибере політику цілком."""
+    pol = reg_get(LOCK_KEY, "ActivePowerScheme")
+    if pol and str(pol[1]).strip("{} ").lower() != guid:
+        reg_set(LOCK_KEY, "ActivePowerScheme", guid, "sz")
+        if log:
+            log(tr("e.lock_follow", guid=guid))
+
+
+def _undo_powercfg(verb: str, guid: str, log) -> None:
+    """7.6: відкат «powercfg -setactive / -delete». Схеми, на яку треба повернутися, вже немає (видалили, скинули
+    схеми, її прибрав попередній відкат) — «Збалансована», а не відкат, що ніколи не вдасться й тримає зміну в
+    журналі (розумна оптимізація: «не вдалося відкотити чи повернути: Максимальний план живлення»). Видаляти вже
+    видалену схему — нічого. Закріплену схему політика переносить на ту, що вмикаємо (follow_lock)."""
+    schemes = {g for g, _n in list_schemes()}
+    if verb == "delete":
+        if schemes and guid not in schemes:
+            log(tr("e.plan_gone"))
+            return
+        if active_scheme() == guid:  # видалити активну схему Windows не дасть — спершу «Збалансована»
+            _undo_powercfg("setactive", BALANCED, log)
+        rc, out = run(["powercfg", "-delete", guid], 15, log, stoppable=False)
+        if rc != 0 and guid in {g for g, _n in list_schemes()}:
+            raise RuntimeError(f"powercfg -delete: {first_line(out, 70) or rc}")
+        return
+    target = guid
+    if schemes and guid not in schemes:
+        target = BALANCED if BALANCED in schemes else sorted(schemes)[0]
+        log(tr("e.plan_back_fallback", guid=target))
+    follow_lock(target, log)
+    rc, out = run(["powercfg", "-setactive", target], 15, log, stoppable=False)
+    if rc != 0 or active_scheme() != target:
+        raise RuntimeError(f"powercfg -setactive: {first_line(out, 70) or rc}")
+
+
 @cmd_doc("powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61; powercfg -setactive <guid>")
 def f_ultimate(ctx: Ctx) -> None:
     log = ctx.log
@@ -2006,6 +2052,11 @@ def f_ultimate(ctx: Ctx) -> None:
         ctx.undo.append({"t": "cmd", "c": f"powercfg -delete {new}"})
     rec = {"t": "cmd", "c": f"powercfg -setactive {old}"}
     ctx.undo.append(rec)
+    pol = reg_get(LOCK_KEY, "ActivePowerScheme")
+    if pol and str(pol[1]).strip("{} ").lower() != new:
+        # 7.6: схему закріплено (lock_power) — закріплення на час Ultimate теж на ній; запис відкату — після запису
+        # «увімкнути стару схему», тож під час відкату політика повертається першою
+        exec_op(R(LOCK_KEY, "ActivePowerScheme", new, "sz"), ctx)
     rc, out = run(f"powercfg -setactive {new}", 15, log, stoppable=False)
     if rc != 0:
         log(tr("e.plan_fail", msg=first_line(out)))
@@ -2940,8 +2991,7 @@ tw("power_throttling", "perf", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\Power\
                                   "PowerThrottlingOff", 1), P("PROCTHROTTLEMAX", 100)], p="FMX", warn_on=LAP)
 tw("turbo_aggressive", "perf", [P("PERFBOOSTMODE", 2)], p="FX", warn_on=LAP, conflicts=("cool_mode", "laptop_ac_max"))
 tw("min_cpu_state", "perf", [P("PROCTHROTTLEMIN", 100)], p="X", impact="medium", warn_on=LAP, auto_off=RYZEN)
-tw("lock_power", "perf", [R(r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings", "ActivePowerScheme",
-                            active_scheme, "sz")], p="FMX", block_on=LAP)
+tw("lock_power", "perf", [R(LOCK_KEY, "ActivePowerScheme", active_scheme, "sz")], p="FMX", block_on=LAP)
 tw("cpu_scheduling", "perf", [R(PRIO, "Win32PrioritySeparation", 38)], p="FMX")
 # 6.9: те саме, що cpu_scheduling + system_responsiveness разом, — дві зміни одного значення плутали відкат
 tw("rt_boost", "perf", [R(SP, "SystemResponsiveness", 0), R(PRIO, "Win32PrioritySeparation", 0x26)], retired="dup",
