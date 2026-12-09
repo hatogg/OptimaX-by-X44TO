@@ -8,7 +8,7 @@
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases"><img alt="Завантаження" src="https://img.shields.io/github/downloads/hatogg/OptimaX-by-X44TO/total?style=flat-square&label=%D0%B7%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B5%D0%BD%D1%8C&color=9B6BFF"></a>
   <img alt="Windows 10 і 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <a href="LICENSE"><img alt="Ліцензія AGPL-3.0" src="https://img.shields.io/badge/%D0%BB%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F-AGPL--3.0-3DD68C?style=flat-square"></a>
-  <a href="https://www.virustotal.com/gui/file/0ddd158753c7d28042fd7b3a4ecada002bda66d1c7c721bcdf7782f361c67bd4"><img alt="Перевірка VirusTotal" src="https://img.shields.io/badge/VirusTotal-%D1%96%D0%BD%D1%81%D1%82%D0%B0%D0%BB%D1%8F%D1%82%D0%BE%D1%80%207.5.3-394EFF?style=flat-square&logo=virustotal&logoColor=white"></a>
+  <a href="https://www.virustotal.com/gui/file/0ddd158753c7d28042fd7b3a4ecada002bda66d1c7c721bcdf7782f361c67bd4"><img alt="Перевірка VirusTotal" src="https://img.shields.io/badge/VirusTotal-0%20%D0%B7%D0%B0%D0%B3%D1%80%D0%BE%D0%B7%20%C2%B7%207.5.3-394EFF?style=flat-square&logo=virustotal&logoColor=white"></a>
 </p>
 
 <p align="center"><b>Українська</b> &nbsp;|&nbsp; <a href="README.en.md">English</a></p>

@@ -8,7 +8,7 @@
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/hatogg/OptimaX-by-X44TO/total?style=flat-square&label=downloads&color=9B6BFF"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <a href="LICENSE"><img alt="AGPL-3.0 license" src="https://img.shields.io/badge/license-AGPL--3.0-3DD68C?style=flat-square"></a>
-  <a href="https://www.virustotal.com/gui/file/0ddd158753c7d28042fd7b3a4ecada002bda66d1c7c721bcdf7782f361c67bd4"><img alt="VirusTotal scan" src="https://img.shields.io/badge/VirusTotal-installer%207.5.3-394EFF?style=flat-square&logo=virustotal&logoColor=white"></a>
+  <a href="https://www.virustotal.com/gui/file/0ddd158753c7d28042fd7b3a4ecada002bda66d1c7c721bcdf7782f361c67bd4"><img alt="VirusTotal scan" src="https://img.shields.io/badge/VirusTotal-0%20threats%20%C2%B7%207.5.3-394EFF?style=flat-square&logo=virustotal&logoColor=white"></a>
 </p>
 
 <p align="center"><a href="README.md">Українська</a> &nbsp;|&nbsp; <b>English</b></p>
