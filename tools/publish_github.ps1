@@ -110,9 +110,16 @@ if (-not $NoPush) {
 
 # ── 3. сторінка репозиторію ───────────────────────────────────────────
 Step "Опис, сайт і теми"
-$desc = "Windows 10/11 optimizer you can measure: a plan for your hardware, a preview of every change, before/after FPS tests and full rollback. Оптимізація Windows із замірами й повним відкатом."
-$topics = "windows,windows-11,windows-10,optimizer,windows-optimization,gaming,fps,performance,tweaks,debloat,privacy,adblock,pi-hole,dns,benchmark,gpu-benchmark,pyqt6,python,ukrainian"
-Run "gh" @("repo", "edit", $Repo, "--description", $desc, "--homepage", $Site, "--enable-issues", "--enable-wiki=false", "--add-topic", $topics)
+# 7.5.3: назва першою — цей рядок Google показує під посиланням на репозиторій у пошуку
+$desc = "OptimaX — free Windows 10/11 optimizer for gaming you can measure: a plan for your hardware, " +
+        "a preview of every change, before/after FPS tests and full rollback. " +
+        "Безкоштовний оптимізатор Windows із замірами FPS і повним відкатом."
+# 7.5.3: теми ставляться повним списком (не --add-topic), бо GitHub дозволяє максимум 20
+$topics = @("optimax", "windows-optimizer", "windows", "windows-10", "windows-11", "optimizer", "optimization",
+            "performance", "gaming", "game-optimization", "fps", "fps-boost", "game-booster", "benchmark",
+            "latency", "tweaks", "windows-tweaks", "rollback", "pc-optimization", "laptop")
+Run "gh" @("repo", "edit", $Repo, "--description", $desc, "--homepage", $Site, "--enable-issues", "--enable-wiki=false")
+Run "gh" (@("api", "-X", "PUT", "repos/$Repo/topics", "--silent") + ($topics | ForEach-Object { "-f"; "names[]=$_" }))
 
 Step "Мітки для issues"
 $labels = [IO.File]::ReadAllText([IO.Path]::Combine($Root, ".github", "labels.json"), $Utf8) | ConvertFrom-Json
