@@ -45,12 +45,17 @@ def needed(sm: dict) -> bool:
     return sm.get("result") == "better" and isinstance(d, (int, float)) and 0 <= d < SMALL_GAIN
 
 
-def limiters(checks) -> list:
-    """Знахідки перевірки збірки, що обмежують FPS, від найсильнішої. -> [{id, title, gain}]"""
+def limiters(checks, applied=()) -> list:
+    """Знахідки перевірки збірки, що обмежують FPS, від найсильнішої. -> [{id, title, gain}]
+    applied — зміни, що вже діють: перевірку збірки рахували до розумної оптимізації, і знахідка, яку виправляє саме
+    така зміна (VBS, «Режим живлення»), уже не актуальна (аудит 7.7)."""
     order = {cid: i for i, cid in enumerate(GAIN)}
     out = []
     for c in checks or []:
         if not isinstance(c, dict) or c.get("id") not in GAIN:
+            continue
+        fix = c.get("fix")
+        if isinstance(fix, (list, tuple)) and len(fix) == 2 and fix[0] == "tweak" and fix[1] in applied:
             continue
         lvl = c.get("level")
         if lvl not in LEVELS or (LEVELS[lvl] is not None and c["id"] not in LEVELS[lvl]):
@@ -70,14 +75,15 @@ def gpu_bound(sm: dict, groups: dict) -> bool:
     return bool(measured) and len(cpu) * 2 >= len(measured)
 
 
-def explain(sm: dict, checks, groups: dict) -> list:
-    """-> [{kind: limit|gpu_bound|tuned, ...}] — від найважливішого; [] — пояснювати нічого."""
+def explain(sm: dict, checks, groups: dict, applied=()) -> list:
+    """-> [{kind: limit|gpu_bound|tuned, ...}] — від найважливішого; [] — пояснювати нічого.
+    checks порожні — перевірки збірки ще не було: тоді й не стверджуємо, що «ПК уже налаштований» (аудит 7.7)."""
     if not needed(sm):
         return []
-    out = [dict(kind="limit", **x) for x in limiters(checks)]
+    out = [dict(kind="limit", **x) for x in limiters(checks, applied)]
     if gpu_bound(sm, groups or {}):
         out.append({"kind": "gpu_bound"})
-    if not any(x["kind"] == "limit" for x in out):
+    if checks and not any(x["kind"] == "limit" for x in out):
         out.append({"kind": "tuned"})
     return out
 

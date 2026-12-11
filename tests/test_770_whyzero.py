@@ -33,11 +33,14 @@ def test_limiters_ordered_by_effect_and_capped():
 
 def test_gpu_test_with_cpu_side_changes():
     sm = {"result": "same", "provider": "gpu", "measured": ["cpu_scheduling", "disable_services", "msi_gpu"]}
-    kinds = [x["kind"] for x in WZ.explain(sm, [], GROUPS)]
+    ok = [chk("xmp", "ok")]
+    kinds = [x["kind"] for x in WZ.explain(sm, ok, GROUPS)]
     assert kinds == ["gpu_bound", "tuned"], kinds
-    assert [x["kind"] for x in WZ.explain(dict(sm, provider="game"), [], GROUPS)] == ["tuned"]
+    assert [x["kind"] for x in WZ.explain(dict(sm, provider="game"), ok, GROUPS)] == ["tuned"]
     gpu_side = dict(sm, measured=["gpu_hw_scheduling", "msi_gpu", "cpu_scheduling"])
-    assert [x["kind"] for x in WZ.explain(gpu_side, [], GROUPS)] == ["tuned"]
+    assert [x["kind"] for x in WZ.explain(gpu_side, ok, GROUPS)] == ["tuned"]
+    # перевірки збірки ще не було — «уже налаштований» не стверджуємо
+    assert [x["kind"] for x in WZ.explain(sm, [], GROUPS)] == ["gpu_bound"]
 
 
 def test_limits_replace_tuned_and_text():
@@ -46,3 +49,9 @@ def test_limits_replace_tuned_and_text():
     t = WZ.text(items, tr)
     assert t.splitlines()[0] == "wz.head" and "wz.limit_smooth" in t and "60 Hz" in t
     assert WZ.text([], tr) == ""
+
+
+def test_finding_fixed_by_an_applied_change_is_not_shown():
+    vbs = dict(chk("vbs", "info"), fix=("tweak", "disable_vbs"))
+    assert WZ.limiters([vbs], applied={"disable_vbs"}) == []
+    assert [x["id"] for x in WZ.limiters([vbs])] == ["vbs"]

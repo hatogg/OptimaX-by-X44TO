@@ -646,7 +646,8 @@ class SmartDialog(QDialog):
         if skipped:
             self.res_skipped.setText(tr("sm.skipped", items=", ".join(E.entry_title(i) for i in skipped)))
             self.log(tr("sm.skipped_log", n=len(skipped)))
-        why = WZ.explain(sm, getattr(self.main, "checks", None), {t.id: t.group for t in E.TWEAKS})
+        why = WZ.explain(sm, getattr(self.main, "checks", None), {t.id: t.group for t in E.TWEAKS},
+                         {t.id for t in E.TWEAKS if E.JOURNAL.has(t.id)})
         self.res_why.setText(WZ.text(why, tr))
         self.res_why.setVisible(bool(why))
         self.btn_why.setVisible(any(x["kind"] == "limit" for x in why))
