@@ -306,9 +306,8 @@ def test_winkey_block_only_real_win_in_game():
     assert not WK.should_block(0x5B, WK.LLKHF_INJECTED, True), "програмні натискання не чіпаємо"
     assert not WK.should_block(0x41, 0, True)
     assert F.CFG["booster"].get("winkey") is False and "winkey" not in F.BOOST_KEYS
-    calls = []
-    b = WK.Blocker(probe=lambda: calls.append(1) or True)
-    assert b._game() and b._game() and len(calls) == 1  # перевірка гри — не на кожне натискання
+    b = WK.Blocker(probe=lambda: True)
+    assert b.front is False  # гачок лише читає прапорець; рахує його окремий потік _watch
     import engine as E
     if E.IS_WIN:  # справжня Windows (CI): гачок ставиться й знімається
         assert b.start() is True and b.active
@@ -316,3 +315,42 @@ def test_winkey_block_only_real_win_in_game():
         assert not b.active
     else:
         assert b.start() is False and not b.active  # поза Windows гачка немає
+
+
+def test_gameready_cache_keeps_fix_buttons():
+    """Аудит 7.6: кеш не губить кнопки підкачки й .NET."""
+    import gameready as GR
+    raw = {"rows": [{"id": "pagefile", "st": "warn", "value": "off"}, {"id": "dotnet", "st": "warn"},
+                    {"id": "vc64", "st": "warn"}, {"id": "dx9", "st": "ok"}], "checks": [], "ts": 1}
+    fx = {r["id"]: r["fix"] for r in GR.from_cache(raw)["rows"]}
+    assert fx["pagefile"][0] == "settings" and fx["dotnet"][0] == "url" and fx["vc64"] == ("winget", GR.PKG["vc64"])
+    assert fx["dx9"] is None
+
+
+def test_bottleneck_no_gpu_gives_no_verdict(monkeypatch):
+    """Аудит 7.6: без завантаження відеокарти — помилка, а не вигаданий «процесор»."""
+    import bottleneck as BN
+    import engine as E
+    import sensors as SN
+
+    class Hub:
+        def __init__(self, hw):
+            pass
+
+        def read(self):
+            return [{"id": "gpu0.load", "gkind": "gpu", "value": None}]
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(E, "IS_WIN", True)
+    monkeypatch.setattr(SN, "Hub", Hub)
+    monkeypatch.setattr(BN, "core_times", lambda: [(0, 0)] * 4)
+    monkeypatch.setattr(BN, "SAMPLE_S", 0)
+    assert BN.measure({}, lambda *_: None, seconds=2, wait=0) == {"error": "no_gpu"}
+
+
+def test_overlay_not_over_vm_or_rdp():
+    import overlay as OV
+    for exe in ("virtualboxvm.exe", "mstsc.exe", "vmware.exe"):
+        assert not OV.is_game(dict(exe=exe, full=True), set(), {})

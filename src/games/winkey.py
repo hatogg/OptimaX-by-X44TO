@@ -13,6 +13,7 @@ OptimaX 7.6 — блокування клавіші Win у грі (переми�
 from __future__ import annotations
 
 import ctypes
+import sys
 import threading
 import time
 
@@ -22,7 +23,8 @@ WH_KEYBOARD_LL = 13
 WM_QUIT = 0x0012
 LLKHF_INJECTED = 0x10
 WIN_KEYS = (0x5B, 0x5C)  # VK_LWIN, VK_RWIN
-GAME_CACHE_S = 1.0  # чи на передньому плані гра — перевіряємо не частіше
+PROBE_S = 0.5  # чи на передньому плані гра — перевіряє окремий потік, гачок лише читає готову відповідь
+SWITCH_S = 0.001  # поки гачок стоїть, Python частіше віддає GIL — натискання не чекає інших потоків OptimaX
 
 
 class KBDLLHOOKSTRUCT(ctypes.Structure):
@@ -57,20 +59,23 @@ class Blocker:
         self.tid = 0
         self.hooked = False
         self.blocked = 0
-        self._front = (0.0, False)
+        self.front = False
+        self._switch = None
         self._lock = threading.Lock()
 
     @property
     def active(self) -> bool:
         return bool(self.hooked and self.thread and self.thread.is_alive())
 
-    def _game(self) -> bool:
-        t, v = self._front
-        now = time.monotonic()
-        if now - t > GAME_CACHE_S:
-            v = self.probe()
-            self._front = (now, v)
-        return v
+    def _watch(self) -> None:
+        """7.6 (аудит): визначення гри (вікно, шлях процесу, бібліотека) — тут, а не в гачку: гачок, що думає довше
+        ~1 с, Windows мовчки знімає, а кожна клавіша чекала б на ці перевірки."""
+        while self.hooked:
+            try:
+                self.front = bool(self.probe())
+            except Exception:
+                self.front = False
+            time.sleep(PROBE_S)
 
     def start(self) -> bool:
         with self._lock:
@@ -106,7 +111,7 @@ class Blocker:
             try:
                 if code == 0 and lparam:
                     k = KBDLLHOOKSTRUCT.from_address(lparam)
-                    if k.vkCode in WIN_KEYS and should_block(k.vkCode, k.flags, self._game()):
+                    if k.vkCode in WIN_KEYS and should_block(k.vkCode, k.flags, self.front):
                         self.blocked += 1
                         return 1
             except Exception:
@@ -117,6 +122,10 @@ class Blocker:
         self.tid = k32.GetCurrentThreadId()
         hook = u.SetWindowsHookExW(WH_KEYBOARD_LL, cb, k32.GetModuleHandleW(None), 0)
         self.hooked = bool(hook)
+        if hook:
+            self._switch = sys.getswitchinterval()
+            sys.setswitchinterval(SWITCH_S)
+            threading.Thread(target=self._watch, name="OptimaX Win key game", daemon=True).start()
         ready.set()
         if not hook:
             return
@@ -128,6 +137,9 @@ class Blocker:
         finally:
             u.UnhookWindowsHookEx(hook)
             self.hooked = False
+            self.front = False
+            if self._switch:
+                sys.setswitchinterval(self._switch)
             del cb
 
 

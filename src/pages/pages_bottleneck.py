@@ -98,7 +98,8 @@ class BottleneckPage(QWidget):
             self.show(BN.from_cache(res))
             self.main.toast(tr(f"bn.v.{res['verdict']}.t"))
         else:
-            style_badge(self.state, tr("bn.failed"), "warn")
+            no_gpu = isinstance(res, dict) and res.get("error") == "no_gpu"
+            style_badge(self.state, tr("bn.no_gpu_badge" if no_gpu else "bn.failed"), "warn")
 
     def show(self, r: dict):
         vd = r["verdict"]

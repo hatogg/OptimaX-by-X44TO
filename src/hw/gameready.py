@@ -91,6 +91,16 @@ def _pagefile():
     return OK, "custom"
 
 
+def _fix(rid: str, st: str):
+    """Чим виправити компонент: winget (лише з PKG), налаштування Windows чи сторінка завантаження. OK — нічим."""
+    if st == OK:
+        return None
+    if rid in PKG:
+        return ("winget", PKG[rid])
+    return {"pagefile": ("settings", "ms-settings:about"),
+            "dotnet": ("url", "https://dotnet.microsoft.com/download/dotnet-framework/net48")}.get(rid)
+
+
 def check_runtimes() -> list:
     """-> [{id, st, value, fix}] для компонентів Windows."""
     if not E.IS_WIN:
@@ -100,11 +110,7 @@ def check_runtimes() -> list:
     rows = []
     for rid in RUNTIMES:
         st, val = data[rid]
-        fix = None
-        if st != OK:
-            fix = ("winget", PKG[rid]) if rid in PKG else ("settings", "ms-settings:about") if rid == "pagefile" \
-                else ("url", "https://dotnet.microsoft.com/download/dotnet-framework/net48") if rid == "dotnet" else None
-        rows.append(dict(id=rid, st=st, value=val, fix=fix))
+        rows.append(dict(id=rid, st=st, value=val, fix=_fix(rid, st)))
     return rows
 
 
@@ -139,10 +145,8 @@ def from_cache(raw):
     for r in raw["rows"][:len(RUNTIMES)]:
         if isinstance(r, dict) and r.get("id") in RUNTIMES and r.get("st") in LEVELS:
             val = str(r.get("value") or "")[:16]
-            fix = None
-            if r["st"] != OK:
-                fix = ("winget", PKG[r["id"]]) if r["id"] in PKG else None
-            rows.append(dict(id=r["id"], st=r["st"], value=val, fix=fix))
+            # 7.6 (аудит): дію перераховуємо тією ж функцією — раніше кеш губив кнопки підкачки й .NET
+            rows.append(dict(id=r["id"], st=r["st"], value=val, fix=_fix(r["id"], r["st"])))
     checks = [str(c)[:24] for c in (raw.get("checks") or [])[:20] if isinstance(c, str)]
     ts = raw.get("ts") if isinstance(raw.get("ts"), int) else 0
     return {"rows": rows, "checks": checks, "ts": ts}

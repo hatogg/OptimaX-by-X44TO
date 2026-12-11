@@ -54,7 +54,10 @@ NEVER = {"explorer.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe",
          "powerpnt.exe", "scrnsave.scr", "logonui.exe",
          # 7.6: лаунчери лежать у папках ігор — над ними оверлей не потрібен
          "riotclientux.exe", "riotclientservices.exe", "battle.net.exe", "eadesktop.exe", "origin.exe",
-         "upc.exe", "ubisoftconnect.exe", "galaxyclient.exe", "rockstarlauncher.exe", "playnite.desktopapp.exe"}
+         "upc.exe", "ubisoftconnect.exe", "galaxyclient.exe", "rockstarlauncher.exe", "playnite.desktopapp.exe",
+         # віртуальні машини й віддалений робочий стіл на весь екран — не гра (аудит 7.6)
+         "virtualboxvm.exe", "virtualbox.exe", "vmware.exe", "vmware-vmx.exe", "vmconnect.exe", "mstsc.exe",
+         "msrdc.exe", "anydesk.exe", "rustdesk.exe", "teamviewer.exe"}
 EXCLUSIVE = ("legacy flip", "legacy copy")
 SESSIONS_DIR = os.path.join(E.DATA_DIR, "sessions")
 PAUSED = threading.Event()  # тест FPS «до і після» чи розумна оптимізація міряє гру: оверлей ховається, щоб не впливати

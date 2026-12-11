@@ -156,7 +156,9 @@ def measure(hw: dict, log, progress=None, seconds: int = DEFAULT_S, wait: int = 
     if not samples:
         return {"error": "stopped"}
     if all(s.get("gpu") is None for s in samples):
+        # 7.6 (аудит): без завантаження відеокарти висновок «процесор» чи «ліміт кадрів» був би вигаданим
         log(tr("bn.no_gpu"))
+        return {"error": "no_gpu"}
     res = summarize(samples)
     res["ts"] = int(time.time())
     log(f"[bottleneck] {res}")
