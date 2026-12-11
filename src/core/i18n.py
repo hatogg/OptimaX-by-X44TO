@@ -1,8 +1,10 @@
 """
-OptimaX — переклади: українська, російська, англійська.
+OptimaX — переклади: українська й англійська.
 
-Рядки зберігаються як кортежі (uk, ru, en). Мова береться з налаштувань, ключа --lang=xx
-або з мови Windows. Зміна мови застосовується після перезапуску програми.
+Рядки зберігаються як кортежі (uk, en), тексти змін — (uk назва, uk опис, en назва, en опис). Мова береться з
+налаштувань, ключа --lang=xx або з мови Windows. Зміна мови застосовується після перезапуску програми.
+7.6: російської мови в OptimaX більше немає. Збережене раніше «ru» (налаштування, інсталятор, --lang=ru) і
+російська мова Windows відкривають програму українською.
 """
 from __future__ import annotations
 
@@ -11,8 +13,9 @@ import json
 import os
 import sys
 
-LANGS = (("uk", "Українська"), ("ru", "Русский"), ("en", "English"))
-_IDX = {"uk": 0, "ru": 1, "en": 2}
+LANGS = (("uk", "Українська"), ("en", "English"))
+_IDX = {"uk": 0, "en": 1}
+_OLD = {"ru": "uk"}  # 7.6: мова, якої більше немає -> якою відкривати
 APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
 CONFIG_PATH = os.path.join(APPDATA, "OptimaX", "settings.json")
 
@@ -20,28 +23,34 @@ CONFIG_PATH = os.path.join(APPDATA, "OptimaX", "settings.json")
 def system_language() -> str:
     try:
         lid = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
-        return {0x22: "uk", 0x19: "ru"}.get(lid, "en")
+        return {0x22: "uk", 0x19: "uk"}.get(lid, "en")  # 7.6: російська Windows — українською
     except Exception:
         env = (os.environ.get("LANG") or "").lower()
-        return "uk" if env.startswith("uk") else "ru" if env.startswith("ru") else "en"
+        return "uk" if env.startswith(("uk", "ru")) else "en"
+
+
+def _known(v):
+    """Код мови, якою відкривати: свій, або заміна старого («ru» -> «uk»), або None."""
+    v = _OLD.get(v, v)
+    return v if v in _IDX else None
 
 
 def _initial() -> str:
     for a in sys.argv:
-        if a.startswith("--lang=") and a[7:] in _IDX:
-            return a[7:]
+        if a.startswith("--lang=") and _known(a[7:]):
+            return _known(a[7:])
     try:
         with open(CONFIG_PATH, encoding="utf-8") as f:
-            v = json.load(f).get("language")
-        if v in _IDX:
+            v = _known(json.load(f).get("language"))
+        if v:
             return v
     except Exception:
         pass
     try:  # мову, вибрану в інсталяторі, він записує сюди
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\X44TO\OptimaX") as k:
-            v = winreg.QueryValueEx(k, "Language")[0]
-        if v in _IDX:
+            v = _known(winreg.QueryValueEx(k, "Language")[0])
+        if v:
             return v
     except Exception:
         pass
@@ -56,8 +65,8 @@ TWEAK_TEXT: dict = {}
 def set_language(code: str) -> None:
     """Для тестів і попереднього перегляду; інтерфейс перебудовується лише після перезапуску."""
     global LANG
-    if code in _IDX:
-        LANG = code
+    if _known(code):
+        LANG = _known(code)
 
 
 def tr(key: str, **kw) -> str:
@@ -65,7 +74,7 @@ def tr(key: str, **kw) -> str:
     if v is None:
         text = key
     else:
-        text = v[_IDX[LANG]] or v[2] or v[0]
+        text = v[_IDX[LANG]] or v[1] or v[0]
     if kw:
         try:
             text = text.format(**kw)
@@ -79,7 +88,7 @@ def tweak_text(tid: str) -> tuple:
     if not v:
         return tid, ""
     i = _IDX[LANG]
-    return v[2 * i] or v[4], v[2 * i + 1] or v[5]
+    return v[2 * i] or v[2], v[2 * i + 1] or v[3]
 
 
 def _load() -> None:

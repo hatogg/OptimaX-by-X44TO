@@ -354,3 +354,24 @@ def test_overlay_not_over_vm_or_rdp():
     import overlay as OV
     for exe in ("virtualboxvm.exe", "mstsc.exe", "vmware.exe"):
         assert not OV.is_game(dict(exe=exe, full=True), set(), {})
+
+
+def test_ui_scale_only_known_values():
+    old = F.CFG["ui_scale"]
+    try:
+        for bad in (175, "150", True, None, -5):
+            F.CFG["ui_scale"] = bad
+            assert F.ui_scale() == 100
+        env = {}
+        F.CFG["ui_scale"] = 125
+        F.apply_ui_scale(env)
+        assert env == {"QT_SCALE_FACTOR": "1.25"}
+        env = {"QT_SCALE_FACTOR": "2"}  # свою змінну користувача не чіпаємо
+        F.apply_ui_scale(env)
+        assert env["QT_SCALE_FACTOR"] == "2"
+        F.CFG["ui_scale"] = 100
+        env = {}
+        F.apply_ui_scale(env)
+        assert env == {}
+    finally:
+        F.CFG["ui_scale"] = old

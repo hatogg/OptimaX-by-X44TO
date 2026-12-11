@@ -77,6 +77,7 @@ DEFAULTS = {
     "motion": True,  # плавні анімації
     "splash": True,  # заставка під час запуску
     "snow": True,  # 7.5.2: легкий сніг у вікні взимку (грудень — лютий)
+    "ui_scale": 100,  # 7.6: масштаб інтерфейсу відносно масштабу Windows, % (100 — як у Windows)
     "auto_gpu_pref": "",  # 7.5.3: exe, якому OptimaX уже сама виставила «Високу продуктивність» (ноутбук, 2 карти)
     "rail_pinned": False,  # бічне меню закріплене розгорнутим (інакше розгортається при наведенні)
     "gpu_probe": None,  # що бачать DirectX і Vulkan (gpuinfo.probe)
@@ -305,6 +306,24 @@ PRIORITY_CLASSES = (0x40, 0x4000, 0x20, 0x8000, 0x80)
 # запис журналу схеми живлення профілів ігор (gameprof.py): поки він є, схему тримає профіль, і режим гри її не чіпає
 PROFILE_POWER_ID = "gprof:power"
 ECO_ID = "eco_mode"  # 7.6: запис журналу режиму «Еко» (ecomode.py)
+
+
+UI_SCALES = (90, 100, 110, 125, 150)  # 7.6: «Масштаб інтерфейсу»; 100 — як у Windows
+
+
+def ui_scale() -> int:
+    """Масштаб інтерфейсу з налаштувань: лише значення зі списку (settings.json пише будь-яка програма)."""
+    v = CFG["ui_scale"]
+    return v if isinstance(v, int) and not isinstance(v, bool) and v in UI_SCALES else 100
+
+
+def apply_ui_scale(env=None) -> None:
+    """До створення QApplication: Qt множить масштаб Windows на QT_SCALE_FACTOR. Свій QT_SCALE_FACTOR користувача
+    (змінна середовища) не перезаписуємо."""
+    env = os.environ if env is None else env
+    v = ui_scale()
+    if v != 100 and "QT_SCALE_FACTOR" not in env:
+        env["QT_SCALE_FACTOR"] = f"{v / 100:g}"
 
 
 def eco_active() -> bool:

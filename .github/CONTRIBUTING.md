@@ -8,7 +8,7 @@
 
 - **Звіт про помилку.** [Відкрийте issue](https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose) і додайте звіт із програми: Діагностика → «Звіт для форуму чи майстра» → «Скопіювати як текст». Там залізо, версія Windows і застосовані зміни, без особистих даних.
 - **Нова оптимізація.** Опишіть, що вона змінює (ключ реєстру, служба, команда), навіщо це, як її повернути і звідки відомо, що це працює.
-- **Переклад.** Кожен рядок інтерфейсу має українську, російську й англійську версії.
+- **Переклад.** Кожен рядок інтерфейсу має українську й англійську версії.
 - **Код.** Pull request вітаються — нижче як підготувати середовище й що перевірити.
 
 ### Середовище
@@ -31,7 +31,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
    ```
 
    `p` — профілі (F, M, L, T — ноутбук, O — старий ПК, X — Xeon), `impact` — `safe` / `medium` / `habits`, `reboot=True`, якщо діє після перезавантаження. Для заліза — `needs`, `warn_on`, `block_on`.
-2. Назва й опис трьома мовами в `src/lang/lang_tweaks.py`: `(uk назва, uk опис, ru назва, ru опис, en назва, en опис)`.
+2. Назва й опис двома мовами в `src/lang/lang_tweaks.py`: `(uk назва, uk опис, en назва, en опис)`.
 3. `python tools/gen_docs.py` — оновить список у `docs/uk/tweaks.md` і `docs/en/tweaks.md`.
 4. `python -m pytest tests`.
 
@@ -40,7 +40,7 @@ python -m pytest tests -v              # або python tests/run_tests.py
 ### Перед pull request
 
 - [ ] `python -m pytest tests` проходить.
-- [ ] Нові рядки інтерфейсу є всіма трьома мовами з однаковими `{підстановками}`.
+- [ ] Нові рядки інтерфейсу є обома мовами з однаковими `{підстановками}`.
 - [ ] Кожна зміна системи потрапляє в журнал відкату.
 - [ ] `packaging\build_installer.bat` лише ASCII з CRLF; новий модуль доданий у список файлів і `--hidden-import` (це перевіряє `tests/test_static.py`).
 - [ ] Список оптимізацій оновлено (`tools/gen_docs.py`), якщо змінювались твіки.
@@ -53,7 +53,7 @@ Thanks for wanting to make OptimaX better. The most useful things:
 
 - **Bug report.** [Open an issue](https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose) and attach the report from the program: Diagnostics → “Report for a forum or technician” → “Copy as text”. It has the hardware, Windows version and applied changes, with no personal data.
 - **New optimization.** Describe what it changes (registry key, service, command), why, how to roll it back, and how we know it works.
-- **Translation.** Every interface string has Ukrainian, Russian and English versions.
+- **Translation.** Every interface string has Ukrainian and English versions.
 - **Code.** Pull requests are welcome; below is how to set up and what to check.
 
 ### Setup
@@ -76,7 +76,7 @@ Outside Windows the program runs on demo hardware (`OPTIMAX_DEMO=gaming|laptop|o
    ```
 
    `p` is the profiles (F, M, L, T for laptop, O for old PC, X for Xeon), `impact` is `safe` / `medium` / `habits`, `reboot=True` if it works after a restart. For hardware: `needs`, `warn_on`, `block_on`.
-2. A title and description in three languages in `src/lang/lang_tweaks.py`: `(uk title, uk description, ru title, ru description, en title, en description)`.
+2. A title and description in both languages in `src/lang/lang_tweaks.py`: `(uk title, uk description, en title, en description)`.
 3. `python tools/gen_docs.py` updates the list in `docs/uk/tweaks.md` and `docs/en/tweaks.md`.
 4. `python -m pytest tests`.
 
@@ -85,7 +85,7 @@ The registry (`R`, `RD`), services (`S`), tasks (`TK`) and power settings (`P`) 
 ### Before a pull request
 
 - [ ] `python -m pytest tests` passes.
-- [ ] New interface strings exist in all three languages with the same `{placeholders}`.
+- [ ] New interface strings exist in both languages with the same `{placeholders}`.
 - [ ] Every system change goes to the rollback journal.
 - [ ] `packaging\build_installer.bat` is ASCII with CRLF; a new module is in the file list and `--hidden-import` (`tests/test_static.py` checks this).
 - [ ] The optimization list is updated (`tools/gen_docs.py`) if tweaks changed.

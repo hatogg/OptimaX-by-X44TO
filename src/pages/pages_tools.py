@@ -1480,6 +1480,26 @@ class SettingsPage(QWidget):
             r.addLayout(tv, 1)
             avl.addLayout(r)
             setattr(self, f"sw_{key}", sw)
+        # 7.6: масштаб інтерфейсу — для 4K без масштабування Windows, маленьких ноутбуків і телевізорів
+        r = hbox(margins=(14, 4, 14, 4), spacing=12)
+        tv = vbox(spacing=1)
+        tv.addWidget(label(tr("set.scale"), "rowTitle"))
+        tv.addWidget(label(tr("set.scale.d"), "desc", wrap=True))
+        r.addLayout(tv, 1)
+        self.scale_seg = Segmented([tr("set.scale.auto") if s == 100 else f"{s} %" for s in F.UI_SCALES])
+        self.scale_seg.select(F.UI_SCALES.index(F.ui_scale()))
+        self.scale_seg.changed.connect(self.pick_scale)
+        r.addWidget(self.scale_seg, 0, Qt.AlignmentFlag.AlignVCenter)
+        avl.addLayout(r)
+        self.scale_note = hbox(margins=(14, 0, 14, 4), spacing=10)
+        self.scale_lbl = label(tr("set.scale_restart"), "warnNote", wrap=True)
+        self.scale_btn = button(tr("set.restart"), "primary", main.restart_app)
+        self.scale_note.addWidget(self.scale_lbl, 1)
+        self.scale_note.addWidget(self.scale_btn)
+        self.scale_lbl.hide()
+        self.scale_btn.hide()
+        avl.addLayout(self.scale_note)
+        self._scale0 = F.ui_scale()
         avl.addSpacing(4)
         v.addWidget(ac)
         self.sync_theme()
@@ -1746,6 +1766,12 @@ class SettingsPage(QWidget):
         self.lang_note.setText(tr("set.lang_restart"))
         self.lang_note.setVisible(changed)
         self.btn_restart.setVisible(changed)
+
+    def pick_scale(self, i: int):
+        F.CFG["ui_scale"] = F.UI_SCALES[i]
+        changed = F.UI_SCALES[i] != self._scale0
+        self.scale_lbl.setVisible(changed)
+        self.scale_btn.setVisible(changed)
 
     def set_tray(self, on: bool):
         F.CFG["close_to_tray"] = on

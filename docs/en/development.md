@@ -10,7 +10,7 @@ How to run OptimaX from source, build the installer, run the tests and publish a
 pip install -r requirements.txt
 python optimizer.py              # normal start
 python optimizer.py --dry-run    # preview: shows every command, changes nothing
-python optimizer.py --lang=en    # language: uk, ru or en
+python optimizer.py --lang=en    # language: uk or en
 python optimizer.py --tray       # start minimized to the tray
 python optimizer.py --selftest=report.json --selftest-ui   # self-test (changes nothing)
 ```
@@ -95,7 +95,7 @@ OptimaX/
 │   ├── ui/            ← widgets and theme, motion, smart optimization window, FPS overlay, result card, QR
 │   │     overlay_ui qr sharecard smart_ui ui_kit ui_motion
 │   ├── pages/         ← app pages (pages_*.py)
-│   ├── lang/          ← uk / ru / en strings (lang_*.py), registered in core/i18n.py
+│   ├── lang/          ← uk / en strings (lang_*.py), registered in core/i18n.py
 │   ├── hw/            ← hardware and diagnostics: detection, sensors, CPU-Z, Hardware Center tests, drives, BSOD, PC Health
 │   │     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
 │   ├── gpu/           ← graphics cards: GPU test, card selection, GPU-Z, fans and undervolt, NVIDIA profile, mining cards

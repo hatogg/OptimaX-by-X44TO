@@ -61,42 +61,30 @@ SignedUninstaller=yes
 
 [Languages]
 Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl"
-Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
 uk.AutoStart=Запускати OptimaX разом із Windows (згорнутим у трей)
-ru.AutoStart=Запускать OptimaX вместе с Windows (свёрнутым в трей)
 en.AutoStart=Start OptimaX with Windows (minimized to the tray)
 uk.StartupGroup=Автозапуск:
-ru.StartupGroup=Автозапуск:
 en.StartupGroup=Startup:
 uk.SettingAutoStart=Налаштування автозапуску…
-ru.SettingAutoStart=Настройка автозапуска…
 en.SettingAutoStart=Setting up startup…
 uk.RevertAsk=Повернути всі зміни, які зробив OptimaX (оптимізації, служби, DNS тощо), до ваших початкових значень?%n%nЯкщо натиснути «Ні», оптимізації залишаться в системі.
-ru.RevertAsk=Вернуть все изменения, сделанные OptimaX (оптимизации, службы, DNS и т. д.), к вашим исходным значениям?%n%nЕсли нажать «Нет», оптимизации останутся в системе.
 en.RevertAsk=Roll back every change OptimaX made (tweaks, services, DNS, etc.) to your original values?%n%nIf you choose No, the optimizations stay in the system.
 uk.DeleteDataAsk=Видалити також налаштування OptimaX, список ігор і журнал змін?
-ru.DeleteDataAsk=Удалить также настройки OptimaX, список игр и журнал изменений?
 en.DeleteDataAsk=Also delete OptimaX settings, the game list and the change journal?
 uk.DeleteDataKeepAsk=У системі лишилися зміни OptimaX, які не відкочено.%n%nВидалити налаштування OptimaX і список ігор?%n%nЖурнал змін і аварійний відкат залишаться в будь-якому разі: без них ці зміни вже не повернути. Файл OptimaX-Rescue.cmd на робочому столі повертає їх і без програми.
-ru.DeleteDataKeepAsk=В системе остались изменения OptimaX, которые не откачены.%n%nУдалить настройки OptimaX и список игр?%n%nЖурнал изменений и аварийный откат останутся в любом случае: без них эти изменения уже не вернуть. Файл OptimaX-Rescue.cmd на рабочем столе возвращает их и без программы.
 en.DeleteDataKeepAsk=Some OptimaX changes are still in the system and have not been rolled back.%n%nDelete OptimaX settings and the game list?%n%nThe change journal and the emergency rollback stay either way: without them these changes could no longer be undone. OptimaX-Rescue.cmd on the desktop rolls them back without the program.
 uk.StartingDns=Запуск фільтра реклами…
-ru.StartingDns=Запуск фильтра рекламы…
 en.StartingDns=Starting the ad blocker…
 uk.AppComment=Оптимізація Windows для ігор, ноутбуків і старих ПК
-ru.AppComment=Оптимизация Windows для игр, ноутбуков и старых ПК
 en.AppComment=Windows optimization for gaming, laptops and old PCs
 uk.RescueName=OptimaX — аварійний відкат
-ru.RescueName=OptimaX — аварийный откат
 en.RescueName=OptimaX — Emergency rollback
 uk.RescueComment=Повертає зміни OptimaX без запуску програми, також із безпечного режиму
-ru.RescueComment=Возвращает изменения OptimaX без запуска программы, также из безопасного режима
 en.RescueComment=Rolls back OptimaX changes without starting the program, also from Safe Mode
 uk.OldWindows=У вас Windows 10 збірки %1, вона старша за версію 1809 (17763).%n%nOptimaX перевіряють на новіших версіях Windows: на цій програма може не запуститися, а частина оптимізацій буде недоступна.%n%nВсе одно встановити?
-ru.OldWindows=У вас Windows 10 сборки %1, она старше версии 1809 (17763).%n%nOptimaX проверяют на более новых версиях Windows: на этой программа может не запуститься, а часть оптимизаций будет недоступна.%n%nВсё равно установить?
 en.OldWindows=You have Windows 10 build %1, which is older than version 1809 (17763).%n%nOptimaX is tested on newer versions of Windows: on this one the program may not start, and some optimizations won't be available.%n%nInstall anyway?
 
 [Tasks]

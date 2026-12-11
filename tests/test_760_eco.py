@@ -177,12 +177,12 @@ def test_eco_commands_and_tasks():
     assert r["lnk"] is True
 
 
-def test_eco_strings_three_languages():
+def test_eco_strings_both_languages():
     sys.path.insert(0, ROOT)
     import optimax_path  # noqa: F401
     from lang_eco import STRINGS
     for k, v in STRINGS.items():
-        assert isinstance(v, tuple) and len(v) == 3 and all(v), k
+        assert isinstance(v, tuple) and len(v) == 2 and all(v), k
     import whatsnew as WN
     from lang_v76 import STRINGS as V76  # 7.6: «Що нового» — і рядки інструментів
     assert all(k in STRINGS or k in V76 for k in WN.NOTES["7.6.0"])

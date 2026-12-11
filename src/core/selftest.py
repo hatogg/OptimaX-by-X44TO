@@ -134,14 +134,14 @@ def check_i18n():
     import i18n
     problems = []
     for k, v in i18n.STR.items():
-        if not isinstance(v, tuple) or len(v) != 3:
-            problems.append(f"{k}: not (uk, ru, en)")
+        if not isinstance(v, tuple) or len(v) != 2:
+            problems.append(f"{k}: not (uk, en)")
             continue
         filled = [x for x in v if x]
         if not filled:
             continue  # навмисно порожній рядок (наприклад, опис «усе гаразд»)
-        if len(filled) < 3:
-            problems.append(f"{k}: missing " + ",".join(c for c, x in zip(("uk", "ru", "en"), v) if not x))
+        if len(filled) < 2:
+            problems.append(f"{k}: missing " + ",".join(c for c, x in zip(("uk", "en"), v) if not x))
         try:
             sets = [_placeholders(x) for x in filled]
         except ValueError as e:
@@ -164,7 +164,7 @@ def check_tweaks(hw):
         ids.add(t.id)
         if not t._title:
             v = i18n.TWEAK_TEXT.get(t.id)
-            if not v or len(v) != 6 or not all(v[i] for i in (0, 2, 4)):
+            if not v or len(v) != 4 or not all(v[i] for i in (0, 2)):
                 errors.append(f"{t.id}: no title in every language")
         try:
             E.describe_ops(t)

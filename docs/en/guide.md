@@ -291,7 +291,7 @@ The **Share the result** button on the Before and after card (Analysis) and in t
 
 Run `OptimaX-Setup-<version>.exe`:
 
-- the installer speaks Ukrainian, Russian or English, and the language you pick becomes the program's language;
+- the installer speaks Ukrainian or English, and the language you pick becomes the program's language;
 - the program goes to `C:\Program Files\OptimaX` and appears in the Start menu together with the “OptimaX — Emergency rollback” shortcut, and on the desktop if you want;
 - the “Start OptimaX with Windows” checkbox starts it minimized to the tray without a UAC prompt;
 - OptimaX appears in Settings → Apps → Installed apps with its icon, version and publisher;

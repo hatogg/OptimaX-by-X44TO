@@ -15,12 +15,12 @@ def _ph(s):
     return {f for _, f, _, _ in string.Formatter().parse(s) if f is not None}
 
 
-def test_every_string_has_three_languages():
+def test_every_string_has_both_languages():
     bad = []
     for k, v in i18n.STR.items():
-        assert isinstance(v, tuple) and len(v) == 3, k
+        assert isinstance(v, tuple) and len(v) == 2, k
         filled = [x for x in v if x]
-        if filled and len(filled) < 3:  # повністю порожній рядок — навмисний (наприклад, опис «усе гаразд»)
+        if filled and len(filled) < 2:  # повністю порожній рядок — навмисний (наприклад, опис «усе гаразд»)
             bad.append(k)
     assert not bad, bad
 
@@ -40,7 +40,7 @@ def test_tweak_texts():
         if t._title:
             continue
         v = i18n.TWEAK_TEXT.get(t.id)
-        assert v and len(v) == 6 and all(v[i] for i in (0, 2, 4)), t.id
+        assert v and len(v) == 4 and all(v[i] for i in (0, 2)), t.id
 
 
 def test_keys_used_in_code_exist():
@@ -64,7 +64,7 @@ def test_language_switch():
         for code, _ in i18n.LANGS:
             i18n.set_language(code)
             got.add(i18n.tr("rs.shortcut"))
-        assert len(got) == 3
+        assert len(got) == 2
     finally:
         i18n.set_language(old)
 
@@ -82,3 +82,18 @@ def test_no_key_in_two_language_files():
                 dup.append(f"{k}: {where[k]} / {mod.__name__}")
             where.setdefault(k, mod.__name__)
     assert not dup, dup
+
+
+def test_russian_is_gone_and_maps_to_ukrainian():
+    """7.6: російської мови немає; збережене «ru» і --lang=ru відкривають програму українською."""
+    assert [c for c, _ in i18n.LANGS] == ["uk", "en"]
+    assert i18n._known("ru") == "uk" and i18n._known("en") == "en" and i18n._known("xx") is None
+    old = i18n.LANG
+    try:
+        i18n.set_language("ru")
+        assert i18n.LANG == "uk"
+    finally:
+        i18n.set_language(old)
+    import re
+    for v in i18n.STR.values():
+        assert not any(re.search("[ыэъё]", x or "") for x in v)

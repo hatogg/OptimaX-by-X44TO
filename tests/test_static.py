@@ -45,7 +45,7 @@ def test_installer_script():
     for msg in re.findall(r"\{cm:(\w+)", s):
         if msg in ("CreateDesktopIcon", "AdditionalIcons", "LaunchProgram"):
             continue  # стандартні повідомлення Inno Setup
-        for lang in ("uk", "ru", "en"):
+        for lang in ("uk", "en"):
             assert re.search(rf"^{lang}\.{msg}=", s, re.M), f"{lang}.{msg} missing in [CustomMessages]"
     assert 'Source: "OptimaX-Rescue.cmd"' in s
 

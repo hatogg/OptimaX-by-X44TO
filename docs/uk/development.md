@@ -10,7 +10,7 @@
 pip install -r requirements.txt
 python optimizer.py              # звичайний запуск
 python optimizer.py --dry-run    # перегляд: показує всі команди, нічого не змінює
-python optimizer.py --lang=en    # мова: uk, ru або en
+python optimizer.py --lang=en    # мова: uk або en
 python optimizer.py --tray       # старт згорнутим у трей
 python optimizer.py --selftest=report.json --selftest-ui   # самоперевірка (нічого не змінює)
 ```
@@ -95,7 +95,7 @@ OptimaX/
 │   ├── ui/            ← віджети й тема, анімації, вікно розумної оптимізації, FPS-оверлей, картка результату, QR
 │   │     overlay_ui qr sharecard smart_ui ui_kit ui_motion
 │   ├── pages/         ← сторінки програми (pages_*.py)
-│   ├── lang/          ← переклади uk / ru / en (lang_*.py), реєструються в core/i18n.py
+│   ├── lang/          ← переклади uk / en (lang_*.py), реєструються в core/i18n.py
 │   ├── hw/            ← залізо й діагностика: визначення заліза, датчики, CPU-Z, тести Hardware Center, накопичувачі, BSOD, «Здоров'я ПК»
 │   │     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
 │   ├── gpu/           ← відеокарти: GPU-тест, вибір карти, GPU-Z, кулери й андервольт, NVIDIA Profile, майнінгові карти

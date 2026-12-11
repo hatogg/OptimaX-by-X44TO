@@ -22,10 +22,9 @@ exit /b %ERRORLEVEL%
 
 :nothing
 echo.
-echo  OptimaX — аварійний відкат / аварийный откат / emergency rollback
+echo  OptimaX — аварійний відкат / emergency rollback
 echo.
 echo  Немає змін для відкату: OptimaX ще нічого не змінював на цьому ПК (або все вже повернуто).
-echo  Нет изменений для отката: OptimaX ещё ничего не менял на этом ПК (или всё уже возвращено).
 echo  Nothing to roll back: OptimaX has not changed anything on this PC (or everything is already restored).
 echo.
 if "%~1"=="" pause

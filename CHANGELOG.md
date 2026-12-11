@@ -31,6 +31,8 @@
 - **Режим гри — плитками, і «Тихіший фон»:** браузери й лаунчери (зокрема steamwebhelper) на час гри отримують
   пріоритет «нижче звичайного» і повертаються після неї; Discord і запис не чіпаємо. У профілях «Мінімальна
   затримка» й «Рівний фреймтайм» — увімкнено.
+- **«Масштаб інтерфейсу»** у «Налаштуваннях» → «Вигляд»: 90 %, як у Windows, 110 %, 125 %, 150 % — поверх масштабу
+  Windows, для 4K без масштабування, маленьких ноутбуків і телевізорів. Діє після перезапуску.
 - **Режим гри — «Блокувати Win».** Поки гра на передньому плані, Win не відкриває «Пуск» і не викидає на робочий
   стіл; у браузері, провіднику й на робочому столі працює як завжди. Це гачок клавіатури в самій OptimaX — у
   Windows нічого не змінюється, а якщо OptimaX закрилася, Win одразу працює. За замовчуванням вимкнено.
@@ -95,6 +97,9 @@
 
 ### Змінено
 
+- **Російської мови в OptimaX більше немає** — ні в програмі, ні в інсталяторі, ні в OptimaX-Rescue.cmd. Хто мав
+  російську (у налаштуваннях, з інсталятора чи за мовою Windows), отримує українську; англійська лишається.
+
 - Поки Еко ввімкнено, режим гри й профілі ігор не перемикають схему живлення на «Максимальну продуктивність».
   Якщо в мить ввімкнення Еко схему тримав режим гри чи профіль гри, спершу повертається їхня схема — тоді
   «Продуктивність» поверне саме вашу.
@@ -126,6 +131,9 @@
   restored, and a readable message otherwise); PrtSc and Win weren't counted in the keyboard test (now via Raw
   Input) and Fn now lights up from Fn+media keys; mice without a vendor protocol (Rapoo) now get their polling rate
   measured per device.
+- **Interface scale** in Settings → Look (90 %, as Windows, 110 %, 125 %, 150 %, on top of the Windows scale).
+- **Russian is removed** from the program, the installer and OptimaX-Rescue.cmd; anyone who had Russian gets
+  Ukrainian, English stays.
 - **Game mode — Block Win key** (off by default): while a game is in front, Win doesn't open Start; elsewhere it works
   as usual. A keyboard hook inside OptimaX — nothing in Windows is changed.
 - Fixed the FPS overlay working only sometimes: FPS is now computed from the game's frame times instead of PresentMon

@@ -137,7 +137,7 @@ Also: **PC health** (one Windows check-up with a 0–100 score: drives, crashes,
 ## Installation
 
 1. Download `OptimaX-Setup-<version>.exe` from the [latest release](https://github.com/hatogg/OptimaX-by-X44TO/releases/latest) and run it.
-2. Pick a language (Українська, Русский, English); it also becomes the program's language.
+2. Pick a language (Українська or English); it also becomes the program's language.
 3. On the main screen click Start the wizard or open the Expert menu.
 
 You need Windows 10 1809+ or Windows 11 (64-bit) and administrator rights; the program asks for them on its own.

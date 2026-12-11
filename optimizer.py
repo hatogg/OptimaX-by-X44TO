@@ -5,7 +5,7 @@ OptimaX by X44TO — оптимізація Windows 10 / 11 для ігрови�
 Запуск:   python optimizer.py             — програма сама попросить права адміністратора
           python optimizer.py --dry-run   — перегляд: нічого не змінює в системі
           python optimizer.py --tray      — запуск згорнутим у трей (так стартує автозапуск)
-          python optimizer.py --lang=uk   — мова інтерфейсу: uk, ru або en
+          python optimizer.py --lang=uk   — мова інтерфейсу: uk або en
           python optimizer.py --profile=eco|perf — «Еко» / «Продуктивність» (ярлики 7.6; працює й у запущеній копії)
           python optimizer.py --selftest=report.json [--selftest-ui] — самоперевірка, нічого не змінює
 """
@@ -186,7 +186,10 @@ class Main(QWidget):
         scr = QApplication.primaryScreen()
         av = scr.availableGeometry() if scr and QApplication.platformName() != "offscreen" else None
         mw, mh = (min(1100, av.width() - 16), min(720, av.height() - 48)) if av else (1100, 720)
-        self.setMinimumSize(max(800, mw), max(560, mh))
+        mw, mh = max(800, mw), max(560, mh)
+        if av:  # 7.6: великий «Масштаб інтерфейсу» на малому екрані — мінімум теж не більший за екран
+            mw, mh = min(mw, av.width() - 16), min(mh, av.height() - 48)
+        self.setMinimumSize(mw, mh)
         self.resize(min(1280, av.width() - 16) if av else 1280, min(840, av.height() - 48) if av else 840)
         self.hw = None
         self.analysis = None
@@ -1955,6 +1958,7 @@ def main():
             pass
         if not E.DRY_RUN and not ADMIN and relaunch(True):
             sys.exit(0)
+    F.apply_ui_scale()  # 7.6: «Масштаб інтерфейсу» — лише до створення QApplication
     app = QApplication(sys.argv)
     app.setApplicationName(E.APP_NAME)
     app.setQuitOnLastWindowClosed(False)

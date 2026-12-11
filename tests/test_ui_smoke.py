@@ -1,7 +1,7 @@
 """Головне вікно на справжньому PyQt6 (у CI — offscreen) з демо-залізом: усі розділи та основні сценарії."""
 from _util import cases, has_qt, IS_WIN, run_script, skip, src_path, tail
 
-CONFIGS = [("gaming", "uk"), ("laptop", "ru"), ("old", "en")]
+CONFIGS = [("gaming", "uk"), ("laptop", "ru"), ("old", "en")]  # 7.6: «ru» — стара мова, відкривається українською
 SIMPLE_NAV = {"home", "eco", "library", "games", "diagnose", "backup", "settings"}  # 7.6: + «Еко»
 
 

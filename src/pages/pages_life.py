@@ -154,9 +154,9 @@ def fz_cfg() -> dict:
 
 
 def fz_dur(dur) -> str:
-    """3.2 -> «3,2» українською й російською, «3.2» англійською."""
+    """3.2 -> «3,2» українською, «3.2» англійською."""
     s = f"{float(dur or 0):.1f}"
-    return s.replace(".", ",") if i18n.LANG in ("uk", "ru") else s
+    return s.replace(".", ",") if i18n.LANG == "uk" else s
 
 
 def fz_explain(fr: dict) -> tuple:
