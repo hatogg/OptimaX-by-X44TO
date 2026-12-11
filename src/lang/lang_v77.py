@@ -150,4 +150,25 @@ STRINGS = {
                            "from the board maker's site.\n3. Update with the BIOS's own tool (EZ Flash, Q-Flash, "
                            "M-Flash) from a USB stick — don't power off during the update.\n4. Turn XMP/EXPO back "
                            "on afterwards."),
+    # ── що нового 7.7.0 ──
+    "wn.770.laptop": ("Ноутбук: OptimaX помічає ігри, які малює вбудована графіка, і переводить їх на дискретну "
+                      "відеокарту, а «Режим живлення» Windows ставить на «Найкраща продуктивність» (з відкатом).",
+                      "Laptops: OptimaX spots games rendered by the integrated graphics and moves them to the "
+                      "discrete GPU, and sets the Windows power mode to Best performance (with undo)."),
+    "wn.770.why": ("Розумна оптимізація пояснює, чому приросту немає: що саме обмежує FPS і скільки зазвичай дає "
+                   "виправлення — або що ПК уже налаштований.",
+                   "Smart optimization explains why there's no gain: what limits FPS and how much fixing it usually "
+                   "gives — or that the PC is already tuned."),
+    "wn.770.presets": ("Налаштування ігор для слабкого ПК: CS2, Fortnite і Minecraft — тіні, деталі й ефекти на "
+                       "мінімум одним натиском, відкат лише цих параметрів.",
+                       "Game settings for low-end PCs: CS2, Fortnite and Minecraft — shadows, detail and effects to "
+                       "minimum in one click, undo restores just those settings."),
+    "wn.770.cpu": ("Нові процесори: мікрокод Intel 13/14 покоління й Core Ultra, оновлення Windows для Ryzen 5000–9000, "
+                   "драйвер 3D V-Cache для X3D; у режимі гри фонові програми — на E-ядрах гібридного Intel.",
+                   "New CPUs: Intel 13th/14th gen and Core Ultra microcode, the Windows update for Ryzen 5000–9000, "
+                   "the 3D V-Cache driver for X3D; in game mode background apps run on hybrid Intel E-cores."),
+    "wn.770.plan": ("Відкат «Максимального плану живлення» після перезавантаження з закріпленою схемою більше не "
+                    "падає з «Group policy override».",
+                    "Undoing Ultimate Performance after a restart with a locked plan no longer fails with "
+                    "\"Group policy override\"."),
 }

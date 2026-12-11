@@ -2,6 +2,48 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.7.0] — 2026-12-11
+
+### Додано
+
+- **Ноутбук: гра на вбудованій графіці.** На ноутбуці з двома відеокартами OptimaX помічає ігри бібліотеки, яким
+  Windows не закріпила дискретну карту, і однією кнопкою ставить їм «Висока продуктивність» через профіль гри (з
+  відкатом). Такі ігри часто малює вбудована графіка — у рази повільніше.
+- **Ноутбук: «Режим живлення» Windows.** Нова зміна «Режим живлення: Найкраща продуктивність» (повзунок Windows на
+  «Збалансованій» схемі, від зарядки) з відкатом; від батареї OptimaX її не застосовує й пише чому. «Перевірка
+  збірки» показує, коли ноутбук працює від батареї.
+- **Чому приросту немає.** Результат розумної оптимізації без приросту пояснює причину: що саме обмежує FPS (з
+  типовим приростом після виправлення), GPU-тест, у якому не видно змін для процесора, або «ПК уже налаштований».
+  Кнопка «Що обмежує FPS» відкриває «Готовність до ігор».
+- **Налаштування ігор для слабкого ПК** («Готовність до ігор»): CS2, Fortnite, Minecraft Java — тіні, деталі,
+  згладжування й ефекти на мінімум у файлі гри. Змінюються лише наявні параметри з білого списку; відкат повертає
+  лише їх. Гра має бути закрита.
+- **Нові процесори:** мікрокод Intel 13/14 покоління (Vmin Shift, потрібен 0x12B+) і Core Ultra 200S (0x114+,
+  Windows 24H2), оновлення Windows з прогнозом розгалужень для Ryzen 5000–9000, драйвер 3D V-Cache для двокристальних
+  X3D. На гібридному Intel режим гри переводить фонові програми в режим ефективності (E-ядра).
+
+### Виправлено
+
+- **Відкат Ultimate після перезавантаження з закріпленою схемою** падав з «powercfg -setactive: Group policy
+  override settings exist…»: OptimaX оновлює політики комп'ютера й пробує ще раз; якщо Windows перечитує
+  закріплення лише під час запуску — так і пише, а чужу групову політику називає й не чіпає.
+
+<details>
+<summary>English</summary>
+
+- Laptops: games rendered by the integrated graphics are spotted and moved to the discrete GPU through the game
+  profile (with undo); new change "Power mode: Best performance" for the Windows power slider on the charger.
+- Smart optimization explains a zero result: what limits FPS and the typical gain from fixing it, a GPU test that
+  can't show CPU-side changes, or an already tuned PC.
+- Game settings for low-end PCs in Game readiness: CS2, Fortnite, Minecraft Java; undo restores only the changed
+  settings.
+- New CPUs: Intel 13th/14th gen and Core Ultra 200S microcode, the Windows branch prediction update for Ryzen
+  5000–9000, the 3D V-Cache driver for dual-CCD X3D; in game mode background apps use efficiency mode on hybrid Intel.
+- Fixed: undoing Ultimate Performance after a restart with a locked plan failed with "Group policy override"; OptimaX
+  now refreshes computer policy and retries, and names a foreign Group Policy without touching it.
+
+</details>
+
 ## [7.6.0] — 2026-12-11
 
 ### Додано
