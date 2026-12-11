@@ -187,3 +187,50 @@ def test_bg_low_in_profiles_and_restore_is_guarded():
     assert "bg_low" in F.BOOST_KEYS
     assert all(p.get("bg_low") for p in F.BOOST_PROFILES.values())
     assert "discord.exe" not in {n.lower() for n in F.BG_LOW}  # голос не чіпаємо
+
+
+# ── анонімні результати тестів ──
+def test_stats_off_without_relay_and_consent(monkeypatch):
+    import telemetry as TM
+    asked = []
+
+    class Main:
+        hw = {}
+    monkeypatch.setattr(TM, "RELAY_URL", "")
+    TM.offer(Main(), "smart", {"base": {"avg": 1}, "final": {"avg": 2}})
+    assert not TM.enabled() and F.CFG["share_results"] is None  # без ретранслятора — навіть не питаємо
+    monkeypatch.setattr(TM, "RELAY_URL", "https://relay.example/v1/result")
+    import ui_kit as UK
+    monkeypatch.setattr(UK.Ask, "ask", staticmethod(lambda *a, **k: asked.append(a[2]) or False))
+    sent = []
+    monkeypatch.setattr(TM, "send", lambda p, log=None: sent.append(p))
+    try:
+        TM.offer(Main(), "smart", {"base": {"avg": 788}, "final": {"avg": 825}, "margin": 5.0, "significant": False})
+        assert len(asked) == 1 and '"cpu"' in asked[0] and F.CFG["share_results"] is False and not sent
+        TM.offer(Main(), "smart", {"base": {"avg": 788}, "final": {"avg": 825}})
+        assert len(asked) == 1 and not sent  # відмову пам'ятаємо — більше не питаємо
+        TM.set_consent(True)
+        TM.offer(Main(), "smart", {"base": {"avg": 788}, "final": {"avg": 825}})
+        assert len(sent) == 1
+    finally:
+        F.CFG["share_results"] = None
+
+
+def test_stats_payload_is_anonymous():
+    import json
+    import telemetry as TM
+    hw = {"cpu": "Intel(R) Core(TM) i5-14600K", "gpus": [("Intel UHD Graphics 770", 2), ("AMD Radeon RX 7800 XT", 16)],
+          "ram_gb": 31.8, "build": 26300, "user": "Richard", "pc_name": "DESKTOP-RICHARD"}
+    p = TM.payload("smart", hw, {"base": {"avg": 788, "low1": 600}, "final": {"avg": 825, "low1": 610},
+                                 "game": r"C:\Users\Richard\Games\cs2.exe", "margin": 5.0, "significant": False,
+                                 "removed": ["timer_res", "../../x"], "kept": ["a", "b"], "measures": 8})
+    raw = json.dumps(p, ensure_ascii=False)
+    assert "Richard" not in raw and "DESKTOP" not in raw and "Users" not in raw
+    assert p["game"] == "cs2.exe" and p["gpu"] == "AMD Radeon RX 7800 XT" and p["ram"] == 32 and p["os"] == 26300
+    assert p["removed"] == ["timer_res"] and p["kept"] == 2 and p["pct"] == 4.7
+    assert set(p) <= {"v", "app", "os", "cpu", "gpu", "ram", "kind", "game", "mode", "before", "after", "pct",
+                      "margin", "sig", "measures", "removed", "kept"}
+    assert TM.payload("fps", hw, {"before": {"avg": 100}}) is None  # нема «після» — нічого
+    assert TM.payload("evil", hw, {}) is None
+    b = TM.payload("bench", hw, {"score": 12345, "delta": 2.5, "preset": "1080p"})
+    assert b["after"] == {"score": 12345.0} and b["pct"] == 2.5

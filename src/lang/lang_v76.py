@@ -429,4 +429,23 @@ STRINGS = {
                       "A more honest My PC card: a difference within noise shows as ≈ 0 %, not a gain, and the discrete "
                       "GPU is named. Fixed the widgets rollback (Access denied), PrtSc and Win in the keyboard test and "
                       "polling rate for Rapoo mice."),
+
+    # ── анонімні результати тестів ──
+    "stats.q_t": ("Поділитися результатом анонімно?", "Поделиться результатом анонимно?", "Share the result anonymously?"),
+    "stats.q": ("Так автор OptimaX бачить, які зміни реально дають приріст на якому залізі, і робить програму точнішою. "
+                "Надсилаються лише цифри тесту й моделі заліза — без імені, шляхів, серійних номерів і будь-якого "
+                "ідентифікатора. Без вашого «так» нічого не піде; вимкнути можна в «Налаштуваннях». Дослівно:",
+                "Так автор OptimaX видит, какие изменения реально дают прирост на каком железе, и делает программу "
+                "точнее. Отправляются только цифры теста и модели железа — без имени, путей, серийных номеров и "
+                "какого-либо идентификатора. Без вашего «да» ничего не уйдёт; выключить можно в «Настройках». "
+                "Дословно:",
+                "This shows the OptimaX author which changes really help on which hardware, so the program gets more "
+                "accurate. Only the test numbers and hardware models are sent — no name, paths, serial numbers or any "
+                "identifier. Nothing is sent without your yes; you can turn it off in Settings. Exactly this:"),
+    "stats.yes": ("Надсилати", "Отправлять", "Send"),
+    "stats.set": ("Анонімно ділитися результатами тестів", "Анонимно делиться результатами тестов",
+                  "Share test results anonymously"),
+    "stats.set_d": ("Цифри до/після й моделі заліза — без імені, шляхів і ідентифікаторів.",
+                    "Цифры до/после и модели железа — без имени, путей и идентификаторов.",
+                    "Before/after numbers and hardware models — no name, paths or identifiers."),
 }

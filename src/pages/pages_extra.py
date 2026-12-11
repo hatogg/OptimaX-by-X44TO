@@ -497,6 +497,9 @@ class DiagnosePage(QWidget):
                     t.pop("after", None)
                 F.CFG["fps_tests"] = tests
                 self.main.toast(tr("fps.saved", avg=res["avg"]))
+                if which == "after" and t.get("before"):  # 7.6: пара «до/після» — анонімно, лише за згодою
+                    import telemetry as TM
+                    TM.offer(self.main, "fps", {"before": t["before"], "after": res, "game": game})
             self.refresh_fps()
         self.busy_fps.start(job, done, tr("fps.recording", s=secs * runs))
 

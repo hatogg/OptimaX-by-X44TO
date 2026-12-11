@@ -1,0 +1,4 @@
+name = "optimax-stats"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+# Секрети (не в цьому файлі!): npx wrangler secret put BOT_TOKEN · npx wrangler secret put CHAT_ID

@@ -63,6 +63,7 @@ DEFAULTS = {
     "crash_last": None,  # останній розбір «Чому впав комп?»
     "health_last": None,  # остання перевірка «Здоров'я ПК» (healthcheck.py)
     "ac_last": None,  # 7.5: остання перевірка «Готовність до античитів» (acready.py)
+    "share_results": None,  # 7.6: згода на анонімні результати тестів (telemetry.py): None — ще не питали
     "gameready_last": None,  # 7.6: остання перевірка «Готовність до ігор» (gameready.py)
     "bottleneck_last": None,  # 7.6: останній вимір «Що обмежує FPS» (bottleneck.py)
     "ult_plan": "",  # 7.5.1: GUID схеми «Максимальна продуктивність», яку створив режим гри (щоб не плодити копії)

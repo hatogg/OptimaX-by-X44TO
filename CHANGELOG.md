@@ -23,6 +23,11 @@
 - **Профіль гри — «Потоки гри»:** без потоку 0, лише P-ядра (Intel 12–14 покоління) чи лише кристал із V-Cache
   (двокристальні X3D) — показуються лише режими, що мають сенс на цьому процесорі. І **затримка після запуску**:
   пріоритет і потоки ставляться, коли гра вже завантажилась.
+- **Анонімні результати тестів — лише за згодою.** Після першої «Розумної оптимізації», пари замірів FPS чи
+  GPU-тесту OptimaX один раз питає, чи можна надсилати такі результати, і показує дослівно, що піде: версія,
+  збірка Windows, моделі процесора й відеокарти, обсяг пам'яті, цифри до/після, exe гри. Без імені, шляхів,
+  серійних номерів і будь-якого ідентифікатора. Вимикається в «Налаштуваннях». Ідуть через ретранслятор автора
+  (`tools/stats-relay`), токена бота в програмі немає.
 - **Режим гри — плитками, і «Тихіший фон»:** браузери й лаунчери (зокрема steamwebhelper) на час гри отримують
   пріоритет «нижче звичайного» і повертаються після неї; Discord і запис не чіпаємо. У профілях «Мінімальна
   затримка» й «Рівний фреймтайм» — увімкнено.
@@ -97,6 +102,9 @@
 - **Game profiles:** Game threads (without thread 0, P-cores only, V-Cache only — only what fits the CPU) and a
   delay after launch. **Game mode** as tiles, with **Quieter background** (browsers and launchers at below-normal
   priority while playing, restored afterwards; Discord and recording untouched).
+- **Anonymous test results, opt-in only:** after your first test OptimaX asks once, showing exactly what would be
+  sent (version, Windows build, CPU/GPU models, RAM size, before/after numbers, game exe — no name, paths, serial
+  numbers or IDs). Off in Settings. Sent via the author's relay; no bot token in the program.
 - Fixed: the share card showed a gain within measurement noise (+5 % GPU test vs +0.6 % in game) and the integrated
   GPU instead of the discrete one; the widgets rollback failed with PermissionError (now done if the value is already
   restored, and a readable message otherwise); PrtSc and Win weren't counted in the keyboard test (now via Raw

@@ -23,7 +23,7 @@ OptimaX's Windows files (the installer and `OptimaX.exe` itself) are signed with
 
 ## Privacy
 
-OptimaX collects and sends no personal data and no telemetry. It goes online only for its own features:
+OptimaX collects and sends no personal data. It goes online only for its own features:
 
 | What | Where | When |
 | --- | --- | --- |
@@ -32,6 +32,7 @@ OptimaX collects and sends no personal data and no telemetry. It goes online onl
 | Network tests | DNS servers (Cloudflare, Google, Quad9, AdGuard, OpenDNS), `speed.cloudflare.com`, data-centre regions | Only when you run a test |
 | Dump analysis | Microsoft symbol server `msdl.microsoft.com` | Only while analysing a dump, if Debugging Tools for Windows is installed |
 | Phone monitor | A server on your home network only | Only when you turn it on |
+| Anonymous test results | The author's relay (Cloudflare Worker) → the author's Telegram | Only if you agree (asked once after your first test, showing exactly what is sent; off in Settings): version, Windows build, CPU/GPU models, RAM size, before/after numbers, game exe. No name, paths, serial numbers or install ID |
 | Bug report | A new GitHub issue page in your browser | Only when you press Send yourself: you see the whole text, with the user name and profile paths removed |
 
 OptimaX shows every system change before applying it, records it in a journal and can roll it back; the program can be removed from Windows' Apps & features.

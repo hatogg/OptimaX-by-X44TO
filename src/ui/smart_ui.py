@@ -596,6 +596,8 @@ class SmartDialog(QDialog):
         sm = self.s.summary()
         F.CFG["smart_last"] = sm
         F.CFG["smart"] = None
+        import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
+        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", sm))
         F.CFG["tweak_evidence"] = AB.update_evidence(F.CFG["tweak_evidence"], sm)
         self._drop_resume_task()
         self.finished_ok = True

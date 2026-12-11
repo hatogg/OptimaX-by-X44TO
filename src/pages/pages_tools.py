@@ -1558,6 +1558,19 @@ class SettingsPage(QWidget):
         self.btn_upd = button(tr("guard.check"), None, lambda: main.check_updates(auto=False, btn=self.btn_upd))
         ur.addWidget(self.btn_upd)
         uv.addLayout(ur)
+        # 7.6: анонімні результати тестів — лише за згодою; без ретранслятора в цій збірці рядка немає
+        import telemetry as TM
+        if TM.enabled():
+            sr = hbox(margins=(14, 4, 14, 4), spacing=12)
+            self.sw_stats = Switch()
+            self.sw_stats.set_quiet(TM.consent() is True)
+            self.sw_stats.clicked.connect(TM.set_consent)
+            sr.addWidget(self.sw_stats)
+            stv = vbox(spacing=1)
+            stv.addWidget(label(tr("stats.set"), "rowTitle"))
+            stv.addWidget(label(tr("stats.set_d"), "desc", wrap=True))
+            sr.addLayout(stv, 1)
+            uv.addLayout(sr)
         # 7.2: канал оновлень — «стабільний» (типово) або «бета» для тестувальників
         cr = hbox(margins=(14, 4, 14, 2), spacing=12)
         cr.addWidget(label(tr("ch.title"), "rowTitle"))
