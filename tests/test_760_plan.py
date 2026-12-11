@@ -48,3 +48,22 @@ def test_locked_plan_follows_the_active_one():
     assert r["lock_re"][0] is True and r["lock_re"][1] == r["lock_re"][2] and r["lock_re"][3]
     assert r["lock_undo2"] == [False, HIGH, HIGH]
     assert r["lock_end"] == [False, False, HIGH, None]
+
+
+def test_ultimate_undo_when_policy_lock_is_cached():
+    # 7.6.0 (звіт): після перезавантаження служба живлення тримала закріплення Ultimate, і відкат падав з
+    # «powercfg -setactive: Group policy override settings exist…» — тепер оновлюємо політики й пробуємо ще раз
+    r = report()["gp_refresh"]
+    assert r == [False, HIGH, HIGH, HIGH, 0], r
+
+
+def test_ultimate_undo_after_restart_when_policy_is_read_only_on_boot():
+    r = report()
+    assert r["gp_reboot"] == [True, HIGH, True, True], r["gp_reboot"]
+    assert r["gp_reboot_after"] == [False, HIGH, 0], r["gp_reboot_after"]
+
+
+def test_foreign_policy_is_named_and_left_alone():
+    r = report()
+    assert r["gp_foreign"] == [True, None, True, True], r["gp_foreign"]
+    assert r["gp_foreign_end"] == [False, HIGH], r["gp_foreign_end"]

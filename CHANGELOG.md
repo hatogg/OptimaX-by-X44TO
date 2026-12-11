@@ -94,6 +94,11 @@
 - **«Закріпити схему живлення» разом з Ultimate:** після відкату й повторного застосування Ultimate (кожен крок
   розумної оптимізації) політика вказувала на вже видалену схему. Тепер закріплення йде за схемою, яку вмикає
   OptimaX; перевірено й на справжній Windows у CI.
+- **Відкат Ultimate після перезавантаження з закріпленою схемою** падав з «powercfg -setactive: Group policy
+  override settings exist…»: служба живлення тримає закріплення, прочитане під час запуску Windows, хоч OptimaX
+  уже переписала його. Тепер OptimaX оновлює політики комп'ютера й пробує ще раз; якщо Windows перечитує
+  закріплення лише під час запуску — так і пише (повторіть відкат після перезавантаження, закріплення вже на
+  потрібній схемі), а чужу групову політику називає й не чіпає.
 
 ### Змінено
 
@@ -154,6 +159,9 @@
 - Fixed: Ultimate Performance rollback (Smart Optimization reported it as "could not be rolled back or
   re-applied") — if the previous plan is gone, Balanced is used; a deleted Ultimate plan counts as rolled back; the
   power plan lock follows the plan OptimaX switches to instead of pointing at a deleted one.
+- Fixed: Ultimate Performance rollback after a restart with a locked plan failed with "Group policy override
+  settings exist…". OptimaX now refreshes computer policy and retries; if Windows only reads the lock at startup
+  it says so (undo again after restarting), and a foreign Group Policy is named and left alone.
 - While Eco is on, game mode and game profiles no longer switch the power plan; Eco rolled back from Backups also
   restores the GPU limit and refresh rate; uninstalling removes the Eco tasks and shortcuts.
 

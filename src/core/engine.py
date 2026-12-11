@@ -2034,7 +2034,11 @@ def _undo_powercfg(verb: str, guid: str, log) -> None:
             log(tr("e.plan_gone"))
             return
         if active_scheme() == guid:  # видалити активну схему Windows не дасть — спершу «Збалансована»
-            _undo_powercfg("setactive", BALANCED, log)
+            # 7.6: …або схема, на яку вже вказує закріплення (попередній крок відкату переніс його туди), — інакше
+            # закріплення пішло б на «Збалансовану», і після перезавантаження Windows увімкнула б не ту схему
+            pol = reg_get(LOCK_KEY, "ActivePowerScheme")
+            locked = str(pol[1]).strip("{} ").lower() if pol else ""
+            _undo_powercfg("setactive", locked if locked in schemes and locked != guid else BALANCED, log)
         rc, out = run(["powercfg", "-delete", guid], 15, log, stoppable=False)
         if rc != 0 and guid in {g for g, _n in list_schemes()}:
             raise RuntimeError(f"powercfg -delete: {first_line(out, 70) or rc}")
@@ -2044,9 +2048,45 @@ def _undo_powercfg(verb: str, guid: str, log) -> None:
         target = BALANCED if BALANCED in schemes else sorted(schemes)[0]
         log(tr("e.plan_back_fallback", guid=target))
     follow_lock(target, log)
-    rc, out = run(["powercfg", "-setactive", target], 15, log, stoppable=False)
+    rc, out = set_scheme(target, log)
     if rc != 0 or active_scheme() != target:
-        raise RuntimeError(f"powercfg -setactive: {first_line(out, 70) or rc}")
+        raise RuntimeError(gp_block_msg(target) or f"powercfg -setactive: {first_line(out, 70) or rc}")
+
+
+def set_scheme(guid: str, log=None):
+    """7.6: powercfg -setactive, що враховує закріплення схеми політикою. Служба живлення читає політику
+    ActivePowerScheme під час оновлення групових політик (і під час запуску Windows), а не щоразу з реєстру: після
+    перезавантаження вона тримає закріплену тоді схему, навіть коли follow_lock уже переписав значення, і
+    powercfg відповідає «Group policy override settings exist» (звіт: відкат Максимального плану в 7.6.0).
+    Тоді — оновити політики комп'ютера й спробувати ще раз. -> (rc, вивід)"""
+    rc, out = run(["powercfg", "-setactive", guid], 15, log, stoppable=False)
+    if rc == 0 or rc == TIMEOUT_RC or not IS_WIN or DRY_RUN or active_scheme() == guid:
+        return rc, out
+    if reg_get(LOCK_KEY, "ActivePowerScheme") is None and "policy" not in out.lower():
+        return rc, out  # не політика — оновлення політик тут не допоможе
+    if log:
+        log(tr("e.plan_gp_refresh"))
+    run(["gpupdate", "/target:computer", "/force", "/wait:60"], 90, log, stoppable=False)
+    for _ in range(3):
+        if active_scheme() == guid:  # закріплену схему служба ввімкнула сама
+            return 0, ""
+        rc, out = run(["powercfg", "-setactive", guid], 15, log, stoppable=False)
+        if rc == 0:
+            return rc, out
+        time.sleep(1)
+    return rc, out
+
+
+def gp_block_msg(guid: str) -> str:
+    """7.6: зрозуміла причина, коли схему не дає ввімкнути закріплення політикою, — замість обрізаного рядка
+    powercfg. Закріплення OptimaX уже вказує на потрібну схему — Windows увімкне її після перезавантаження, а запис
+    лишається в журналі й наступний відкат його допрацює. Чужу політику (gpedit, інша програма) OptimaX не чіпає."""
+    pol = reg_get(LOCK_KEY, "ActivePowerScheme")
+    if pol is None:
+        return tr("e.plan_gp_foreign", guid=guid)
+    if str(pol[1]).strip("{} ").lower() == guid:
+        return tr("e.plan_gp_reboot", guid=guid)
+    return tr("e.plan_gp_other", guid=str(pol[1])[:40])
 
 
 @cmd_doc("powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61; powercfg -setactive <guid>")
@@ -2071,7 +2111,7 @@ def f_ultimate(ctx: Ctx) -> None:
         # 7.6: схему закріплено (lock_power) — закріплення на час Ultimate теж на ній; запис відкату — після запису
         # «увімкнути стару схему», тож під час відкату політика повертається першою
         exec_op(R(LOCK_KEY, "ActivePowerScheme", new, "sz"), ctx)
-    rc, out = run(f"powercfg -setactive {new}", 15, log, stoppable=False)
+    rc, out = set_scheme(new, log)
     if rc != 0:
         log(tr("e.plan_fail", msg=first_line(out)))
         ctx.fail("powercfg -setactive")

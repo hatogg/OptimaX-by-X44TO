@@ -150,6 +150,7 @@ TASKS = {}
 BALANCED = "381b4222-f694-41f0-9685-ff5bb260df2e"
 SCHEMES = {BALANCED: "Balanced", "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c": "High performance"}
 PW = {"active": BALANCED, "vals": {}}
+GP_LOCK = r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings".lower()
 BCD = {"identifier": "{current}", "nx": "OptIn"}
 TCP = {"autotuninglevel": "normal", "rss": "enabled", "ecncapability": "default", "congestionprovider": "default"}
 FS = {"disablelastaccess": "2", "disable8dot3": "2"}
@@ -309,6 +310,8 @@ def run_argv(a):
         if v in ("-setactive", "/setactive", "/s"):
             if a[2].lower() not in SCHEMES:
                 return 1, "Invalid"
+            if PW.get("gp") and a[2].lower() != PW["gp"]:  # 7.6: служба тримає закріплення з останнього gpupdate
+                return 1, "Group policy override settings exist for this power scheme or power setting."
             PW["active"] = a[2].lower()
             return 0, ""
         if v in ("-duplicatescheme", "/duplicatescheme"):
@@ -319,6 +322,13 @@ def run_argv(a):
             SCHEMES.pop(a[2].lower(), None)
             return 0, ""
         return 0, ""
+    if exe == "gpupdate":  # 7.6: служба живлення перечитує закріплення схеми (якщо модель це дозволяє)
+        if PW.get("gp_refresh", True):
+            pol = (REG.get(GP_LOCK) or {"values": {}})["values"].get("activepowerscheme")
+            PW["gp"] = str(pol[2]).strip("{} ").lower() if pol else None
+            if PW["gp"] in SCHEMES:
+                PW["active"] = PW["gp"]
+        return 0, "Computer Policy update has completed successfully."
     if exe == "bcdedit":
         if low[1] == "/set":
             BCD[low[2]] = a[3]

@@ -63,6 +63,43 @@ r = E.undo_ids(["ultimate_power"], log)
 R["user_deleted"] = {"journal": E.JOURNAL.has("ultimate_power"), "active": PW["active"],
                      "fail": r.get("fail") or r.get("partial")}
 
+# 4. після перезавантаження служба живлення тримає закріплення з реєстру (gpupdate / запуск Windows), а
+# follow_lock переписав лише значення — powercfg -setactive: «Group policy override settings exist» (звіт 7.6.0)
+PW["active"] = HIGH
+apply("ultimate_power", "lock_power")
+PW["gp"] = PW["active"]  # «перезавантаження»
+r = E.undo_ids(["ultimate_power"], log)
+R["gp_refresh"] = [E.JOURNAL.has("ultimate_power"), PW["active"], policy(), PW["gp"], r.get("fail") or r.get("partial")]
+E.undo_ids(["lock_power"], log)
+PW["gp"] = None
+
+# 5. те саме, але Windows перечитує закріплення лише під час запуску: чесне «після перезавантаження»
+PW["active"] = HIGH
+apply("ultimate_power", "lock_power")
+PW["gp"] = PW["active"]
+PW["gp_refresh"] = False
+n = len(LOG)
+r = E.undo_ids(["ultimate_power"], log)
+R["gp_reboot"] = [E.JOURNAL.has("ultimate_power"), policy(), bool(r.get("fail") or r.get("partial")),
+                  any("перезавантаження" in x or "restart" in x for x in LOG[n:])]
+PW["gp"] = PW["active"] = policy()  # справжнє перезавантаження
+r = E.undo_ids(["ultimate_power"], log)
+R["gp_reboot_after"] = [E.JOURNAL.has("ultimate_power"), PW["active"], r.get("fail") or r.get("partial")]
+E.undo_ids(["lock_power"], log)
+PW["gp"], PW["gp_refresh"] = None, True
+
+# 6. схему тримає чужа політика (не значення lock_power) — OptimaX її не чіпає й каже про це
+PW["active"] = HIGH
+apply("ultimate_power")
+PW["gp"], PW["gp_refresh"] = PW["active"], False
+n = len(LOG)
+r = E.undo_ids(["ultimate_power"], log)
+R["gp_foreign"] = [E.JOURNAL.has("ultimate_power"), policy(), bool(r.get("fail") or r.get("partial")),
+                   any("не OptimaX" in x or "not OptimaX" in x for x in LOG[n:])]
+PW["gp"], PW["gp_refresh"] = None, True
+E.undo_ids(["ultimate_power"], log)
+R["gp_foreign_end"] = [E.JOURNAL.has("ultimate_power"), PW["active"]]
+
 R["log_tail"] = LOG[-30:]
 out_dir = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "."
 with open(os.path.join(out_dir, "roundtrip.json"), "w", encoding="utf-8") as f:

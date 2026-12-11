@@ -155,6 +155,20 @@ STRINGS = {
                              "  · the previous power plan no longer exists — switching to {guid}"),
     "e.lock_follow": ("  · закріплення схеми живлення перенесено на {guid}",
                       "  · power plan lock moved to {guid}"),
+    "e.plan_gp_refresh": ("  · схему живлення тримає групова політика — оновлюю політики комп'ютера",
+                          "  · the power plan is held by Group Policy — refreshing computer policy"),
+    "e.plan_gp_reboot": ("схему закріплено політикою, Windows прочитає нове закріплення ({guid}) після "
+                         "перезавантаження — після нього повторіть відкат",
+                         "the plan is locked by policy; Windows reads the new lock ({guid}) after a restart — "
+                         "undo again after restarting"),
+    "e.plan_gp_other": ("схему закріплено політикою на {guid} (HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\"
+                        "PowerSettings, ActivePowerScheme) — зніміть закріплення й повторіть відкат",
+                        "the plan is locked by policy to {guid} (HKLM\\SOFTWARE\\Policies\\Microsoft\\Power\\"
+                        "PowerSettings, ActivePowerScheme) — remove the lock and undo again"),
+    "e.plan_gp_foreign": ("схему живлення {guid} не дає ввімкнути групова політика Windows, а не OptimaX "
+                          "(gpedit: «Керування живленням» чи інша програма) — OptimaX її не змінює",
+                          "Windows Group Policy, not OptimaX, blocks switching to power plan {guid} "
+                          "(gpedit: Power Management, or another program) — OptimaX doesn't change it"),
     # що нового
     "wn.760.eco": ("Еко-режим для роботи від зарядної станції чи ДБЖ: процесор без турбо, ліміт відеокарти, тихий "
                    "фон. «Продуктивність» одним натиском повертає все, що ви налаштували в OptimaX. Ідея — від "
