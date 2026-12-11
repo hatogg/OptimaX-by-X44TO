@@ -497,7 +497,7 @@ def check_ui(factory, out_dir, store):
         if w.hw is None:
             raise AssertionError(f"hardware detection did not finish in {UI_TIMEOUT}s")
         pages = []
-        for key in list(w.nav_keys):
+        for key in list(w.pages._specs):  # 7.6: і сторінки інструментів, яких у меню немає
             mark(f"ui: page {key}")
             w.go(key)
             for _ in range(15):

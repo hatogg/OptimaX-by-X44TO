@@ -394,4 +394,39 @@ STRINGS = {
                        "alone."),
     "g.bg_low": ("  · фонових програм із нижчим пріоритетом: {n}", "  · фоновых программ с пониженным приоритетом: {n}",
                  "  · background apps with lower priority: {n}"),
+
+    # ── «Що нового» 7.6 ──
+    "wn.760.tools": ("«Інструменти» — усе плитками: Hardware Center, миша, очищення, мережа й нові інструменти на "
+                     "одній сторінці. Плитка відкриває інструмент, «←» повертає назад.",
+                     "«Инструменты» — всё плитками: Hardware Center, мышь, очистка, сеть и новые инструменты на одной "
+                     "странице. Плитка открывает инструмент, «←» возвращает назад.",
+                     "Tools as tiles: Hardware Center, mouse, cleanup, network and the new tools on one page. A tile "
+                     "opens its tool, ← takes you back."),
+    "wn.760.ready": ("«Готовність до ігор»: DirectX, Visual C++, .NET і підкачка з кнопкою «Встановити», плюс XMP, "
+                     "Resizable BAR і частота монітора. «Оптимізація Steam» і «Керування пристроями» — поруч.",
+                     "«Готовность к играм»: DirectX, Visual C++, .NET и подкачка с кнопкой «Установить», плюс XMP, "
+                     "Resizable BAR и частота монитора. «Оптимизация Steam» и «Управление устройствами» — рядом.",
+                     "Game readiness: DirectX, Visual C++, .NET and the pagefile with an Install button, plus XMP, "
+                     "Resizable BAR and refresh rate. Steam optimization and Device control are next to it."),
+    "wn.760.fps": ("«Що обмежує FPS»: поміряйте під час гри — OptimaX скаже, що впирається (відеокарта, процесор чи "
+                   "ліміт кадрів) і що з цим робити.",
+                   "«Что ограничивает FPS»: замерьте во время игры — OptimaX скажет, во что упирается (видеокарта, "
+                   "процессор или лимит кадров) и что с этим делать.",
+                   "What limits FPS: measure while you play — OptimaX tells you whether the GPU, the CPU or a frame cap "
+                   "is the limit and what to do about it."),
+    "wn.760.game": ("Режим гри плитками й «Тихіший фон» (браузери й лаунчери з нижчим пріоритетом під час гри). У "
+                    "профілі гри — «Потоки гри» (P-ядра, V-Cache, без потоку 0) і затримка після запуску.",
+                    "Режим игры плитками и «Тише фон» (браузеры и лаунчеры с пониженным приоритетом во время игры). В "
+                    "профиле игры — «Потоки игры» (P-ядра, V-Cache, без потока 0) и задержка после запуска.",
+                    "Game mode as tiles and Quieter background (browsers and launchers at lower priority while you "
+                    "play). Game profiles get Game threads (P-cores, V-Cache, without thread 0) and a launch delay."),
+    "wn.760.honest": ("Чесніша картка «Мій ПК»: різниця в межах похибки — «≈ 0%», а не приріст; підпис — дискретна "
+                      "відеокарта. Виправлено відкат віджетів (Access denied), PrtSc і Win у тесті клавіатури, частоту "
+                      "мишей Rapoo.",
+                      "Честнее карточка «Мой ПК»: разница в пределах погрешности — «≈ 0%», а не прирост; подпись — "
+                      "дискретная видеокарта. Исправлены откат виджетов (Access denied), PrtSc и Win в тесте "
+                      "клавиатуры, частота мышей Rapoo.",
+                      "A more honest My PC card: a difference within noise shows as ≈ 0 %, not a gain, and the discrete "
+                      "GPU is named. Fixed the widgets rollback (Access denied), PrtSc and Win in the keyboard test and "
+                      "polling rate for Rapoo mice."),
 }

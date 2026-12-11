@@ -2,10 +2,30 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
-## [7.6.0] — 2026-12-08
+## [7.6.0] — 2026-12-11
 
 ### Додано
 
+- **«Інструменти» — усе плитками.** Hardware Center із вкладками, «Миша», «Ноутбук», «Очищення», «Автозавантаження»,
+  «Програми», «Мережа» й «Блок реклами» — тепер одна сторінка з плитками в трьох групах (Ігри, Залізо, Windows і
+  мережа). Плитка відкриває інструмент на всю сторінку, у шапці — «←» назад до плиток.
+- **«Готовність до ігор»:** Visual C++ 2015–2022 (x64 і x86), DirectX 9–11 (d3dx9_43 / xinput1_3 / d3dx11_43, яких
+  немає в самій Windows), .NET Framework 4.8, файл підкачки — з кнопкою «Встановити» (офіційні пакети winget), плюс
+  усе з «Перевірки збірки», що впливає на FPS: XMP, Resizable BAR, частота монітора, VBS, HAGS, драйвер.
+- **«Що обмежує FPS»:** під час гри міряє відеокарту й найзавантаженіше ядро (не загальне завантаження — на 14
+  потоках воно може бути 25 % при ігровому ядрі на 100 %) і каже: відеокарта, процесор, ліміт кадрів чи баланс — з
+  порадами саме для цього випадку й розкладом ядер (P/E, двокристальний X3D). Нічого не змінює.
+- **«Оптимізація Steam»:** автозапуск Steam разом із Windows — через журнал; оверлей, завантаження під час гри,
+  кешування шейдерів, прискорення інтерфейсу й легкий режим бібліотеки — кнопкою до потрібної сторінки налаштувань
+  Steam (свої файли Steam перезаписує сам, тож OptimaX їх не правлять).
+- **«Керування пристроями»:** MSI Mode і прив'язка переривань переїхали сюди з «Перевірки збірки», плюс пріоритет
+  переривань пристрою (DevicePriority) — через журнал.
+- **Профіль гри — «Потоки гри»:** без потоку 0, лише P-ядра (Intel 12–14 покоління) чи лише кристал із V-Cache
+  (двокристальні X3D) — показуються лише режими, що мають сенс на цьому процесорі. І **затримка після запуску**:
+  пріоритет і потоки ставляться, коли гра вже завантажилась.
+- **Режим гри — плитками, і «Тихіший фон»:** браузери й лаунчери (зокрема steamwebhelper) на час гри отримують
+  пріоритет «нижче звичайного» і повертаються після неї; Discord і запис не чіпаємо. У профілях «Мінімальна
+  затримка» й «Рівний фреймтайм» — увімкнено.
 - **Еко-режим для роботи від зарядної станції чи ДБЖ** (нова сторінка «Еко»). Ідея користувача: коли вимикають
   світло, ПК з усіма оптимізаціями працює на повну й швидко розряджає станцію. Еко — один запис журналу:
   - окрема схема живлення «OptimaX Eco» (копія «Економії енергії»): без турбо-бусту, максимальний стан процесора
@@ -30,6 +50,20 @@
 
 ### Виправлено
 
+- **Картка «Мій ПК після OptimaX» показувала приріст у межах похибки:** «+5%» GPU-тесту при +0,6% у Cyberpunk 2077.
+  Тепер різниця, меншу за похибку замірів (не менше 2%), картка показує як «≈ 0% · в межах похибки», а не приріст.
+  Звіт: i5-14600K + RX 7800 XT.
+- **Картка й дашборд підписували вбудовану графіку** (UHD Graphics 770) замість дискретної відеокарти, коли
+  вбудована ввімкнена. Тепер — головна дискретна карта.
+- **Відкат «Вимкнути віджети й новини»: «PermissionError: [WinError 5] Access is denied».** Якщо значення в реєстрі
+  вже початкове (наприклад, після «Відновлення системи»), відкат вважається виконаним без запису. Якщо Windows не
+  дає змінити розділ навіть адміністратору — зрозуміле повідомлення замість PermissionError; крок лишається в журналі.
+- **Тест клавіатури: PrtSc і Win не зараховувались.** У Windows 11 PrtSc забирають «Ножиці», Win — меню «Пуск»;
+  тепер обидві читаються напряму (Raw Input, лише поки відкрито тест і лише для його вікна). Fn Windows фізично не
+  бачить — підказка тепер каже це прямо.
+- **Миша без власного протоколу (Rapoo тощо) показувала частоту «—»,** а заміряна частота з'являлася лише з однією
+  мишею. Тепер частота рахується, поки рухаєте мишею над полем «Перевірка», і належить саме тій миші (за VID/PID),
+  тож працює й з кількома мишами.
 - **Відкат «Максимального плану живлення»** (розумна оптимізація писала «Не перевірено (не вдалося відкотити чи
   повернути): Максимальний план живлення»). Відкат схем живлення тепер перевіряє систему, а не просто виконує
   записану команду: попередньої схеми вже немає — вмикається «Збалансована» замість відкату, що ніколи не вдасться й
@@ -50,6 +84,23 @@
 <details>
 <summary>English</summary>
 
+- **Tools as tiles:** Hardware Center, Mouse, Laptop, Cleanup, Startup, Apps, Network and Ad blocker are now one
+  page of tiles (Games, Hardware, Windows & network); each tile opens its tool full-page with a ← back button.
+- **Game readiness:** Visual C++ 2015–2022 x64/x86, DirectX 9–11 extra libraries, .NET Framework 4.8 and the
+  pagefile, with one-click winget installs, plus the build checks that matter for FPS (XMP, ReBAR, refresh rate,
+  VBS, HAGS, driver).
+- **What limits FPS:** measures the GPU and the busiest CPU core while you play and says GPU-, CPU- or cap-bound,
+  with advice for that case and the core layout (P/E, dual-CCD X3D). Read-only.
+- **Steam optimization:** Steam autostart via the journal; overlay, downloads while playing, shader pre-caching, UI
+  acceleration and library light mode via a button to the right Steam settings page.
+- **Device control:** MSI mode and interrupt binding moved here from Build check, plus interrupt priority.
+- **Game profiles:** Game threads (without thread 0, P-cores only, V-Cache only — only what fits the CPU) and a
+  delay after launch. **Game mode** as tiles, with **Quieter background** (browsers and launchers at below-normal
+  priority while playing, restored afterwards; Discord and recording untouched).
+- Fixed: the share card showed a gain within measurement noise (+5 % GPU test vs +0.6 % in game) and the integrated
+  GPU instead of the discrete one; the widgets rollback failed with PermissionError (now done if the value is already
+  restored, and a readable message otherwise); PrtSc and Win weren't counted in the keyboard test (now via Raw
+  Input); mice without a vendor protocol (Rapoo) now get their polling rate measured per device.
 - **Eco mode for running on a power station or UPS** (new Eco page), suggested by a user. One journal entry: a
   separate "OptimaX Eco" power plan (turbo off, max processor state 70%, adjustable) — your own plan and all OptimaX
   changes stay untouched and Performance switches back to exactly that plan; a graphics card power limit (70% of

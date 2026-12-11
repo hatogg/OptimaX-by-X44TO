@@ -109,7 +109,7 @@ RIDI_DEVICENAME = 0x20000007
 
 
 def parse_vidpid(path: str) -> tuple:
-    """«\\?\HID#VID_24AE&PID_4057&MI_00#…» -> (0x24AE, 0x4057); без VID/PID -> (None, None)."""
+    """«HID#VID_24AE&PID_4057&MI_00#…» -> (0x24AE, 0x4057); без VID/PID -> (None, None)."""
     import re
     m = re.search(r"VID_([0-9A-F]{4}).*?PID_([0-9A-F]{4})", path or "", re.I)
     return (int(m.group(1), 16), int(m.group(2), 16)) if m else (None, None)
@@ -207,7 +207,7 @@ class RawMouse:
         return max(self.devices, key=lambda h: len(self.devices[h])) if self.devices else None
 
     def vidpid(self, hdev) -> tuple:
-        """7.6: (VID, PID) пристрою Raw Input із його шляху (\\?\HID#VID_24AE&PID_4057…) або (None, None).
+        """7.6: (VID, PID) пристрою Raw Input із його шляху (…HID#VID_24AE&PID_4057…) або (None, None).
         Потрібно, щоб виміряна частота належала саме тій миші, якою рухали, коли мишей кілька."""
         if not hdev or self._u is None:
             return None, None

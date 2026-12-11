@@ -184,7 +184,8 @@ def test_eco_strings_three_languages():
     for k, v in STRINGS.items():
         assert isinstance(v, tuple) and len(v) == 3 and all(v), k
     import whatsnew as WN
-    assert all(k in STRINGS for k in WN.NOTES["7.6.0"])
+    from lang_v76 import STRINGS as V76  # 7.6: «Що нового» — і рядки інструментів
+    assert all(k in STRINGS or k in V76 for k in WN.NOTES["7.6.0"])
 
 
 def test_eco_page_builds():

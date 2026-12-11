@@ -1834,6 +1834,9 @@ DEMO_PROCS = ["System", "explorer.exe", "OneDrive.exe", "steam.exe", "Discord.ex
               "MicrosoftEdgeUpdate.exe", "Widgets.exe", "svchost.exe"]
 
 
+MAX_PROCS = 65536
+
+
 def processes() -> list:
     """-> [(pid, ім'я exe)]"""
     if not IS_WIN:
@@ -1850,7 +1853,7 @@ def processes() -> list:
     e.dwSize = ctypes.sizeof(e)
     res = []
     ok = k32.Process32FirstW(snap, ctypes.byref(e))
-    while ok:
+    while ok and len(res) < MAX_PROCS:  # 7.6: запобіжник — зламаний знімок не має крутити цикл без кінця
         res.append((e.th32ProcessID, e.szExeFile))
         ok = k32.Process32NextW(snap, ctypes.byref(e))
     k32.CloseHandle(snap)

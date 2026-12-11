@@ -136,9 +136,11 @@ def demo() -> dict:
 
 def test_untrusted_profile_data_is_whitelisted():
     r = demo()
-    default = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False}
+    default = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False, "threads": "keep",
+               "delay": 0}
     assert r["clean"][:5] == [default] * 5
-    assert r["clean"][5] == {"enabled": False, "power": "ultimate", "gpu": "saving", "prio": "above", "boost": True}
+    assert r["clean"][5] == {"enabled": False, "power": "ultimate", "gpu": "saving", "prio": "above", "boost": True,
+                             "threads": "keep", "delay": 0}
     assert 0x100 not in r["prio_values"], "never realtime"
     assert r["profiles_junk"] == {}
 
@@ -175,7 +177,8 @@ def test_profile_dialog():
     if not has_qt():
         skip("PyQt6 is not installed")
     r = _run(UI_CODE)
-    assert r["profile"] == {"enabled": True, "power": "ultimate", "gpu": "keep", "prio": "keep", "boost": True}
+    assert r["profile"] == {"enabled": True, "power": "ultimate", "gpu": "keep", "prio": "keep", "boost": True,
+                            "threads": "keep", "delay": 0}
     assert any("200" in t for t in r["fps"])
     assert r["changed"]["prio"] == "high" and r["changed"]["enabled"] is False
 
