@@ -1142,9 +1142,8 @@ def _laptop_checks(hw: dict, add) -> None:
     try:
         import gameprof as GP
         games = GP.igpu_games(hw)
-    except Exception as e:  # noqa: BLE001 — бібліотека ігор не має ламати решту перевірки збірки
-        hw.setdefault("_errors", []).append(f"igpu_games: {type(e).__name__}: {e}")
-        return
+    except (OSError, ValueError, KeyError, TypeError):
+        return  # бібліотека ігор (settings.json) не має ламати решту перевірки збірки — рядок просто не показуємо
     if games:
         names = ", ".join(g["name"][:40] for g in games[:4]) + (f" +{len(games) - 4}" if len(games) > 4 else "")
         import gpuselect as GS

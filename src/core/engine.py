@@ -2163,7 +2163,8 @@ def overlay_undo_ps(guid: str) -> str:
     return ("$c='[DllImport(\"powrprof.dll\")]public static extern uint PowerSetActiveOverlayScheme(Guid g);'\n"
             "Add-Type -Namespace OX -Name Ov -MemberDefinition $c\n"
             "Add-Type -AssemblyName System.Windows.Forms\n"
-            "if([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Online'){exit 2}\n"
+            "if([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Online'){\n"
+            "Write-Output 'On battery: plug in the charger and undo again'; exit 2}\n"
             f"if([OX.Ov]::PowerSetActiveOverlayScheme([guid]{_psq(guid)}) -ne 0){{exit 1}}")
 
 
@@ -2190,7 +2191,9 @@ def f_power_mode(ctx: Ctx) -> None:
         ctx.fail("power mode")
         return
     if active_scheme() != BALANCED:
-        log(tr("e.pmode_scheme"))  # на «Високій» / Ultimate повзунок не діє — нічого змінювати
+        # на «Високій» / Ultimate повзунок не діє: нічого не змінено — і не «готово» (аудит 7.7)
+        log(tr("e.pmode_scheme"))
+        ctx.fail("power mode")
         return
     old = overlay_scheme()
     if old is None:
