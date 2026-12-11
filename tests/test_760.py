@@ -54,6 +54,17 @@ def test_undo_reg_already_restored_is_done(monkeypatch):
                     "old": [4, 1]}, lambda *_: None)
 
 
+def test_undo_reg_restores_exact_case(monkeypatch):
+    """CI (set_photo_viewer): «SOFTWARE\\…» замість «Software\\…» — не «вже як було», відкат має записати точне."""
+    monkeypatch.setattr(E, "DRY_RUN", False)
+    monkeypatch.setattr(E, "reg_get", lambda p, n: (1, r"SOFTWARE\X"))
+    wrote = []
+    monkeypatch.setattr(E, "reg_set", lambda p, n, v, t: wrote.append(v))
+    E._undo_record({"t": "reg", "p": r"HKLM\SOFTWARE\RegisteredApplications", "n": "Windows Photo Viewer",
+                    "old": [1, r"Software\X"]}, lambda *_: None)
+    assert wrote == [r"Software\X"]
+
+
 def test_undo_reg_denied_is_readable(monkeypatch):
     monkeypatch.setattr(E, "DRY_RUN", False)
     monkeypatch.setattr(E, "reg_get", lambda p, n: (4, 0))

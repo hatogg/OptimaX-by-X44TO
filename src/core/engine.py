@@ -1502,8 +1502,11 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
                 raise RuntimeError(tr("e.reg_denied", where=f"{rec['p']}\\{rec['n']}"))
         else:
             old = _dec(rec["old"][1])
-            if reg_matches(reg_get(rec["p"], rec["n"]), old):
-                return  # 7.6: уже як було (відновлення системи, ручна зміна) — писати нічого, крок виконано
+            cur = reg_get(rec["p"], rec["n"])
+            # 7.6: уже точно як було (відновлення системи, ручна зміна) — писати нічого, крок виконано. Порівняння
+            # точне — і тип, і регістр літер (reg_matches їх не розрізняє: «SOFTWARE\…» замість «Software\…» — не те)
+            if cur is not None and cur[0] == rec["old"][0] and cur[1] == old:
+                return
             try:
                 reg_set(rec["p"], rec["n"], old, rec["old"][0])
             except PermissionError:
