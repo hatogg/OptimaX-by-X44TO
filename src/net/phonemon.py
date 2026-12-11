@@ -16,7 +16,6 @@ import ipaddress
 import json
 import secrets
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -92,7 +91,7 @@ class Stats:
         self.stop = threading.Event()
         self.cpu_prev = None
         self.nv = None
-        self.pm = None  # PresentMon у режимі потоку: (процес, exe, [часи кадрів])
+        self.pm = None  # 7.7: overlay.Stream гри (PresentMon у режимі потоку)
         self.fps = None
         self.thread = threading.Thread(target=self._run, name="phone-stats", daemon=True)
 
@@ -151,69 +150,53 @@ class Stats:
             return {}
         return {k: d.get(k) for k in ("temp", "util", "clock", "power", "vram_used", "vram_total", "fan")}
 
-    def _game(self) -> str:
+    def _game(self) -> tuple:
+        """(exe, pid) гри на передньому плані або ("", 0)."""
         if not E.IS_WIN:
-            return "cs2.exe" if E.DEMO else ""
+            return ("cs2.exe", 1) if E.DEMO else ("", 0)
         import library as LB
-        import monitor as M
-        fg = (M.foreground_process() or "").lower()
-        return fg if fg in LB.known_exes() else ""
+        import overlay as OV
+        fg = OV.foreground()
+        exe = (fg.get("exe") or "").lower()
+        if exe and (exe in LB.known_exes() or exe in OV.known_games()):
+            return exe, int(fg.get("pid") or 0)
+        return "", 0
 
-    # FPS: PresentMon пише кадри гри в stdout; рахуємо кадри за останню секунду
-    def _start_pm(self, exe: str):
-        import fpstest as FT
-        pm = FT.find_presentmon()
-        if not pm or not E.IS_WIN or self.stop.is_set():  # 7.5.1: монітор уже вимикають — новий PresentMon не потрібен
-            return
-        try:
-            p = subprocess.Popen([pm, "--process_name", exe, "--output_stdout", "--no_console_stats",
-                                  "--stop_existing_session", "--session_name", "OptimaXPhone"],
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1,
-                                 creationflags=E.CREATE_NO_WINDOW)
-        except OSError:
-            return
-        E.bind_child(p)  # 7.5.1: OptimaX закрився чи впав — PresentMon не лишається працювати без кінця
-        frames: list = []
-        self.pm = (p, exe, frames)
-        threading.Thread(target=self._read_pm, args=(p, frames), daemon=True).start()
-
-    def _read_pm(self, p, frames):
-        col = None
-        for line in p.stdout:
-            cells = line.strip().split(",")
-            if col is None:
-                col = next((cells.index(c) for c in ("MsBetweenPresents", "FrameTime") if c in cells), None)
-                continue
-            try:
-                frames.append((time.time(), float(cells[col])))
-            except (ValueError, IndexError):
-                continue
-            if len(frames) > 2000:
-                del frames[:1000]
-
+    # 7.7: FPS — тим самим потоком PresentMon, що й FPS-оверлей (overlay.Stream): кадри всіх процесів, а показуємо
+    # ті, що малює гра. Раніше тут був --process_name з ім'ям exe у нижньому регістрі: R.E.P.O. (REPO.exe) на P106
+    # давав «—», бо PresentMon не знаходив процес, а кадри від іншого процесу гри й так не потрапляли б.
     def _stop_pm(self):
-        if self.pm:
+        pm, self.pm = self.pm, None
+        if pm is not None:
             try:
-                self.pm[0].kill()
-            except OSError:
+                pm.stop()
+            except Exception:
                 pass
-            self.pm = None
 
-    def _fps(self, game: str):
+    def _fps(self, game: str, pid: int = 0) -> dict:
+        """-> {fps, low1} або {} (кадрів ще немає / гри немає)."""
         if not E.IS_WIN:
-            return 117 if game else None
+            return {"fps": 117, "low1": 92} if game else {}
         if not game:
             self._stop_pm()
-            return None
-        if not self.pm or self.pm[1] != game or self.pm[0].poll() is not None:
+            return {}
+        cur = self.pm
+        if cur is None or cur.exe != game or cur.pid != pid or not cur.alive:
             self._stop_pm()
-            self._start_pm(game)
-            return None
-        now = time.time()
-        recent = [ft for t, ft in self.pm[2] if now - t <= 1.5]
-        if not recent:
-            return None
-        return round(1000 * len(recent) / sum(recent)) if sum(recent) > 0 else None
+            import fpstest as FT
+            import overlay as OV
+            pm = FT.find_presentmon()
+            if not pm or self.stop.is_set():  # 7.5.1: монітор уже вимикають — новий PresentMon не потрібен
+                return {}
+            try:
+                self.pm = OV.Stream(pm, pid, game)
+            except OSError:
+                return {}
+            return {}
+        st = cur.stats()
+        if not st:
+            return {}
+        return {"fps": round(st["fps"]), "low1": round(st["low1"])}
 
     def _run(self):
         import monitor as M
@@ -225,10 +208,11 @@ class Stats:
             try:
                 ram, ram_total = self._ram()
                 zones = M._zone_c((temps.collect() if temps else {}).get("temp")) if E.IS_WIN else [48.0]
-                game = self._game()
+                game, pid = self._game()
+                f = self._fps(game, pid)
                 self.data = dict(ts=int(time.time()), cpu=self._cpu(), cpu_temp=round(max(zones)) if zones else None,
-                                 ram=ram, ram_total=ram_total, gpu=self._gpu(), game=game, fps=self._fps(game),
-                                 booster=bool(F.BOOSTER.active))
+                                 ram=ram, ram_total=ram_total, gpu=self._gpu(), game=game, fps=f.get("fps"),
+                                 low1=f.get("low1"), booster=bool(F.BOOSTER.active))
             except Exception as e:  # показники не повинні валити сервер
                 self.data = dict(self.data, error=f"{type(e).__name__}")
         self._stop_pm()  # 7.5.1: close() міг зупинити PresentMon саме тоді, коли цикл запускав новий
@@ -252,7 +236,7 @@ h1{{font-size:20px;margin:0}}#game{{color:#8B93A7;font-size:14px;padding:0 18px 
 <header><h1>OptimaX</h1><span id="dot" class="k">●</span></header>
 <div id="game"></div>
 <div class="grid">
-<div class="c wide"><div class="k">FPS</div><div class="v" id="fps">—</div></div>
+<div class="c wide"><div class="k">FPS</div><div class="v" id="fps">—</div><div class="k" id="low"></div></div>
 <div class="c"><div class="k">{gpu_t}</div><div class="v" id="gt">—</div></div>
 <div class="c"><div class="k">{gpu_l}</div><div class="v" id="gl">—</div></div>
 <div class="c"><div class="k">{cpu_l}</div><div class="v" id="cl">—</div></div>
@@ -267,7 +251,7 @@ const T={{nog:{nog},game:{game},off:{off},boost:{boost}}};
 function col(el,v,a,b){{el.className='v '+(v==null?'':v<a?'ok':v<b?'warn':'bad')}}
 function put(id,v,u){{document.getElementById(id).innerHTML=(v==null?'—':v)+(v!=null&&u?' <span class="u">'+u+'</span>':'')}}
 async function tick(){{try{{const r=await fetch('api',{{cache:'no-store'}});const d=await r.json();const g=d.gpu||{{}};
-put('fps',d.fps);put('gt',g.temp,'°C');col(document.getElementById('gt'),g.temp,75,85);
+put('fps',d.fps);document.getElementById('low').textContent=d.low1==null?'':'1% low '+d.low1;put('gt',g.temp,'°C');col(document.getElementById('gt'),g.temp,75,85);
 put('gl',g.util,'%');put('cl',d.cpu==null?null:Math.round(d.cpu),'%');put('ct',d.cpu_temp,'°C');
 col(document.getElementById('ct'),d.cpu_temp,75,88);
 put('rm',d.ram==null?null:Math.round(d.ram),'%');put('vr',g.vram_used==null?null:(g.vram_used/1024).toFixed(1),
