@@ -48,8 +48,8 @@ def game_in_front() -> bool:
             _KNOWN[:] = [time.monotonic(), OV.known_games()]
         fg = OV.foreground()
         return bool(fg) and OV.is_game(fg, _KNOWN[1], dict(F.CFG["overlay"] or {}, auto=True))
-    except Exception:
-        return False
+    except (OSError, ValueError, TypeError, AttributeError, KeyError):
+        return False  # не знаємо, чи це гра — Win не блокуємо
 
 
 class Blocker:
@@ -59,6 +59,7 @@ class Blocker:
         self.tid = 0
         self.hooked = False
         self.blocked = 0
+        self.error = ""
         self.front = False
         self._switch = None
         self._lock = threading.Lock()
@@ -73,8 +74,9 @@ class Blocker:
         while self.hooked:
             try:
                 self.front = bool(self.probe())
-            except Exception:
+            except Exception as e:  # noqa: BLE001 — не знаємо, чи це гра: Win не блокуємо
                 self.front = False
+                self.error = self.error or f"{type(e).__name__}: {e}"
             time.sleep(PROBE_S)
 
     def start(self) -> bool:
@@ -114,8 +116,9 @@ class Blocker:
                     if k.vkCode in WIN_KEYS and should_block(k.vkCode, k.flags, self.front):
                         self.blocked += 1
                         return 1
-            except Exception:
-                pass
+            # виняток у колбеку Windows не має ламати клавіатуру: записуємо й пропускаємо клавішу далі
+            except Exception as e:  # noqa: BLE001
+                self.error = self.error or f"{type(e).__name__}: {e}"
             return u.CallNextHookEx(hook, code, wparam, lparam)
 
         cb = proto(proc)  # посилання тримаємо до кінця потоку — інакше збирач сміття прибере колбек

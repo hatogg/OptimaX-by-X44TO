@@ -381,13 +381,16 @@ STRINGS = {
                     "Дребезг (двойное срабатывание быстрее {ms} мс): {keys}",
                     "Chatter (double press faster than {ms} ms): {keys}"),
     "kbt.reset": ("Почати заново", "Начать заново", "Start over"),
-    "kbt.note": ("Fn сама до Windows не доходить — клавіатура обробляє її всередині. Затисніть Fn і клавішу гучності чи "
+    "kbt.note": ("Fn сама до Windows не доходить — клавіатура обробляє її всередині. Затисніть Fn і клавішу гучності "
+                 "чи "
                  "медіа (часто Fn+F1…F12): прийшла медіа-клавіша — Fn засвітиться. Яскравість і підсвітку з Fn "
                  "клавіатура робить сама, Windows їх не бачить. PrtSc і Win читаються напряму (Raw Input).",
-                 "Fn сама до Windows не доходит — клавиатура обрабатывает её внутри. Зажмите Fn и клавишу громкости или "
+                 "Fn сама до Windows не доходит — клавиатура обрабатывает её внутри. Зажмите Fn и клавишу громкости "
+                 "или "
                  "медиа (часто Fn+F1…F12): пришла медиа-клавиша — Fn подсветится. Яркость и подсветку с Fn клавиатура "
                  "делает сама, Windows их не видит. PrtSc и Win читаются напрямую (Raw Input).",
                  "Fn never reaches Windows — the keyboard handles it internally. Hold Fn and a volume or media key "
-                 "(often Fn+F1…F12): once a media key arrives, Fn lights up. Fn brightness and backlight are handled by "
+                 "(often Fn+F1…F12): once a media key arrives, Fn lights up. Fn brightness and backlight are handled "
+                 "by "
                  "the keyboard itself, Windows can't see them. PrtSc and Win are read directly (Raw Input)."),
 }

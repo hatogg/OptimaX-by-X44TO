@@ -32,7 +32,8 @@ WAIT_S = 10  # секунд, щоб перейти в гру після нати
 
 class _PERF(ctypes.Structure):
     _fields_ = [("IdleTime", ctypes.c_longlong), ("KernelTime", ctypes.c_longlong), ("UserTime", ctypes.c_longlong),
-                ("DpcTime", ctypes.c_longlong), ("InterruptTime", ctypes.c_longlong), ("InterruptCount", ctypes.c_ulong)]
+                ("DpcTime", ctypes.c_longlong), ("InterruptTime", ctypes.c_longlong),
+                ("InterruptCount", ctypes.c_ulong)]
 
 
 def core_times():

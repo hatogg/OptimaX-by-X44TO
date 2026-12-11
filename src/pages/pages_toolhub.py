@@ -210,22 +210,17 @@ class ToolsPage(QWidget):
             g.updateGeometry()
 
     def on_show(self):
-        # живий стан плиток — з останніх результатів (нічого не запускаємо)
-        try:
-            import gameready as GR
-            n = GR.issues_count(GR.cached())
-            if n is not None:
-                self.tiles["gameready"].set_stat(tr("tools.s.issues", n=n) if n else tr("tools.s.ready"),
-                                                 "warn" if n else "ok")
-        except (ImportError, KeyError, TypeError, ValueError):
-            pass
-        try:
-            import bottleneck as BN
-            v = BN.cached_verdict()
-            if v:
-                self.tiles["bottleneck"].set_stat(tr(f"bn.v.{v}.short"), "acc")
-        except (ImportError, KeyError, TypeError, ValueError):
-            pass
+        # живий стан плиток — з останніх результатів (нічого не запускаємо). Кеш із settings.json перевіряють
+        # from_cache / issues_count / cached_verdict: чужі дані там відкидаються, тож винятку тут не буває
+        import gameready as GR
+        import bottleneck as BN
+        n = GR.issues_count(GR.cached())
+        if n is not None:
+            self.tiles["gameready"].set_stat(tr("tools.s.issues", n=n) if n else tr("tools.s.ready"),
+                                             "warn" if n else "ok")
+        v = BN.cached_verdict()
+        if v:
+            self.tiles["bottleneck"].set_stat(tr(f"bn.v.{v}.short"), "acc")
 
 
 class ToggleTile(Tile):

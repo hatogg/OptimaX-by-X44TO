@@ -18,7 +18,8 @@ STRINGS = {
     "tools.t.gputune": ("Кулери й андервольт", "Кулеры и андервольт", "Fans & undervolt"),
     "tools.s.issues": ("проблем: {n}", "проблем: {n}", "{n} to fix"),
     "tools.s.ready": ("усе готово", "всё готово", "all set"),
-    "tools.d.gameready": ("DirectX, Visual C++, підкачка, XMP, ReBAR, Гц", "DirectX, Visual C++, подкачка, XMP, ReBAR, Гц",
+    "tools.d.gameready": ("DirectX, Visual C++, підкачка, XMP, ReBAR, Гц",
+                          "DirectX, Visual C++, подкачка, XMP, ReBAR, Гц",
                           "DirectX, Visual C++, pagefile, XMP, ReBAR, Hz"),
     "tools.d.bottleneck": ("Відеокарта чи процесор — вимір у грі", "Видеокарта или процессор — замер в игре",
                            "GPU or CPU — measured in game"),
@@ -36,23 +37,29 @@ STRINGS = {
     "tools.d.sensors": ("Температури, частоти, споживання", "Температуры, частоты, потребление",
                         "Temperatures, clocks, power"),
     "tools.d.build": ("Чи все налаштовано в збірці", "Всё ли настроено в сборке", "Is the build set up right"),
-    "tools.d.cpu": ("Як CPU-Z: ядра, кеш, частоти", "Как CPU-Z: ядра, кеш, частоты", "Like CPU-Z: cores, cache, clocks"),
-    "tools.d.gpu": ("Як GPU-Z: драйвер, BIOS, PCIe", "Как GPU-Z: драйвер, BIOS, PCIe", "Like GPU-Z: driver, BIOS, PCIe"),
+    "tools.d.cpu": ("Як CPU-Z: ядра, кеш, частоти", "Как CPU-Z: ядра, кеш, частоты",
+                    "Like CPU-Z: cores, cache, clocks"),
+    "tools.d.gpu": ("Як GPU-Z: драйвер, BIOS, PCIe", "Как GPU-Z: драйвер, BIOS, PCIe",
+                    "Like GPU-Z: driver, BIOS, PCIe"),
     "tools.d.vram": ("Перевірка відеопам'яті", "Проверка видеопамяти", "Video memory test"),
     "tools.d.ram": ("Модулі, таймінги, перевірка", "Модули, тайминги, проверка", "Modules, timings, test"),
     "tools.d.storage": ("Здоров'я й швидкість дисків", "Здоровье и скорость дисков", "Drive health and speed"),
-    "tools.d.display": ("Частота, роздільність, кабель", "Частота, разрешение, кабель", "Refresh rate, resolution, cable"),
+    "tools.d.display": ("Частота, роздільність, кабель", "Частота, разрешение, кабель",
+                        "Refresh rate, resolution, cable"),
     "tools.d.laptop": ("Батарея, живлення, ліміт заряду", "Батарея, питание, лимит заряда",
                        "Battery, power, charge limit"),
     "tools.d.stress": ("Стабільність під навантаженням", "Стабильность под нагрузкой", "Stability under load"),
-    "tools.d.gputune": ("Крива кулерів, андервольт, тест", "Кривая кулеров, андервольт, тест", "Fan curve, undervolt, test"),
+    "tools.d.gputune": ("Крива кулерів, андервольт, тест", "Кривая кулеров, андервольт, тест",
+                        "Fan curve, undervolt, test"),
     "tools.d.mouse": ("DPI, частота опитування, перевірка", "DPI, частота опроса, проверка", "DPI, polling rate, test"),
     "tools.d.peripherals": ("Клавіатура, звук, USB", "Клавиатура, звук, USB", "Keyboard, audio, USB"),
     "tools.d.cleanup": ("Тимчасові файли й кеші", "Временные файлы и кеши", "Temp files and caches"),
     "tools.d.startup": ("Що запускається з Windows", "Что запускается с Windows", "What starts with Windows"),
     "tools.d.apps": ("Встановлення й оновлення програм", "Установка и обновление программ", "Install and update apps"),
-    "tools.d.network": ("Пінг, DNS, затримка до серверів", "Пинг, DNS, задержка до серверов", "Ping, DNS, server latency"),
-    "tools.d.adblock": ("Реклама й трекери на рівні DNS", "Реклама и трекеры на уровне DNS", "Ads and trackers via DNS"),
+    "tools.d.network": ("Пінг, DNS, затримка до серверів", "Пинг, DNS, задержка до серверов",
+                        "Ping, DNS, server latency"),
+    "tools.d.adblock": ("Реклама й трекери на рівні DNS", "Реклама и трекеры на уровне DNS",
+                        "Ads and trackers via DNS"),
     "tools.d.windiag": ("Системні файли, оновлення, журнал", "Системные файлы, обновления, журнал",
                         "System files, updates, event log"),
     "tools.d.boot": ("Що сповільнює завантаження", "Что замедляет загрузку", "What slows down boot"),
@@ -109,7 +116,8 @@ STRINGS = {
                      "Установить «{name}» из winget (официальный пакет Microsoft)?",
                      "Install “{name}” from winget (official Microsoft package)?"),
     "grd.r.vc64": ("Visual C++ 2015–2022 (x64)", "Visual C++ 2015–2022 (x64)", "Visual C++ 2015–2022 (x64)"),
-    "grd.r.vc64.ok": ("Встановлено — 64-бітні ігри мають усе потрібне.", "Установлено — 64-битные игры имеют всё нужное.",
+    "grd.r.vc64.ok": ("Встановлено — 64-бітні ігри мають усе потрібне.",
+                      "Установлено — 64-битные игры имеют всё нужное.",
                      "Installed — 64-bit games have what they need."),
     "grd.r.vc64.warn": ("Немає: багато ігор не запуститься з помилкою про MSVCP140.dll чи VCRUNTIME140.dll.",
                        "Нет: многие игры не запустятся с ошибкой про MSVCP140.dll или VCRUNTIME140.dll.",
@@ -126,9 +134,11 @@ STRINGS = {
     "grd.r.dx9.ok": ("d3dx9_43, xinput1_3 і d3dx11_43 на місці — старі ігри запустяться.",
                     "d3dx9_43, xinput1_3 и d3dx11_43 на месте — старые игры запустятся.",
                     "d3dx9_43, xinput1_3 and d3dx11_43 are there — older games will start."),
-    "grd.r.dx9.warn": ("Не вистачає файлів: {v}. Їх немає в самій Windows — без них падають старі ігри на DirectX 9–11.",
+    "grd.r.dx9.warn": ("Не вистачає файлів: {v}. Їх немає в самій Windows — без них падають старі ігри на DirectX "
+                       "9–11.",
                       "Не хватает файлов: {v}. Их нет в самой Windows — без них падают старые игры на DirectX 9–11.",
-                      "Missing files: {v}. Windows doesn't include them — older DirectX 9–11 games crash without them."),
+                      "Missing files: {v}. Windows doesn't include them — older DirectX 9–11 games crash without "
+                      "them."),
     "grd.r.dotnet": (".NET Framework 4.8", ".NET Framework 4.8", ".NET Framework 4.8"),
     "grd.r.dotnet.ok": ("Встановлено.", "Установлено.", "Installed."),
     "grd.r.dotnet.info": ("Стара версія — частина лаунчерів і модів може не запуститься.",
@@ -142,7 +152,8 @@ STRINGS = {
                          "Включён, размер выбирает Windows или задан достаточный.",
                          "On, sized by Windows or large enough."),
     "grd.r.pagefile.warn": ("Вимкнено або замалий ({v}): ігри падають на завантаженнях, навіть коли пам'яті багато. "
-                           "Поставте «Автоматично» в «Додаткових параметрах системи» → «Швидкодія» → «Віртуальна пам'ять».",
+                           "Поставте «Автоматично» в «Додаткових параметрах системи» → «Швидкодія» → «Віртуальна "
+                           "пам'ять».",
                            "Выключен или слишком мал ({v}): игры падают на загрузках, даже когда памяти много. "
                            "Поставьте «Автоматически» в «Дополнительных параметрах системы» → «Быстродействие» → "
                            "«Виртуальная память».",
@@ -150,7 +161,8 @@ STRINGS = {
                            "Automatic in Advanced system settings → Performance → Virtual memory."),
 
     # ── «Що обмежує FPS» ──
-    "bn.sub": ("Під час гри міряє відеокарту й найзавантаженіше ядро процесора і каже, що впирається. Нічого не змінює.",
+    "bn.sub": ("Під час гри міряє відеокарту й найзавантаженіше ядро процесора і каже, що впирається. Нічого не "
+               "змінює.",
                "Во время игры замеряет видеокарту и самое загруженное ядро процессора и говорит, во что упирается. "
                "Ничего не меняет.",
                "Measures the GPU and the busiest CPU core while you play and tells you what's limiting FPS. Changes "
@@ -199,7 +211,8 @@ STRINGS = {
                    "частота монітора.",
                    "И видеокарта, и процессор отдыхают — кадры ограничивает V-Sync, лимит FPS в игре или драйвере "
                    "либо частота монитора.",
-                   "Both GPU and CPU have headroom — frames are limited by V-Sync, an FPS cap in the game or driver, or "
+                   "Both GPU and CPU have headroom — frames are limited by V-Sync, an FPS cap in the game or driver, "
+                   "or "
                    "the monitor's refresh rate."),
     "bn.v.mixed.t": ("Збалансовано", "Сбалансировано", "Balanced"),
     "bn.v.mixed.short": ("баланс", "баланс", "balanced"),
@@ -214,7 +227,8 @@ STRINGS = {
                     "Во время замера ни видеокарта, ни процессор не работали. Запустите игру и замерьте снова.",
                     "Neither the GPU nor the CPU was busy. Start a game and measure again."),
     "bn.advice": ("Що з цим робити", "Что с этим делать", "What to do about it"),
-    "bn.advice_d": ("Лише те, що реально змінює FPS у цьому випадку.", "Только то, что реально меняет FPS в этом случае.",
+    "bn.advice_d": ("Лише те, що реально змінює FPS у цьому випадку.",
+                    "Только то, что реально меняет FPS в этом случае.",
                     "Only what actually changes FPS in this case."),
     "bn.adv.none": ("Спершу поміряйте — поради залежать від того, що обмежує FPS.",
                     "Сначала замерьте — советы зависят от того, что ограничивает FPS.",
@@ -283,7 +297,8 @@ STRINGS = {
                      "переводить гру туди сам — «Потоки гри: V-Cache» у профілі гри.",
                      "Двухкристальный X3D: игры быстрее всего на кристалле с 3D V-Cache. Если драйвер чипсета AMD не "
                      "переводит игру туда сам — «Потоки игры: V-Cache» в профиле игры.",
-                     "Dual-CCD X3D: games run fastest on the 3D V-Cache die. If the AMD chipset driver doesn't move the "
+                     "Dual-CCD X3D: games run fastest on the 3D V-Cache die. If the AMD chipset driver doesn't move "
+                     "the "
                      "game there itself, use Game threads: V-Cache in its profile."),
     "bn.sched.plain": ("Звичайний процесор: усі ядра однакові, Windows розподіляє гру сама. «Без потоку 0» у профілі "
                        "гри іноді вирівнює фреймтайм.",
@@ -301,7 +316,8 @@ STRINGS = {
     "stm.ours": ("Змінює OptimaX", "Меняет OptimaX", "Changed by OptimaX"),
     "stm.ours_d": ("Через журнал — повертається одним кліком.", "Через журнал — возвращается одним кликом.",
                   "Through the journal — rolls back in one click."),
-    "stm.autostart": ("Запускати Steam разом із Windows", "Запускать Steam вместе с Windows", "Start Steam with Windows"),
+    "stm.autostart": ("Запускати Steam разом із Windows", "Запускать Steam вместе с Windows",
+                      "Start Steam with Windows"),
     "stm.autostart_d": ("Вимкніть — Windows завантажується швидше, а Steam відкриється, коли запустите гру.",
                        "Выключите — Windows загружается быстрее, а Steam откроется, когда запустите игру.",
                        "Turn off — Windows boots faster and Steam opens when you launch a game."),
@@ -318,7 +334,8 @@ STRINGS = {
                       "відкриває потрібну сторінку.",
                       "Эти настройки Steam хранит в своих файлах и облаке, поэтому OptimaX их не переписывает — кнопка "
                       "открывает нужную страницу.",
-                      "Steam keeps these in its own files and cloud, so OptimaX doesn't rewrite them — the button opens "
+                      "Steam keeps these in its own files and cloud, so OptimaX doesn't rewrite them — the button "
+                      "opens "
                       "the right page."),
     "stm.open": ("Відкрити в Steam", "Открыть в Steam", "Open in Steam"),
     "stm.i.overlay": ("Оверлей Steam — вимкнути", "Оверлей Steam — выключить", "Steam overlay — turn off"),
@@ -424,7 +441,8 @@ STRINGS = {
                    "ліміт кадрів) і що з цим робити.",
                    "«Что ограничивает FPS»: замерьте во время игры — OptimaX скажет, во что упирается (видеокарта, "
                    "процессор или лимит кадров) и что с этим делать.",
-                   "What limits FPS: measure while you play — OptimaX tells you whether the GPU, the CPU or a frame cap "
+                   "What limits FPS: measure while you play — OptimaX tells you whether the GPU, the CPU or a frame "
+                   "cap "
                    "is the limit and what to do about it."),
     "wn.760.game": ("Режим гри плитками, «Тихіший фон» і «Блокувати Win» у грі. У профілі гри — «Потоки гри» (P-ядра, "
                     "V-Cache, без потоку 0) і затримка після запуску. FPS-оверлей стабільніший: рівний FPS, без «—» "
@@ -441,13 +459,17 @@ STRINGS = {
                       "Честнее карточка «Мой ПК»: разница в пределах погрешности — «≈ 0%», а не прирост; подпись — "
                       "дискретная видеокарта. Исправлены откат виджетов (Access denied), PrtSc и Win в тесте "
                       "клавиатуры, частота мышей Rapoo.",
-                      "A more honest My PC card: a difference within noise shows as ≈ 0 %, not a gain, and the discrete "
-                      "GPU is named. Fixed the widgets rollback (Access denied), PrtSc and Win in the keyboard test and "
+                      "A more honest My PC card: a difference within noise shows as ≈ 0 %, not a gain, and the "
+                      "discrete "
+                      "GPU is named. Fixed the widgets rollback (Access denied), PrtSc and Win in the keyboard test "
+                      "and "
                       "polling rate for Rapoo mice."),
 
     # ── анонімні результати тестів ──
-    "stats.q_t": ("Поділитися результатом анонімно?", "Поделиться результатом анонимно?", "Share the result anonymously?"),
-    "stats.q": ("Так автор OptimaX бачить, які зміни реально дають приріст на якому залізі, і робить програму точнішою. "
+    "stats.q_t": ("Поділитися результатом анонімно?", "Поделиться результатом анонимно?",
+                  "Share the result anonymously?"),
+    "stats.q": ("Так автор OptimaX бачить, які зміни реально дають приріст на якому залізі, і робить програму "
+                "точнішою. "
                 "Надсилаються лише цифри тесту й моделі заліза — без імені, шляхів, серійних номерів і будь-якого "
                 "ідентифікатора. Без вашого «так» нічого не піде; вимкнути можна в «Налаштуваннях». Дослівно:",
                 "Так автор OptimaX видит, какие изменения реально дают прирост на каком железе, и делает программу "

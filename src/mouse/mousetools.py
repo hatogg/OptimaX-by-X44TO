@@ -218,7 +218,8 @@ class RawMouse:
             u.GetRawInputDeviceInfoW.restype = ctypes.c_uint
             n = ctypes.c_uint(512)
             buf = ctypes.create_unicode_buffer(n.value)
-            if u.GetRawInputDeviceInfoW(ctypes.c_void_p(hdev), RIDI_DEVICENAME, buf, ctypes.byref(n)) in (0, 0xFFFFFFFF):
+            got = u.GetRawInputDeviceInfoW(ctypes.c_void_p(hdev), RIDI_DEVICENAME, buf, ctypes.byref(n))
+            if got in (0, 0xFFFFFFFF):
                 return None, None
             return parse_vidpid(buf.value)
         except (AttributeError, OSError, ValueError):
@@ -304,8 +305,8 @@ class RawKeyboard:
         try:
             dev = RAWINPUTDEVICE(0x01, 0x06, RIDEV_REMOVE, None)
             self._u.RegisterRawInputDevices(ctypes.byref(dev), 1, ctypes.sizeof(dev))
-        except (AttributeError, OSError):
-            pass
+        except (AttributeError, OSError) as e:  # вікно тесту вже закрито — реєстрація зникне разом із ним
+            self.error = self.error or f"{type(e).__name__}: {e}"
 
     def on_input(self, lparam: int) -> bool:
         if not self.registered:
