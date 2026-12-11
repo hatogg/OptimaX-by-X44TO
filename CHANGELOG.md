@@ -46,6 +46,10 @@
 - **Монітор на телефоні не показував FPS** (R.E.P.O. на P106-100: «—»): PresentMon шукав процес за ім'ям exe в
   нижньому регістрі. Тепер FPS — тим самим потоком, що й FPS-оверлей (за PID гри, з кадрами її інших процесів), плюс
   1% low.
+- **«Завантажити PresentMon» — «HTTP Error 403: rate limit exceeded».** GitHub API без входу дає 60 запитів на
+  годину з однієї IP. Тепер PresentMon (MIT, підпис Intel) іде разом з інсталятором у tools\ і нічого не
+  завантажується; а якщо завантажувати все ж треба — при відмові API OptimaX бере версію зі сторінки останнього
+  релізу й приймає файл лише з дійсним підписом Intel.
 - **Відкат Ultimate після перезавантаження з закріпленою схемою** падав з «powercfg -setactive: Group policy
   override settings exist…»: OptimaX оновлює політики комп'ютера й пробує ще раз; якщо Windows перечитує
   закріплення лише під час запуску — так і пише, а чужу групову політику називає й не чіпає.
@@ -70,6 +74,8 @@
   cards; the phone monitor moved to its own Tools tile.
 - Fixed: the phone monitor showed no FPS (PresentMon looked for a lower-cased exe name); it now uses the overlay's
   frame stream by game PID and adds 1% low.
+- Fixed: "Download PresentMon" failed with "HTTP Error 403: rate limit exceeded" — PresentMon now ships in the
+  installer (tools\), and the download falls back to the latest release page with an Intel signature check.
 - Fixed: undoing Ultimate Performance after a restart with a locked plan failed with "Group policy override"; OptimaX
   now refreshes computer policy and retries, and names a foreign Group Policy without touching it.
 

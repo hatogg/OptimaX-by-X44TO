@@ -185,6 +185,31 @@ jobs:
             Copy-Item $f.FullName pawnio/
             "$m.bin  $($f.Length) B  sha256 $h  OK"
           }
+      # 7.7: PresentMon — в інсталятор (tools\), а не завантаженням під час роботи: GitHub API без входу дає 60
+      # запитів на годину з IP, і користувачі ловили «403 rate limit exceeded». Закріплена версія, сума — з API релізу.
+      - name: PresentMon for FPS
+        continue-on-error: true  # недоступний — програма збирається й завантажить його сама
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PM_TAG: "v2.6.0"
+        run: |
+          $rel = gh api "repos/GameTechDev/PresentMon/releases/tags/$env:PM_TAG" | ConvertFrom-Json
+          $a = $rel.assets | Where-Object { $_.name -match '^PresentMon-[\d.]+-x64\.exe$' } | Select-Object -First 1
+          if (-not $a) { throw "PresentMon $env:PM_TAG : no console x64 asset" }
+          New-Item -ItemType Directory -Force packaging/tools | Out-Null
+          gh release download $env:PM_TAG --repo GameTechDev/PresentMon --pattern $a.name --dir packaging/tools --clobber
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $f = Join-Path packaging/tools $a.name
+          $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+          if ($a.digest) {
+            if ("sha256:$h" -ne $a.digest) { Remove-Item $f; throw "PresentMon sha256 $h, expected $($a.digest)" }
+          } else {
+            $s = Get-AuthenticodeSignature $f
+            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Intel') {
+              Remove-Item $f; throw "PresentMon: no valid Intel signature ($($s.Status))" }
+          }
+          "**PresentMon**: $($a.name), sha256 $h" | Add-Content $env:GITHUB_STEP_SUMMARY
       - name: Inno Setup
         shell: pwsh
         run: |

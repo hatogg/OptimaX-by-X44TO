@@ -90,6 +90,12 @@ if errorlevel 1 (
     goto :fail
 )
 if exist MSI xcopy /e /i /y /q MSI dist\OptimaX\MSI >nul
+rem 7.7: PresentMon (MIT, Intel) for FPS - CI puts the verified exe into packaging\tools; the program finds it in
+rem tools\ next to OptimaX.exe and no longer has to download it (GitHub API "403 rate limit exceeded")
+if exist packaging\tools\PresentMon-*-x64.exe (
+    if not exist dist\OptimaX\tools mkdir dist\OptimaX\tools
+    copy /y packaging\tools\PresentMon-*-x64.exe dist\OptimaX\tools\ >nul
+)
 
 rem 7.4: optimax-native.exe (Rust, native\) - fast background tests. No cargo - the program works without it
 rem (Python versions of the same tests); a failed Rust build does not stop the installer either.

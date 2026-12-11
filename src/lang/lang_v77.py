@@ -175,6 +175,7 @@ STRINGS = {
                     "падає з «Group policy override».",
                     "Undoing Ultimate Performance after a restart with a locked plan no longer fails with "
                     "\"Group policy override\"."),
+    "fps.downloading_nosize": ("  · завантажую {name}…", "  · downloading {name}…"),
     # ── монітор на телефоні — плитка «Інструментів» ──
     "tools.d.phone": ("Температури й FPS на телефоні", "Temps and FPS on your phone"),
     "ph.card": ("Підключення", "Connection"),

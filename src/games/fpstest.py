@@ -156,21 +156,55 @@ def _adopt_legacy(d: str) -> dict:
         return {}
 
 
+LATEST_PAGE = RELEASES_PAGE + "/latest"
+TAG_RE = re.compile(r"/releases/tag/v?(\d+(?:\.\d+){1,3})/?$")
+
+
+def asset_from_tag_url(url: str) -> dict:
+    """7.7: адреса сторінки релізу (…/releases/tag/v2.6.0) -> ресурс консольної версії без GitHub API."""
+    m = TAG_RE.search(url or "")
+    if not m:
+        return {}
+    ver = m.group(1)
+    name = f"PresentMon-{ver}-x64.exe"
+    return {"name": name, "browser_download_url": f"{RELEASES_PAGE}/download/v{ver}/{name}", "size": 0}
+
+
+def _latest_asset() -> dict:
+    """Ресурс релізу: через GitHub API (з сумою), а якщо API відмовив (7.7: «403 rate limit exceeded» — 60 запитів
+    на годину з однієї IP без входу; оновлення, Mesa й DXVK теж ходять туди) — зі сторінки останнього релізу, куди
+    переадресовує github.com/…/releases/latest (там ліміту API немає, але й суми немає — тоді вимагаємо підпис Intel)."""
+    import urllib.error
+    try:
+        req = urllib.request.Request(RELEASES_API, headers={"User-Agent": f"{E.APP_NAME}/{E.VERSION}",
+                                                            "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            rel = json.load(r)
+        asset = next((a for a in rel.get("assets", []) if ASSET_RE.match(a.get("name", ""))), None)
+        if asset:
+            return asset
+    except urllib.error.HTTPError as e:
+        if e.code not in (403, 429):
+            raise
+    req = urllib.request.Request(LATEST_PAGE, headers={"User-Agent": f"{E.APP_NAME}/{E.VERSION}"}, method="HEAD")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        final = r.geturl()
+    asset = asset_from_tag_url(final)
+    if not asset:
+        raise RuntimeError(tr("fps.no_asset"))
+    return asset
+
+
 def download_presentmon(log) -> str:
     """Завантажує консольну версію PresentMon з останнього релізу на GitHub."""
     if not E.IS_WIN:
         log("  [dry-run] GitHub: GameTechDev/PresentMon → PresentMon-x64.exe")
         return "PresentMon-demo.exe"
-    req = urllib.request.Request(RELEASES_API, headers={"User-Agent": f"{E.APP_NAME}/{E.VERSION}",
-                                                        "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        rel = json.load(r)
-    asset = next((a for a in rel.get("assets", []) if ASSET_RE.match(a.get("name", ""))), None)
-    if not asset:
-        raise RuntimeError(tr("fps.no_asset"))
+    asset = _latest_asset()
     d = tools_dir()
     dest = os.path.join(d, asset["name"])
-    log(tr("fps.downloading", name=asset["name"], mb=f"{asset.get('size', 0) / 2**20:.1f}"))
+    log(tr("fps.downloading", name=asset["name"], mb=f"{asset.get('size', 0) / 2**20:.1f}") if asset.get("size")
+        else tr("fps.downloading_nosize", name=asset["name"]))
     tmp = dest + ".part"
     req = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": f"{E.APP_NAME}/{E.VERSION}"})
     import secfs as SF
@@ -190,8 +224,9 @@ def download_presentmon(log) -> str:
         digest = V.digest_of(asset)
         if digest:
             V.check_file(tmp, digest, publisher="", name=asset["name"])
-        elif V.signature(tmp)["status"] == "invalid":
-            raise V.VerifyError("vf.sig_invalid", name=asset["name"], code="WinVerifyTrust")
+        elif V.signature(tmp)["status"] != "valid" or "intel" not in V._cn(V.signer(tmp)).lower():
+            # 7.7: без суми з API (запасний шлях) — лише дійсний підпис Intel, як і для копії з до-6.7 (_adopt_legacy)
+            raise V.VerifyError("vf.sig_missing", name=asset["name"])
     except V.VerifyError:
         os.remove(tmp)
         raise

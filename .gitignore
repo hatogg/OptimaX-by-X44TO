@@ -17,3 +17,6 @@ _site/
 
 # модулі PawnIO — з офіційного релізу під час збірки (pawnio/README.md)
 pawnio/*.bin
+
+# 7.7: PresentMon, який CI кладе в інсталятор
+packaging/tools/

@@ -52,4 +52,5 @@ Third-party components
 6. Python — https://www.python.org/
    (C) Python Software Foundation. License: PSF License Agreement.
 
-Not shipped with OptimaX, downloaded on request from its official GitHub releases: PresentMon (GameTechDev, MIT).
+PresentMon — https://github.com/GameTechDev/PresentMon (FPS and frame times; shipped in tools\ since 7.7)
+   (C) Intel Corporation. License: MIT.
