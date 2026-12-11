@@ -1411,6 +1411,7 @@ def apply_mode(g: dict, mode: str, log, hw: dict) -> dict:
             E.undo_ids(res["new"], log, by="mining")
         if prev != mode:
             _apply(g, prev, log, hw)
+        set_profile(g, conf=E.JOURNAL.has(conf_id(g)))  # 7.7 (аудит): прапорець — за журналом після відкату
         res["rolled_back"] = True
         return res
     set_profile(g, mode=mode, prev=prev if prev != mode else profile(g).get("prev", ""), applied=int(time.time()))
@@ -1492,11 +1493,16 @@ def unlock_on() -> bool:
 def flip_target(fg: dict, known: set, hw: dict, render: str = ""):
     """Монітор (l, t, r, b), над яким потрібне вікно-піксель, або None: майнінгова карта є, вікно на передньому
     плані — відома гра (бібліотека, «Мої ігри», знайдені ігри) на весь монітор. render — яка карта малює гру
-    (overlay.render_gpu; "" — невідомо). 7.7 (аудит): гра, яку малює не майнінгова карта (NVIDIA), прямий режим виводу
+    (overlay.render_gpu; "" — невідомо). 7.7 (аудит): гра, яку малює не майнінгова карта, прямий режим виводу
     не гальмує — над нею вікно лише додало б кадр затримки компонування."""
     if not unlock_on() or not active(hw) or not fg or not fg.get("full"):
         return None
-    if render and "nvidia" not in render.lower():
+    m = model(hw).lower()
+    vendor = "amd" if any(k in m for k in ("radeon", "rx ", "amd")) else "nvidia"
+    if render and vendor not in render.lower():
+        return None
+    # монітор на другій карті NVIDIA (nv_pair): гру й так малює й показує NVIDIA — вікно лише додало б затримку
+    if nv_pair_state().get("state") == "nvpair":
         return None
     return tuple(fg["monitor"]) if (fg.get("exe") or "").lower() in known else None
 
@@ -1573,6 +1579,9 @@ def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
         # 7.7 (аудит): збій, старший за останній вибір режиму, — не через цей режим (гра впала в «Оригіналі»,
         # користувач потім увімкнув DXVK — і захист прибрав би щойно вибране)
         if ts <= int(profile(g).get("applied") or 0):
+            continue
+        # 7.7 (аудит): той самий збій уже дав крок назад (дві перевірки одночасно — дві гри закрились поруч)
+        if ts <= int((profile(g).get("guard") or {}).get("ts") or 0):
             continue
         done.add(game_key(g))
         a = _strike(g, why, cat, ts, log, hw)
