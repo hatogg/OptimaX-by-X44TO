@@ -1367,7 +1367,9 @@ def _layout() -> list:
     keys = []
     keys += _row(0, 0, [("Esc", 0x01), 1] + [(f"F{i}", 0x3A + i) for i in range(1, 5)] + [0.5] +
                  [(f"F{i}", 0x3A + i) for i in range(5, 9)] + [0.5] + [("F9", 0x43), ("F10", 0x44), ("F11", 0x57),
-                 ("F12", 0x58), 0.5, ("PrtSc", 0x137), ("ScrLk", 0x46), ("Pause", 0x45)])
+                 ("F12", 0x58), 0.5, ("PrtSc", 0x137), ("ScrLk", 0x46), ("Pause", 0x45), 0.5] +
+                 # 7.6: медіа-клавіші (на більшості клавіатур — Fn+F1…F12) над цифровим блоком
+                 [(MT.MEDIA_KEYS[vk], MT.media_sc(vk)) for vk in (0xAD, 0xAE, 0xAF, 0xB3)])
     num = "1234567890"
     keys += _row(1.5, 0, [("`", 0x29)] + [(c, 0x02 + i) for i, c in enumerate(num)] +
                  [("-", 0x0C), ("=", 0x0D), ("Backspace", 0x0E, 2), 0.5, ("Ins", 0x152), ("Home", 0x147),
@@ -1381,7 +1383,7 @@ def _layout() -> list:
                  [(",", 0x33), (".", 0x34), ("/", 0x35), ("Shift", 0x36, 2.75), 1.5, ("↑", 0x148), 1.5,
                   ("1", 0x4F), ("2", 0x50), ("3", 0x51)])
     keys += _row(5.5, 0, [("Ctrl", 0x1D, 1.25), ("Win", 0x15B, 1.25), ("Alt", 0x38, 1.25), ("", 0x39, 6.25),
-                          ("Alt", 0x138, 1.25), ("Win", 0x15C, 1.25), ("Menu", 0x15D, 1.25), ("Ctrl", 0x11D, 1.25),
+                          ("Alt", 0x138, 1.25), ("Fn", MT.FN_SC, 1.25), ("Menu", 0x15D, 1.25), ("Ctrl", 0x11D, 1.25),
                           0.5, ("←", 0x14B), ("↓", 0x150), ("→", 0x14D), 0.5, ("0", 0x52, 2), (".", 0x53)])
     keys.append((22, 2.5, 1, 2, "+", 0x4E))  # високі клавіші цифрового блоку
     keys.append((22, 4.5, 1, 2, "Enter", 0x11C))
@@ -1400,6 +1402,13 @@ _QT_SC = {**{getattr(Qt.Key, f"Key_{c}").value: sc for c, sc in _LETTERS},
           Qt.Key.Key_Tab.value: 0x0F, Qt.Key.Key_Backspace.value: 0x0E, Qt.Key.Key_Shift.value: 0x2A,
           Qt.Key.Key_Control.value: 0x1D, Qt.Key.Key_Alt.value: 0x38, Qt.Key.Key_Left.value: 0x14B,
           Qt.Key.Key_Right.value: 0x14D, Qt.Key.Key_Up.value: 0x148, Qt.Key.Key_Down.value: 0x150}
+# 7.6: медіа-клавіші Qt -> віртуальний код Windows (коди тесту 0x200 | VK однакові й для Raw Input, і для Qt)
+_QT_MEDIA = {Qt.Key.Key_VolumeMute.value: 0xAD, Qt.Key.Key_VolumeDown.value: 0xAE, Qt.Key.Key_VolumeUp.value: 0xAF,
+             Qt.Key.Key_MediaNext.value: 0xB0, Qt.Key.Key_MediaPrevious.value: 0xB1, Qt.Key.Key_MediaStop.value: 0xB2,
+             Qt.Key.Key_MediaTogglePlayPause.value: 0xB3, Qt.Key.Key_MediaPlay.value: 0xB3,
+             Qt.Key.Key_LaunchMail.value: 0xB4, Qt.Key.Key_Calculator.value: 0xB7, Qt.Key.Key_HomePage.value: 0xAC,
+             Qt.Key.Key_Search.value: 0xAA, Qt.Key.Key_Back.value: 0xA6, Qt.Key.Key_Forward.value: 0xA7,
+             Qt.Key.Key_Refresh.value: 0xA8, Qt.Key.Key_Favorites.value: 0xAB}
 
 
 EXTENDED_MOD = 0x01000000  # біт розширеної клавіші (KF_EXTENDED << 16) у nativeModifiers Qt під Windows
@@ -1420,6 +1429,9 @@ def sc_from_native(raw: int, mods: int = 0) -> int:
 
 def scan_code(e) -> int:
     """Скан-код клавіші події Qt (Windows: nativeScanCode з бітом розширеної клавіші 0x100)."""
+    vk = _QT_MEDIA.get(e.key())
+    if vk:
+        return MT.media_sc(vk)
     if E.IS_WIN:
         try:
             mods = e.nativeModifiers()
@@ -1450,12 +1462,19 @@ class KeyState:
             self.chatter[sc] = self.chatter.get(sc, 0) + 1
         self.down.add(sc)
         self.tested.add(sc)
-        self.max_down = max(self.max_down, len(self.down))
+        if MT.is_fn_layer(sc):  # медіа-клавіша прийшла — значить, Fn (через яку вона натиснута) працює
+            self.down.add(MT.FN_SC)
+            self.tested.add(MT.FN_SC)
+        self.max_down = max(self.max_down, len(self.down - {MT.FN_SC}))
         self.last = sc
 
     def release(self, sc: int, t: float) -> None:
         self.down.discard(sc)
         self.tested.add(sc)  # PrtSc: Windows програмам часто шле лише відпускання
+        if MT.is_fn_layer(sc):
+            self.tested.add(MT.FN_SC)
+            if not any(MT.is_fn_layer(k) for k in self.down):
+                self.down.discard(MT.FN_SC)
         self.released_at[sc] = t
 
     def reset(self) -> None:
@@ -1463,6 +1482,10 @@ class KeyState:
 
 
 def key_label(sc: int) -> str:
+    if MT.is_fn_layer(sc):
+        return "Fn + " + MT.MEDIA_KEYS.get(sc & 0xFF, f"0x{sc & 0xFF:X}")
+    if sc == 0x15C:  # правий Win (на більшості клавіатур на його місці Fn)
+        return "Win"
     return next((k[4] or "Space" for k in KEYS if k[5] == sc), f"0x{sc:X}")
 
 
@@ -1562,7 +1585,7 @@ class KeyTestDialog(QDialog):
     def _sync(self):
         total = len({k[5] for k in KEYS})
         n = len(self.st.tested & {k[5] for k in KEYS})
-        self.info.setText(tr("kbt.count", n=n, total=total, now=len(self.st.down), max=self.st.max_down))
+        self.info.setText(tr("kbt.count", n=n, total=total, now=len(self.st.down - {MT.FN_SC}), max=self.st.max_down))
         parts = []
         if self.st.last is not None:
             parts.append(tr("kbt.last", k=key_label(self.st.last), sc=f"0x{self.st.last:03X}"))

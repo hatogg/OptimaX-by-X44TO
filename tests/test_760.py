@@ -234,3 +234,17 @@ def test_stats_payload_is_anonymous():
     assert TM.payload("evil", hw, {}) is None
     b = TM.payload("bench", hw, {"score": 12345, "delta": 2.5, "preset": "1080p"})
     assert b["after"] == {"score": 12345.0} and b["pct"] == 2.5
+
+
+def test_fn_lights_from_media_keys():
+    import mousetools as MT
+    import pages_mouse as PM
+    assert MT.raw_key(0xAD, 0) == (0x2AD, True) and MT.raw_key(0xAF, MT.RI_KEY_BREAK) == (0x2AF, False)
+    codes = {k[5] for k in PM.KEYS}
+    assert MT.FN_SC in codes and 0x2AD in codes and 0x15C not in codes
+    st = PM.KeyState()
+    st.press(0x2AE, 0.0)
+    assert MT.FN_SC in st.down and MT.FN_SC in st.tested and st.max_down == 1
+    st.release(0x2AE, 0.1)
+    assert MT.FN_SC not in st.down and MT.FN_SC in st.tested
+    assert PM.key_label(0x2B3) == "Fn + Play" and PM.key_label(0x15C) == "Win"

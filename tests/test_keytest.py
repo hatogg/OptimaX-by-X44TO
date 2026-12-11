@@ -16,7 +16,8 @@ import pages_mouse as PM  # noqa: E402
 
 def test_layout_is_a_full_104_key_board():
     codes = [k[5] for k in PM.KEYS]
-    assert len(codes) == len(set(codes)) == 104
+    # 7.6: 104 клавіші, правий Win замінено на Fn, плюс 4 медіа-клавіші
+    assert len(codes) == len(set(codes)) == 108
     for x, y, w, h, _lab, _sc in PM.KEYS:
         assert 0 <= x and x + w <= PM.KEY_W and 0 <= y and y + h <= PM.KEY_H
     # клавіші не накладаються

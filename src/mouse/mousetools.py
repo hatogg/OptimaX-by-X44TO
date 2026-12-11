@@ -242,11 +242,27 @@ RI_KEY_BREAK = 0x01
 # 7.6: клавіші, які до вікна програми через звичайні WM_KEYDOWN не доходять: PrtSc у Windows 11 забирають «Ножиці»
 # (і натискання, і відпускання), Win — меню «Пуск». Raw Input бачить їх раніше — віртуальний код -> скан-код розкладки
 RAW_ONLY_KEYS = {0x2C: 0x137, 0x5B: 0x15B, 0x5C: 0x15C}
+# 7.6: Fn сама до Windows не доходить — клавіатура обробляє її всередині й шле вже медіа-клавішу (Fn+F1 → «Тиша»).
+# Медіа-клавіші мають у тесті власні коди 0x200 | віртуальний код; прийшла будь-яка — Fn на цій клавіатурі працює
+MEDIA_BASE = 0x200
+FN_SC = 0x2FF
+MEDIA_KEYS = {0xAD: "Mute", 0xAE: "Vol−", 0xAF: "Vol+", 0xB0: "Next", 0xB1: "Prev", 0xB2: "Stop", 0xB3: "Play",
+              0xB4: "Mail", 0xB5: "Media", 0xB6: "App1", 0xB7: "Calc", 0xA6: "Back", 0xA7: "Forward",
+              0xA8: "Refresh", 0xA9: "Stop", 0xAA: "Search", 0xAB: "Favorites", 0xAC: "Home"}
+
+
+def media_sc(vkey: int) -> int:
+    """Код медіа-клавіші в тесті (0x200 | віртуальний код) або 0."""
+    return MEDIA_BASE | int(vkey) if int(vkey or 0) in MEDIA_KEYS else 0
+
+
+def is_fn_layer(sc: int) -> bool:
+    return MEDIA_BASE <= int(sc or 0) < FN_SC
 
 
 def raw_key(vkey: int, flags: int):
-    """-> (скан-код розкладки, натиснуто?) для клавіш з RAW_ONLY_KEYS, інакше None (їх дає Qt)."""
-    sc = RAW_ONLY_KEYS.get(int(vkey or 0))
+    """-> (скан-код розкладки, натиснуто?) для клавіш з RAW_ONLY_KEYS і медіа-клавіш, інакше None (їх дає Qt)."""
+    sc = RAW_ONLY_KEYS.get(int(vkey or 0)) or media_sc(vkey)
     return (sc, not (int(flags or 0) & RI_KEY_BREAK)) if sc else None
 
 
