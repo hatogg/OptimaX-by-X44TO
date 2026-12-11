@@ -25,7 +25,7 @@ import urllib.request
 import engine as E
 
 # Адреса ретранслятора (https). Порожньо — функцію вимкнено. Задається при збірці релізу, див. tools/stats-relay.
-RELAY_URL = ""
+RELAY_URL = "https://aged-dream-2b1e.rpgamer44413.workers.dev/v1/result"
 SCHEMA = 1
 KINDS = ("smart", "fps", "bench")
 MAX_BYTES = 2048
