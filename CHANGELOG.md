@@ -50,6 +50,12 @@
   годину з однієї IP. Тепер PresentMon (MIT, підпис Intel) іде разом з інсталятором у tools\ і нічого не
   завантажується; а якщо завантажувати все ж треба — при відмові API OptimaX бере версію зі сторінки останнього
   релізу й приймає файл лише з дійсним підписом Intel.
+- **Аудит 7.7.** Захист від падінь: крок назад лише після справжнього відкату (інакше — чесне «не вдалося»), збій
+  старший за вибраний режим не рахується, відключення світла лише прибирає «без ліміту», журнал подій читається без
+  блокування інших змін; dxvk.conf, який користувач відкотив сам, не повертається; вікно-піксель — лише над грою,
+  яку малює NVIDIA, і щотакту знову нагору; PresentMon запускається лише з підписом саме Intel Corporation; файли
+  пресетів ігор перевіряються на підміну папки посиланням перед заміною; VSync-off тестової збірки відкочується
+  під час запуску.
 - **Відкат Ultimate після перезавантаження з закріпленою схемою** падав з «powercfg -setactive: Group policy
   override settings exist…»: OptimaX оновлює політики комп'ютера й пробує ще раз; якщо Windows перечитує
   закріплення лише під час запуску — так і пише, а чужу групову політику називає й не чіпає.
@@ -76,6 +82,10 @@
   frame stream by game PID and adds 1% low.
 - Fixed: "Download PresentMon" failed with "HTTP Error 403: rate limit exceeded" — PresentMon now ships in the
   installer (tools\), and the download falls back to the latest release page with an Intel signature check.
+- 7.7 audit: the crash guard only steps back after a real undo and ignores crashes older than the chosen mode or
+  plain power cuts beyond the frame cap; a dxvk.conf the user undid stays off; the pixel window only covers games
+  on the NVIDIA card; PresentMon must be signed by Intel Corporation; game preset files are re-checked for folder
+  swaps before replacing.
 - Fixed: undoing Ultimate Performance after a restart with a locked plan failed with "Group policy override"; OptimaX
   now refreshes computer policy and retries, and names a foreign Group Policy without touching it.
 

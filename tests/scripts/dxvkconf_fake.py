@@ -105,11 +105,24 @@ R["after_crash"] = {"d3d9": read(os.path.join(classic_dir, "d3d9.dll")), "mode":
                     "guard": MG.profile(classic).get("guard", {}).get("step")}
 R["old_crash"] = MG.guard_scan(log, hw, (), crashes=[dict(ts=ts - 100, app="old.exe")], games=games)
 R["stranger"] = MG.guard_scan(log, hw, (), crashes=[dict(ts=ts + 3, app="notepad.exe")], games=games)
+# аудит 7.7: відключення світла (power) без dxvk.conf — гру до оригіналу не повертаємо
+MG.apply_mode(old, "native", log, hw)
+R["power_no_conf"] = MG.guard_scan(log, hw, [dict(ts=ts + 4, game_exe="old.exe", category="power")], crashes=[],
+                                   games=games)
+# аудит 7.7: збій, старший за щойно вибраний режим, — не через нього
+MG.set_profile(old, applied=ts + 100)
+R["older_than_mode"] = MG.guard_scan(log, hw, (), crashes=[dict(ts=ts + 50, app="old.exe")], games=games)
+R["old_mode"] = MG.current_mode(old)
 
 # ── вибір режиму вручну: «без ліміту» знову ──
 MG.apply_mode(classic, "auto", log, hw)
 R["back"] = {"conf": read(os.path.join(classic_dir, "dxvk.conf")) is not None,
              "uncap": MG.profile(classic).get("uncap"), "mode": MG.current_mode(classic)}
+
+# ── аудит 7.7: dxvk.conf відкотили вручну — фонове призначення не повертає його ──
+E.undo_ids([MG.conf_id(classic)], log)
+MG.assign(log, hw, games)
+R["user_undo"] = {"conf": read(os.path.join(classic_dir, "dxvk.conf")), "uncap": MG.profile(classic).get("uncap")}
 
 # ── «Повернути все» ──
 MG.revert(log)

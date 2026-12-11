@@ -145,8 +145,7 @@ def _adopt_legacy(d: str) -> dict:
         if os.path.lexists(dest):
             os.remove(dest)
         shutil.copyfile(hits[0], dest)
-        sig = V.signature(dest)
-        if sig["status"] != "valid" or "intel" not in V._cn(V.signer(dest)).lower():
+        if not intel_signed(dest):
             os.remove(dest)
             return {}
         sha = V.sha256(dest)
@@ -154,6 +153,16 @@ def _adopt_legacy(d: str) -> dict:
         return {"name": name, "sha256": sha}
     except (OSError, V.VerifyError):
         return {}
+
+
+INTEL_CN = "intel corporation"
+
+
+def intel_signed(path: str) -> bool:
+    """Дійсний підпис, і видавець — саме Intel Corporation (7.7, аудит: не «містить intel» — так пройшов би
+    будь-який сертифікат на кшталт «Intellisoft LLC»)."""
+    import verify as V
+    return V.signature(path)["status"] == "valid" and V._cn(V.signer(path)) == INTEL_CN
 
 
 LATEST_PAGE = RELEASES_PAGE + "/latest"
@@ -173,7 +182,7 @@ def asset_from_tag_url(url: str) -> dict:
 def _latest_asset() -> dict:
     """Ресурс релізу: через GitHub API (з сумою), а якщо API відмовив (7.7: «403 rate limit exceeded» — 60 запитів
     на годину з однієї IP без входу; оновлення, Mesa й DXVK теж ходять туди) — зі сторінки останнього релізу, куди
-    переадресовує github.com/…/releases/latest (там ліміту API немає, але й суми немає — тоді вимагаємо підпис Intel)."""
+    переадресовує github.com/…/releases/latest (там ліміту API немає, але й суми немає)."""
     import urllib.error
     try:
         req = urllib.request.Request(RELEASES_API, headers={"User-Agent": f"{E.APP_NAME}/{E.VERSION}",
@@ -224,9 +233,10 @@ def download_presentmon(log) -> str:
         digest = V.digest_of(asset)
         if digest:
             V.check_file(tmp, digest, publisher="", name=asset["name"])
-        elif V.signature(tmp)["status"] != "valid" or "intel" not in V._cn(V.signer(tmp)).lower():
-            # 7.7: без суми з API (запасний шлях) — лише дійсний підпис Intel, як і для копії з до-6.7 (_adopt_legacy)
-            raise V.VerifyError("vf.sig_missing", name=asset["name"])
+        # 7.7 (аудит): сума з API лише доводить, що файл дійшов цілим (вона з того самого джерела, що й посилання),
+        # а PresentMon запускатиметься з правами адміністратора — тож завжди вимагаємо дійсний підпис саме Intel
+        if not intel_signed(tmp):
+            raise V.VerifyError("fps.not_intel", name=asset["name"])
     except V.VerifyError:
         os.remove(tmp)
         raise

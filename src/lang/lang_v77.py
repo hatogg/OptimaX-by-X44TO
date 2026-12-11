@@ -211,6 +211,12 @@ STRINGS = {
                           "раз на сторінці «Майнінгова карта».",
                           "{game}: after {why} OptimaX returned the game to original. To restore it, choose the "
                           "game's mode again on the Mining card page."),
+    "mg.guard_fail": ("{game}: після {why} OptimaX не змогла повністю відкотити зміни для гри — подробиці в журналі "
+                      "дій; спробуйте «Повернути все» на сторінці «Майнінгова карта».",
+                      "{game}: after {why} OptimaX couldn't fully undo the game's changes — see the action log; try "
+                      "Revert all on the Mining card page."),
+    "fps.not_intel": ("{name}: немає дійсного підпису Intel Corporation — файл не запускаємо",
+                      "{name}: no valid Intel Corporation signature — the file won't be run"),
     "mg.guard_why_pc": ("перезавантаження ПК під час гри", "a PC restart during the game"),
     "mg.guard_why_crash": ("падіння гри", "a game crash"),
     "nvp.held_mining": ("  · VSync і обмежувач кадрів цієї гри тримає «Майнінгова карта» — їх не змінюємо (повернути: "

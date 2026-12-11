@@ -152,10 +152,28 @@ def safe_path(path: str, gid: str) -> bool:
     return True
 
 
+def _same_dir(d: str, real: str) -> bool:
+    return not E._has_link(d) and os.path.normcase(os.path.realpath(d)) == real
+
+
 def write(path: str, text: str, enc: str) -> None:
+    """7.7 (аудит): OptimaX пише як адміністратор у папку, куди може писати й звичайна програма (%APPDATA%,
+    userdata Steam). Між перевіркою safe_path і записом папку могли підмінити посиланням (junction) — тоді файл гри
+    з чужим вмістом опинився б у Program Files. Тож шлях перевіряємо ще раз до створення тимчасового файлу і після,
+    перед самою заміною; не той — тимчасовий файл прибираємо й нічого не замінюємо."""
+    d = os.path.dirname(path)
+    real = os.path.normcase(os.path.realpath(d))
     tmp = path + ".optimax-tmp"
+    if not _same_dir(d, real) or SF.is_reparse(path):
+        raise RuntimeError(tr("gp.bad_path", path=path))
     with SF.remove_then_create(tmp, "wb") as f:  # чужий .tmp чи посилання на його місці не дописуємо
         f.write(text.encode(enc))
+    if not _same_dir(d, real) or SF.is_reparse(path) or SF.is_reparse(tmp):
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise RuntimeError(tr("gp.bad_path", path=path))
     os.replace(tmp, path)
 
 
@@ -171,7 +189,9 @@ def files(gid: str) -> list:
         return []
     if gid == "cs2":
         steam = _steam_dir()
-        found = glob.glob(os.path.join(steam, "userdata", "*", "730", "local", "cfg", "cs2_video.txt")) if steam else []
+        # 7.7 (аудит): шлях Steam — з HKCU (дані користувача): *, ?, [ у ньому не мають ставати шаблоном
+        found = glob.glob(os.path.join(glob.escape(steam), "userdata", "*", "730", "local", "cfg",
+                                       "cs2_video.txt")) if steam else []
         found = [f for f in found if re.fullmatch(r"\d{1,12}", ntpath.basename(f.split("\\730\\")[0]))]
     elif gid == "minecraft":
         found = [os.path.join(os.environ.get("APPDATA") or "", ".minecraft", "options.txt")]

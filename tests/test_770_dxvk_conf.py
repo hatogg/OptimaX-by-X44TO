@@ -64,10 +64,13 @@ def test_guard_steps_back_uncap_then_original():
     c = r["after_crash"]
     assert c == {"d3d9": None, "mode": "original", "guard": "original"}, c
     assert r["old_crash"] == {"acted": []} and r["stranger"] == {"acted": []}
+    assert r["power_no_conf"] == {"acted": []}, "a blackout alone doesn't return a game to original"
+    assert r["older_than_mode"] == {"acted": []} and r["old_mode"] == "native", "crash before the mode choice"
 
 
 def test_choosing_the_mode_again_restores_and_revert_cleans_up():
     r = fake()
     assert r["back"] == {"conf": True, "uncap": True, "mode": "auto"}
+    assert r["user_undo"] == {"conf": None, "uncap": False}, "a dxvk.conf the user undid isn't put back"
     assert r["left"] == [], r["left"]
     assert r["final"] == [None, None, None, "d3d9.samplerAnisotropy = 16\n"]

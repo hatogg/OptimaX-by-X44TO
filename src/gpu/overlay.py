@@ -25,6 +25,7 @@ import collections
 import csv
 import ctypes
 import io
+import itertools
 import json
 import os
 import subprocess
@@ -164,13 +165,12 @@ class Stream:
     вікно гри часто належить одному процесу, а кадри — іншому (лаунчер, окремий процес рендеру), і тоді
     --process_id давав порожнє «— FPS». Помилку PresentMon (немає прав, сесія не стартувала) видно в self.error."""
 
-    _n = 0
+    _n = itertools.count(1)  # 7.7 (аудит): потоки й з інтерфейсу, й з монітора на телефоні — лічильник атомарний
 
     def __init__(self, pm: str, pid: int, exe: str = ""):
         self.pid, self.exe, self.pm = pid, (exe or "").lower(), pm
         # 7.4: своя назва ETW-сесії для кожного потоку — закриття сесії старого потоку у фоні не зачепить нового
-        Stream._n += 1
-        self.session = f"OptimaXOverlay{os.getpid() % 100000}_{Stream._n}"
+        self.session = f"OptimaXOverlay{os.getpid() % 100000}_{next(Stream._n)}"
         self.game_dir = ""
         if E.IS_WIN:
             path = E.process_path(pid) or ""

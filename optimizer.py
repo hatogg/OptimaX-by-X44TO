@@ -377,6 +377,8 @@ class Main(QWidget):
         hw = self.hw or {}
 
         def job(log, p):
+            if MG.active(hw):  # 7.7 (аудит): VSync-off тестової збірки — відкотити одразу, а не лише під час пошуку ігор
+                MG.undo_test_build(log)
             res = CL.analyze(days=7, mining=bool(hw.get("mining_gpu")))
             if MG.active(hw) and isinstance(res, dict):  # 7.7: захист від падінь гри на майнінговій карті
                 res["mguard"] = MG.guard_scan(log, hw, res.get("incidents") or ())
@@ -417,7 +419,13 @@ class Main(QWidget):
         if fg.get("full"):
             if time.time() - getattr(self, "_known_ts", 0) > 60:  # список ігор — не частіше разу на хвилину
                 self._known_games, self._known_ts = OV.known_games(), time.time()
-            mon = MG.flip_target(fg, self._known_games, self.hw)
+            if fg.get("exe", "").lower() in self._known_games:
+                # яка карта малює гру — раз на процес (бібліотеки процесу, overlay.render_gpu)
+                cache = self.__dict__.setdefault("_flip_render", {})
+                if fg["pid"] not in cache:
+                    cache.clear()
+                    cache[fg["pid"]] = OV.render_gpu(fg["pid"])
+                mon = MG.flip_target(fg, self._known_games, self.hw, cache[fg["pid"]])
         fb = getattr(self, "_flipper", None)
         if mon is None:
             if fb is not None and fb.mon is not None:
@@ -426,8 +434,8 @@ class Main(QWidget):
         if fb is None:
             import overlay_ui as OU
             fb = self._flipper = OU.FlipBreaker()
-        if fb.mon != mon or not fb.isVisible():
-            fb.place(mon)
+        # 7.7 (аудит): щотакту — і знову нагору: гра з WS_EX_TOPMOST, активована пізніше, стала б над вікном
+        fb.place(mon)
 
     def _mguard_done(self, r):
         """7.7: захист від падінь зробив крок назад для гри на майнінговій карті — сказати, що й чому."""
@@ -435,7 +443,8 @@ class Main(QWidget):
         if not acted:
             return
         for a in acted:
-            self.toast(tr(f"mg.guard_{a['step']}", game=a["game"], why=tr(f"mg.guard_why_{a['why']}")), "warn")
+            key = "mg.guard_fail" if a.get("fail") else f"mg.guard_{a['step']}"
+            self.toast(tr(key, game=a["game"], why=tr(f"mg.guard_why_{a['why']}")), "bad" if a.get("fail") else "warn")
         card = self.pages["games"].mining
         if card:
             card.refresh_rows()

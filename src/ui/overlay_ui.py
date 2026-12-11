@@ -40,6 +40,7 @@ class FlipBreaker(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.resize(2, 2)
         self.mon = None
+        self.styled = False
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -47,7 +48,8 @@ class FlipBreaker(QWidget):
         p.end()
 
     def place(self, mon) -> None:
-        """Показати в правому нижньому куті монітора mon (фізичні пікселі, як їх дає GetMonitorInfo)."""
+        """Показати в правому нижньому куті монітора mon (фізичні пікселі, як їх дає GetMonitorInfo) і поставити
+        нагору. Викликається щотакту, поки гра на екрані."""
         if not self.isVisible():
             self.show()
         self.mon = mon
@@ -56,16 +58,24 @@ class FlipBreaker(QWidget):
         try:
             u = ctypes.windll.user32
             hwnd = int(self.winId())
-            get, set_ = u.GetWindowLongPtrW, u.SetWindowLongPtrW
-            get.restype, get.argtypes = ctypes.c_ssize_t, [ctypes.c_void_p, ctypes.c_int]
-            set_.restype, set_.argtypes = ctypes.c_ssize_t, [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
-            set_(hwnd, -20, get(hwnd, -20) | WS_EX)  # GWL_EXSTYLE
+            if not self.styled:
+                get, set_ = u.GetWindowLongPtrW, u.SetWindowLongPtrW
+                get.restype, get.argtypes = ctypes.c_ssize_t, [ctypes.c_void_p, ctypes.c_int]
+                set_.restype, set_.argtypes = ctypes.c_ssize_t, [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+                set_(hwnd, -20, get(hwnd, -20) | WS_EX)  # GWL_EXSTYLE
+                self.styled = True
             u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
             # HWND_TOPMOST, фізичні координати (Qt рахує в логічних — при масштабі 125 % кут з'їхав би),
             # SWP_NOACTIVATE | SWP_SHOWWINDOW
-            u.SetWindowPos(hwnd, ctypes.c_void_p(-1), mon[2] - 2, mon[3] - 2, 2, 2, 0x0010 | 0x0040)
-        except Exception:
-            pass
+            if not u.SetWindowPos(hwnd, ctypes.c_void_p(-1), mon[2] - 2, mon[3] - 2, 2, 2, 0x0010 | 0x0040):
+                self._fail(f"SetWindowPos {ctypes.GetLastError()}")
+        except Exception as e:  # noqa: BLE001 — не мовчки: без вікна над грою ліміт 60 FPS повертається
+            self._fail(f"{type(e).__name__}: {e}")
+
+    def _fail(self, what: str) -> None:
+        if not getattr(self, "_warned", False):  # раз за запуск, а не щотакту
+            self._warned = True
+            LOG.write(f"  flip: {what}"[:200])
 
     def drop(self) -> None:
         self.mon = None

@@ -782,18 +782,29 @@ def assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
     # 7.7: записи тестової збірки (VSync вимкнено в профілі драйвера NVIDIA) — з ними гра падала, відкочуємо
     nv_left = [i for i in E.JOURNAL.newest_first() if i.startswith(NV_PREFIX)]
     if nv_left:
-        E.undo_ids(nv_left, log, by="mining")
-        log(tr("mg.nv_undone", n=len(nv_left)))
+        r = E.undo_ids(nv_left, log, by="mining")
+        if r.get("undone"):
+            log(tr("mg.nv_undone", n=r["undone"]))
     # 7.7: ігри, яким DXVK поклали раніше, — ще й dxvk.conf без ліміту кадрів
-    conf = []
+    conf, cg = [], {}
     for g in games:
         folders = layer_folders_on(g, "dxvk")
-        if folders and current_mode(g) in ("auto", "dxvk") and conf_wanted(g) and not E.JOURNAL.has(conf_id(g)):
-            t = conf_tweak(g, folders, log)
-            if t is not None:
-                conf.append(t)
+        if not folders or current_mode(g) not in ("auto", "dxvk") or not conf_wanted(g) or E.JOURNAL.has(conf_id(g)):
+            continue
+        if profile(g).get("conf"):
+            # 7.7 (аудит): dxvk.conf був, а запису вже немає — користувач сам відкотив його («Резервні копії»).
+            # Не повертаємо його мовчки за 15 хвилин: «без ліміту» для гри — вимкнено, доки не вибере режим знову
+            set_profile(g, uncap=False, conf=False)
+            continue
+        t = conf_tweak(g, folders, log)
+        if t is not None:
+            conf.append(t)
+            cg[t.id] = g
     if conf:
         res["conf"] = E.apply_tweaks(conf, log, header=False, by="mining").get("ok", 0)
+        for tid, g in cg.items():
+            if E.JOURNAL.has(tid):
+                set_profile(g, conf=True, applied=int(time.time()))
     log(tr("mg.summary", games=res["games"], n=res["assigned"], already=res["already"], kept=res["kept"],
            dx9=res["dx9"], gpu=gpu))
     return res
@@ -1371,6 +1382,8 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
              if x["path"].lower() in want_gpu and exe_state(x["path"]) == "free"]
     res = E.apply_tweaks(todo, log, header=False, by="mining") if todo else {"ok": 0, "fail": 0}
     res["new"] = [t.id for t in todo if E.JOURNAL.has(t.id)]
+    if bool(profile(g).get("conf")) != E.JOURNAL.has(conf_id(g)):  # 7.7: чи стоїть dxvk.conf (див. assign)
+        set_profile(g, conf=E.JOURNAL.has(conf_id(g)))
     if E.JOURNAL.has(ENV_ID) and not any(t.startswith(LAYERS["mesa"]["prefix"]) for t in E.JOURNAL.newest_first()):
         E.undo_ids([ENV_ID], log, by="mining")  # жодної гри з Mesa — змінна більше не потрібна
     res.update(blocked=p["blocked"], undone=len(undo), mode=mode)
@@ -1400,7 +1413,7 @@ def apply_mode(g: dict, mode: str, log, hw: dict) -> dict:
             _apply(g, prev, log, hw)
         res["rolled_back"] = True
         return res
-    set_profile(g, mode=mode, prev=prev if prev != mode else profile(g).get("prev", ""))
+    set_profile(g, mode=mode, prev=prev if prev != mode else profile(g).get("prev", ""), applied=int(time.time()))
     log(tr("mg.mode_applied", game=g["name"], mode=tr(f"mg.mode.{mode}")))
     for kind, why in res["blocked"]:
         log(tr("mg.blocked", what=LAYER_NAMES[kind], why=", ".join(tr(f"mg.why.{w}") for w in why)))
@@ -1476,10 +1489,14 @@ def unlock_on() -> bool:
     return bool((F.CFG["mining"] or {}).get("unlock60", True))
 
 
-def flip_target(fg: dict, known: set, hw: dict):
+def flip_target(fg: dict, known: set, hw: dict, render: str = ""):
     """Монітор (l, t, r, b), над яким потрібне вікно-піксель, або None: майнінгова карта є, вікно на передньому
-    плані — відома гра (бібліотека, «Мої ігри», знайдені ігри) на весь монітор."""
+    плані — відома гра (бібліотека, «Мої ігри», знайдені ігри) на весь монітор. render — яка карта малює гру
+    (overlay.render_gpu; "" — невідомо). 7.7 (аудит): гра, яку малює не майнінгова карта (NVIDIA), прямий режим виводу
+    не гальмує — над нею вікно лише додало б кадр затримки компонування."""
     if not unlock_on() or not active(hw) or not fg or not fg.get("full"):
+        return None
+    if render and "nvidia" not in render.lower():
         return None
     return tuple(fg["monitor"]) if (fg.get("exe") or "").lower() in known else None
 
@@ -1520,25 +1537,57 @@ def touched(g: dict) -> bool:
                 or any(E.JOURNAL.has(gpu_id(x["path"])) for x in g["exes"]))
 
 
-def _strike(g: dict, why: str, ts: int, log, hw: dict) -> dict:
+def _strike(g: dict, why: str, cat: str, ts: int, log, hw: dict) -> dict:
+    """Крок назад для гри. 7.7 (аудит): профіль змінюємо лише тоді, коли відкат справді вдався, — інакше в
+    інтерфейсі був би «Оригінал», а шари лишились у папці гри (фонове призначення «Оригінал» оминає)."""
     guard = dict(ts=int(ts), why=why)
     if E.JOURNAL.has(conf_id(g)):
-        E.undo_ids([conf_id(g)], log, by="mining")
-        set_profile(g, uncap=False, guard=dict(guard, step="uncap"))
+        r = E.undo_ids([conf_id(g)], log, by="mining")
+        if E.JOURNAL.has(conf_id(g)) or r.get("partial"):
+            return dict(game=g["name"], step="uncap", why=why, fail=True)
+        set_profile(g, uncap=False, conf=False, guard=dict(guard, step="uncap"))
         return dict(game=g["name"], step="uncap", why=why)
+    # 7.7 (аудит): раптове вимкнення без синього екрана — це й відключення світла посеред гри. Через нього лише
+    # прибираємо «без ліміту», а гру до оригіналу не повертаємо
+    if cat == "power":
+        return {}
     prev = current_mode(g)
     if prev == "original":
         return {}
     r = _apply(g, "original", log, hw)
+    if r.get("fail") or r.get("error") or touched(g):
+        return dict(game=g["name"], step="original", why=why, fail=True)
     set_profile(g, mode="original", prev=prev, guard=dict(guard, step="original"))
-    return dict(game=g["name"], step="original", why=why, fail=bool(r.get("fail") or r.get("error")))
+    return dict(game=g["name"], step="original", why=why)
 
 
 @E._serial
 @_exclusive
+def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
+    res = {"acted": []}
+    done = set()
+    for ts, exe, why, cat in sorted(hits):
+        g = next((g for g in games if any(_base(x["path"]).lower() == exe for x in g["exes"])), None)
+        if g is None or game_key(g) in done or not touched(g):
+            continue
+        # 7.7 (аудит): збій, старший за останній вибір режиму, — не через цей режим (гра впала в «Оригіналі»,
+        # користувач потім увімкнув DXVK — і захист прибрав би щойно вибране)
+        if ts <= int(profile(g).get("applied") or 0):
+            continue
+        done.add(game_key(g))
+        a = _strike(g, why, cat, ts, log, hw)
+        if a:
+            key = "mg.guard_fail" if a.get("fail") else f"mg.guard_{a['step']}"
+            log(tr(key, game=g["name"], why=tr(f"mg.guard_why_{why}")))
+            res["acted"].append(a)
+    return res
+
+
 def guard_scan(log, hw: dict, incidents=(), crashes=None, games=None) -> dict:
     """Збої після попередньої перевірки (incidents — crashlog.analyze, crashes — app_crashes) -> крок назад для ігор,
-    яких вони стосуються. -> {acted: [{game, step: uncap|original, why: pc|crash}]}."""
+    яких вони стосуються. -> {acted: [{game, step: uncap|original, why: pc|crash, fail?}]}.
+    7.7 (аудит): журнал подій (PowerShell, до 40 с) і пошук ігор на диску — без блокування змін; під блокуванням —
+    лише сам відкат (_guard_apply)."""
     import features as F
     res = {"acted": []}
     if not guard_on():
@@ -1549,24 +1598,32 @@ def guard_scan(log, hw: dict, incidents=(), crashes=None, games=None) -> dict:
         m["guard_seen"] = now
         F.CFG["mining"] = m
         return res
-    hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc") for i in incidents or ()
+    hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc", i.get("category"))
+            for i in incidents or ()
             if int(i.get("ts") or 0) > seen and i.get("game_exe") and i.get("category") in GUARD_CATS]
     crashes = app_crashes(seen) if crashes is None else crashes
-    hits += [(int(c.get("ts") or 0), _base(str(c.get("app") or "")).lower(), "crash") for c in crashes or ()
+    hits += [(int(c.get("ts") or 0), _base(str(c.get("app") or "")).lower(), "crash", "app") for c in crashes or ()
              if int(c.get("ts") or 0) > seen and c.get("app")]
     if hits:
         games = discover() if games is None else games
-        done = set()
-        for ts, exe, why in sorted(hits):
-            g = next((g for g in games if any(_base(x["path"]).lower() == exe for x in g["exes"])), None)
-            if g is None or game_key(g) in done or not touched(g):
-                continue
-            done.add(game_key(g))
-            a = _strike(g, why, ts, log, hw)
-            if a:
-                log(tr(f"mg.guard_{a['step']}", game=g["name"], why=tr(f"mg.guard_why_{why}")))
-                res["acted"].append(a)
+        res = _guard_apply(hits, games, log, hw)
+        if res.get("busy"):
+            return {"acted": []}  # інша зміна саме йде — ці збої перевіримо наступного разу
     m = dict(F.CFG["mining"] or {})  # _strike міг змінити профілі — беремо свіжі
     m["guard_seen"] = max([seen] + [h[0] for h in hits])
     F.CFG["mining"] = m
     return res
+
+
+@E._serial
+@_exclusive
+def undo_test_build(log) -> dict:
+    """7.7: записи тестової збірки «VSync вимкнено в профілі драйвера NVIDIA» (з ними гра падала, а ПК
+    перезавантажувався) — відкотити під час запуску, а не лише під час пошуку ігор (аудит)."""
+    left = [i for i in E.JOURNAL.newest_first() if i.startswith(NV_PREFIX)]
+    if not left:
+        return {"undone": 0}
+    r = E.undo_ids(left, log, by="mining")
+    if r.get("undone"):
+        log(tr("mg.nv_undone", n=r["undone"]))
+    return r

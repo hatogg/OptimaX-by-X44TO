@@ -202,13 +202,12 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $f = Join-Path packaging/tools $a.name
           $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
-          if ($a.digest) {
-            if ("sha256:$h" -ne $a.digest) { Remove-Item $f; throw "PresentMon sha256 $h, expected $($a.digest)" }
-          } else {
-            $s = Get-AuthenticodeSignature $f
-            if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'Intel') {
-              Remove-Item $f; throw "PresentMon: no valid Intel signature ($($s.Status))" }
-          }
+          if ($a.digest -and "sha256:$h" -ne $a.digest) {
+            Remove-Item $f; throw "PresentMon sha256 $h, expected $($a.digest)" }
+          # 7.7 (аудит): сума з того самого API, що й посилання, — лише цілісність; підпис Intel вимагаємо завжди
+          $s = Get-AuthenticodeSignature $f
+          if ($s.Status -ne 'Valid' -or $s.SignerCertificate.Subject -notmatch 'CN="?Intel Corporation"?(,|$)') {
+            Remove-Item $f; throw "PresentMon: no valid Intel Corporation signature ($($s.Status))" }
           "**PresentMon**: $($a.name), sha256 $h" | Add-Content $env:GITHUB_STEP_SUMMARY
       - name: Inno Setup
         shell: pwsh

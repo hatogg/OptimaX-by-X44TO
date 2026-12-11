@@ -170,8 +170,8 @@ class Stats:
         if pm is not None:
             try:
                 pm.stop()
-            except Exception:
-                pass
+            except Exception as e:  # noqa: BLE001 — не мовчки (правило 7.6): видно в /api як error
+                self.data = dict(self.data, error=f"PresentMon stop: {type(e).__name__}")
 
     def _fps(self, game: str, pid: int = 0) -> dict:
         """-> {fps, low1} або {} (кадрів ще немає / гри немає)."""
@@ -251,7 +251,9 @@ const T={{nog:{nog},game:{game},off:{off},boost:{boost}}};
 function col(el,v,a,b){{el.className='v '+(v==null?'':v<a?'ok':v<b?'warn':'bad')}}
 function put(id,v,u){{document.getElementById(id).innerHTML=(v==null?'—':v)+(v!=null&&u?' <span class="u">'+u+'</span>':'')}}
 async function tick(){{try{{const r=await fetch('api',{{cache:'no-store'}});const d=await r.json();const g=d.gpu||{{}};
-put('fps',d.fps);document.getElementById('low').textContent=d.low1==null?'':'1% low '+d.low1;put('gt',g.temp,'°C');col(document.getElementById('gt'),g.temp,75,85);
+put('fps',d.fps);
+document.getElementById('low').textContent=d.low1==null?'':'1% low '+d.low1;
+put('gt',g.temp,'°C');col(document.getElementById('gt'),g.temp,75,85);
 put('gl',g.util,'%');put('cl',d.cpu==null?null:Math.round(d.cpu),'%');put('ct',d.cpu_temp,'°C');
 col(document.getElementById('ct'),d.cpu_temp,75,88);
 put('rm',d.ram==null?null:Math.round(d.ram),'%');put('vr',g.vram_used==null?null:(g.vram_used/1024).toFixed(1),
