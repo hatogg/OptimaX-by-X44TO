@@ -20,6 +20,7 @@ import features as F
 import gpubench as GB
 import mining as MG
 import rescue as RS
+import whyzero as WZ
 from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Worker, LOG, append_log, make_font,
                     dark_titlebar, card, Segmented, outcome)
@@ -183,6 +184,13 @@ class SmartDialog(QDialog):
         self.res_skipped = label("", "desc", wrap=True)
         rv.addWidget(self.res_skipped)
         self.res_skipped.hide()
+        # 7.7: чому приросту немає — замість голого «+0%» (whyzero)
+        self.res_why = label("", "desc", wrap=True)
+        rv.addWidget(self.res_why)
+        self.res_why.hide()
+        self.btn_why = button(tr("wz.open"), "ghost", self._open_limits)
+        rv.addWidget(self.btn_why, 0, Qt.AlignmentFlag.AlignLeft)
+        self.btn_why.hide()
         self.res.hide()
         v.addWidget(self.res)
 
@@ -638,6 +646,10 @@ class SmartDialog(QDialog):
         if skipped:
             self.res_skipped.setText(tr("sm.skipped", items=", ".join(E.entry_title(i) for i in skipped)))
             self.log(tr("sm.skipped_log", n=len(skipped)))
+        why = WZ.explain(sm, getattr(self.main, "checks", None), {t.id: t.group for t in E.TWEAKS})
+        self.res_why.setText(WZ.text(why, tr))
+        self.res_why.setVisible(bool(why))
+        self.btn_why.setVisible(any(x["kind"] == "limit" for x in why))
         self.status.setText(tr("sm.done_status", kept=len(sm["kept"])))
         self.log(tr("sm.done_log", res=tr(f"sm.r.{res}.badge"), d=f"{d.get('avg', 0):+.1f}"))
         self.btn_share.show()
@@ -648,6 +660,10 @@ class SmartDialog(QDialog):
         self.btn_noeffect.setText(tr("sm.no_effect_btn_n", n=len(no_effect)))
         self._finish_buttons()
         self.main.refresh_all()
+
+    def _open_limits(self):
+        self.accept()
+        self.main.go("gameready")
 
     def _finish_buttons(self):
         self.btn_main.setText(tr("btn.close"))

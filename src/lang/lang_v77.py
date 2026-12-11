@@ -44,4 +44,19 @@ STRINGS = {
     "e.pmode_na": ("  ⚠ Не вдалося прочитати режим живлення Windows", "  ⚠ Couldn't read the Windows power mode"),
     "e.pmode_fail": ("  ⚠ Windows не змінила режим живлення (код {rc})",
                      "  ⚠ Windows didn't change the power mode (code {rc})"),
+    # ── чому приросту немає (whyzero) ──
+    "wz.head": ("Чому приросту майже немає:", "Why there's almost no gain:"),
+    "wz.limit": ("{what} — виправлення зазвичай дає +{gain}% FPS",
+                  "{what} — fixing it usually gives +{gain}% FPS"),
+    "wz.limit_smooth": ("{what} — FPS не додасть, але гра стане плавнішою",
+                         "{what} — won't add FPS, but the game will look smoother"),
+    "wz.gpu_bound": ("GPU-тест навантажує відеокарту, а більшість змін — для процесора й Windows: тут їх не видно. "
+                      "Заміряйте у грі, що впирається в процесор (CS2, Valorant, Fortnite у низькій якості).",
+                      "The GPU test loads the graphics card, while most changes target the CPU and Windows, so it "
+                      "can't show them. Measure in a CPU-bound game (CS2, Valorant, Fortnite on low settings)."),
+    "wz.tuned": ("Обмежень у залізі й Windows не знайдено — ПК уже налаштований. Стеля змін Windows на такому ПК — "
+                  "кілька відсотків, і OptimaX чесно це показує.",
+                  "No hardware or Windows limits found — the PC is already tuned. On such a PC Windows changes "
+                  "give a few percent at most, and OptimaX shows that honestly."),
+    "wz.open": ("Що обмежує FPS", "What limits FPS"),
 }
