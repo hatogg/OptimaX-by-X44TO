@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QFrame, QSpinBox
+from PyQt6.QtWidgets import QDialog, QFrame, QSpinBox, QWidget, QScrollArea
 
 import gameprof as GP
 from i18n import tr
@@ -69,7 +69,21 @@ class ProfileDialog(QDialog):
         self.setModal(True)
         self.setFixedWidth(self.WIDTH)
         p = GP.profile(g)
-        v = vbox(self, (26, 22, 26, 20), 10)
+        # 7.6: вміст прокручується — з «Потоками гри» й затримкою вікно вище за екран 768–900 px, і Qt стискав
+        # рядки (перемикачі ставали порожніми смугами); кнопки лишаються внизу завжди
+        outer = vbox(self, (0, 0, 0, 0), 0)
+        body = QWidget()
+        body.setObjectName("profBody")
+        body.setStyleSheet("QWidget#profBody { background: transparent; }")
+        v = vbox(body, (26, 22, 26, 8), 10)
+        sa = QScrollArea()
+        sa.setWidgetResizable(True)
+        sa.setFrameShape(QFrame.Shape.NoFrame)
+        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sa.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget "
+                         "{ background: transparent; }")
+        sa.setWidget(body)
+        outer.addWidget(sa, 1)
         top = hbox(spacing=8)
         top.addWidget(label(tr("gprof.title", game=g.get("name", "")), "h2", wrap=True), 1)
         self.state = badge("", "muted")
@@ -144,8 +158,7 @@ class ProfileDialog(QDialog):
             v.addWidget(lb)
             self.fps_labels.append(lb)
 
-        v.addSpacing(8)
-        h = hbox(spacing=8)
+        h = hbox(margins=(26, 10, 26, 20), spacing=8)
         self.btn_remove = button(tr("gprof.remove"), "ghost", self._remove)
         self.btn_remove.setVisible(GP.is_set(p) or (g.get("key") in GP.profiles()))
         h.addWidget(self.btn_remove)
@@ -154,8 +167,12 @@ class ProfileDialog(QDialog):
         ok = button(tr("gprof.save"), "primary", self._save)
         ok.setDefault(True)
         h.addWidget(ok)
-        v.addLayout(h)
+        outer.addLayout(h)
         self.sync_state()
+        # висота — за вмістом, але не вища за екран
+        scr = self.screen().availableGeometry().height() if self.screen() else 900
+        body.adjustSize()
+        self.resize(self.WIDTH, min(body.sizeHint().height() + 90, int(scr * 0.9)))
 
     def _row(self, title: str, desc: str):
         f = QFrame()

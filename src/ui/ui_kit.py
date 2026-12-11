@@ -1277,6 +1277,8 @@ class Segmented(QFrame):
                 b.setToolTip(b.full)
                 b.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             self.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
+        else:  # 7.6: по висоті не стискається — у тісному вікні підписи ховалися, лишалася порожня смуга
+            self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         self.select(0)
 
     def _natural(self) -> list:
