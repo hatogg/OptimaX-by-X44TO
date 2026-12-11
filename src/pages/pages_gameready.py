@@ -11,6 +11,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QWidget, QFrame
 
 import features as F
+import engine as E
+import gamepresets as GP
 import gameready as GR
 import pages_tools as PT
 from i18n import tr
@@ -44,6 +46,11 @@ class GameReadyPage(QWidget):
         self.hw_box = vbox(spacing=2)
         cv2.addLayout(self.hw_box)
         v.addWidget(c2)
+        # 7.7: пресети налаштувань ігор для слабкого ПК (gamepresets)
+        c3, cv3 = section_card(tr("gp.card"), tr("gp.card_d"))
+        self.gp_box = vbox(spacing=2)
+        cv3.addLayout(self.gp_box)
+        v.addWidget(c3)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
         last = GR.cached()
@@ -61,6 +68,7 @@ class GameReadyPage(QWidget):
 
     def on_show(self):
         self.fill_checks()
+        self.scan_presets()
         if self.res is None or time.time() - (self.res.get("ts") or 0) > 3600:
             self.check()
 
@@ -129,3 +137,51 @@ class GameReadyPage(QWidget):
             self.hw_box.addWidget(PT.CheckRow(c, self.main))
         if not rows:
             self.hw_box.addWidget(self._muted(tr("hw.detecting")))
+
+    # ── 7.7: пресети ігор ──
+    def scan_presets(self):
+        """Пошук файлів налаштувань і що в них ще не на мінімумі — у фоні (диск, реєстр)."""
+        self.main.run_quick("presets", lambda log, p: [(gid, fs, GP.pending(gid, fs)) for gid, fs in GP.available()],
+                            silent=True, on_done=self.fill_presets)
+
+    def fill_presets(self, res):
+        clear_layout(self.gp_box)
+        if not isinstance(res, list):
+            return
+        if not res:
+            self.gp_box.addWidget(self._muted(tr("gp.none")))
+        for gid, _fs, n in res:
+            self.gp_box.addWidget(self._preset_row(gid, n))
+
+    def _preset_row(self, gid: str, n: int) -> QFrame:
+        f = QFrame()
+        f.setObjectName("row")
+        h = hbox(f, (14, 10, 14, 10), 12)
+        mine = E.JOURNAL.has(GP.PREFIX + gid)
+        h.addWidget(dot(T["ok" if mine or not n else "warn"], 10), 0, Qt.AlignmentFlag.AlignVCenter)
+        vv = vbox(spacing=2)
+        vv.addWidget(label(tr(f"gp.g.{gid}"), "rowTitle"))
+        state = "gp.state_applied" if mine else "gp.state_n" if n else "gp.state_done"
+        vv.addWidget(label(tr(state, n=n), "desc"))
+        h.addLayout(vv, 1)
+        if mine:
+            b = button(tr("gp.undo"))
+            b.clicked.connect(lambda _=False, g=gid, bb=b: self.undo_preset(g, bb))
+            h.addWidget(b)
+        elif n:
+            b = button(tr("gp.apply"), "primary")
+            b.clicked.connect(lambda _=False, g=gid, bb=b: self.apply_preset(g, bb))
+            h.addWidget(b)
+        return f
+
+    def apply_preset(self, gid: str, btn):
+        t = GP.preset_tweak(gid)
+        if not Ask.ask(self, t.title, tr("gp.card_d"), tr("gp.apply")):
+            return
+        hw = self.main.hw or {}
+        self.main.run_quick(t.title, lambda log, p: E.apply_tweaks([t], log, header=False, hw=hw), busy=btn,
+                            on_done=lambda _r: self.scan_presets())
+
+    def undo_preset(self, gid: str, btn):
+        self.main.run_quick(tr(f"gp.g.{gid}"), lambda log, p: E.undo_ids([GP.PREFIX + gid], log), busy=btn,
+                            on_done=lambda _r: self.scan_presets())

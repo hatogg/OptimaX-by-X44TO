@@ -59,4 +59,38 @@ STRINGS = {
                   "No hardware or Windows limits found — the PC is already tuned. On such a PC Windows changes "
                   "give a few percent at most, and OptimaX shows that honestly."),
     "wz.open": ("Що обмежує FPS", "What limits FPS"),
+    # ── пресети ігор (gamepresets) ──
+    "gp.g.cs2": ("Counter-Strike 2", "Counter-Strike 2"),
+    "gp.g.fortnite": ("Fortnite", "Fortnite"),
+    "gp.g.minecraft": ("Minecraft (Java)", "Minecraft (Java)"),
+    "gp.title": ("{game}: налаштування для слабкого ПК", "{game}: low-end PC settings"),
+    "gp.card": ("Налаштування ігор для слабкого ПК", "Game settings for a low-end PC"),
+    "gp.card_d": ("Тіні, деталі, згладжування й ефекти — на мінімум у файлі налаштувань гри. На слабкому залізі це "
+                  "дає більше FPS, ніж будь-які зміни Windows. Роздільність і тіні гравців не змінюються. Гра має "
+                  "бути закрита; відкат — у «Резервних копіях» (лише ці параметри).",
+                  "Shadows, detail, anti-aliasing and effects set to minimum in the game's settings file. On a "
+                  "low-end PC this gives more FPS than any Windows change. Resolution and player shadows stay. "
+                  "Close the game first; undo is in Backups (these settings only)."),
+    "gp.none": ("Ігор із пресетом (CS2, Fortnite, Minecraft Java) не знайдено — або їх ще не запускали.",
+                "No games with a preset (CS2, Fortnite, Minecraft Java) found — or they haven't been run yet."),
+    "gp.state_n": ("змінить параметрів: {n}", "will change {n} settings"),
+    "gp.state_done": ("уже на мінімумі", "already at minimum"),
+    "gp.state_applied": ("застосовано OptimaX", "applied by OptimaX"),
+    "gp.apply": ("Застосувати", "Apply"),
+    "gp.undo": ("Повернути", "Restore"),
+    "gp.done": ("  ✓ змінено параметрів: {n} — {path}", "  ✓ {n} settings changed — {path}"),
+    "gp.already": ("  · уже на мінімумі — {path}", "  · already at minimum — {path}"),
+    "gp.running": ("  ⚠ {game} запущено — закрийте гру й повторіть (на виході вона записала б свої налаштування)",
+                   "  ⚠ {game} is running — close the game and retry (on exit it would write its own settings)"),
+    "gp.no_file": ("  ⚠ Файл налаштувань {game} не знайдено — запустіть гру один раз",
+                   "  ⚠ {game} settings file not found — run the game once"),
+    "gp.bad_path": ("  ⚠ Файл не там, де його кладе гра, або шлях іде через посилання — не змінюємо: {path}",
+                    "  ⚠ The file isn't where the game keeps it, or the path goes through a link — not changed: "
+                    "{path}"),
+    "gp.gone": ("  · файлу налаштувань гри вже немає — повертати нічого: {path}",
+                "  · the game settings file is gone — nothing to restore: {path}"),
+    "gp.too_big": ("  ⚠ Завеликий файл налаштувань — не схоже на файл гри: {path}",
+                   "  ⚠ The settings file is too big — doesn't look like the game's file: {path}"),
+    "rs.gcfg": ("Налаштування ігор повертаються в самій OptimaX: «Резервні копії».",
+                "Game settings are restored in OptimaX itself: Backups."),
 }

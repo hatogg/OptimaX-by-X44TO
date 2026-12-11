@@ -1050,7 +1050,8 @@ def migratable_undo(rec) -> bool:
 
 # ── перевірка записів відкату ──
 _UNDO_TYPES = {"reg", "svc", "task", "cmd", "ps", "pw", "live", "file", "hidpp", "atk", "razer", "asus",  # миша (7.4)
-               "nvdrs"}  # 7.5: профіль драйвера NVIDIA
+               "nvdrs",  # 7.5: профіль драйвера NVIDIA
+               "gcfg"}  # 7.7: налаштування гри (gamepresets)
 _HIVES = ("HKLM\\", "HKCU\\", "HKCR\\", "HKU\\")
 _SVC_NAME = re.compile(r"^[A-Za-z0-9_.$\-]{1,256}$")
 _SVC_START = {"auto", "demand", "disabled", "boot", "system", "delayed-auto"}
@@ -1102,6 +1103,9 @@ def valid_undo(rec) -> bool:
     if t == "nvdrs":  # 7.5: параметр профілю драйвера NVIDIA — відомий ідентифікатор і число
         import nvdrs
         return nvdrs.valid_rec(rec)
+    if t == "gcfg":  # 7.7: налаштування гри — файл відомої гри, ключі з її білого списку
+        import gamepresets
+        return gamepresets.valid_rec(rec)
     return False
 
 
@@ -1488,6 +1492,10 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
     if t == "nvdrs":  # 7.5: профіль драйвера NVIDIA (--dry-run — у nvdrs)
         import nvdrs
         nvdrs.restore(rec, log)
+        return
+    if t == "gcfg":  # 7.7: налаштування гри (--dry-run — у gamepresets)
+        import gamepresets
+        gamepresets.restore(rec, log)
         return
     if DRY_RUN:
         what = rec.get("p") or rec.get("n") or rec.get("c") or rec.get("st") or rec.get("k") or ""

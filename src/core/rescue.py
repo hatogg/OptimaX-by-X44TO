@@ -451,6 +451,8 @@ def undo_lines(rec: dict) -> list:
         return [f"rem {_echo(tr('rs.mouse'))}"]
     if t == "nvdrs":  # 7.5: профіль драйвера NVIDIA — без Python з NVAPI не поговорити
         return [f"rem {_echo(tr('rs.nvdrs'))}"]
+    if t == "gcfg":  # 7.7: налаштування гри — на роботу Windows не впливають, повертає сама OptimaX
+        return [f"rem {_echo(tr('rs.gcfg'))}"]
     return []  # live: оновлення Провідника — в кінці; решта діє після перезавантаження
 
 
