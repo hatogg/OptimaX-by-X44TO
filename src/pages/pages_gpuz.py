@@ -9,17 +9,114 @@ OptimaX — паспорт відеокарт у розділі «Відеока
 """
 from __future__ import annotations
 
-from PyQt6.QtCore import QEvent, Qt, QTimer
-from PyQt6.QtGui import QGuiApplication
+import collections
+
+from PyQt6.QtCore import QEvent, QRectF, Qt, QTimer
+from PyQt6.QtGui import QColor, QGuiApplication, QPainter
 from PyQt6.QtWidgets import QFrame, QGridLayout, QWidget
 
 import engine as E
 import gpuz as GZ
+import pages_sensors as PS
+import sensors as S
 from i18n import tr
-from ui_kit import MONO_CSS, T, button, clear_layout, dot, hbox, label, Segmented, vbox
+from ui_kit import MONO_CSS, T, button, clear_layout, dot, hbox, label, make_font, Segmented, vbox
 
 LEVEL_COLOR = {"ok": "ok", "warn": "warn", "info": "sub"}
 LIVE_MS = 2000
+
+
+HIST = 60  # замірів на графіку (2 хв при оновленні раз на 2 с)
+
+
+class GpuHero(QWidget):
+    """7.7: живі показники карти шкалами — температура, завантаження, частоти ядра й пам'яті (частка від максимуму
+    карти), праворуч споживання, вентилятор, відеопам'ять і лінія PCIe смугами, унизу графік за 2 хвилини."""
+    H = 214
+
+    def __init__(self):
+        super().__init__()
+        self.a, self.lv = {}, {}
+        self.temp, self.load = collections.deque(maxlen=HIST), collections.deque(maxlen=HIST)
+        self.setFixedHeight(self.H)
+        self.setAccessibleName(tr("gz.g.sensors"))
+
+    def reset(self) -> None:
+        self.temp.clear()
+        self.load.clear()
+
+    def set(self, a: dict, lv: dict) -> None:
+        self.a, self.lv = a or {}, lv or {}
+        self.temp.append(self.lv.get("temp"))
+        self.load.append(self.lv.get("util"))
+        self.update()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        a, lv = self.a, self.lv
+        w = self.width()
+        lim = float(S.DEFAULT_LIMITS["gpu"])
+        right_w = max(230.0, w * 0.32)
+        gw = (w - right_w - 24) / 4
+        gs = max(84.0, min(124.0, gw - 10))
+        top = 4.0
+
+        def frac(v, hi):
+            return max(0.0, min(1.0, v / hi)) if v is not None and hi else 0.0
+        t = lv.get("temp")
+        gauges = [(PS.temp_frac(t, lim), QColor(T[PS.temp_key(t, lim)]), PS.num(t, "c"), "°C", tr("sn.r.temp")),
+                  (frac(lv.get("util"), 100), QColor(T[PS.LOAD_KEY]), PS.num(lv.get("util"), "pct"), "%",
+                   tr("sn.r.load")),
+                  (frac(lv.get("clock"), a.get("max_clock")), QColor(T["acc2"]), PS.num(lv.get("clock"), "mhz"),
+                   S.unit_text("mhz"), tr("sn.r.core_clock")),
+                  (frac(lv.get("mem_clock"), a.get("max_mem_clock")), QColor(T["acc2"]),
+                   PS.num(lv.get("mem_clock"), "mhz"), S.unit_text("mhz"), tr("sn.r.mem_clock"))]
+        for i, (f, col, val, unit, cap) in enumerate(gauges):
+            box = QRectF(i * gw + (gw - gs) / 2, top, gs, gs + 30)
+            PS.draw_gauge(p, box, f, col, val, unit, cap)
+        # праворуч: споживання, вентилятор, відеопам'ять, лінія PCIe
+        x = w - right_w
+        y = top + 2
+        rows = [(tr("sn.r.power"), f"{PS.num(lv.get('power'), 'w')} {S.unit_text('w')}" if lv.get("power") is not None
+                 else "—", None),
+                (tr("sn.r.fan"), f"{lv['fan']} %" if lv.get("fan") is not None else "—", None)]
+        vt = lv.get("vram_total") or a.get("vram_mb")
+        if lv.get("vram_used") is not None and vt:
+            rows.append((tr("sn.r.vram"), f"{lv['vram_used']} / {vt} {S.unit_text('mb')}", lv["vram_used"] / vt))
+        lk = GZ.current_link(a, lv)
+        cur, mx = GZ.fmt_link(lk.get("cs"), lk.get("cw")), GZ.fmt_link(lk.get("ms"), lk.get("mw"))
+        if cur:
+            # пропускна здатність лінії: GT/s покоління × ширина (1.1 x16 = 40, 4.0 x16 = 256)
+            bw = lambda s, n: float(GZ.PCIE_GT.get(GZ._int(s), 0)) * (GZ._int(n) or 0)  # noqa: E731
+            rows.append((tr("gz.bus_cur"), cur, bw(lk.get("cs"), lk.get("cw")) / bw(lk.get("ms"), lk.get("mw"))
+                         if bw(lk.get("ms"), lk.get("mw")) else None))
+            if mx and mx != cur:
+                rows.append((tr("gz.bus_max"), mx, None))
+        for name, val, f in rows:
+            p.setFont(make_font(13, mono=True))
+            vw = p.fontMetrics().horizontalAdvance(val) + 4
+            p.setPen(QColor(T["text"]))
+            p.drawText(QRectF(w - vw, y, vw, 20), PS.AL_R, val)
+            p.setFont(make_font(12))
+            p.setPen(QColor(T["mute"]))
+            p.drawText(QRectF(x, y, right_w - vw - 8, 20), PS.AL_L,
+                       p.fontMetrics().elidedText(name, Qt.TextElideMode.ElideRight, int(right_w - vw - 8)))
+            y += 21
+            if f is not None:
+                PS.draw_bar(p, QRectF(x, y, right_w, 4), f, QColor(T["bad" if f >= 0.95 else "warn" if f >= 0.85
+                                                                     else "acc2"]))
+                y += 9
+            y += 4
+        # графік за 2 хвилини
+        sp = QRectF(0, self.H - 56, w, 36)
+        tcol = QColor(T[PS.temp_key(t, lim)])
+        PS.draw_spark(p, sp, [(self.load, QColor(T[PS.LOAD_KEY]), 0.0, 100.0, True),
+                              (self.temp, tcol, PS.TEMP_LO, lim + 10, False)], HIST)
+        PS.legend(p, 0, self.H - 17, [(tr("sn.r.temp"), tcol), (tr("sn.r.load"), QColor(T[PS.LOAD_KEY]))])
+        p.setPen(QColor(T["mute"]))
+        p.setFont(make_font(11))
+        p.drawText(QRectF(w - 140, self.H - 17, 140, 15), PS.AL_R, tr("sn.span"))
 
 
 class GpuzPanel(QWidget):
@@ -48,9 +145,12 @@ class GpuzPanel(QWidget):
         bv.addWidget(self.title)
         self.sub = label("", "muted", wrap=True)
         bv.addWidget(self.sub)
-        self.grid = QGridLayout()
-        self.grid.setHorizontalSpacing(16)
-        self.grid.setVerticalSpacing(8)
+        self.hero = GpuHero()  # 7.7: живі показники шкалами (лише коли карта їх віддає — NVIDIA)
+        self.hero.hide()
+        bv.addWidget(self.hero)
+        self.grid = QGridLayout()  # 7.7: групи паспорта — картками по дві в ряд
+        self.grid.setHorizontalSpacing(12)
+        self.grid.setVerticalSpacing(12)
         bv.addLayout(self.grid)
         self.find_box = vbox(spacing=6)
         bv.addLayout(self.find_box)
@@ -76,8 +176,11 @@ class GpuzPanel(QWidget):
             self.sub.setText(str((d or {}).get("error") or "") if isinstance(d, dict) else "")
             self.sub.setVisible(bool(self.sub.text()))
             return
+        first = self.data is None
         self.data, self.lives = d, {}
         ads = d.get("adapters") or []
+        if first:  # 7.7: спершу — дискретна карта (на ПК з майнінговою — вона, а не вбудована з монітором)
+            self.cur = next((i for i, a in enumerate(ads) if a.get("kind") != "igpu"), 0)
         self.cur = min(self.cur, max(0, len(ads) - 1))
         clear_layout(self.picker_row)
         if len(ads) > 1:
@@ -112,26 +215,35 @@ class GpuzPanel(QWidget):
         self.title.setText(a.get("name") or "?")
         self.sub.setText(" · ".join(x for x in (a.get("vendor"), GZ.role_text(a)) if x))
         self.sub.setVisible(bool(self.sub.text()))
-        r = 0
-        for gk, fn in GZ.GROUPS:
-            head = label(tr(gk), "h3")
-            head.setContentsMargins(0, 6 if r else 0, 0, 0)
-            self.grid.addWidget(head, r, 0, 1, 4)
-            r += 1
-            c = 0
-            for key, val in fn(a, lv):
-                self.grid.addWidget(label(tr(key), "muted"), r, c,
-                                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        self.hero.reset()
+        self.hero.setVisible(bool(lv))
+        if lv:
+            self.hero.set(a, lv)
+        live_ok = not E.IS_WIN or a.get("nv_index") is not None
+        groups = [(gk, fn(a, lv)) for gk, fn in GZ.GROUPS]
+        # 7.7: група, де нічого не відомо й живих показників не буде (вбудована графіка), — не показуємо рядки «—»
+        groups = [(gk, rows) for gk, rows in groups if any(v not in (None, "") for _k, v in rows)
+                  or (live_ok and any(k in GZ.LIVE_KEYS for k, _ in rows))]
+        for i, (gk, rows) in enumerate(groups):
+            box = QFrame()
+            box.setObjectName("tile2")
+            bv = vbox(box, (16, 12, 16, 12), 6)
+            bv.addWidget(label(tr(gk), "h3"))
+            for key, val in rows:
+                row = hbox(spacing=12)
+                name = label(tr(key), "muted")
+                row.addWidget(name, 0, Qt.AlignmentFlag.AlignTop)
                 lb = label(self._val(val), wrap=True)
                 lb.setStyleSheet(f"{MONO_CSS} font-size: 13px;")
+                lb.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
                 lb.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
                 self.values[key] = lb
-                self.grid.addWidget(lb, r, c + 1)
-                c = 2 if c == 0 else 0
-                r += c == 0
-            r += c != 0
+                row.addWidget(lb, 1)
+                bv.addLayout(row)
+            bv.addStretch()
+            self.grid.addWidget(box, i // 2, i % 2)
+        self.grid.setColumnStretch(0, 1)
         self.grid.setColumnStretch(1, 1)
-        self.grid.setColumnStretch(3, 1)
         self._findings(a, lv)
 
     @staticmethod
@@ -201,6 +313,8 @@ class GpuzPanel(QWidget):
         if i != self.cur:
             return
         a = self.adapter()
+        self.hero.setVisible(True)
+        self.hero.set(a, lv)
         for gk, fn in GZ.GROUPS:
             for key, val in fn(a, lv):
                 lb = self.values.get(key)

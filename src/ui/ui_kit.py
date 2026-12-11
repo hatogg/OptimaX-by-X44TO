@@ -122,6 +122,7 @@ QFrame#card:hover { border-color: @line2; }
 QFrame#cardAccent { background: @surf; border: 1px solid @line2; border-radius: 16px; }
 QFrame#glass { background: @surf; border: 1px solid @line2; border-radius: 16px; }
 QFrame#row { background: transparent; border-radius: 10px; }
+QFrame#tile2 { background: @surf2; border: 1px solid @line; border-radius: 12px; }
 QFrame#row:hover { background: @surf2; }
 QFrame#bar { background: @side; border-top: 1px solid @line; }
 QFrame#banner { background: @bad_bg; border: 1px solid @bad_line; border-radius: 14px; }

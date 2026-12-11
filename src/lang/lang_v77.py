@@ -176,7 +176,7 @@ STRINGS = {
                     "Undoing Ultimate Performance after a restart with a locked plan no longer fails with "
                     "\"Group policy override\"."),
     # ── монітор на телефоні — плитка «Інструментів» ──
-    "tools.d.phone": ("Температури й FPS на телефоні за QR-кодом", "Temps and FPS on your phone via QR code"),
+    "tools.d.phone": ("Температури й FPS на телефоні", "Temps and FPS on your phone"),
     "ph.card": ("Підключення", "Connection"),
     "ph.card_d": ("Увімкніть і відскануйте QR-код телефоном у тій самій мережі Wi-Fi.",
                   "Turn it on and scan the QR code with a phone on the same Wi-Fi."),
