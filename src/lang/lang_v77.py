@@ -171,4 +171,15 @@ STRINGS = {
                     "падає з «Group policy override».",
                     "Undoing Ultimate Performance after a restart with a locked plan no longer fails with "
                     "\"Group policy override\"."),
+    # ── майнінгова карта без ліміту 60 FPS ──
+    "mg.t_nv": ("{game}: {exe} — без VSync і обмежувача кадрів драйвера NVIDIA",
+                "{game}: {exe} — no NVIDIA driver VSync or frame limiter"),
+    "mg.nv_done": ("  ✓ Без ліміту кадрів драйвера (VSync вимкнено) для exe: {n}. Монітор 60 Гц однаково показує до "
+                   "60 кадрів — вищий FPS дає меншу затримку.",
+                   "  ✓ No driver frame cap (VSync off) for {n} exe. A 60 Hz monitor still shows up to 60 frames — "
+                   "higher FPS means lower latency."),
+    "nvp.held_mining": ("  · VSync і обмежувач кадрів цієї гри тримає «Майнінгова карта» — їх не змінюємо (повернути: "
+                        "«Майнінгова карта» → «Повернути все»)",
+                        "  · VSync and the frame limiter for this game are held by Mining card — not changed (to "
+                        "restore: Mining card → Revert all)"),
 }

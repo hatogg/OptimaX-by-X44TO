@@ -501,6 +501,35 @@ def gpu_tweak(game: str, exe: str, gpu: str) -> E.Tweak:
     return t
 
 
+# ───────────────────────── 7.7: без ліміту 60 FPS на майнінговій карті ─────────────────────────
+# Звіт (P106-100 + HD 4000, монітор 60 Гц, Unity, повний екран): гра на майнінговій карті тримала рівно 60 FPS навіть
+# з вимкненою вертикальною синхронізацією в самій грі. Картинку виводить карта з монітором, тож «повний екран» тут —
+# вікно без рамки, і кадр проходить через компонування Windows. Профіль драйвера NVIDIA для exe гри — «вертикальна
+# синхронізація: вимкнено» і «обмежувач кадрів: вимкнено» — знімає ліміт з боку драйвера (через журнал, з відкатом).
+# Чесно: монітор 60 Гц показує не більше 60 кадрів — вище 60 FPS дає меншу затримку, а не плавнішу картинку.
+NV_PREFIX = "mining:nv:"
+
+
+def nv_mining(hw: dict) -> bool:
+    import hardware as H
+    return any(H._gpu_vendor(m.get("name") or "") == "nvidia" or str(m.get("model") or "").upper().startswith(
+        ("P10", "CMP")) for m in (hw or {}).get("mining") or [] if isinstance(m, dict))
+
+
+def nv_tweak(game: str, exe: str):
+    """Профіль драйвера NVIDIA для exe гри на майнінговій карті: без VSync і обмежувача кадрів. None — не можна
+    (ім'я exe не пройшло перевірку nvdrs, або профіль цієї гри вже змінювали вручну на сторінці драйвера NVIDIA:
+    два записи журналу на ті самі параметри плутали б відкат)."""
+    import nvdrs as NV
+    base = _base(exe)
+    if not NV.exe_ok(base) or E.JOURNAL.has(NV.tweak_id(base)):
+        return None
+    t = NV.change_tweak(base, {"vsync": NV.SETTINGS["vsync"][1]["off"], "fps": 0}, exe)
+    t.id = NV_PREFIX + base.lower()
+    t._title = tr("mg.t_nv", game=game, exe=base)
+    return t
+
+
 # ───────────────────────── монітор на другій NVIDIA (P106 + GT 710) ─────────────────────────
 # Монітор на вбудованій графіці: Windows сама вважає її енергоощадною, а майнінгову карту — високопродуктивною, тож
 # GpuPreference=2 веде гру на майнінгову карту. Монітор на другій карті NVIDIA — інша річ: офіційний драйвер NVIDIA
@@ -671,6 +700,7 @@ def assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
     gpu = model(hw)
     games = discover() if games is None else games
     todo, res = [], dict(games=len(games), assigned=0, already=0, kept=0, dx9=0, gl=0, failed=0)
+    nv, nv_todo = nv_mining(hw), []  # 7.7: без ліміту 60 FPS (профіль драйвера NVIDIA)
     pair = nv_pair_state(pr)
     if pair["state"] == "nvpair":
         res["nvpair"] = True
@@ -692,11 +722,20 @@ def assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
                 res["kept"] += 1
             else:
                 todo.append(gpu_tweak(g["name"], x["path"], gpu))
+            if s != "user" and nv and not E.JOURNAL.has(NV_PREFIX + _base(x["path"]).lower()):
+                t = nv_tweak(g["name"], x["path"])
+                if t is not None and all(o.id != t.id for o in nv_todo):
+                    nv_todo.append(t)
     if todo:
         r = E.apply_tweaks(todo, log, header=False, by="mining")
         res["assigned"], res["failed"] = r.get("ok", 0), r.get("fail", 0)
         if r.get("error"):
             res["error"] = r["error"]
+    if nv_todo:
+        r = E.apply_tweaks(nv_todo, log, header=False, by="mining")
+        res["nv"] = r.get("ok", 0)
+        if r.get("ok"):
+            log(tr("mg.nv_done", n=r["ok"]))
     log(tr("mg.summary", games=res["games"], n=res["assigned"], already=res["already"], kept=res["kept"],
            dx9=res["dx9"], gpu=gpu))
     return res

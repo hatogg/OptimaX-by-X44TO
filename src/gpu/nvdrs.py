@@ -357,8 +357,15 @@ def change_tweak(exe: str, wanted: dict, path: str = "") -> E.Tweak:
     if not exe_ok(exe):
         raise ValueError(exe)
     wanted = {k: v for k, v in (wanted or {}).items() if valid_value(k, v)}
+    # 7.7 (аудит): VSync і обмежувач цієї гри вже тримає запис майнінгової карти (mining.nv_tweak) — другий запис
+    # журналу на ті самі параметри плутав би відкат (повернувся б не той, що був до OptimaX). Ці два — не чіпаємо
+    held = E.JOURNAL.has("mining:nv:" + exe.lower()) and bool({"vsync", "fps"} & set(wanted))
+    if held:
+        wanted = {k: v for k, v in wanted.items() if k not in ("vsync", "fps")}
 
     def op(ctx):
+        if held:
+            ctx.log(tr("nvp.held_mining"))
         if E.DRY_RUN and E.IS_WIN:
             ctx.log(f"  [dry-run] NVIDIA DRS {exe}: {wanted}")
             return
