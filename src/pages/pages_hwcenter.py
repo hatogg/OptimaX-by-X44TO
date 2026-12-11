@@ -259,8 +259,10 @@ class HwCenterPage(QWidget):
         self.boxes = {}
         self.cache = {}
         outer = vbox(self)
-        outer.addWidget(page_header(tr("nav.hwc"), tr("hwc.sub")))
+        self.header = page_header(tr("nav.hwc"), tr("hwc.sub"))
+        outer.addWidget(self.header)
         nav = QWidget()
+        nav.hide()  # 7.6: замість вкладок — плитки «Інструментів»; розділ відкривається на всю сторінку
         g = FlowLayout(nav)
         g.setContentsMargins(32, 0, 32, 4)
         self.group_chips, self.sub_rows, self.chips, self.last_in = {}, {}, {}, {}
@@ -282,7 +284,6 @@ class HwCenterPage(QWidget):
                 rl.addWidget(c)
             row.hide()
             self.sub_rows[gid] = row
-            outer.addWidget(row)
         self.stack = QStackedWidget()
         outer.addWidget(self.stack, 1)
         log_strip(outer, 80)
@@ -335,8 +336,9 @@ class HwCenterPage(QWidget):
         self.last_in[gid] = key
         for g_, c in self.group_chips.items():
             c.setChecked(g_ == gid)
-        for g_, row in self.sub_rows.items():
-            row.setVisible(g_ == gid and len(dict(GROUPS)[g_]) > 1)
+        # 7.6: рядки вкладок більше не показуємо — назва розділу в шапці, повернення — «←» до плиток
+        self.header.title_lbl.setText(tr(f"hwc.sec.{key}").replace("&&", "&"))
+        self.header.sub_lbl.setText(tr(f"tools.d.{key}"))
         for k, c in self.chips.items():
             c.setChecked(k == key)
         gt = getattr(self, "gt_timer", None)
@@ -567,7 +569,7 @@ class HwCenterPage(QWidget):
     # ───────────────────────── Перевірка збірки (колишня сторінка «Залізо») ─────────────────────────
     def _build_build(self, v):
         import pages_tools as PT
-        self.buildcheck = PT.BuildCheck(self.main, v)
+        self.buildcheck = PT.BuildCheck(self.main, v, parts=("checks", "oc"))  # 7.6: MSI — «Керування пристроями»
 
     def _show_build(self):
         self.buildcheck.on_show()

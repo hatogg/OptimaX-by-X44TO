@@ -891,6 +891,16 @@ def mining_model(pnp_id: str = "", name: str = "") -> str:
     return re.sub(r"^CMP", "CMP ", re.sub(r"\s+", "", n.group(1).upper())) if n else ""  # «CMP 30HX», «P106-100»
 
 
+def main_gpu(hw: dict) -> str:
+    """7.6: назва головної відеокарти для підписів: дискретна, а не перша в списку. На ПК з увімкненою вбудованою
+    графікою (i5-14600K + RX 7800 XT) картка «Мій ПК» і дашборд показували UHD Graphics 770."""
+    gpus = [(g[0], g[1] if len(g) > 1 else 0) for g in (hw or {}).get("gpus") or [] if g and g[0]]
+    if not gpus:
+        return ""
+    dgpu = [(n, vr) for n, vr in gpus if not is_integrated(n, vr or 0)]
+    return max(dgpu, key=lambda g: g[1] or 0)[0] if dgpu else gpus[0][0]
+
+
 def is_integrated(name: str, vram: float = 0.0) -> bool:
     """Вбудована графіка: Intel UHD/Iris/Arc Graphics у Core Ultra, AMD Radeon Graphics/Vega в APU."""
     n = (name or "").lower()
@@ -1163,6 +1173,8 @@ def msi_devices() -> list:
         if E.JOURNAL.has("msi:" + d["id"]) and not E.IS_WIN:
             msi = True
         res.append(dict(d, msi=msi, irq=irq_state(d["id"])))
+    for d in res:
+        d["prio"] = irq_prio(d["id"])  # 7.6
     order = {c: i for i, c in enumerate(MSI_CLASSES + IRQ_ONLY_CLASSES)}
     return sorted(res, key=lambda d: (order.get(d["cls"], 9), d["name"]))
 
@@ -1464,6 +1476,50 @@ def set_irq(dev: dict, cpu, log) -> dict:
     res = E.apply_tweaks([irq_tweak(dev, cpu)], log, header=False)
     if not E.IS_WIN and E.JOURNAL.has(tid):
         DEMO_IRQ[dev["id"]] = [cpu]
+    return res
+
+
+# 7.6: пріоритет переривань пристрою (DevicePriority у тому самому розділі Affinity Policy): 1 — низький, 2 — звичайний,
+# 3 — високий; немає значення — вирішує драйвер. Windows враховує його, розподіляючи переривання; виграш не
+# гарантовано, тож лише вручну, через журнал, з порадою виміряти «Тестом затримки»
+IRQ_PRIOS = (1, 2, 3)
+DEMO_PRIO: dict = {}
+
+
+def irq_prio(dev_id: str):
+    if not E.IS_WIN:
+        return DEMO_PRIO.get(dev_id)
+    v = E.reg_get(affinity_key(dev_id), "DevicePriority")
+    try:
+        return int(v[1]) if v and int(v[1]) in IRQ_PRIOS else None
+    except (TypeError, ValueError):
+        return None
+
+
+def irq_prio_tweak(dev: dict, prio: int) -> E.Tweak:
+    if prio not in IRQ_PRIOS:
+        raise ValueError(prio)
+    t = E.Tweak("irqprio:" + dev["id"], "msi", [E.R(affinity_key(dev["id"]), "DevicePriority", prio)], reboot=True,
+                custom=True)
+    t._title = f"IRQ priority {prio}: {dev['name']}"
+    return t
+
+
+@E._serial
+def set_irq_prio(dev: dict, prio, log) -> dict:
+    """prio 1–3 — записати через журнал; None — повернути як було."""
+    tid = "irqprio:" + dev["id"]
+    undone = E.JOURNAL.has(tid)
+    if undone:
+        E.undo_ids([tid], log)
+        if E.JOURNAL.has(tid):
+            return {"ok": 0, "partial": 1}
+    DEMO_PRIO.pop(dev["id"], None)
+    if prio is None:
+        return {"ok": 1, "reboot": undone}
+    res = E.apply_tweaks([irq_prio_tweak(dev, int(prio))], log, header=False)
+    if not E.IS_WIN and E.JOURNAL.has(tid):
+        DEMO_PRIO[dev["id"]] = int(prio)
     return res
 
 

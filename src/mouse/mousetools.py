@@ -105,6 +105,14 @@ RIM_TYPEMOUSE = 0
 RIDEV_REMOVE = 0x00000001
 RIDEV_INPUTSINK = 0x00000100
 MOUSE_MOVE_ABSOLUTE = 0x01
+RIDI_DEVICENAME = 0x20000007
+
+
+def parse_vidpid(path: str) -> tuple:
+    """«\\?\HID#VID_24AE&PID_4057&MI_00#…» -> (0x24AE, 0x4057); без VID/PID -> (None, None)."""
+    import re
+    m = re.search(r"VID_([0-9A-F]{4}).*?PID_([0-9A-F]{4})", path or "", re.I)
+    return (int(m.group(1), 16), int(m.group(2), 16)) if m else (None, None)
 
 
 class RAWINPUTDEVICE(ctypes.Structure):
@@ -194,8 +202,107 @@ class RawMouse:
         """Мітки пристрою з найбільшою кількістю подій (дві миші разом дали б подвійну «частоту»)."""
         return max(self.devices.values(), key=len) if self.devices else []
 
+    def main_device(self):
+        """Дескриптор пристрою з найбільшою кількістю подій або None."""
+        return max(self.devices, key=lambda h: len(self.devices[h])) if self.devices else None
+
+    def vidpid(self, hdev) -> tuple:
+        """7.6: (VID, PID) пристрою Raw Input із його шляху (\\?\HID#VID_24AE&PID_4057…) або (None, None).
+        Потрібно, щоб виміряна частота належала саме тій миші, якою рухали, коли мишей кілька."""
+        if not hdev or self._u is None:
+            return None, None
+        try:
+            u = self._u
+            u.GetRawInputDeviceInfoW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p,
+                                                 ctypes.POINTER(ctypes.c_uint)]
+            u.GetRawInputDeviceInfoW.restype = ctypes.c_uint
+            n = ctypes.c_uint(512)
+            buf = ctypes.create_unicode_buffer(n.value)
+            if u.GetRawInputDeviceInfoW(ctypes.c_void_p(hdev), RIDI_DEVICENAME, buf, ctypes.byref(n)) in (0, 0xFFFFFFFF):
+                return None, None
+            return parse_vidpid(buf.value)
+        except (AttributeError, OSError, ValueError):
+            return None, None
+
     def count(self) -> int:
         return sum(len(v) for v in self.devices.values())
+
+
+class RAWKEYBOARD(ctypes.Structure):
+    _fields_ = [("MakeCode", ctypes.c_ushort), ("Flags", ctypes.c_ushort), ("Reserved", ctypes.c_ushort),
+                ("VKey", ctypes.c_ushort), ("Message", ctypes.c_uint), ("ExtraInformation", ctypes.c_ulong)]
+
+
+class RAWINPUT_KB(ctypes.Structure):
+    _fields_ = [("header", RAWINPUTHEADER), ("kb", RAWKEYBOARD), ("_pad", ctypes.c_byte * 32)]
+
+
+RIM_TYPEKEYBOARD = 1
+RI_KEY_BREAK = 0x01
+# 7.6: клавіші, які до вікна програми через звичайні WM_KEYDOWN не доходять: PrtSc у Windows 11 забирають «Ножиці»
+# (і натискання, і відпускання), Win — меню «Пуск». Raw Input бачить їх раніше — віртуальний код -> скан-код розкладки
+RAW_ONLY_KEYS = {0x2C: 0x137, 0x5B: 0x15B, 0x5C: 0x15C}
+
+
+def raw_key(vkey: int, flags: int):
+    """-> (скан-код розкладки, натиснуто?) для клавіш з RAW_ONLY_KEYS, інакше None (їх дає Qt)."""
+    sc = RAW_ONLY_KEYS.get(int(vkey or 0))
+    return (sc, not (int(flags or 0) & RI_KEY_BREAK)) if sc else None
+
+
+class RawKeyboard:
+    """7.6: Raw Input клавіатури — лише поки відкрито тест клавіатури і лише для вікна тесту (без RIDEV_INPUTSINK:
+    коли вікно не в фокусі, нічого не приходить — це не перехоплення чужого вводу). on_key(скан-код, натиснуто)."""
+
+    def __init__(self, on_key):
+        self.on_key = on_key
+        self.registered = False
+        self.error = ""
+        self._buf = RAWINPUT_KB()
+        self._size = ctypes.c_uint(0)
+        self._u = None
+
+    def start(self, hwnd: int) -> bool:
+        try:
+            u = ctypes.windll.user32
+            u.RegisterRawInputDevices.argtypes = [ctypes.POINTER(RAWINPUTDEVICE), ctypes.c_uint, ctypes.c_uint]
+            u.RegisterRawInputDevices.restype = ctypes.c_int
+            u.GetRawInputData.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_void_p,
+                                          ctypes.POINTER(ctypes.c_uint), ctypes.c_uint]
+            u.GetRawInputData.restype = ctypes.c_uint
+            dev = RAWINPUTDEVICE(0x01, 0x06, 0, hwnd)  # Generic Desktop / Keyboard
+            if not u.RegisterRawInputDevices(ctypes.byref(dev), 1, ctypes.sizeof(dev)):
+                self.error = f"RegisterRawInputDevices: {ctypes.GetLastError()}"
+                return False
+            self._u = u
+            self.registered = True
+            return True
+        except (AttributeError, OSError) as e:
+            self.error = str(e)
+            return False
+
+    def stop(self) -> None:
+        if not self.registered:
+            return
+        self.registered = False
+        try:
+            dev = RAWINPUTDEVICE(0x01, 0x06, RIDEV_REMOVE, None)
+            self._u.RegisterRawInputDevices(ctypes.byref(dev), 1, ctypes.sizeof(dev))
+        except (AttributeError, OSError):
+            pass
+
+    def on_input(self, lparam: int) -> bool:
+        if not self.registered:
+            return False
+        self._size.value = ctypes.sizeof(self._buf)
+        n = self._u.GetRawInputData(ctypes.c_void_p(lparam & 0xFFFFFFFFFFFFFFFF), RID_INPUT, ctypes.byref(self._buf),
+                                    ctypes.byref(self._size), ctypes.sizeof(RAWINPUTHEADER))
+        if n == 0xFFFFFFFF or n < ctypes.sizeof(RAWINPUTHEADER) or self._buf.header.dwType != RIM_TYPEKEYBOARD:
+            return False
+        k = raw_key(self._buf.kb.VKey, self._buf.kb.Flags)
+        if k:
+            self.on_key(*k)
+        return bool(k)
 
 
 # ───────────────────────── налаштування вказівника Windows ─────────────────────────

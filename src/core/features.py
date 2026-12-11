@@ -22,7 +22,8 @@ DEFAULTS = {
     "tray_hint_shown": False,
     "games": [],  # [{path, prio, dgpu, fso, boost, cores}]
     "booster": {"services": True, "kill": True, "purge": True, "power": True, "timer": True, "auto": True,
-                "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False},
+                "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False,
+                "bg_low": True},
     "booster_state": None,
     "games_prio_all": False,  # 7.4: високий пріоритет усім іграм — через IFEO, у журналі
     "games_prio_done": [],  # 7.4: exe, яким пріоритет поставила сама синхронізація (відкат користувача — не вертаємо)
@@ -62,6 +63,8 @@ DEFAULTS = {
     "crash_last": None,  # останній розбір «Чому впав комп?»
     "health_last": None,  # остання перевірка «Здоров'я ПК» (healthcheck.py)
     "ac_last": None,  # 7.5: остання перевірка «Готовність до античитів» (acready.py)
+    "gameready_last": None,  # 7.6: остання перевірка «Готовність до ігор» (gameready.py)
+    "bottleneck_last": None,  # 7.6: останній вимір «Що обмежує FPS» (bottleneck.py)
     "ult_plan": "",  # 7.5.1: GUID схеми «Максимальна продуктивність», яку створив режим гри (щоб не плодити копії)
     "crash_seen": 0,  # час останнього аварійного перезавантаження, про яке вже розповіли
     "phone": {},  # монітор на телефоні: {enabled, token, port}
@@ -281,10 +284,18 @@ def service_running(name: str) -> bool:
 # вміє й повертає після гри. latency — усе, що зменшує затримку, плюс високий пріоритет процесу гри на час режиму;
 # stable — рівний frametime без різких дій: фонові програми не закриваються, пріоритет гри не змінюється.
 BOOST_PROFILES = {
-    "latency": dict(power=True, services=True, kill=True, purge=True, timer=True, dnd=True, balance=True, prio=True),
-    "stable": dict(power=True, services=True, kill=False, purge=True, timer=True, dnd=True, balance=True, prio=False),
+    "latency": dict(power=True, services=True, kill=True, purge=True, timer=True, dnd=True, balance=True, prio=True,
+                    bg_low=True),
+    "stable": dict(power=True, services=True, kill=False, purge=True, timer=True, dnd=True, balance=True, prio=False,
+                   bg_low=True),
 }
-BOOST_KEYS = ("power", "services", "kill", "purge", "timer", "dnd", "balance")
+BOOST_KEYS = ("power", "services", "kill", "purge", "timer", "dnd", "balance", "bg_low")
+# 7.6: фон, якому на час гри знижуємо пріоритет до «нижче звичайного» (не закриваємо): браузери, лаунчери та їхні
+# вбудовані браузери. Discord і програми запису навмисно не тут — голос і запис мають іти рівно
+BG_LOW = ("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "steamwebhelper.exe",
+          "EpicGamesLauncher.exe", "EpicWebHelper.exe", "Battle.net.exe", "EADesktop.exe", "upc.exe",
+          "UbisoftConnect.exe", "GalaxyClient.exe", "Spotify.exe", "Telegram.exe")
+BELOW_NORMAL = 0x4000
 HIGH_PRIORITY = 0x80
 # класи пріоритету Windows, які режим гри може повертати процесу: idle, below normal, normal, above normal, high.
 # 7.1.1: без realtime (0x100) — клас береться з settings.json (пише будь-яка програма користувача), а realtime
@@ -461,6 +472,20 @@ class GameBooster:
                             state["prio"].pop()
             if state["prio"]:
                 log(tr("g.prio_high", n=len(state["prio"])))
+        if opt.get("bg_low") and E.IS_WIN:
+            import monitor as M
+            names = {n.lower() for n in BG_LOW}
+            state["bglow"] = []
+            for pid, n in E.processes():
+                if (n or "").lower() in names:
+                    old = M._get_priority(pid)
+                    if old in (0x20, 0x8000):  # лише звичайний чи вище звичайного — чужих налаштувань не чіпаємо
+                        state["bglow"].append([pid, n, old])
+                        self.cfg["booster_state"] = state  # що повертати — до зміни
+                        if not M._set_priority(pid, BELOW_NORMAL):
+                            state["bglow"].pop()
+            if state["bglow"]:
+                log(tr("g.bg_low", n=len(state["bglow"])))
 
     @_boost_locked
     def stop(self, log) -> dict:
@@ -503,6 +528,20 @@ class GameBooster:
                 # той самий процес ще працює — повертаємо пріоритет. 7.1.1: лише якщо в нього досі high, який
                 # поставив режим гри: інакше чужий запис у settings.json міняв би пріоритет будь-якого процесу
                 if alive.get(pid) == name.lower() and M._get_priority(pid) == HIGH_PRIORITY:
+                    M._set_priority(pid, old)
+        bg = state.get("bglow")  # 7.6: фонові програми — назад, лише якщо в них досі наш «нижче звичайного»
+        if isinstance(bg, list) and bg and E.IS_WIN:
+            import monitor as M
+            alive = {pid: (n or "").lower() for pid, n in E.processes()}
+            names = {n.lower() for n in BG_LOW}
+            for item in bg:
+                if not (isinstance(item, (list, tuple)) and len(item) == 3):
+                    continue
+                pid, name, old = item
+                if not (isinstance(pid, int) and not isinstance(pid, bool) and isinstance(name, str)
+                        and name.lower() in names and old in (0x20, 0x8000)):
+                    continue
+                if alive.get(pid) == name.lower() and M._get_priority(pid) == BELOW_NORMAL:
                     M._set_priority(pid, old)
         self.cfg["booster_state"] = None
         log(tr("g.restored"))

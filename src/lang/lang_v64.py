@@ -385,6 +385,12 @@ STRINGS = {
                      "Часть шагов не удалось вернуть — повторите откат или воспользуйтесь OptimaX-Rescue.cmd",
                      "Some steps could not be reverted — retry the rollback or use OptimaX-Rescue.cmd"),
     # 6.7 — захищені папки й задачі планувальника
+    "e.reg_denied": ("Windows не дає змінити {where} (доступ заборонено навіть адміністратору). Крок лишився в журналі "
+                     "— повторіть відкат після перезапуску ПК",
+                     "Windows не даёт изменить {where} (доступ запрещён даже администратору). Шаг остался в журнале "
+                     "— повторите откат после перезапуска ПК",
+                     "Windows won't let {where} be changed (access denied even for administrators). The step stays in "
+                     "the journal — retry the rollback after restarting the PC"),
     "e.undo_bad": ("Запис відкату пошкоджений або підкинутий — його не виконано: {what}",
                    "Запись отката повреждена или подброшена — она не выполнена: {what}",
                    "The rollback record is damaged or planted — it was not run: {what}"),

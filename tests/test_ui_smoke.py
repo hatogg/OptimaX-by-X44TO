@@ -43,7 +43,7 @@ def check_66(st: dict) -> None:
     assert s["review"][0] and s["review"][1] >= 10, "the one Optimize button opens the review of the recommended plan"
     assert s["restored"], s
     assert s["header_toggle"] == [True, True, False, False, True], s  # 7.2.1: з простого вигляду можна повернутися
-    assert s["laptop_nav"][0] == s["laptop_nav"][1], "the Laptop page is in the menu on laptops only"
+    assert s["laptop_nav"][0] == s["laptop_nav"][1], "the Laptop tile is shown on laptops only"
     c = st["crash"]
     assert c["kinds"] == ["power", "bsod"] and c["rows"] >= 4 and c["gpu"] == 2 and c["whea"] == 1, c
     assert c["in_view"], "the crash banner must scroll the Diagnostics page to the crash card"
@@ -111,6 +111,9 @@ def test_main_window(demo, lang):
     assert not r["errors"], "\n".join(r["errors"])
     assert not r["bad"] and not r["raw"], (r["bad"], r["raw"])
     assert st["hw"] and st["pages"] >= 14, st
+    t = st["tools"]  # 7.6: плитки «Інструментів» відкривають сторінки з «←» назад і підсвіченим пунктом меню
+    assert t["tiles"] >= 30 and t["back_home"], t
+    assert all(back and nav == "tools" for _tid, back, nav in t["opened"]), t
     assert st["modes"]["rows"] >= 10 and st["modes"]["smart"] and st["modes"]["safe"] >= 10, st["modes"]
     assert st["modes"]["limit"]
     assert st["applied"] >= 15 and st["batch"] == st["applied"], st

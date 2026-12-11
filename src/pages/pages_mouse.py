@@ -42,6 +42,26 @@ class _RawFilter(QAbstractNativeEventFilter):
         return False, 0
 
 
+class _RawKbFilter(QAbstractNativeEventFilter):
+    """7.6: WM_INPUT клавіатури → RawKeyboard (тест клавіатури)."""
+
+    def __init__(self, raw):
+        super().__init__()
+        import ctypes.wintypes as W
+        self.raw = raw
+        self.MSG = W.MSG
+
+    def nativeEventFilter(self, event_type, message):
+        try:
+            if bytes(event_type) == b"windows_generic_MSG" and message:
+                m = self.MSG.from_address(int(message))
+                if m.message == MT.WM_INPUT:
+                    self.raw.on_input(m.lParam or 0)
+        except Exception as e:  # виняток у віртуальному методі Qt закрив би програму
+            self.raw.error = self.raw.error or f"{type(e).__name__}: {e}"
+        return False, 0
+
+
 class PollDialog(QDialog):
     """Тест триває SECONDS від першого руху; далі — статистика mousetools.poll_stats()."""
 
@@ -126,8 +146,9 @@ class PollDialog(QDialog):
         elif not self.raw.devices and self.raw.absolute:
             self.res = {"ok": False, "reason": "absolute"}
         else:
+            vid, pid = self.raw.vidpid(self.raw.main_device())  # 7.6: якою саме мишею рухали
             self.res = dict(MT.poll_stats(self.raw.main_stream()), devices=len(self.raw.devices),
-                            error=self.raw.error)  # збій розбору частини подій — показати поруч із цифрою
+                            error=self.raw.error, vid=vid, pid=pid)  # збій розбору частини подій — показати поруч
         return self.res
 
     def _feed_demo(self) -> None:
@@ -137,6 +158,17 @@ class PollDialog(QDialog):
     def done(self, r):
         self.finish()  # Esc / закриття вікна: реєстрацію Raw Input знімаємо завжди
         super().done(r)
+
+
+def _pad_rate(page, vid, pid, hz) -> None:
+    """7.6: частота з поля «Рухайте мишею тут» — у картку тієї миші (якщо вона сама частоту не повідомляє)."""
+    ms = page.ms
+    known = ms.setdefault("hz_by_dev", {})
+    if known.get((vid, pid)) == hz:
+        return
+    known[(vid, pid)] = hz
+    if any(d.get("vid") == vid and d.get("pid") == pid and not d.get("hz") for d in ms.get("devices") or []):
+        QTimer.singleShot(0, lambda: show_devices(page))
 
 
 def run_poll(page) -> None:
@@ -414,8 +446,12 @@ class TrailPad(QFrame):
     125 Гц — рідкий. Звичайні події вікна Qt приходять з частотою екрана, тому вони — лише запасний шлях (демо)."""
     KEEP = 0.7  # с сліду
 
-    def __init__(self):
+    MEASURE_S = 3.0  # 7.6: скільки секунд руху тримати для заміру частоти
+
+    def __init__(self, on_rate=None):
         super().__init__()
+        self.on_rate = on_rate  # 7.6: (vid, pid, Гц) — частота миші, якою рухали над полем
+        self.hist = {}  # дескриптор пристрою -> мітки за MEASURE_S
         self.setObjectName("trailPad")
         self.setStyleSheet(f"QFrame#trailPad{{background:{T['bg']};border:1px solid {T['line2']};border-radius:12px;}}")
         self.setMinimumSize(420, 380)
@@ -456,6 +492,17 @@ class TrailPad(QFrame):
 
     def _stop_raw(self):
         TrailPad._release(self.__dict__)
+        self.hist = {}
+
+    def _measure(self) -> None:
+        if not self.hist or self.raw is None:
+            return
+        h = max(self.hist, key=lambda k: len(self.hist[k]))
+        res = MT.poll_stats(self.hist[h])
+        if res.get("ok") and res.get("stability", 0) >= 70:
+            vid, pid = self.raw.vidpid(h)
+            if vid is not None:
+                self.on_rate(vid, pid, res["nearest"])
 
     @staticmethod
     def _release(state: dict) -> None:
@@ -488,6 +535,12 @@ class TrailPad(QFrame):
         cut = time.perf_counter() - self.KEEP
         self.pts = [p for p in self.pts if p[2] >= cut]
         if self.raw is not None:  # 7.5.1: слідові мітки RawMouse не потрібні — на 8 кГц вони росли б без меж
+            if self.on_rate is not None:  # 7.6: але для заміру частоти — останні MEASURE_S секунд кожного пристрою
+                old = time.perf_counter() - self.MEASURE_S
+                for h, ts in self.raw.devices.items():
+                    keep = [t for t in self.hist.get(h, []) if t >= old] + ts
+                    self.hist[h] = keep
+                self._measure()
             self.raw.devices.clear()
         if not self.pts and self.raw is None:
             self.timer.stop()
@@ -803,11 +856,19 @@ def show_keyboards(page) -> None:
         ms["kbd_box"].addWidget(row)
 
 
-def _measured(page):
+def _measured(page, m: dict = None):
     ms = page.ms
     mice = ms.get("devices") or []
+    # 7.6: заміри за VID/PID миші (Raw Input знає, якою рухали) — і на ПК з кількома мишами (G703 + Rapoo);
+    # частоту рахує й поле «Рухайте мишею тут» саме, без окремого тесту
+    if m is not None and m.get("vid") is not None:
+        got = (ms.get("hz_by_dev") or {}).get((m.get("vid"), m.get("pid")))
+        if got:
+            return got
     poll = ms.get("poll") or {}
-    # виміряна частота — лише коли миша одна: тест не знає, якою з кількох мишей рухали
+    if poll.get("ok") and m is not None and poll.get("vid") is not None:
+        return poll.get("nearest") if (poll.get("vid"), poll.get("pid")) == (m.get("vid"), m.get("pid")) else None
+    # без VID/PID — лише коли миша одна: тест не знає, якою з кількох мишей рухали
     return poll.get("nearest") if poll.get("ok") and len(mice) == 1 else None
 
 
@@ -849,7 +910,7 @@ def show_devices(page) -> None:
     if not mice:
         ms["dev_box"].addWidget(label(tr("mouse.dev.none"), "desc", wrap=True))
     for m in mice:
-        dpi, hz, tip = device_lines(m, None if m.get("hz") else _measured(page))
+        dpi, hz, tip = device_lines(m, None if m.get("hz") else _measured(page, m))
         row = DeviceRow(m["name"], f"{hz} · {dpi}", MouseGlyph(28), m is cur, lambda d=m: open_device(page, d))
         row.setToolTip(tip)
         ms["dev_box"].addWidget(row)
@@ -923,7 +984,7 @@ def _hero(page, m: dict) -> QFrame:
     col.addLayout(st)
     col.addSpacing(6)
     stats = hbox(spacing=26)
-    hz = m.get("hz") or _measured(page)
+    hz = m.get("hz") or _measured(page, m)
     stats.addWidget(_stat(("" if m.get("hz") or not hz else "≈") + (_num(hz) if hz else "—"),
                           tr("mouse.dev.hz_unit")))
     stats.addWidget(_stat(_num(m["dpi"]) if m.get("dpi") else "—", "DPI"))
@@ -1004,7 +1065,7 @@ def _sens_card(page, m: dict, can: dict) -> QFrame:
 
 
 def _rate_card(page, m: dict, can: dict) -> QFrame:
-    hz = m.get("hz") or _measured(page)
+    hz = m.get("hz") or _measured(page, m)
     big = label(_num(hz) if hz else "—", "h1")
     unit = tr("mouse.dev.hz_unit") + ("" if m.get("hz") or not hz else " · " + tr("mouse.dev.meas"))
     c, v = _card_head(tr("mouse.ui.rate"), big, unit)
@@ -1157,7 +1218,7 @@ def _build_test(page, v) -> None:
     ms = page.ms
     c, cv = page.section(v, tr("mouse.ui.trail"), tr("mouse.ui.trail_d"))
     pad = hbox(margins=(14, 4, 14, 10))
-    pad.addWidget(TrailPad(), 1)
+    pad.addWidget(TrailPad(lambda vid, pid, hz: _pad_rate(page, vid, pid, hz)), 1)
     cv.addLayout(pad)
     # частота опитування
     c, cv = page.section(v, tr("mouse.poll.title"), tr("mouse.poll.sub"))
@@ -1470,6 +1531,28 @@ class KeyTestDialog(QDialog):
             row.addWidget(b, 0, Qt.AlignmentFlag.AlignBottom)
         v.addLayout(row)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.raw = self.raw_filter = None
+        self._sync()
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        # 7.6: PrtSc (у Windows 11 його забирають «Ножиці») і Win — через Raw Input; решту дає Qt
+        if E.IS_WIN and self.raw is None:
+            self.raw = MT.RawKeyboard(self._raw_key)
+            if self.raw.start(int(self.winId())):
+                self.raw_filter = _RawKbFilter(self.raw)
+                QCoreApplication.instance().installNativeEventFilter(self.raw_filter)
+
+    def done(self, r):
+        if self.raw is not None:
+            if self.raw_filter is not None:
+                QCoreApplication.instance().removeNativeEventFilter(self.raw_filter)
+            self.raw.stop()
+            self.raw = self.raw_filter = None
+        super().done(r)
+
+    def _raw_key(self, sc: int, down: bool):
+        (self.st.press if down else self.st.release)(sc, time.perf_counter())
         self._sync()
 
     def _reset(self):

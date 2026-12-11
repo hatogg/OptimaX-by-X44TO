@@ -149,7 +149,8 @@ class GamesPage(QWidget):
         outer.addWidget(page_header(tr("nav.games"), tr("games.sub")))
         body, v = page_body()
 
-        # режим гри
+        # режим гри. 7.6: перемикачі — плитками (pages_toolhub.ToggleTile), як «Інструменти»
+        from pages_toolhub import ToggleTile, TileGrid
         bc = card("cardAccent")
         bv = vbox(bc, (24, 20, 24, 20), 12)
         bh = hbox(spacing=12)
@@ -160,26 +161,10 @@ class GamesPage(QWidget):
         self.state = badge(tr("g.off"), "muted")
         bh.addWidget(self.state, 0, Qt.AlignmentFlag.AlignTop)
         bv.addLayout(bh)
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(24)
-        grid.setVerticalSpacing(10)
-        self.opt_sw = {}
-        for i, key in enumerate(("power", "services", "kill", "purge", "timer", "dnd", "balance", "auto")):
-            sw = Switch()
-            sw.set_quiet(bool(F.CFG["booster"].get(key)))
-            sw.clicked.connect(lambda on, k=key: self._set_opt(k, on))
-            row = hbox(spacing=10)
-            row.addWidget(sw)
-            tv2 = vbox(spacing=1)
-            tv2.addWidget(label(tr(f"g.opt.{key}"), "rowTitle"))
-            tv2.addWidget(label(tr(f"g.opt.{key}.d"), "desc", wrap=True))
-            row.addLayout(tv2, 1)
-            grid.addLayout(row, i // 2, i % 2)
-            self.opt_sw[key] = sw
-        bv.addLayout(grid)
         brow = hbox(spacing=10)
         self.btn = button(tr("g.btn_on"), "primary", main.toggle_booster)
         brow.addWidget(self.btn)
+        brow.addWidget(label(tr("g.hotkey"), "desc"), 0, Qt.AlignmentFlag.AlignVCenter)
         brow.addStretch()
         brow.addWidget(label(tr("g.profile"), "desc"))
         self.prof = Segmented([tr("g.prof.custom"), tr("g.prof.latency"), tr("g.prof.stable")])
@@ -188,38 +173,32 @@ class GamesPage(QWidget):
         self.prof.changed.connect(self._set_profile)
         brow.addWidget(self.prof)
         bv.addLayout(brow)
-        fr = hbox(spacing=10)
-        self.found_sw = Switch()
+        v.addWidget(bc)
+        v.addWidget(label(tr("g.tiles"), "micro"))
+        self.opt_sw = {}
+        tiles = []
+        icons = {"power": "bolt", "services": "gear", "kill": "block", "purge": "ram", "timer": "timer",
+                 "dnd": "shield", "balance": "sliders", "bg_low": "list", "auto": "gamepad"}
+        for key in ("power", "services", "kill", "purge", "timer", "dnd", "balance", "bg_low", "auto"):
+            t = ToggleTile(key, icons[key], tr(f"g.opt.{key}"), tr(f"g.opt.{key}.d"))
+            t.set_quiet(bool(F.CFG["booster"].get(key)))
+            t.clicked.connect(lambda on, k=key: self._set_opt(k, on))
+            self.opt_sw[key] = t
+            tiles.append(t)
+        self.found_sw = ToggleTile("found", "search", tr("g.opt.found"), tr("g.opt.found.d"))
         self.found_sw.set_quiet(bool(F.CFG["booster"].get("found")))
         self.found_sw.clicked.connect(self._set_found)
-        fr.addWidget(self.found_sw)
-        ftv = vbox(spacing=1)
-        ftv.addWidget(label(tr("g.opt.found"), "rowTitle"))
-        ftv.addWidget(label(tr("g.opt.found.d"), "desc", wrap=True))
-        fr.addLayout(ftv, 1)
-        bv.addLayout(fr)
-        ar = hbox(spacing=10)  # 7.4: балансувальник фону не лише в режимі гри
-        self.always_sw = Switch()
+        self.always_sw = ToggleTile("balance_always", "sliders", tr("g.opt.balance_always"),
+                                    tr("g.opt.balance_always.d"))  # 7.4: балансувальник фону не лише в режимі гри
         self.always_sw.set_quiet(bool(F.CFG["booster"].get("balance_always")))
         self.always_sw.clicked.connect(self._set_always)
-        ar.addWidget(self.always_sw)
-        atv = vbox(spacing=1)
-        atv.addWidget(label(tr("g.opt.balance_always"), "rowTitle"))
-        atv.addWidget(label(tr("g.opt.balance_always.d"), "desc", wrap=True))
-        ar.addLayout(atv, 1)
-        bv.addLayout(ar)
-        pr = hbox(spacing=10)  # 7.4: високий пріоритет усім іграм — з моменту запуску (IFEO, через журнал)
-        self.prio_all_sw = Switch()
-        self.prio_all_sw.set_quiet(bool(F.CFG["games_prio_all"]))
+        self.prio_all_sw = ToggleTile("prio_all", "rocket", tr("g.opt.prio_all"), tr("g.opt.prio_all.d"))
+        self.prio_all_sw.set_quiet(bool(F.CFG["games_prio_all"]))  # 7.4: високий пріоритет усім іграм — IFEO
         self.prio_all_sw.clicked.connect(self._set_prio_all)
-        pr.addWidget(self.prio_all_sw)
-        ptv = vbox(spacing=1)
-        ptv.addWidget(label(tr("g.opt.prio_all"), "rowTitle"))
-        ptv.addWidget(label(tr("g.opt.prio_all.d"), "desc", wrap=True))
-        pr.addLayout(ptv, 1)
-        bv.addLayout(pr)
+        tiles += [self.found_sw, self.always_sw, self.prio_all_sw]
+        self.opt_grid = TileGrid(tiles)
+        v.addWidget(self.opt_grid)
         self._sync_profile()
-        v.addWidget(bc)
 
         # майнінгова карта без відеовиходів: розділ з'являється, щойно залізо визначено (set_hw)
         self.mining = None
@@ -535,6 +514,16 @@ class MsiRow(QFrame):
             line.addWidget(label(tr("irq.few", n=H.IRQ_MIN_CORES), "sub", wrap=True), 1)
         if d.get("stale"):  # 7.4.1: прив'язка до процесора, якого зараз немає
             line.addWidget(badge(tr("irq.stale"), "warn"))
+        if getattr(page, "show_prio", False):  # 7.6: пріоритет переривань — у «Керуванні пристроями»
+            line.addSpacing(10)
+            line.addWidget(label(tr("dev.prio"), "sub"))
+            pc = QComboBox()
+            for val in (None, 1, 2, 3):
+                pc.addItem(tr(f"dev.prio.{val or 0}"), val)
+            pc.setCurrentIndex(max(0, pc.findData(d.get("prio"))))
+            pc.setToolTip(tr("dev.prio_tip"))
+            pc.activated.connect(lambda i: page.set_prio(self, pc.itemData(i)))
+            line.addWidget(pc)
         line.addStretch()
         return line
 
@@ -544,21 +533,42 @@ class BuildCheck:
     Раніше це була окрема сторінка «Залізо», яка дублювала Hardware Center; тепер — його розділ «Перевірка збірки»
     (pages_hwcenter._build_build). Характеристики — у розділі «Залізо» Hardware Center."""
 
-    def __init__(self, main, v):
+    def __init__(self, main, v, parts=("checks", "msi", "oc")):
+        """7.6: parts — що будувати: «Перевірка збірки» — checks і oc, плитка «Керування пристроями» — msi (з
+        пріоритетом переривань)."""
         self.main = main
         self.page = v.parentWidget()
-        self.notes = vbox(spacing=10)
-        v.addLayout(self.notes)
-        cc, cv = section_card(tr("hw.checks"), tr("hw.checks_d"))
-        self.check_box = vbox(spacing=2)
-        cv.addLayout(self.check_box)
-        v.addWidget(cc)
-        mc, mv = section_card(tr("msi.title"), tr("msi.sub"))
-        self.msi_box = vbox(spacing=2)
-        mv.addLayout(self.msi_box)
-        self.msi_load = button(tr("msi.load"), "ghost", self.load_msi)
-        mv.addWidget(self.msi_load, 0, Qt.AlignmentFlag.AlignLeft)
-        v.addWidget(mc)
+        self.parts = parts
+        self.show_prio = parts == ("msi",)
+        self.msi_rows = []
+        self.cpus = []
+        self.irq_run = None  # (процес виміру DPC/ISR, рядок, таймер)
+        self.msi_loaded = False
+        if "checks" in parts:
+            self.notes = vbox(spacing=10)
+            v.addLayout(self.notes)
+            cc, cv = section_card(tr("hw.checks"), tr("hw.checks_d"))
+            self.check_box = vbox(spacing=2)
+            cv.addLayout(self.check_box)
+            v.addWidget(cc)
+        if "msi" in parts:
+            mc, mv = section_card(tr("msi.title"), tr("msi.sub"))
+            self.msi_box = vbox(spacing=2)
+            mv.addLayout(self.msi_box)
+            self.msi_load = button(tr("msi.load"), "ghost", self.load_msi)
+            mv.addWidget(self.msi_load, 0, Qt.AlignmentFlag.AlignLeft)
+            v.addWidget(mc)
+        elif "checks" in parts:  # 7.6: MSI Mode і переривання — тепер плитка «Керування пристроями»
+            row = hbox(margins=(2, 0, 2, 0), spacing=8)
+            row.addWidget(label(tr("dev.moved"), "desc", wrap=True), 1)
+            row.addWidget(button(tr("dev.open"), "ghost", lambda: main.go("devices")))
+            v.addLayout(row)
+        if "oc" in parts:
+            self._build_oc(v)
+        if main.hw and "checks" in parts:
+            self.set_hw(main.hw, main.checks or [])
+
+    def _build_oc(self, v):
         oc = card()
         ov = vbox(oc, (22, 18, 22, 18), 8)
         ov.addWidget(label(tr("oc.title"), "h2"))
@@ -577,14 +587,10 @@ class BuildCheck:
         bh.addStretch()
         ov.addLayout(bh)
         v.addWidget(oc)
-        self.msi_rows = []
-        self.cpus = []
-        self.irq_run = None  # (процес виміру DPC/ISR, рядок, таймер)
-        self.msi_loaded = False
-        if main.hw:
-            self.set_hw(main.hw, main.checks or [])
 
     def set_hw(self, hw: dict, checks: list):
+        if "checks" not in self.parts:
+            return
         clear_layout(self.notes)
         for key in ("x3d_dual", "amd_cpu", "hybrid", "xeon", "old", "handheld", "laptop"):
             if key == "amd_cpu" and hw.get("x3d_dual"):  # у двокристальних X3D своя картка
@@ -603,7 +609,7 @@ class BuildCheck:
             self.check_box.addWidget(label(tr("hw.detecting"), "muted"))
 
     def on_show(self):
-        if not self.msi_loaded:
+        if "msi" in self.parts and not self.msi_loaded:
             self.load_msi()
 
     def load_msi(self):
@@ -650,6 +656,13 @@ class BuildCheck:
 
     def set_msi(self, row: MsiRow, on: bool):
         self.main.run_quick(row.d["name"], lambda log, p: H.set_msi(row.d, on, log), ok_msg=tr("msi.changed"),
+                            on_done=lambda _r: self.load_msi())
+
+    def set_prio(self, row: MsiRow, prio):
+        """7.6: пріоритет переривань пристрою (DevicePriority) — через журнал, діє після перезавантаження."""
+        if prio == row.d.get("prio"):
+            return
+        self.main.run_quick(row.d["name"], lambda log, p: H.set_irq_prio(row.d, prio, log), ok_msg=tr("irq.changed"),
                             on_done=lambda _r: self.load_msi())
 
     def set_irq(self, row: MsiRow, cpu):

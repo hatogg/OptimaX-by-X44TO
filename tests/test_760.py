@@ -1,0 +1,178 @@
+"""7.6: чесна картка «Мій ПК» (похибка, головна відеокарта), відкат реєстру, який уже повернули, PrtSc і Win через
+Raw Input, частота миші за VID/PID, «Готовність до ігор», «Що обмежує FPS», потоки гри, автозапуск Steam, пріоритет
+переривань і нижчий пріоритет фону в режимі гри."""
+import os
+import sys
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from _util import ROOT, cases
+
+sys.path.insert(0, ROOT)
+import engine as E  # noqa: E402
+import features as F  # noqa: E402
+
+
+# ── картка «Мій ПК» ──
+def test_main_gpu_is_discrete_not_first():
+    import hardware as H
+    hw = {"gpus": [("Intel(R) UHD Graphics 770", 2.0), ("AMD Radeon RX 7800 XT", 16.0)]}
+    assert H.main_gpu(hw) == "AMD Radeon RX 7800 XT"
+    assert H.main_gpu({"gpus": [("Intel(R) UHD Graphics 770", 2.0)]}) == "Intel(R) UHD Graphics 770"
+    assert H.main_gpu({}) == ""
+
+
+def test_share_card_hides_gain_within_noise():
+    import sharecard as SC
+    old = (F.CFG["smart_last"], F.CFG["fps_tests"], F.CFG["bench"])
+    try:
+        F.CFG["fps_tests"], F.CFG["bench"] = {}, []
+        # звіт користувача: GPU-тест 788 → 825 (+4.7 %) при похибці 5 % — це не приріст
+        F.CFG["smart_last"] = {"base": {"avg": 788}, "final": {"avg": 825}, "measures": 8, "removed": [],
+                               "significant": False, "margin": 5.0}
+        h = SC.hero_candidates()[0]
+        assert h["same"] and h["noise"] == 5.0
+        F.CFG["smart_last"] = {"base": {"avg": 100}, "final": {"avg": 101}, "measures": 8, "removed": []}
+        assert SC.hero_candidates()[0]["same"]  # без відомої похибки — щонайменше 2 %
+        F.CFG["smart_last"] = {"base": {"avg": 100}, "final": {"avg": 115}, "measures": 8, "removed": [],
+                               "significant": True, "margin": 3.0}
+        assert not SC.hero_candidates()[0]["same"]
+    finally:
+        F.CFG["smart_last"], F.CFG["fps_tests"], F.CFG["bench"] = old
+
+
+# ── відкат реєстру ──
+def test_undo_reg_already_restored_is_done(monkeypatch):
+    """Після «Відновлення системи» значення вже початкове: відкат не пише (і не падає на захищеному розділі)."""
+    monkeypatch.setattr(E, "DRY_RUN", False)
+    monkeypatch.setattr(E, "reg_get", lambda p, n: (4, 1))
+
+    def denied(*_a):
+        raise PermissionError(5, "Access is denied")
+    monkeypatch.setattr(E, "reg_set", denied)
+    E._undo_record({"t": "reg", "p": r"HKLM\SOFTWARE\Policies\Microsoft\Dsh", "n": "AllowNewsAndInterests",
+                    "old": [4, 1]}, lambda *_: None)
+
+
+def test_undo_reg_denied_is_readable(monkeypatch):
+    monkeypatch.setattr(E, "DRY_RUN", False)
+    monkeypatch.setattr(E, "reg_get", lambda p, n: (4, 0))
+
+    def denied(*_a):
+        raise PermissionError(5, "Access is denied")
+    monkeypatch.setattr(E, "reg_set", denied)
+    try:
+        E._undo_record({"t": "reg", "p": r"HKLM\SOFTWARE\Policies\Microsoft\Dsh", "n": "AllowNewsAndInterests",
+                        "old": [4, 1]}, lambda *_: None)
+    except RuntimeError as e:
+        assert "PermissionError" not in str(e) and "AllowNewsAndInterests" in str(e)
+    else:
+        raise AssertionError("denied write must stay a failed step")
+
+
+# ── клавіатура й миша ──
+def test_raw_keys_prtsc_and_win():
+    import mousetools as MT
+    assert MT.raw_key(0x2C, 0) == (0x137, True)  # PrtSc натиснуто
+    assert MT.raw_key(0x2C, MT.RI_KEY_BREAK) == (0x137, False)
+    assert MT.raw_key(0x5B, 0) == (0x15B, True) and MT.raw_key(0x5C, 1) == (0x15C, False)
+    assert MT.raw_key(0x41, 0) is None  # решту дає Qt — не подвоюємо
+
+
+def test_vidpid_from_raw_path():
+    import mousetools as MT
+    assert MT.parse_vidpid(r"\\?\HID#VID_24AE&PID_4057&MI_00#7&2b6&0&0000#{378de44c}") == (0x24AE, 0x4057)
+    assert MT.parse_vidpid("") == (None, None)
+
+
+def test_measured_rate_by_device():
+    import pages_mouse as PM
+
+    class P:
+        ms = {"devices": [{"vid": 1, "pid": 2}, {"vid": 3, "pid": 4}], "hz_by_dev": {(3, 4): 1000},
+              "poll": {"ok": True, "nearest": 500, "vid": 1, "pid": 2}}
+    assert PM._measured(P, {"vid": 3, "pid": 4}) == 1000  # з поля руху
+    assert PM._measured(P, {"vid": 1, "pid": 2}) == 500  # з тесту частоти — саме цієї миші
+    P.ms["poll"] = {"ok": True, "nearest": 500, "vid": 9, "pid": 9}
+    assert PM._measured(P, {"vid": 1, "pid": 2}) is None  # рухали іншою мишею — чужої частоти не показуємо
+
+
+# ── «Готовність до ігор» ──
+def test_gameready_runtimes_and_cache():
+    import gameready as GR
+    rows = GR.check_runtimes()
+    assert [r["id"] for r in rows] == list(GR.RUNTIMES)
+    for r in rows:
+        assert r["st"] in GR.LEVELS
+        if r["fix"] and r["fix"][0] == "winget":
+            assert r["fix"][1] in GR.PKG.values()
+    res = GR.run_check(lambda *_: None, [{"id": "xmp", "level": "warn"}, {"id": "trim", "level": "warn"}])
+    assert res["checks"] == ["xmp:warn"]
+    assert GR.issues_count(res) == sum(r["st"] in ("warn", "bad") for r in rows) + 1
+    # підкинутий settings.json: невідомі id і «пакети» відкидаються
+    bad = {"rows": [{"id": "vc64", "st": "warn", "fix": ["winget", "Evil.Package"]},
+                    {"id": "../x", "st": "ok"}], "checks": [1, "xmp:warn"], "ts": "x"}
+    c = GR.from_cache(bad)
+    assert [r["id"] for r in c["rows"]] == ["vc64"] and c["rows"][0]["fix"] == ("winget", GR.PKG["vc64"])
+    assert c["checks"] == ["xmp:warn"] and c["ts"] == 0
+
+
+# ── «Що обмежує FPS» ──
+@cases("gpu,core,cpu,want", ((97, 55, 30, "gpu"), (62, 95, 45, "cpu"), (45, 50, 30, "cap"), (5, 8, 6, "idle"),
+                             (82, 80, 50, "mixed")))
+def test_bottleneck_verdict(gpu, core, cpu, want):
+    import bottleneck as BN
+    assert BN.verdict(gpu, core, cpu) == want
+
+
+def test_bottleneck_uses_busiest_core():
+    """14 потоків, ігрове ядро 100 %, решта простоює: загальне — низьке, а висновок — процесор."""
+    import bottleneck as BN
+    s = [{"gpu": 60.0, "cores": [100.0] + [10.0] * 13} for _ in range(10)]
+    r = BN.summarize(s)
+    assert r["verdict"] == "cpu" and r["cpu"] < 20 and r["core"] == 100
+    assert BN.core_busy([(0, 0), (0, 0)], [(50, 100), (100, 100)]) == [50.0, 0.0]
+    assert BN.from_cache({"verdict": "rm -rf"}) is None
+    assert BN.from_cache({"verdict": "gpu", "gpu": "x", "n": True})["gpu"] == 0
+
+
+# ── потоки гри ──
+def test_game_threads_profile():
+    import gameprof as GP
+    p = GP.clean({"threads": "no_cpu0", "delay": 30})
+    assert p["threads"] == "no_cpu0" and p["delay"] == 30 and GP.is_set(p)
+    p = GP.clean({"threads": "realtime", "delay": 10**6})
+    assert p["threads"] == "keep" and p["delay"] == 0
+    m = GP.affinity_mask("no_cpu0")
+    assert m and not m & 1
+    assert GP.affinity_mask("keep") is None
+    assert "keep" in GP.available_threads()
+
+
+# ── Steam ──
+def test_steam_settings_urls_whitelisted():
+    import steamopt as ST
+    assert ST.settings_url("ingame") == "steam://settings/ingame"
+    assert ST.settings_url("../../evil") == "steam://open/settings"
+    t = ST.autostart_tweak()
+    assert t.ops == [("regdel", ST.RUN_KEY, "Steam")] and t.reversible
+
+
+# ── пріоритет переривань ──
+def test_irq_prio_tweak_values():
+    import hardware as H
+    t = H.irq_prio_tweak({"id": r"PCI\VEN_1002&DEV_747E\4&1", "name": "RX 7800 XT"}, 3)
+    assert t.ops[0][2] == "DevicePriority" and t.ops[0][3] == 3 and t.reboot
+    try:
+        H.irq_prio_tweak({"id": "x", "name": "y"}, 7)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("only 1–3")
+
+
+# ── режим гри: тихіший фон ──
+def test_bg_low_in_profiles_and_restore_is_guarded():
+    assert "bg_low" in F.BOOST_KEYS
+    assert all(p.get("bg_low") for p in F.BOOST_PROFILES.values())
+    assert "discord.exe" not in {n.lower() for n in F.BG_LOW}  # голос не чіпаємо

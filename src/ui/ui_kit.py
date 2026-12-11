@@ -161,6 +161,8 @@ QPushButton#seg { background: transparent; border: none; border-radius: 8px; pad
                   font-weight: 500; }
 QPushButton#seg:hover { color: @text; }
 QPushButton#seg:checked { background: @hover; color: @text; }
+QPushButton#pageBack { background: transparent; border: 1px solid @line2; border-radius: 10px; margin-right: 6px; }
+QPushButton#pageBack:hover { background: @hover; border-color: @line3; }
 QPushButton#chip { background: transparent; border: 1px solid @line2; border-radius: 8px; padding: 5px 12px;
                    color: @sub; font-size: 12px; }
 QPushButton#chip:hover { color: @text; border-color: @line3; }
@@ -575,6 +577,38 @@ def icon_pixmap(name: str, color: str, size: int = 20) -> QPixmap:
         path.moveTo(12, 3); path.cubicTo(12.8, 8.5, 15.5, 11.2, 21, 12)
         path.cubicTo(15.5, 12.8, 12.8, 15.5, 12, 21); path.cubicTo(11.2, 15.5, 8.5, 12.8, 3, 12)
         path.cubicTo(8.5, 11.2, 11.2, 8.5, 12, 3)
+    elif name == "grid":  # 7.6: «Інструменти» — чотири плитки
+        for x, y in ((4, 4), (13.5, 4), (4, 13.5), (13.5, 13.5)):
+            path.addRoundedRect(QRectF(x, y, 6.5, 6.5), 1.6, 1.6)
+    elif name == "check":  # 7.6: «Готовність до ігор»
+        path.addEllipse(QPointF(12, 12), 8.5, 8.5)
+        path.moveTo(8, 12.3); path.lineTo(10.8, 15); path.lineTo(16.2, 9.3)
+    elif name == "bars":  # 7.6: «Що обмежує FPS»
+        path.moveTo(5, 20); path.lineTo(5, 13); path.moveTo(10, 20); path.lineTo(10, 8)
+        path.moveTo(15, 20); path.lineTo(15, 11); path.moveTo(20, 20); path.lineTo(20, 4)
+    elif name == "cores":  # 7.6: розклад ядер — кристал із сіткою ядер
+        path.addRoundedRect(QRectF(4, 4, 16, 16), 2.5, 2.5)
+        for v in (9.3, 14.7):
+            path.moveTo(v, 4); path.lineTo(v, 20); path.moveTo(4, v); path.lineTo(20, v)
+    elif name == "timer":
+        path.addEllipse(QPointF(12, 13.5), 7.5, 7.5)
+        path.moveTo(12, 13.5); path.lineTo(12, 9.5); path.moveTo(9.5, 3); path.lineTo(14.5, 3)
+    elif name == "doc":
+        path.moveTo(6, 3); path.lineTo(14, 3); path.lineTo(18.5, 7.5); path.lineTo(18.5, 21); path.lineTo(6, 21)
+        path.closeSubpath()
+        path.moveTo(9, 12); path.lineTo(15.5, 12); path.moveTo(9, 16); path.lineTo(15.5, 16)
+    elif name == "search":
+        path.addEllipse(QPointF(10.5, 10.5), 6.5, 6.5)
+        path.moveTo(15.3, 15.3); path.lineTo(20.5, 20.5)
+    elif name == "list":
+        for y in (6, 12, 18):
+            path.moveTo(9, y); path.lineTo(20, y)
+            path.addEllipse(QPointF(5, y), 1, 1)
+    elif name == "power":
+        path.moveTo(12, 3); path.lineTo(12, 11)
+        path.moveTo(7.2, 6.3); path.cubicTo(3, 9.6, 3.8, 18.5, 12, 20.5); path.cubicTo(20.2, 18.5, 21, 9.6, 16.8, 6.3)
+    elif name == "back":  # 7.6: «← Інструменти»
+        path.moveTo(19, 12); path.lineTo(5, 12); path.moveTo(10.5, 6.5); path.lineTo(5, 12); path.lineTo(10.5, 17.5)
     p.drawPath(path)
     p.end()
     return pm
@@ -718,10 +752,23 @@ def scroller(inner: QWidget) -> QScrollArea:
 
 def page_header(title: str, sub: str, right: QWidget = None) -> QWidget:
     w = QWidget()
+    w.setObjectName("pageHeader")
     h = hbox(w, (32, 24, 32, 14))
+    # 7.6: «←» до «Інструментів» — головне вікно показує її, коли сторінку відкрито з плитки (Main.go)
+    back = QPushButton()
+    back.setObjectName("pageBack")
+    back.setIcon(QIcon(icon_pixmap("back", T["sub"], 20)))
+    back.setIconSize(QSize(20, 20))
+    back.setFixedSize(36, 36)
+    back.setCursor(Qt.CursorShape.PointingHandCursor)
+    back.setToolTip(tr("tools.back"))
+    back.hide()
+    h.addWidget(back, 0, Qt.AlignmentFlag.AlignTop)
     v = vbox(spacing=3)
-    v.addWidget(label(title, "h1"))
-    v.addWidget(label(sub, "sub", wrap=True))
+    w.title_lbl = label(title, "h1")
+    v.addWidget(w.title_lbl)
+    w.sub_lbl = label(sub, "sub", wrap=True)
+    v.addWidget(w.sub_lbl)
     h.addLayout(v, 1)
     if right is not None:
         h.addWidget(right, 0, Qt.AlignmentFlag.AlignBottom)

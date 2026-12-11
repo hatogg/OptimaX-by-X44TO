@@ -118,11 +118,28 @@ steps["hw"] = pump(lambda: w.hw is not None, 120)
 shot(w, "home")
 
 # усі розділи
-for key in list(w.nav_keys):
+# 7.6: сторінки інструментів у меню не мають пунктів — проходимо всі сторінки, а не лише пункти меню
+all_pages = list(w.pages._specs)
+for key in all_pages:
     w.go(key)
     pump(timeout=0.15)
     shot(w, f"page-{key}")
-steps["pages"] = len(w.nav_keys)
+steps["pages"] = len(all_pages)
+# «Інструменти»: плитки ведуть на сторінки й розділи Hardware Center, у шапці — «←» назад
+import pages_toolhub as TH  # noqa: E402
+tools = w.pages["tools"]
+st_t = {"tiles": len(tools.tiles), "opened": []}
+for tid in ("gameready", "bottleneck", "steam", "devices", "cpu", "mouse"):
+    tools.tiles[tid].click()
+    pump(timeout=0.1)
+    cur = w.stack.currentWidget()
+    backs = [b for b in cur.findChildren(UK.QPushButton, "pageBack") if b.isVisible()]
+    st_t["opened"].append([tid, bool(backs), w.nav_keys[w.nav.checkedId()] if w.nav.checkedId() >= 0 else ""])
+    if backs:
+        backs[0].click()
+        pump(timeout=0.1)
+st_t["back_home"] = w.stack.currentWidget() is tools
+steps["tools"] = st_t
 
 # бібліотека ігор: плитки, обрана гра з історією FPS, запуск (режим перегляду) з режимом гри, який вимикається сам
 lib = w.pages["library"]
@@ -188,7 +205,7 @@ st_s["restored"] = (all(w.nav.button(i).isVisible() == w.nav_visible(k) for i, k
                     and all(w.nav_visible(k) for k in w.nav_keys if k != "laptop") and home.an_card.isVisible()
                     and not home.simple.isVisible() and not F.CFG["simple_ui"])
 # «Ноутбук» у меню — лише на ноутбуці
-st_s["laptop_nav"] = [bool((w.hw or {}).get("laptop")), w.nav.button(w.nav_keys.index("laptop")).isVisible()]
+st_s["laptop_nav"] = [bool((w.hw or {}).get("laptop")), not w.pages["tools"].tiles["laptop"].isHidden()]
 steps["simple"] = st_s
 
 # «Чому впав комп?»: демо-журнал Windows — раптове вимкнення, синій екран, скидання драйвера, апаратна помилка

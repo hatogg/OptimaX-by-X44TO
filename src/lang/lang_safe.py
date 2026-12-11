@@ -354,6 +354,7 @@ STRINGS = {
                       "Smart optimization · OptimaX GPU test"),
     "sc.hero_smart_d": ("замірів: {n} · прибрано шкідливих змін: {r}", "замеров: {n} · убрано вредных изменений: {r}",
                         "measurements: {n} · harmful changes removed: {r}"),
+    "sc.within_noise": ("в межах похибки ±{n}%", "в пределах погрешности ±{n}%", "within the ±{n}% noise"),
     "sc.hero_bench": ("GPU-тест OptimaX · {preset}", "GPU-тест OptimaX · {preset}", "OptimaX GPU test · {preset}"),
     "sc.hero_real": ("{game} · звичайні ігри", "{game} · обычные игры", "{game} · regular play"),
     "sc.real_d": ("сесій без профілю OptimaX: {off} · з ним: {on}", "сессий без профиля OptimaX: {off} · с ним: {on}",

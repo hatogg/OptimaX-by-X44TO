@@ -6,7 +6,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QFrame
+from PyQt6.QtWidgets import QDialog, QFrame, QSpinBox
 
 import gameprof as GP
 from i18n import tr
@@ -103,6 +103,26 @@ class ProfileDialog(QDialog):
             self.segs[key] = (seg, values)
             v.addWidget(box)
 
+        # 7.6: потоки гри — лише режими, що мають сенс на цьому процесорі
+        th = GP.available_threads()
+        _r, box, col = self._row(tr("gprof.threads_t"), tr("gprof.threads_d"))
+        seg = Segmented([tr(f"gprof.threads.{x}") for x in th])
+        cur = p["threads"] if p["threads"] in th else "keep"
+        seg.select(th.index(cur))
+        seg.idx = th.index(cur)
+        seg.changed.connect(lambda i, s=seg: setattr(s, "idx", i))
+        col.addWidget(seg, 0, Qt.AlignmentFlag.AlignLeft)
+        self.segs["threads"] = (seg, th)
+        v.addWidget(box)
+        # 7.6: затримка після запуску гри
+        dr, box, col = self._row(tr("gprof.delay_t"), tr("gprof.delay_d"))
+        self.delay = QSpinBox()
+        self.delay.setRange(0, GP.MAX_DELAY)
+        self.delay.setSuffix(" " + tr("gprof.delay_unit"))
+        self.delay.setValue(int(p.get("delay") or 0))
+        dr.addWidget(self.delay, 0, Qt.AlignmentFlag.AlignVCenter)
+        v.addWidget(box)
+
         r, rv, _c = self._row(tr("gprof.boost_t"), tr("gprof.boost_d"))
         self.sw_boost = Switch()
         self.sw_boost.set_quiet(p["boost"])
@@ -162,7 +182,7 @@ class ProfileDialog(QDialog):
 
     def profile(self) -> dict:
         p = {k: values[seg.idx] for k, (seg, values) in self.segs.items()}
-        p.update(enabled=self.sw_on.isChecked(), boost=self.sw_boost.isChecked())
+        p.update(enabled=self.sw_on.isChecked(), boost=self.sw_boost.isChecked(), delay=int(self.delay.value()))
         return GP.clean(p)
 
     def _save(self):

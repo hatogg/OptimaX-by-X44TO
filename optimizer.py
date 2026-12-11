@@ -83,6 +83,11 @@ from pages_extra import DiagnosePage, NetworkPage, AppsPage
 from pages_lab import BenchPage, AdblockPage
 from pages_hwcenter import HwCenterPage
 from pages_mouse import MousePage
+from pages_toolhub import ToolsPage, TOOL_PAGES
+from pages_gameready import GameReadyPage
+from pages_devctl import DevicesPage
+from pages_steam import SteamPage
+from pages_bottleneck import BottleneckPage
 import sharecard as SC
 import smart_ui as SM
 from pages_optimize import OptimizePage, HomePage
@@ -107,12 +112,9 @@ NAV = [
     # «Ноутбук» видно лише на ноутбуках (nav_visible); мережа й блок реклами — інструменти, а не головне;
     # перемикачі колишньої сторінки «Вигляд» — у групі «Вигляд» експертного меню
     # «Залізо» (перевірка збірки, MSI Mode, розгін) — тепер розділ Hardware Center
-    # 7.4: «Миша» — окремим пунктом під Hardware Center (раніше — розділ усередині нього)
-    ("nav.g.device", [("hwcenter", "hwc", "nav.hwc"), ("mouse", "mouse", "nav.mouse"),
-                      ("laptop", "laptop", "nav.laptop")]),
-    ("nav.g.tools", [("cleanup", "broom", "nav.cleanup"), ("startup", "rocket", "nav.startup"),
-                     ("apps", "box", "nav.apps"), ("network", "globe", "nav.network"),
-                     ("adblock", "block", "nav.adblock")]),
+    # 7.6: Hardware Center, «Миша», «Ноутбук» і всі інструменти — плитки однієї сторінки «Інструменти»
+    # (pages_toolhub.py); у меню їх немає, у шапці їхніх сторінок — «←» до плиток
+    ("nav.g.tools", [("tools", "grid", "nav.tools")]),
     ("nav.g.system", [("backup", "shield", "nav.backup"), ("settings", "gear", "nav.settings")]),
 ]
 
@@ -242,7 +244,9 @@ class Main(QWidget):
             ("home", HomePage), ("optimize", OptimizePage), ("memory", MemoryPage), ("eco", EcoPage),
             ("library", LibraryPage),
             ("games", GamesPage),
-            ("diagnose", DiagnosePage), ("bench", BenchPage), ("hwcenter", HwCenterPage),
+            ("diagnose", DiagnosePage), ("bench", BenchPage), ("tools", ToolsPage), ("hwcenter", HwCenterPage),
+            ("gameready", GameReadyPage), ("devices", DevicesPage), ("steam", SteamPage),
+            ("bottleneck", BottleneckPage),
             ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
             ("adblock", AdblockPage),
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),
@@ -716,6 +720,7 @@ class Main(QWidget):
     # Що сторінка має отримати від головного вікна, коли залізо вже визначене (_hw_ready). 6.14: сторінку, якої ще
     # немає, заради цього не будуємо — вона отримає те саме під час побудови (_make_page).
     HW_SYNC = (("optimize", lambda p, w: p.set_hw(w.hw)), ("laptop", lambda p, w: p.set_hw(w.hw)),
+               ("tools", lambda p, w: p.set_hw(w.hw)),
                ("games", lambda p, w: p.set_hw(w.hw)), ("hwcenter", lambda p, w: p.set_hw(w.hw)),
                ("bench", lambda p, w: p.sync_mesa()), ("cleanup", lambda p, w: p.sync()),
                ("network", lambda p, w: p.sync()))
@@ -757,8 +762,10 @@ class Main(QWidget):
 
     def go(self, key: str):
         self._last_nav = time.monotonic()
-        idx = self.nav_keys.index(key)
+        # 7.6: сторінки інструментів у меню не мають свого пункту — підсвічуємо «Інструменти»
+        idx = self.nav_keys.index(key if key in self.nav_keys else "tools")
         self.stack.setCurrentWidget(self.pages[key])
+        self._sync_back(key)
         btn = self.nav.button(idx)
         btn.setChecked(True)
         if btn.isVisible():
@@ -768,6 +775,15 @@ class Main(QWidget):
             page.on_show()
         if key == "backup":
             page.reload()
+
+    def _sync_back(self, key: str) -> None:
+        """7.6: «←» у шапці сторінки — лише коли сторінку відкрито з «Інструментів»."""
+        from PyQt6.QtWidgets import QPushButton as _B
+        for b in self.pages[key].findChildren(_B, "pageBack"):
+            if not b.property("wired"):
+                b.setProperty("wired", True)
+                b.clicked.connect(lambda: self.go("tools"))
+            b.setVisible(key in TOOL_PAGES)
 
     # ── трей ──
     def _tray(self):

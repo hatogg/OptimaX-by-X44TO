@@ -381,10 +381,10 @@ STRINGS = {
                     "Дребезг (двойное срабатывание быстрее {ms} мс): {keys}",
                     "Chatter (double press faster than {ms} ms): {keys}"),
     "kbt.reset": ("Почати заново", "Начать заново", "Start over"),
-    "kbt.note": ("Fn Windows не бачить (вона працює всередині клавіатури). Win і Alt+Tab Windows забирає собі; "
-                 "PrtSc часто приходить лише відпусканням — його теж зараховано.",
-                 "Fn Windows не видит (она работает внутри клавиатуры). Win и Alt+Tab Windows забирает себе; "
-                 "PrtSc часто приходит только отпусканием — его тоже засчитано.",
-                 "Windows can't see Fn (it works inside the keyboard). Win and Alt+Tab are taken by Windows; PrtSc "
-                 "often arrives only as a release — that counts too."),
+    "kbt.note": ("Fn Windows не бачить: вона працює всередині клавіатури, тож її не покаже жодна програма. PrtSc і Win "
+                 "читаються напряму (Raw Input), навіть коли їх забирають «Ножиці» чи меню «Пуск».",
+                 "Fn Windows не видит: она работает внутри клавиатуры, поэтому её не покажет ни одна программа. PrtSc и "
+                 "Win читаются напрямую (Raw Input), даже когда их забирают «Ножницы» или меню «Пуск».",
+                 "Windows can't see Fn: it works inside the keyboard, so no program can show it. PrtSc and Win are "
+                 "read directly (Raw Input), even when the Snipping Tool or the Start menu takes them."),
 }

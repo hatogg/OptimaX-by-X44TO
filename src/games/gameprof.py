@@ -48,7 +48,14 @@ PRIO = ("keep", "normal", "above", "high")
 PRIO_CLASS = {"normal": 0x20, "above": 0x8000, "high": 0x80}  # без realtime (0x100) — навмисно
 GPU_VALUE = {"high": "2", "saving": "1"}
 POWER_RANK = {"high": 1, "ultimate": 2}
-DEFAULT = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False}
+# 7.6: потоки гри — на яких логічних процесорах їй працювати (SetProcessAffinityMask, лише поки працює процес:
+# Windows забуває це, щойно гра закриється, тож журнал не потрібен). keep — як вирішить Windows; no_cpu0 — без
+# логічного процесора 0 (на ньому більшість переривань і служб); pcores — лише P-ядра гібридного Intel (фон
+# лишається E-ядрам); vcache — лише кристал з 3D V-Cache двокристального X3D (7950X3D / 9950X3D)
+THREADS = ("keep", "no_cpu0", "pcores", "vcache")
+MAX_DELAY = 120  # 7.6: затримка застосування після запуску гри, с (щоб не заважати завантаженню й античиту)
+DEFAULT = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False, "threads": "keep",
+           "delay": 0}
 POWER_ID = F.PROFILE_POWER_ID
 GPU_PREFIX = "gprof:gpu:"
 CFG_KEY = "game_profiles"
@@ -70,19 +77,83 @@ def clean(raw) -> dict:
     p = dict(DEFAULT)
     if not isinstance(raw, dict):
         return p
-    for k, allowed in (("power", POWER), ("gpu", GPU), ("prio", PRIO)):
+    for k, allowed in (("power", POWER), ("gpu", GPU), ("prio", PRIO), ("threads", THREADS)):
         v = raw.get(k)
         if isinstance(v, str) and v in allowed:
             p[k] = v
     for k in ("enabled", "boost"):
         if isinstance(raw.get(k), bool):
             p[k] = raw[k]
+    d = raw.get("delay")
+    if isinstance(d, int) and not isinstance(d, bool) and 0 <= d <= MAX_DELAY:
+        p["delay"] = d
     return p
 
 
 def is_set(p: dict) -> bool:
     """Чи змінює профіль хоч щось."""
-    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost"))
+    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost", "threads"))
+
+
+# ───────────────────────── потоки гри (7.6) ─────────────────────────
+_TOPO: dict = {}
+
+
+def _topology() -> dict:
+    """Маски P-ядер і кристала з V-Cache (hardware.cpu_topology) — один раз за запуск."""
+    if "t" not in _TOPO:
+        import hardware as H
+        if not E.IS_WIN:
+            _TOPO["t"] = {"x3d": {"vcache_mask": 0xFFFF}, "gaming": {"p_mask": 0xFFFF}}.get(E.DEMO, {})
+        else:
+            try:
+                _TOPO["t"] = H.cpu_topology()
+            except (OSError, ValueError, AttributeError):
+                _TOPO["t"] = {}
+    return _TOPO["t"]
+
+
+def _all_mask() -> int:
+    if not E.IS_WIN:
+        return (1 << 24) - 1
+    import hardware as H
+    m = 0
+    try:
+        for _e, cm in H._cores():
+            m |= cm
+    except (OSError, ValueError, AttributeError):
+        return 0
+    return m
+
+
+def affinity_mask(mode: str):
+    """Маска логічних процесорів для режиму потоків гри або None (не застосовне на цьому процесорі — не чіпаємо)."""
+    if mode not in THREADS or mode == "keep":
+        return None
+    full = _all_mask()
+    if bin(full).count("1") < 4:
+        return None  # 2–3 потоки: забрати хоч один — гірше, ніж нічого не робити
+    if mode == "no_cpu0":
+        return full & ~1
+    topo = _topology()
+    m = topo.get("p_mask") if mode == "pcores" else topo.get("vcache_mask") if mode == "vcache" else None
+    return (m & full) or None if m else None
+
+
+def available_threads() -> tuple:
+    """Режими потоків, що мають сенс на цьому процесорі (для вибору в профілі)."""
+    return tuple(m for m in THREADS if m == "keep" or affinity_mask(m))
+
+
+_DEMO_AFF: dict = {}
+
+
+def _set_affinity(pid: int, mask: int) -> bool:
+    if not E.IS_WIN:
+        _DEMO_AFF[pid] = mask
+        return True
+    import monitor as M
+    return M.set_affinity(pid, mask)
 
 
 def _under(path: str, folder: str) -> bool:
@@ -413,6 +484,9 @@ class Manager:
                 return bool(self.booster_ours or self.power)
             if self.power_wait and not _booster_plan():
                 return True
+            now = time.time()  # 7.6: настала затримка профілю — застосувати пріоритет і потоки
+            if any(due <= now for a in self.active.values() for _n, due in (a.get("pending") or {}).values()):
+                return True
             if procs is None:
                 procs = _procs
             run = _match(w, procs() if callable(procs) else procs)
@@ -461,10 +535,20 @@ class Manager:
                     a["done"] = set()
                 if key not in started and p["boost"] and not a.get("boost"):
                     boost_on.append(key)  # 7.3: режим гри ввімкнули в профілі під час гри — це прохання, а не збіг
-                a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"])
+                a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"], threads=p["threads"])
                 new = {pid: n for pid, n in pids.items() if pid not in a["done"]}
                 a["done"] = set(pids)
-                self._apply_prio(a, new, log, res)
+                # 7.6: затримка після запуску — пріоритет і потоки ставимо, коли гра вже завантажилась
+                pend = a.setdefault("pending", {})
+                now = time.time()
+                for pid, n in new.items():
+                    pend[pid] = (n, now + p["delay"])
+                due = {pid: n for pid, (n, t) in pend.items() if t <= now and pid in pids}
+                for pid in list(pend):
+                    if pid in due or pid not in pids:
+                        pend.pop(pid)
+                self._apply_prio(a, due, log, res)
+                self._apply_threads(a, due, log, res)
             self._sync_power(log, res)
             self._sync_booster(log, res, started + boost_on)
             self._save_state(log)
@@ -494,6 +578,26 @@ class Manager:
                 a["prio"].pop(pid, None)
                 res["fail"] += 1
                 log(tr("gprof.prio_fail", exe=name))
+
+    def _apply_threads(self, a: dict, pids: dict, log, res: dict) -> None:
+        """7.6: потоки гри. Повертати нічого: маску процесу Windows забуває разом із процесом."""
+        mode = a.get("threads") or "keep"
+        if mode == "keep" or not pids:
+            return
+        mask = affinity_mask(mode)
+        if not mask:
+            if not a.get("threads_na"):
+                a["threads_na"] = True
+                log(tr("gprof.threads_na", mode=tr(f"gprof.threads.{mode}")))
+            return
+        import monitor as M
+        for pid, name in sorted(pids.items()):
+            if _set_affinity(pid, mask):
+                res["ok"] += 1
+                log(tr("gprof.threads_set", exe=name, cpus=M.mask_text(mask)))
+            else:  # античит не дає змінювати свій процес — це не помилка OptimaX, кажемо як є
+                res["fail"] += 1
+                log(tr("gprof.threads_fail", exe=name))
 
     def _restore_prio(self, a: dict, log, res: dict) -> None:
         if not a.get("prio"):
@@ -816,7 +920,11 @@ def summary(p: dict) -> str:
         parts.append(tr("gprof.sum_gpu", v=tr(f"gprof.gpu.{p['gpu']}")))
     if p["prio"] != "keep":
         parts.append(tr("gprof.sum_prio", v=tr(f"gprof.prio.{p['prio']}")))
+    if p.get("threads", "keep") != "keep":
+        parts.append(tr("gprof.sum_threads", v=tr(f"gprof.threads.{p['threads']}")))
     if p["boost"]:
         parts.append(tr("gprof.sum_boost"))
+    if p.get("delay"):
+        parts.append(tr("gprof.sum_delay", s=p["delay"]))
     text = " · ".join(parts)
     return text if p["enabled"] else tr("gprof.sum_off", v=text)

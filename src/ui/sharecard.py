@@ -40,6 +40,9 @@ def short_gpu(name: str) -> str:
     return re.sub(r"\s+(Series|Graphics)$", "", s).strip()
 
 
+NOISE_PCT = 2.0  # 7.6: навіть стабільний тест «гуляє» на 1–2% між запусками (як abtest.MIN_NOISE)
+
+
 def _pct(before, after):
     return (after - before) / before * 100 if before else 0.0
 
@@ -67,7 +70,8 @@ def hero_candidates() -> list:
     if sm.get("base") and sm.get("final"):
         out.append(dict(kind="smart", title=tr("sc.hero_smart"), before=sm["base"]["avg"], after=sm["final"]["avg"],
                         unit="FPS", pct=_pct(sm["base"]["avg"], sm["final"]["avg"]),
-                        sub=tr("sc.hero_smart_d", n=sm.get("measures", 0), r=len(sm.get("removed") or []))))
+                        sub=tr("sc.hero_smart_d", n=sm.get("measures", 0), r=len(sm.get("removed") or [])),
+                        margin=sm.get("margin") if sm.get("significant") is not None else None))
     hist = [h for h in (F.CFG["bench"] or []) if h.get("score") and h.get("kind", "own") == "own"]
     for preset in ("1080p", "1440p", "4k"):
         hs = [h for h in hist if h.get("preset") == preset]
@@ -77,8 +81,15 @@ def hero_candidates() -> list:
             out.append(dict(kind="bench", title=tr("sc.hero_bench", preset={"4k": "4K"}.get(preset, preset)),
                             before=hs[0]["score"], after=hs[-1]["score"], unit=tr("gb.points"),
                             pct=_pct(hs[0]["score"], hs[-1]["score"]), sub=""))
+    # 7.6: різниця в межах похибки — не приріст. Розумна оптимізація знає свою похибку (margin), для решти —
+    # мінімальний розкид між запусками того самого тесту. Раніше картка писала «+5%», коли в грі було +0,6%
+    for h in out:
+        noise = h.pop("margin", None)
+        noise = max(NOISE_PCT, float(noise)) if noise is not None else NOISE_PCT
+        h["noise"] = round(noise, 1)
+        h["same"] = h["kind"] != "real" and abs(h["pct"]) <= noise
     order = {"game": 0, "real": 1, "smart": 2, "bench": 3}
-    return sorted(out, key=lambda h: (h["pct"] <= 0, order[h["kind"]], -h["pct"]))
+    return sorted(out, key=lambda h: (h["same"] or h["pct"] <= 0, order[h["kind"]], -h["pct"]))
 
 
 METRICS = [("boot_ms", "sc.t.boot", True), ("processes", "sc.t.processes", True),
@@ -99,7 +110,8 @@ def collect(main, show_hw: bool = True) -> dict:
     if show_hw:
         parts = [short_cpu(hw.get("cpu", ""))]
         if hw.get("gpus"):
-            parts.append(short_gpu(hw["gpus"][0][0]))
+            import hardware as H
+            parts.append(short_gpu(H.main_gpu(hw)))
         if hw.get("ram_gb"):
             parts.append(tr("u.gb", v=int(round(hw["ram_gb"]))))
         d["hw_line"] = " · ".join(p for p in parts if p)
@@ -198,12 +210,19 @@ def render(d: dict, dpr: float = 2.0) -> QPixmap:
               T["sub"])
         good = hero["pct"] >= 0
         bx = (W - 64 - 36 - 250, 290, 250, 110)
-        fill = QColor(T["ok_bg"] if good else T["bad_bg"])
-        p.setBrush(fill)
-        p.setPen(QPen(QColor(T["ok_line"] if good else T["bad_line"]), 1.2))
+        tone = ("surf2", "line3", "sub") if hero.get("same") else \
+            ("ok_bg", "ok_line", "ok") if good else ("bad_bg", "bad_line", "bad")
+        p.setBrush(QColor(T[tone[0]]))
+        p.setPen(QPen(QColor(T[tone[1]]), 1.2))
         p.drawRoundedRect(QRectF(*bx), 12, 12)
-        _text(p, bx, f"{hero['pct']:+.0f}%", 52, T["ok"] if good else T["bad"], QFont.Weight.Medium,
-              Qt.AlignmentFlag.AlignCenter, mono=True)
+        if hero.get("same"):  # 7.6: у межах похибки — чесно «без змін», а не «+5%»
+            _text(p, (bx[0], bx[1] + 8, bx[2], 60), "≈ 0%", 44, T[tone[2]], QFont.Weight.Medium,
+                  Qt.AlignmentFlag.AlignCenter, mono=True)
+            _text(p, (bx[0], bx[1] + 66, bx[2], 30), tr("sc.within_noise", n=f"{hero.get('noise', NOISE_PCT):g}"), 14,
+                  T["sub"], align=Qt.AlignmentFlag.AlignCenter)
+        else:
+            _text(p, bx, f"{hero['pct']:+.0f}%", 52, T["ok"] if good else T["bad"], QFont.Weight.Medium,
+                  Qt.AlignmentFlag.AlignCenter, mono=True)
     else:
         _text(p, (100, 280, W - 200, 60), tr("sc.no_hero_t", n=d.get("tweaks", 0)), 34, T["text"], QFont.Weight.Medium)
         _text(p, (100, 346, W - 200, 60), tr("sc.no_hero_d"), 17, T["sub"])

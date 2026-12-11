@@ -1337,7 +1337,7 @@ class HomePage(QWidget):
                                       else "dash.v.low"))
         parts = [hw.get("cpu", "")]
         if hw.get("gpus"):
-            parts.append(hw["gpus"][0][0])
+            parts.append(H.main_gpu(hw))
         if hw.get("ram_gb"):
             parts.append(tr("u.gb", v=int(round(hw["ram_gb"]))) + " RAM")
         self.hw_line.setText("  ·  ".join(x for x in parts if x))

@@ -1499,9 +1499,17 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
         if rec["old"] is None:
             reg_del_value(rec["p"], rec["n"])
             if reg_get(rec["p"], rec["n"]) is not None:  # 7.1.1: не видалилося — запис лишається в журналі
-                raise RuntimeError(f"reg delete {rec['p']}\\{rec['n']}")
+                raise RuntimeError(tr("e.reg_denied", where=f"{rec['p']}\\{rec['n']}"))
         else:
-            reg_set(rec["p"], rec["n"], _dec(rec["old"][1]), rec["old"][0])
+            old = _dec(rec["old"][1])
+            if reg_matches(reg_get(rec["p"], rec["n"]), old):
+                return  # 7.6: уже як було (відновлення системи, ручна зміна) — писати нічого, крок виконано
+            try:
+                reg_set(rec["p"], rec["n"], old, rec["old"][0])
+            except PermissionError:
+                # 7.6: Windows захищає цей розділ (WinError 5 навіть від адміністратора) — кажемо зрозуміло, а не
+                # «PermissionError»; запис лишається в журналі, як і будь-який невдалий крок
+                raise RuntimeError(tr("e.reg_denied", where=f"{rec['p']}\\{rec['n']}")) from None
     elif t == "svc":
         rc, out = run(["sc", "config", rec["n"], "start=", rec["old"]], 15, log)
         if rc not in (0, 1060):  # 1060 — служби вже немає: повертати нічого
