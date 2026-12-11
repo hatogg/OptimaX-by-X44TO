@@ -1061,6 +1061,7 @@ def build_check(hw: dict, games=None) -> list:
         add("power", "warn", fix)
     if hw.get("laptop") and hw.get("battery"):
         _laptop_checks(hw, add)
+    _cpu_checks(hw, add)
     gm = E.reg_get(r"HKCU\Software\Microsoft\GameBar", "AutoGameModeEnabled")
     if gm and gm[1] == 0:
         add("gamemode", "info", ("tweak", "game_mode_on"))
@@ -1125,6 +1126,65 @@ def build_check(hw: dict, games=None) -> list:
         if c["id"] == "thermal" and c["level"] in ("hot", "gpu"):
             c["level"] = "warn" if c["level"] == "hot" else "info"
     return res
+
+
+# ───────────────────────── 7.7: нові процесори Intel і AMD ─────────────────────────
+RAPTOR_DESKTOP = re.compile(r"\bi[579]-1[34]\d{3}(?:K|KF|KS|F|T)?\b", re.I)  # 13/14 покоління, без H/HX/U/P
+ARROW_DESKTOP = re.compile(r"\bUltra [579] 2\d{2}(?:K|KF|F|T)?\b", re.I)  # Core Ultra 200S (без H/HX/V)
+ZEN3_PLUS = re.compile(r"\bRyzen(?: AI)? [3579] (?:[5789]\d{3}|PRO [5789]\d{3})|\bRyzen AI\b", re.I)
+UCODE_RAPTOR = 0x12B  # Vmin Shift Instability: 0x12B (вересень 2024) поєднує 0x125 і 0x129; 0x12F — доповнення
+UCODE_ARROW = 0x114  # Core Ultra 200S: продуктивність (січень 2025)
+BP_UBR = 4112  # Windows 11 22H2/23H2: KB5041587 (22621/22631.4112) — прогноз розгалужень для Zen 3/4/5, як у 24H2
+
+
+def cpu_platform(cpu: str, laptop: bool = False) -> str:
+    """raptor | arrow | zen | "" — для яких процесорів є свої перевірки."""
+    if RAPTOR_DESKTOP.search(cpu or "") and not laptop:
+        return "raptor"
+    if ARROW_DESKTOP.search(cpu or "") and not laptop:
+        return "arrow"
+    if ZEN3_PLUS.search(cpu or ""):
+        return "zen"
+    return ""
+
+
+def cpu_microcode():
+    """Ревізія мікрокоду, з якою працює процесор (після BIOS і Windows), або None."""
+    v = E.reg_get(r"HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "Update Revision")
+    raw = v[1] if v else None
+    if isinstance(raw, (bytes, bytearray)) and len(raw) >= 8:
+        return int.from_bytes(raw[4:8], "little") or None
+    return None
+
+
+def win_ubr() -> int:
+    v = E.reg_get(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "UBR")
+    return v[1] if v and isinstance(v[1], int) else 0
+
+
+def _cpu_checks(hw: dict, add) -> None:
+    """7.7: те, що на нових процесорах забирає FPS чи стабільність і виправляється оновленням, а не реєстром."""
+    plat = cpu_platform(hw.get("cpu", ""), bool(hw.get("laptop")))
+    build = hw.get("build") or 0
+    if plat in ("raptor", "arrow") and E.IS_WIN:
+        need = UCODE_RAPTOR if plat == "raptor" else UCODE_ARROW
+        rev = cpu_microcode()
+        if rev is not None and rev < need:
+            add(f"ucode_{plat}", "warn", ("hint", "bios_update"), rev=f"0x{rev:X}", need=f"0x{need:X}")
+        elif rev is not None:
+            add(f"ucode_{plat}", "ok", rev=f"0x{rev:X}")
+    if plat == "arrow" and build and build < 26100:
+        add("arrow_win", "warn", ("settings", "ms-settings:windowsupdate"))
+    if plat == "zen" and build:
+        if build < 22000:
+            add("zen_bp", "info", ("settings", "ms-settings:windowsupdate"), win="10")
+        elif build < 26100 and E.IS_WIN and 0 < win_ubr() < BP_UBR:
+            add("zen_bp", "warn", ("settings", "ms-settings:windowsupdate"), win="11")
+    if hw.get("x3d_dual") and E.IS_WIN:
+        if E.reg_get(r"HKLM\SYSTEM\CurrentControlSet\Services\amd3dvcache", "Start") is None:
+            add("x3d_driver", "warn", ("url", "https://www.amd.com/en/support/download/drivers.html"))
+        else:
+            add("x3d_driver", "ok")
 
 
 def _laptop_checks(hw: dict, add) -> None:

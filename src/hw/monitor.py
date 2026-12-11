@@ -850,6 +850,54 @@ def _set_priority(pid: int, cls: int) -> bool:
         k32.CloseHandle(ctypes.c_void_p(h))
 
 
+class _PowerThrottling(ctypes.Structure):  # PROCESS_POWER_THROTTLING_STATE
+    _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
+
+
+ECO_SPEED = 0x1  # PROCESS_POWER_THROTTLING_EXECUTION_SPEED
+
+
+def _eco_state(pid: int):
+    """ControlMask процесу (EcoQoS) або None — не прочитати (Windows 10 до 21H2, немає прав)."""
+    k32 = ctypes.windll.kernel32
+    h = _open(pid, PQL)
+    if not h:
+        return None
+    try:
+        st = _PowerThrottling(1, 0, 0)
+        k32.GetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        ok = k32.GetProcessInformation(h, 4, ctypes.byref(st), ctypes.sizeof(st))  # ProcessPowerThrottling
+        return st.ControlMask if ok else None
+    except AttributeError:
+        return None
+    finally:
+        k32.CloseHandle(ctypes.c_void_p(h))
+
+
+def set_eco(pid: int, on: bool) -> bool:
+    """7.7: режим ефективності (EcoQoS) для фонового процесу на гібридному Intel: Windows тримає його на E-ядрах і
+    нижчих частотах, P-ядра лишаються грі. on=False — назад до «вирішує Windows». Діє, лише поки живе процес."""
+    if E.DRY_RUN:
+        return True
+    k32 = ctypes.windll.kernel32
+    h = _open(pid, PSET | PQL)
+    if not h:
+        return False
+    try:
+        st = _PowerThrottling(1, ECO_SPEED if on else 0, ECO_SPEED if on else 0)
+        k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
+        return bool(k32.SetProcessInformation(h, 4, ctypes.byref(st), ctypes.sizeof(st)))
+    except AttributeError:
+        return False
+    finally:
+        k32.CloseHandle(ctypes.c_void_p(h))
+
+
+def eco_free(pid: int) -> bool:
+    """Процес сам не керує EcoQoS (браузери ставлять його своїм фоновим вкладкам — їхнє рішення не чіпаємо)."""
+    return _eco_state(pid) == 0
+
+
 # ───────────────────────── ядра для ігор ─────────────────────────
 def core_mask(hw: dict):
     mode = (hw or {}).get("cores_mode")

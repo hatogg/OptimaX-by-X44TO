@@ -19,6 +19,9 @@ GAIN = {
     "laptop_gpu": "50–200",
     "display": "20–50",
     "laptop_power": "10–30",
+    "arrow_win": "6–30",
+    "x3d_driver": "5–20",
+    "zen_bp": "5–10",
     "channel": "10–30",
     "thermal": "5–30",
     "xmp": "5–20",
@@ -28,8 +31,8 @@ GAIN = {
     "rebar": "2–10",
     "refresh": None,
 }
-# рівні знахідок, що означають «є що виправити» (VBS і Resizable BAR перевірка збірки дає як «info»)
-LEVELS = {"warn": None, "info": ("vbs", "rebar")}
+# рівні знахідок, що означають «є що виправити» (VBS, Resizable BAR і Windows 10 на Ryzen — як «info»)
+LEVELS = {"warn": None, "info": ("vbs", "rebar", "zen_bp")}
 MAX_ITEMS = 3
 SMALL_GAIN = 3.0  # приріст, менший за це (%), теж пояснюємо: «+1,5%» сприймається як нуль
 CPU_SIDE = ("perf", "svc", "lite", "visual")  # групи змін, що діють на процесор і Windows, а не на відеокарту

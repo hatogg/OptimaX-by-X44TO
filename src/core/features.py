@@ -506,6 +506,19 @@ class GameBooster:
                             state["bglow"].pop()
             if state["bglow"]:
                 log(tr("g.bg_low", n=len(state["bglow"])))
+            # 7.7: гібридний Intel — ті самі фонові програми ще й у режим ефективності (EcoQoS): Windows тримає їх на
+            # E-ядрах, P-ядра лишаються грі. Процеси, що самі керують EcoQoS (браузери), не чіпаємо
+            import gameprof as GP
+            if GP._topology().get("p_mask"):
+                state["eco"] = []
+                for pid, n, _old in list(state["bglow"]):
+                    if M.eco_free(pid):
+                        state["eco"].append([pid, n])
+                        self.cfg["booster_state"] = state  # що повертати — до зміни
+                        if not M.set_eco(pid, True):
+                            state["eco"].pop()
+                if state["eco"]:
+                    log(tr("g.eco_bg", n=len(state["eco"])))
         if opt.get("winkey") and E.IS_WIN:
             # 7.6: Win не відкриває «Пуск» посеред гри — гачок клавіатури лише в OptimaX, без змін у Windows
             import winkey as WK
@@ -570,6 +583,19 @@ class GameBooster:
                     continue
                 if alive.get(pid) == name.lower() and M._get_priority(pid) == BELOW_NORMAL:
                     M._set_priority(pid, old)
+        eco = state.get("eco")
+        if isinstance(eco, list) and eco and E.IS_WIN:
+            import monitor as M
+            alive = {pid: (n or "").lower() for pid, n in E.processes()}
+            names = {n.lower() for n in BG_LOW}
+            for item in eco[:200]:
+                if not (isinstance(item, (list, tuple)) and len(item) == 2):
+                    continue
+                pid, name = item
+                # 7.7: лише живий процес із тим самим ім'ям зі списку BG_LOW (settings.json пише будь-яка програма)
+                if (isinstance(pid, int) and not isinstance(pid, bool) and isinstance(name, str)
+                        and name.lower() in names and alive.get(pid) == name.lower()):
+                    M.set_eco(pid, False)
         self.cfg["booster_state"] = None
         log(tr("g.restored"))
         return {"ok": True}

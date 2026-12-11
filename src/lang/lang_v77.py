@@ -93,4 +93,61 @@ STRINGS = {
                    "  ⚠ The settings file is too big — doesn't look like the game's file: {path}"),
     "rs.gcfg": ("Налаштування ігор повертаються в самій OptimaX: «Резервні копії».",
                 "Game settings are restored in OptimaX itself: Backups."),
+    "g.eco_bg": ("  ✓ Фонові програми на E-ядрах (режим ефективності): {n}",
+                 "  ✓ Background apps on E-cores (efficiency mode): {n}"),
+    # ── нові процесори (hardware._cpu_checks) ──
+    "bc.ucode_raptor.warn.t": ("Старий мікрокод процесора ({rev}) — потрібен BIOS з {need} чи новішим",
+                               "Old CPU microcode ({rev}) — a BIOS with {need} or newer is needed"),
+    "bc.ucode_raptor.warn.d": ("Intel 13/14 покоління зі старим мікрокодом просить зависоку напругу й з часом "
+                               "деградує: вильоти ігор, синій екран, помилки розпакування. Оновіть BIOS плати й "
+                               "увімкніть «Intel Default Settings».",
+                               "13th/14th gen Intel on old microcode requests too much voltage and degrades over "
+                               "time: game crashes, blue screens, unpacking errors. Update the board's BIOS and turn "
+                               "on Intel Default Settings."),
+    "bc.ucode_raptor.ok.t": ("Мікрокод процесора {rev} — з виправленням Intel", "CPU microcode {rev} — with Intel's fix"),
+    "bc.ucode_raptor.ok.d": ("Захист від деградації 13/14 покоління на місці.",
+                             "Protection against 13th/14th gen degradation is in place."),
+    "bc.ucode_arrow.warn.t": ("Мікрокод Core Ultra {rev} — потрібен BIOS з {need} чи новішим",
+                              "Core Ultra microcode {rev} — a BIOS with {need} or newer is needed"),
+    "bc.ucode_arrow.warn.d": ("Перші BIOS для Core Ultra 200S забирали частину продуктивності в іграх. Оновіть BIOS "
+                              "плати (разом із прошивкою CSME — вона йде в тому ж оновленні).",
+                              "Early Core Ultra 200S BIOSes cost gaming performance. Update the board's BIOS (with "
+                              "the CSME firmware — it comes in the same update)."),
+    "bc.ucode_arrow.ok.t": ("Мікрокод Core Ultra {rev} — актуальний", "Core Ultra microcode {rev} — up to date"),
+    "bc.ucode_arrow.ok.d": ("Виправлення продуктивності Intel на місці.", "Intel's performance fixes are in place."),
+    "bc.arrow_win.warn.t": ("Core Ultra 200S на Windows старше 24H2", "Core Ultra 200S on Windows older than 24H2"),
+    "bc.arrow_win.warn.d": ("Пакет керування живленням (PPM) для цих процесорів є лише в Windows 11 24H2 з "
+                            "оновленнями — без нього Intel оцінює втрату в 6–30%.",
+                            "The power management package (PPM) for these CPUs ships only in updated Windows 11 "
+                            "24H2 — without it Intel estimates a 6–30% loss."),
+    "bc.zen_bp.warn.t": ("Ryzen без оновлення прогнозу розгалужень Windows",
+                         "Ryzen without the Windows branch prediction update"),
+    "bc.zen_bp.warn.d": ("Для Zen 3/4/5 (Ryzen 5000–9000) Windows 11 отримала оптимізацію прогнозу розгалужень (у "
+                         "23H2 — з оновленням KB5041587 і новішими, у 24H2 — вбудовано): до +10% в іграх. Встановіть "
+                         "оновлення Windows.",
+                         "For Zen 3/4/5 (Ryzen 5000–9000) Windows 11 got a branch prediction optimization (23H2: "
+                         "with KB5041587 or later, 24H2: built in): up to +10% in games. Install Windows updates."),
+    "bc.zen_bp.info.t": ("Ryzen на Windows 10", "Ryzen on Windows 10"),
+    "bc.zen_bp.info.d": ("Оптимізація прогнозу розгалужень для Zen 3/4/5 є лише в оновленій Windows 11 — у "
+                         "грі це до +10%.",
+                         "The branch prediction optimization for Zen 3/4/5 exists only in updated Windows 11 — up "
+                         "to +10% in games."),
+    "bc.x3d_driver.warn.t": ("Немає драйвера AMD 3D V-Cache", "AMD 3D V-Cache driver missing"),
+    "bc.x3d_driver.warn.d": ("Двокристальний X3D без нього не знає, що гру треба тримати на кристалі з V-Cache, — "
+                             "кадри рвані. Встановіть драйвер чипсета AMD (у ньому 3D V-Cache Performance Optimizer) "
+                             "і не вимикайте Xbox Game Bar — за ним драйвер упізнає гру.",
+                             "Without it a dual-CCD X3D doesn't know to keep the game on the V-Cache die — frame "
+                             "pacing suffers. Install the AMD chipset driver (it includes the 3D V-Cache Performance "
+                             "Optimizer) and keep Xbox Game Bar — the driver uses it to recognise games."),
+    "bc.x3d_driver.ok.t": ("Драйвер AMD 3D V-Cache встановлено", "AMD 3D V-Cache driver installed"),
+    "bc.x3d_driver.ok.d": ("Гра працюватиме на кристалі з V-Cache.", "Games will run on the V-Cache die."),
+    "hint.bios_update.t": ("Як оновити BIOS", "How to update the BIOS"),
+    "hint.bios_update.d": ("1. Дізнайтеся модель плати (Перевірка збірки → Плата).\n2. Завантажте найновіший BIOS "
+                           "лише з сайту виробника плати.\n3. Оновіть через утиліту в самому BIOS (EZ Flash, Q-Flash, "
+                           "M-Flash) з флешки — не вимикайте ПК під час оновлення.\n4. Після оновлення знову "
+                           "увімкніть XMP/EXPO.",
+                           "1. Find the board model (Build check → Motherboard).\n2. Download the latest BIOS only "
+                           "from the board maker's site.\n3. Update with the BIOS's own tool (EZ Flash, Q-Flash, "
+                           "M-Flash) from a USB stick — don't power off during the update.\n4. Turn XMP/EXPO back "
+                           "on afterwards."),
 }

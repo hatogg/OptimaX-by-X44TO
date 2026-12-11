@@ -26,8 +26,9 @@ LEVELS = (OK, WARN, BAD, INFO)
 PKG = {"vc64": "Microsoft.VCRedist.2015+.x64", "vc86": "Microsoft.VCRedist.2015+.x86", "dx9": "Microsoft.DirectX"}
 RUNTIMES = ("vc64", "vc86", "dx9", "dotnet", "pagefile")
 # перевірки збірки, що стосуються ігор (hardware.build_checks)
-GAME_CHECKS = ("laptop_power", "laptop_gpu", "xmp", "rebar", "refresh", "display", "vbs", "hags", "gamemode",
-               "power", "pcie", "driver", "games_hdd", "thermal", "mining")
+GAME_CHECKS = ("laptop_power", "laptop_gpu", "ucode_raptor", "ucode_arrow", "arrow_win", "zen_bp", "x3d_driver",
+               "xmp", "rebar", "refresh", "display", "vbs", "hags", "gamemode", "power", "pcie", "driver",
+               "games_hdd", "thermal", "mining")
 VC_KEY = r"HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\{arch}"
 VC_KEY_WOW = r"HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\{arch}"
 NET_KEY = r"HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
