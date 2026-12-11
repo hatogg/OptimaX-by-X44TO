@@ -1169,6 +1169,10 @@ def _cpu_checks(hw: dict, add) -> None:
     if plat in ("raptor", "arrow") and E.IS_WIN:
         need = UCODE_RAPTOR if plat == "raptor" else UCODE_ARROW
         rev = cpu_microcode()
+        if plat == "raptor" and rev is not None and rev < 0x100:
+            # аудит 7.7: частина i5 13/14 покоління — кристал Alder Lake зі своєю гілкою мікрокоду (0x2x–0x3x), Vmin
+            # Shift його не стосується: «старий мікрокод» тут був би хибною тривогою
+            rev = None
         if rev is not None and rev < need:
             add(f"ucode_{plat}", "warn", ("hint", "bios_update"), rev=f"0x{rev:X}", need=f"0x{need:X}")
         elif rev is not None:
@@ -1181,7 +1185,9 @@ def _cpu_checks(hw: dict, add) -> None:
         elif build < 26100 and E.IS_WIN and 0 < win_ubr() < BP_UBR:
             add("zen_bp", "warn", ("settings", "ms-settings:windowsupdate"), win="11")
     if hw.get("x3d_dual") and E.IS_WIN:
-        if E.reg_get(r"HKLM\SYSTEM\CurrentControlSet\Services\amd3dvcache", "Start") is None:
+        svc = r"HKLM\SYSTEM\CurrentControlSet\Services\{}"
+        # драйвер (amd3dvcache.inf) і його служба amd3dvcacheSvc — є хоч одне, отже пакет чипсета стоїть (аудит 7.7)
+        if all(E.reg_get(svc.format(n), "Start") is None for n in ("amd3dvcache", "amd3dvcacheSvc")):
             add("x3d_driver", "warn", ("url", "https://www.amd.com/en/support/download/drivers.html"))
         else:
             add("x3d_driver", "ok")

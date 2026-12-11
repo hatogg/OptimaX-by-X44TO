@@ -37,7 +37,7 @@ def run_checks(monkeypatch, hw, rev=None, ubr=0, has_vcache=True):
     monkeypatch.setattr(E, "IS_WIN", True)
     monkeypatch.setattr(H, "cpu_microcode", lambda: rev)
     monkeypatch.setattr(H, "win_ubr", lambda: ubr)
-    monkeypatch.setattr(E, "reg_get", lambda p, n: (4, 3) if has_vcache and "amd3dvcache" in p else None)
+    monkeypatch.setattr(E, "reg_get", lambda p, n: (4, 3) if has_vcache and p.endswith("amd3dvcacheSvc") else None)
     out = []
     H._cpu_checks(hw, lambda cid, level, fix=None, **kw: out.append((cid, level, fix and fix[0], kw)))
     return out
@@ -49,6 +49,8 @@ def test_raptor_microcode(monkeypatch):
                                                                                          "need": "0x12B"})]
     assert run_checks(monkeypatch, hw, rev=0x12F)[0][:2] == ("ucode_raptor", "ok")
     assert run_checks(monkeypatch, hw, rev=None) == [], "microcode not readable — say nothing"
+    alder_die = {"cpu": "13th Gen Intel(R) Core(TM) i5-13400F", "build": 26100}
+    assert run_checks(monkeypatch, alder_die, rev=0x37) == [], "Alder Lake die — another microcode branch"
 
 
 def test_arrow_and_zen_windows(monkeypatch):
