@@ -19,6 +19,7 @@ Read() іде у фоновому потоці (повільні джерела 
 """
 from __future__ import annotations
 
+import collections
 import csv
 import io
 import math
@@ -49,17 +50,19 @@ LIMIT_RANGE = {"cpu": (60, 110), "gpu": (60, 105), "ssd": (45, 85), "hdd": (40, 
 HYSTERESIS = 5.0  # °C: сповіщення знімається, лише коли охололо на стільки нижче порога (шум датчика ±1–2 °C)
 HOLD = 3          # вимірів поспіль вище порога, щоб сповістити (одиничний сплеск — не перегрів)
 
+HISTORY = 120     # замірів на графіку шкал (2 хв при опитуванні раз на секунду)
 UNIT_DIGITS = {"c": 1, "pct": 0, "mhz": 0, "w": 1, "v": 3, "mb": 0, "gb": 1, "rpm": 0}
 GROUP_ORDER = ("cpu", "gpu", "ram", "disk", "board")
 
 
 def reading(rid: str, group: str, gkind: str, gtitle: str, key: str, unit: str, value, src: str = "",
-            always: bool = False, sub: str = "") -> dict:
+            always: bool = False, sub: str = "", total=None) -> dict:
     """Один показник. gkind: cpu | gpu | ram | ssd | hdd | board; key — ключ перекладу назви."""
     if isinstance(value, float) and not math.isfinite(value):
         value = None
+    # 7.7: total — повний обсяг (відеопам'ять, пам'ять) для шкали заповнення на «Датчиках»
     return dict(id=rid, group=group, gkind=gkind, gtitle=gtitle, key=key, unit=unit, value=value, src=src,
-                always=always, sub=sub)
+                always=always, sub=sub, total=total)
 
 
 # ───────────────────────── агрегування ─────────────────────────
@@ -697,7 +700,8 @@ def nvml_rows(out: list, gid: str, name: str, g: dict) -> None:
     add(reading(f"{gid}.clock", gid, "gpu", name, "sn.r.core_clock", "mhz", g.get("clock"), always=True))
     add(reading(f"{gid}.mclock", gid, "gpu", name, "sn.r.mem_clock", "mhz", g.get("mem_clock")))
     add(reading(f"{gid}.vram", gid, "gpu", name, "sn.r.vram", "mb", g.get("vram_used"), always=True,
-                sub=tr("sn.r.of", n=g["vram_total"], u=tr("sn.u.mb")) if g.get("vram_total") else ""))
+                sub=tr("sn.r.of", n=g["vram_total"], u=tr("sn.u.mb")) if g.get("vram_total") else "",
+                total=g.get("vram_total")))
     add(reading(f"{gid}.fan", gid, "gpu", name, "sn.r.fan", "pct", g.get("fan")))
     add(reading(f"{gid}.power", gid, "gpu", name, "sn.r.power", "w", g.get("power")))
 
@@ -722,13 +726,14 @@ def pdh_rows(out: list, gid: str, name: str, a: dict, d) -> None:
     else:
         v = None if d is None else round(d.get("vram", 0.0))
         out.append(reading(f"{gid}.vram", gid, "gpu", name, "sn.r.vram", "mb", v, always=True,
-                           sub=tr("sn.r.of", n=a["vram_mb"], u=tr("sn.u.mb")) if a.get("vram_mb") else ""))
+                           sub=tr("sn.r.of", n=a["vram_mb"], u=tr("sn.u.mb")) if a.get("vram_mb") else "",
+                           total=a.get("vram_mb")))
 
 
 def ram_rows(out: list, total, used, load) -> None:
     title = tr("sn.g.ram") + (f" · {total:.0f} {tr('sn.u.gb')}" if total else "")
     out.append(reading("ram.used", "ram", "ram", title, "sn.r.ram_used", "gb",
-                       round(used, 1) if used is not None else None, always=True))
+                       round(used, 1) if used is not None else None, always=True, total=total))
     out.append(reading("ram.load", "ram", "ram", title, "sn.r.load", "pct", load, always=True))
 
 
@@ -825,6 +830,7 @@ class Hub:
         self.hw = hw or {}
         self.reader = None
         self.stats = {}
+        self.hist = {}  # 7.7: id -> deque останніх значень (графіки шкал)
         self.seen = set()
         self.rows = []  # останній знімок, що показуємо (лише показники, які хоч раз мали значення, або always)
         self._lock = threading.Lock()
@@ -853,6 +859,8 @@ class Hub:
             elif not r.get("always") and r["id"] not in self.seen:
                 continue  # можливості, якої в цього заліза немає (вентилятор ноутбучної карти), не показуємо
             self.stats.setdefault(r["id"], Stat()).add(r["value"])
+            # 7.7: останні HISTORY замірів — графіки на шкалах «Датчиків» (None — розрив, а не нуль)
+            self.hist.setdefault(r["id"], collections.deque(maxlen=HISTORY)).append(r["value"])
             rows.append(r)
         self.rows = rows
         return rows

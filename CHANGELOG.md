@@ -25,6 +25,14 @@
   гри) свій dxvk.conf: VSync вимкнено, навіть якщо гра його вмикає, а на процесорі з ≤ 4 потоками компіляція
   шейдерів лишає грі один потік. З відкатом разом із DXVK; чужий dxvk.conf гри чи користувача не замінюється. Монітор
   60 Гц однаково показує до 60 кадрів — вищий FPS дає меншу затримку, а карта працює на 100%.
+- **Майнінгова карта: без ліміту 60 FPS у повноекранній грі.** Гра на весь монітор переходить у прямий режим виводу
+  й чекає оновлення екрана, а кадр з майнінгової карти ще копіюється на карту з монітором — рівно 60 FPS. OptimaX
+  тримає над відомою грою невидиме вікно 2×2 пікселі, і Windows повертає звичайне компонування (P106-100 + HD 4000,
+  Unity-гра: 60 → 100+). Ціна — близько кадру затримки компонування; перемикач на сторінці «Майнінгова карта».
+- **«Датчики»: шкали й графіки.** Картка на пристрій: дугові шкали температури (колір — за порогом сповіщень) і
+  завантаження, решта показників рядками, заповнення пам'яті смугою, графік за останні 2 хвилини. Таблиця з мін /
+  макс / середнім — перемикачем «Шкали / Таблиця».
+- **Монітор на телефоні** переїхав з «Діагностики» в окрему плитку «Інструментів».
 - **Майнінгова карта: захист від падінь.** Якщо ПК перезавантажився посеред гри на майнінговій карті (раптове
   вимкнення, синій екран відеодрайвера) або гра впала, OptimaX під час наступної перевірки робить для цієї гри крок
   назад: спершу прибирає «без ліміту кадрів», а якщо збій повторився — повертає гру до оригіналу, і каже про це.
@@ -50,6 +58,10 @@
 - Mining cards: DXVK games get OptimaX's dxvk.conf (no VSync cap, shader compilation leaves a thread free on
   4-thread CPUs), undone with DXVK; a foreign dxvk.conf is kept. After a PC restart or game crash during a game on
   the mining card, OptimaX steps back for that game: first the frame cap removal, then the original mode.
+- Mining cards: no 60 FPS cap in fullscreen games — an invisible 2×2 pixel window over the game keeps Windows from
+  direct (independent flip) presentation (P106-100 + HD 4000: 60 → 100+), about one frame of compositor latency.
+- Sensors: per-device cards with gauges and 2-minute graphs (the table is one click away); the phone monitor moved to
+  its own Tools tile.
 - Fixed: undoing Ultimate Performance after a restart with a locked plan failed with "Group policy override"; OptimaX
   now refreshes computer policy and retries, and names a foreign Group Policy without touching it.
 

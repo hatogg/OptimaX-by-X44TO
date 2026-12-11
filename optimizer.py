@@ -88,6 +88,7 @@ from pages_gameready import GameReadyPage
 from pages_devctl import DevicesPage
 from pages_steam import SteamPage
 from pages_bottleneck import BottleneckPage
+from pages_life import PhonePage
 import sharecard as SC
 import smart_ui as SM
 from pages_optimize import OptimizePage, HomePage
@@ -249,7 +250,7 @@ class Main(QWidget):
             ("games", GamesPage),
             ("diagnose", DiagnosePage), ("bench", BenchPage), ("tools", ToolsPage), ("hwcenter", HwCenterPage),
             ("gameready", GameReadyPage), ("devices", DevicesPage), ("steam", SteamPage),
-            ("bottleneck", BottleneckPage),
+            ("bottleneck", BottleneckPage), ("phone", PhonePage),
             ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
             ("adblock", AdblockPage),
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),
@@ -334,7 +335,7 @@ class Main(QWidget):
             QTimer.singleShot(2500, self.show_whats_new)
         if (F.CFG["phone"] or {}).get("enabled"):
             self.run_quick("phone", lambda log, p: PH.MONITOR.start(log), silent=True,
-                           on_done=lambda _r: self.pages["diagnose"].phone.sync())
+                           on_done=lambda _r: self.pages["phone"].card.sync())
         self._fz_mtime = None  # freezes.json ловця фризів: перечитуємо, лише коли файл змінився
         if (F.CFG["freeze"] or {}).get("enabled"):
             self.run_quick("freeze", lambda log, p: FZ.CATCHER.start(log), silent=True,
@@ -407,6 +408,26 @@ class Main(QWidget):
             if not self.isVisible():
                 self.toast(tr("crash.banner_t"), "warn")
         self.run_quick("crash", job, silent=True, on_done=done)
+
+    def _flip_tick(self):
+        """7.7: повноекранна гра на майнінговій карті — вікно-піксель поверх неї (без ліміту 60 FPS)."""
+        import overlay as OV
+        fg = OV.foreground() if self.hw and MG.active(self.hw) and MG.unlock_on() else {}
+        mon = None
+        if fg.get("full"):
+            if time.time() - getattr(self, "_known_ts", 0) > 60:  # список ігор — не частіше разу на хвилину
+                self._known_games, self._known_ts = OV.known_games(), time.time()
+            mon = MG.flip_target(fg, self._known_games, self.hw)
+        fb = getattr(self, "_flipper", None)
+        if mon is None:
+            if fb is not None and fb.mon is not None:
+                fb.drop()
+            return
+        if fb is None:
+            import overlay_ui as OU
+            fb = self._flipper = OU.FlipBreaker()
+        if fb.mon != mon or not fb.isVisible():
+            fb.place(mon)
 
     def _mguard_done(self, r):
         """7.7: захист від падінь зробив крок назад для гри на майнінговій карті — сказати, що й чому."""
@@ -1117,6 +1138,10 @@ class Main(QWidget):
                     self.pages["hwcenter"].gpu_tune_sync()
         except Exception as e:
             LOG.write(f"  gpu: {type(e).__name__}: {e}")
+        try:
+            self._flip_tick()
+        except Exception as e:
+            LOG.write(f"  flip: {type(e).__name__}: {e}")
         names = None
         snap = {}
 

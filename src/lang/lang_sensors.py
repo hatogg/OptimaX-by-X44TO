@@ -3,9 +3,9 @@
 STRINGS = {
     "hwc.sec.sensors": ("Датчики", "Sensors"),
     "sn.title": ("Датчики", "Sensors"),
-    "sn.sub": ("Усі показники заліза в одній таблиці, як в AIDA64 чи HWiNFO: поточне, мінімум, максимум і середнє з "
-               "моменту відкриття розділу (або скидання). Оновлення раз на секунду; лише читання.",
-               "Every hardware reading in one table, like AIDA64 or HWiNFO: current, minimum, maximum and average "
+    "sn.sub": ("Шкали й графіки за останні 2 хвилини або таблиця, як в AIDA64 чи HWiNFO: поточне, мінімум, "
+               "максимум і середнє з моменту відкриття розділу (або скидання). Оновлення раз на секунду; лише читання.",
+               "Gauges with 2-minute graphs, or a table like AIDA64 or HWiNFO: current, minimum, maximum and average "
                "since the section was opened (or reset). Updated once a second; read-only."),
     "sn.col.name": ("Датчик", "Sensor"),
     "sn.col.cur": ("Зараз", "Current"),

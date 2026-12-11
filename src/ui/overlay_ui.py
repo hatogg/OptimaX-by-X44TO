@@ -26,6 +26,52 @@ COLORS = {"main": QColor("#FFFFFF"), "dim": QColor("#C9D1E3"), "warn": QColor("#
 WS_EX = 0x00080000 | 0x00000020 | 0x00000008 | 0x00000080 | 0x08000000  # LAYERED|TRANSPARENT|TOPMOST|TOOLWINDOW|NOACTIVATE
 
 
+class FlipBreaker(QWidget):
+    """7.7: вікно 2×2 пікселі поверх повноекранної гри на майнінговій карті (mining.flip_target): майже прозоре,
+    пропускає кліки, не активується й не видно в Alt+Tab. Сам факт вікна поверх гри вимикає прямий режим виводу
+    (Independent Flip), у якому гра впирається в 60 FPS."""
+
+    def __init__(self):
+        super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |
+                         Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput |
+                         Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self.resize(2, 2)
+        self.mon = None
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(0, 0, 0, 2))  # не 0: повністю прозоре вікно Windows може не рахувати
+        p.end()
+
+    def place(self, mon) -> None:
+        """Показати в правому нижньому куті монітора mon (фізичні пікселі, як їх дає GetMonitorInfo)."""
+        if not self.isVisible():
+            self.show()
+        self.mon = mon
+        if not E.IS_WIN:
+            return
+        try:
+            u = ctypes.windll.user32
+            hwnd = int(self.winId())
+            get, set_ = u.GetWindowLongPtrW, u.SetWindowLongPtrW
+            get.restype, get.argtypes = ctypes.c_ssize_t, [ctypes.c_void_p, ctypes.c_int]
+            set_.restype, set_.argtypes = ctypes.c_ssize_t, [ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t]
+            set_(hwnd, -20, get(hwnd, -20) | WS_EX)  # GWL_EXSTYLE
+            u.SetWindowPos.argtypes = [ctypes.c_void_p, ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_uint]
+            # HWND_TOPMOST, фізичні координати (Qt рахує в логічних — при масштабі 125 % кут з'їхав би),
+            # SWP_NOACTIVATE | SWP_SHOWWINDOW
+            u.SetWindowPos(hwnd, ctypes.c_void_p(-1), mon[2] - 2, mon[3] - 2, 2, 2, 0x0010 | 0x0040)
+        except Exception:
+            pass
+
+    def drop(self) -> None:
+        self.mon = None
+        self.hide()
+
+
 class OverlayWindow(QWidget):
     def __init__(self):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint |

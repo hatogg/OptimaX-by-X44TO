@@ -266,11 +266,11 @@ class DiagnosePage(QWidget):
         rh.addStretch()
         rcv.addLayout(rh)
         v.addWidget(rc)
-        # «Чому впав комп?», «Чому зависає?» і монітор на телефоні (pages_life.py) — після головного, а не над ним
+        # «Чому впав комп?» і «Чому зависає?» (pages_life.py) — після головного, а не над ним. 7.7: монітор на
+        # телефоні переїхав у «Інструменти» (PhonePage)
         import pages_life as PL
         self.crash = PL.CrashCard(main, v)
         self.freeze = PL.FreezeCard(main, v)
-        self.phone = PL.PhoneCard(main, v)
         v.addStretch()
         self.scroll = scroller(body)
         outer.addWidget(self.scroll, 1)

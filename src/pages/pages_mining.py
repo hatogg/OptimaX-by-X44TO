@@ -197,7 +197,9 @@ class MiningCard(QFrame):
 
         for key, title, desc, val in (("auto", "mg.auto", "mg.auto_d", bool((F.CFG["mining"] or {}).get("auto"))),
                                       ("check", "gr.watch", "gr.watch_d",
-                                       bool((F.CFG["mining"] or {}).get("check", True)))):
+                                       bool((F.CFG["mining"] or {}).get("check", True))),
+                                      ("unlock60", "mg.unlock", "mg.unlock_d",  # 7.7
+                                       bool((F.CFG["mining"] or {}).get("unlock60", True)))):
             r = hbox(margins=(14, 4, 14, 4), spacing=10)
             sw = Switch()
             sw.set_quiet(val)
@@ -290,6 +292,10 @@ class MiningCard(QFrame):
         m = dict(F.CFG["mining"] or {})
         m[key] = on
         F.CFG["mining"] = m
+        if key == "unlock60" and not on:
+            fb = getattr(self.main, "_flipper", None)
+            if fb is not None:
+                fb.drop()
         if key == "auto" and on:
             MG.mark_scan(F.CFG)  # інакше фонова перевірка за мить запустила б той самий пошук удруге
             self.scan()

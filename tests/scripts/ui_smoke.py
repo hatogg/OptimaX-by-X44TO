@@ -253,7 +253,8 @@ F.CFG["freeze"] = dict(F.CFG["freeze"] or {}, cleared=0, deep=False)
 steps["freeze"] = st_fz
 
 # монітор на телефоні: сервер у домашній мережі, QR-код, сторінка й дані, чужий шлях — 404, новий код, вимкнення
-pc = dg.phone
+w.go("phone")  # 7.7: плитка «Інструментів», а не картка «Діагностики»
+pc = w.pages["phone"].card
 st_ph = {}
 pc.sw.click()
 pump(lambda: PH.MONITOR.running and bool(pc.url.text()), 30)

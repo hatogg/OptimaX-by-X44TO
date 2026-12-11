@@ -570,6 +570,9 @@ def icon_pixmap(name: str, color: str, size: int = 20) -> QPixmap:
     elif name == "monitor":
         path.addRoundedRect(QRectF(3, 4.5, 18, 12), 2, 2)
         path.moveTo(9, 20); path.lineTo(15, 20); path.moveTo(12, 16.5); path.lineTo(12, 20)
+    elif name == "phone":  # 7.7: «Монітор на телефоні»
+        path.addRoundedRect(QRectF(6.5, 2.5, 11, 19), 2.5, 2.5)
+        path.moveTo(10.5, 18.2); path.lineTo(13.5, 18.2)
     elif name == "leaf":  # 7.6: «Еко» — листок із прожилкою
         path.moveTo(5, 19); path.cubicTo(4, 10, 10, 4.5, 20, 4.5); path.cubicTo(20, 14, 14.5, 20, 5, 19)
         path.moveTo(5, 19); path.cubicTo(9, 14.5, 12.5, 11, 16, 8.5)

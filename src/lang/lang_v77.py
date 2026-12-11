@@ -175,6 +175,26 @@ STRINGS = {
                     "падає з «Group policy override».",
                     "Undoing Ultimate Performance after a restart with a locked plan no longer fails with "
                     "\"Group policy override\"."),
+    # ── монітор на телефоні — плитка «Інструментів» ──
+    "tools.d.phone": ("Температури й FPS на телефоні за QR-кодом", "Temps and FPS on your phone via QR code"),
+    "ph.card": ("Підключення", "Connection"),
+    "ph.card_d": ("Увімкніть і відскануйте QR-код телефоном у тій самій мережі Wi-Fi.",
+                  "Turn it on and scan the QR code with a phone on the same Wi-Fi."),
+    # ── «Датчики» і «Відеокарта»: шкали й графіки ──
+    "sn.view.meters": ("Шкали", "Gauges"),
+    "sn.view.table": ("Таблиця", "Table"),
+    "sn.max_note": ("макс {v}", "max {v}"),
+    "sn.avg_note": ("сер. {v}", "avg {v}"),
+    "sn.span": ("останні 2 хв", "last 2 min"),
+    "sn.minmax": ("мін {lo} · макс {hi} °C", "min {lo} · max {hi} °C"),
+    "mg.unlock": ("Без ліміту 60 FPS у повноекранній грі", "No 60 FPS cap in fullscreen games"),
+    "mg.unlock_d": ("Гра на весь монітор переходить у прямий режим виводу й чекає оновлення екрана — рівно 60 FPS. "
+                    "OptimaX тримає над грою невидиме вікно 2×2 пікселі: Windows повертає звичайне компонування, і FPS "
+                    "росте (на P106 + HD 4000: 60 → 100+). Ціна — близько кадру затримки компонування.",
+                    "A game covering the whole monitor switches to direct presentation and waits for the display — "
+                    "exactly 60 FPS. OptimaX keeps an invisible 2×2 pixel window over the game, so Windows composes "
+                    "the frame normally and FPS goes up (P106 + HD 4000: 60 → 100+). The cost is about one frame of "
+                    "compositor latency."),
     # ── майнінгова карта: DXVK без ліміту кадрів, захист від падінь ──
     "mg.nv_undone": ("  ↺ Прибрано VSync-off у профілі драйвера NVIDIA з тестової збірки (з ним гра падала): {n}",
                      "  ↺ Removed the test build's NVIDIA driver VSync-off profile (games crashed with it): {n}"),

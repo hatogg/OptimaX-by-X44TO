@@ -22,7 +22,8 @@ GROUPS = (
                ("steam", "library", ("page", "steam"), "tools.t.steam"),
                ("overlay", "monitor", ("hwc", "overlay"), "hwc.sec.overlay"),
                ("procs", "list", ("hwc", "procs"), "hwc.sec.procs"),
-               ("latency", "timer", ("hwc", "latency"), "hwc.sec.latency")]),
+               ("latency", "timer", ("hwc", "latency"), "hwc.sec.latency"),
+               ("phone", "phone", ("page", "phone"), "ph.title")]),  # 7.7: з «Діагностики»
     ("hw", [("overview", "hwc", ("hwc", "overview"), "hwc.sec.overview"),
             ("sensors", "thermo", ("hwc", "sensors"), "hwc.sec.sensors"),
             ("cpu", "chip", ("hwc", "cpu"), "hwc.sec.cpu"),

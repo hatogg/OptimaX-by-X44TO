@@ -11,7 +11,7 @@ import time
 
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QColor, QImage, QPixmap, QGuiApplication
-from PyQt6.QtWidgets import QFrame, QLabel, QFileDialog
+from PyQt6.QtWidgets import QFrame, QLabel, QFileDialog, QWidget
 
 import crashlog as CL
 import engine as E
@@ -23,7 +23,8 @@ import secfs as SF
 import transfer as TR
 import whatsnew as WN
 from i18n import tr
-from ui_kit import T, label, button, vbox, hbox, dot, clear_layout, section_card, Switch, Ask, outcome
+from ui_kit import T, label, button, vbox, hbox, dot, clear_layout, section_card, Switch, Ask, outcome, page_header, \
+    scroller
 
 LEVEL = {"bsod": "bad", "power": "warn", "button": "acc"}
 
@@ -324,7 +325,7 @@ def qr_pixmap(text: str, px: int = 200) -> QPixmap:
 class PhoneCard:
     def __init__(self, main, lay):
         self.main = main
-        self.card, v = section_card(tr("ph.title"), tr("ph.sub"))
+        self.card, v = section_card(tr("ph.card"), tr("ph.card_d"))
         r = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw = Switch()
         self.sw.set_quiet(PH.MONITOR.running)
@@ -396,6 +397,21 @@ class PhoneCard:
         PH.MONITOR.token = PH.settings()["token"]
         self.sync()
         self.main.toast(tr("ph.new_done"))
+
+
+class PhonePage(QWidget):
+    """7.7: монітор на телефоні — окрема плитка в «Інструментах» (раніше — картка внизу «Діагностики»)."""
+
+    def __init__(self, main):
+        super().__init__()
+        self.main = main
+        outer = vbox(self)
+        outer.addWidget(page_header(tr("ph.title"), tr("ph.sub")))
+        body = QWidget()
+        v = vbox(body, (32, 4, 32, 24), 14)
+        self.card = PhoneCard(main, v)
+        v.addStretch()
+        outer.addWidget(scroller(body), 1)
 
 
 # ───────────────────────── перенесення налаштувань ─────────────────────────
