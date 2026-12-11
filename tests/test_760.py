@@ -248,3 +248,65 @@ def test_fn_lights_from_media_keys():
     st.release(0x2AE, 0.1)
     assert MT.FN_SC not in st.down and MT.FN_SC in st.tested
     assert PM.key_label(0x2B3) == "Fn + Play" and PM.key_label(0x15C) == "Win"
+
+
+def test_overlay_fps_from_frame_times_not_arrival():
+    """7.6: рядки PresentMon приходять пачками — FPS рахується з часу кадрів, а не з моменту читання."""
+    import overlay as OV
+    burst = [(100.0, 16.6)] * 60  # 60 кадрів по 16.6 мс прочитано за одну мить
+    assert 59 <= OV.window_stats(burst, 100.2)["fps"] <= 61
+    assert OV.window_stats(burst, 102.0)["fps"] == 0  # давно нічого — гра не малює
+
+
+def test_overlay_windowed_game_from_game_folder():
+    import overlay as OV
+    mon = (0, 0, 1920, 1080)
+    g = dict(exe="indie.exe", path=r"D:\SteamLibrary\steamapps\common\Indie\indie.exe", rect=(100, 50, 1700, 1000),
+             monitor=mon, full=False)
+    assert OV.is_game(g, set(), {})
+    assert not OV.is_game(dict(g, rect=(0, 0, 800, 600)), set(), {}), "мале вікно — не гра"
+    assert not OV.is_game(dict(g, path=r"C:\Tools\indie.exe"), set(), {})
+    assert not OV.is_game(dict(g, exe="riotclientux.exe", path=r"C:\Riot Games\Riot Client\RiotClientUx.exe"),
+                          set(), {}), "лаунчер — не гра"
+
+
+def test_overlay_keeps_stream_on_alt_tab(monkeypatch):
+    """7.6: Alt+Tab ховає лише вікно; PresentMon не перезапускається, поки гра жива."""
+    import engine as E
+    import overlay as OV
+    import overlay_ui as OU
+    from PyQt6.QtCore import QObject
+
+    class FakeStream:
+        stopped = False
+        alive_game = True
+
+        def game_alive(self):
+            return self.alive_game
+
+        def stop(self):
+            self.stopped = True
+
+    ctl = OU.OverlayController(QObject())
+    st = FakeStream()
+    ctl.game, ctl.stream = dict(pid=42, exe="game.exe"), st
+    monkeypatch.setattr(E, "IS_WIN", True)
+    monkeypatch.setattr(OV, "foreground", lambda: dict(pid=7, exe="explorer.exe", full=True))
+    ctl._tick()
+    assert not st.stopped and ctl.game.get("pid") == 42 and ctl.stream is st
+    st.alive_game = False
+    ctl._tick()
+    assert st.stopped and ctl.stream is None and ctl.game == {}
+
+
+def test_winkey_block_only_real_win_in_game():
+    import winkey as WK
+    assert WK.should_block(0x5B, 0, True) and WK.should_block(0x5C, 0, True)
+    assert not WK.should_block(0x5B, 0, False), "поза грою Win працює"
+    assert not WK.should_block(0x5B, WK.LLKHF_INJECTED, True), "програмні натискання не чіпаємо"
+    assert not WK.should_block(0x41, 0, True)
+    assert F.CFG["booster"].get("winkey") is False and "winkey" not in F.BOOST_KEYS
+    calls = []
+    b = WK.Blocker(probe=lambda: calls.append(1) or True)
+    assert b._game() and b._game() and len(calls) == 1  # перевірка гри — не на кожне натискання
+    assert b.start() is False and not b.active  # поза Windows гачка немає

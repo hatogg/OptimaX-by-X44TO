@@ -31,6 +31,9 @@
 - **Режим гри — плитками, і «Тихіший фон»:** браузери й лаунчери (зокрема steamwebhelper) на час гри отримують
   пріоритет «нижче звичайного» і повертаються після неї; Discord і запис не чіпаємо. У профілях «Мінімальна
   затримка» й «Рівний фреймтайм» — увімкнено.
+- **Режим гри — «Блокувати Win».** Поки гра на передньому плані, Win не відкриває «Пуск» і не викидає на робочий
+  стіл; у браузері, провіднику й на робочому столі працює як завжди. Це гачок клавіатури в самій OptimaX — у
+  Windows нічого не змінюється, а якщо OptimaX закрилася, Win одразу працює. За замовчуванням вимкнено.
 - **Еко-режим для роботи від зарядної станції чи ДБЖ** (нова сторінка «Еко»). Ідея користувача: коли вимикають
   світло, ПК з усіма оптимізаціями працює на повну й швидко розряджає станцію. Еко — один запис журналу:
   - окрема схема живлення «OptimaX Eco» (копія «Економії енергії»): без турбо-бусту, максимальний стан процесора
@@ -65,7 +68,16 @@
   дає змінити розділ навіть адміністратору — зрозуміле повідомлення замість PermissionError; крок лишається в журналі.
 - **Тест клавіатури: PrtSc і Win не зараховувались.** У Windows 11 PrtSc забирають «Ножиці», Win — меню «Пуск»;
   тепер обидві читаються напряму (Raw Input, лише поки відкрито тест і лише для його вікна). Fn Windows фізично не
-  бачить — підказка тепер каже це прямо.
+  бачить, але клавіатура перетворює Fn+F1…F12 на медіа-клавіші: тепер у тесті є Fn (на місці правої Win) і ряд
+  медіа-клавіш — прийшла медіа-клавіша, значить, Fn працює.
+- **FPS-оверлей працював «через раз»:**
+  - FPS стрибав чи на мить падав до 0: PresentMon віддає кадри пачками, а лічильник рахував, скільки рядків прочитано
+    за останню секунду. Тепер FPS — із часу кадрів самої гри;
+  - після Alt+Tab оверлей перезапускав PresentMon і кілька секунд показував «—». Тепер, поки гра жива, кадри
+    рахуються й у фоні, а після повернення оверлей з'являється одразу з цифрами;
+  - гра у вікні, якої немає в бібліотеці, не визначалась. Тепер — велике вікно програми з папки ігор (Steam, Epic,
+    Riot, GOG, Xbox, Ubisoft, EA, Rockstar чи «Games»); лаунчери з цих папок не рахуються;
+  - помилка в одному такті більше не зупиняє оверлей до перезапуску OptimaX — вона пишеться в журнал.
 - **Миша без власного протоколу (Rapoo тощо) показувала частоту «—»,** а заміряна частота з'являлася лише з однією
   мишею. Тепер частота рахується, поки рухаєте мишею над полем «Перевірка», і належить саме тій миші (за VID/PID),
   тож працює й з кількома мишами.
@@ -110,7 +122,14 @@
 - Fixed: the share card showed a gain within measurement noise (+5 % GPU test vs +0.6 % in game) and the integrated
   GPU instead of the discrete one; the widgets rollback failed with PermissionError (now done if the value is already
   restored, and a readable message otherwise); PrtSc and Win weren't counted in the keyboard test (now via Raw
-  Input); mice without a vendor protocol (Rapoo) now get their polling rate measured per device.
+  Input) and Fn now lights up from Fn+media keys; mice without a vendor protocol (Rapoo) now get their polling rate
+  measured per device.
+- **Game mode — Block Win key** (off by default): while a game is in front, Win doesn't open Start; elsewhere it works
+  as usual. A keyboard hook inside OptimaX — nothing in Windows is changed.
+- Fixed the FPS overlay working only sometimes: FPS is now computed from the game's frame times instead of PresentMon
+  line arrivals (bursts made it jump or drop to 0); Alt+Tab no longer restarts PresentMon (no more seconds of "—" on
+  return); windowed games outside the library are detected from game folders; an error in one tick no longer stops
+  the overlay.
 - **Eco mode for running on a power station or UPS** (new Eco page), suggested by a user. One journal entry: a
   separate "OptimaX Eco" power plan (turbo off, max processor state 70%, adjustable) — your own plan and all OptimaX
   changes stay untouched and Performance switches back to exactly that plan; a graphics card power limit (70% of

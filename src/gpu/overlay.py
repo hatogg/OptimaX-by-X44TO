@@ -40,6 +40,7 @@ WINDOW_S = 10.0  # FPS / 1% low / 0.1% low — за останні 10 секун
 UPDATE_MS = 250
 SENSOR_S = 1.0
 SHOW_DELAY_S = 1.5
+AWAY_KEEP_S = 120.0  # 7.6: стільки гра може бути не на передньому плані, а її кадри все одно рахуються
 HOTKEY_PRESETS = (
     ("Ctrl+Shift+F10", 0x0002 | 0x0004, 0x79, "Ctrl+Shift+F11", 0x0002 | 0x0004, 0x7A),
     ("Alt+F10", 0x0001, 0x79, "Alt+F11", 0x0001, 0x7A),
@@ -50,20 +51,25 @@ NEVER = {"explorer.exe", "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe",
          "discord.exe", "obs64.exe", "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe",
          "lockapp.exe", "textinputhost.exe", "applicationframehost.exe", "code.exe", "devenv.exe", "taskmgr.exe",
          "vlc.exe", "mpc-hc64.exe", "mpc-hc.exe", "potplayermini64.exe", "wmplayer.exe", "video.ui.exe",
-         "powerpnt.exe", "scrnsave.scr", "logonui.exe"}
+         "powerpnt.exe", "scrnsave.scr", "logonui.exe",
+         # 7.6: лаунчери лежать у папках ігор — над ними оверлей не потрібен
+         "riotclientux.exe", "riotclientservices.exe", "battle.net.exe", "eadesktop.exe", "origin.exe",
+         "upc.exe", "ubisoftconnect.exe", "galaxyclient.exe", "rockstarlauncher.exe", "playnite.desktopapp.exe"}
 EXCLUSIVE = ("legacy flip", "legacy copy")
 SESSIONS_DIR = os.path.join(E.DATA_DIR, "sessions")
 PAUSED = threading.Event()  # тест FPS «до і після» чи розумна оптимізація міряє гру: оверлей ховається, щоб не впливати
 
 
 # ───────────────────────── кадри: статистика за вікно ─────────────────────────
+STALE_S = 1.5  # стільки без жодного нового кадру — гра не малює: FPS 0, а не застигле число
+
+
 def window_stats(frames, now: float = None) -> dict:
-    """frames — [(час, мс)] за останні WINDOW_S секунд -> {fps (за 1 с), avg, low1, low01, ft (останній кадр)}."""
+    """frames — [(час, мс)] за останні WINDOW_S секунд -> {fps (за ~1 с), avg, low1, low01, ft (останній кадр)}."""
     fr = list(frames)
     if not fr:
         return {}
     now = now or fr[-1][0]
-    last = [ms for t, ms in fr if now - t <= 1.0]
     ms_all = [ms for _t, ms in fr if 0.05 < ms < 1000]
     if not ms_all:
         return {}
@@ -71,9 +77,17 @@ def window_stats(frames, now: float = None) -> dict:
     w1 = s[:max(1, len(s) // 100)]
     w01 = s[:max(1, len(s) // 1000)]
     span = sum(ms_all) / 1000
-    # 7.4: за останню секунду кадрів немає (гра зависла, екран завантаження, PresentMon зупинився) — 0, а не
-    # «застигле» число з останнього кадру
-    return dict(fps=float(len(last)), avg=round(len(ms_all) / span, 1) if span else 0.0,
+    # 7.6: FPS — з часу кадрів самої гри (останні ~1000 мс кадрів), а не скільки рядків PresentMon прочитано за
+    # останню секунду: його вивід приходить пачками, і лічильник стрибав (0 → 300 → 40) чи показував «0»
+    acc, n = 0.0, 0
+    for ms in reversed(ms_all):
+        acc += ms
+        n += 1
+        if acc >= 1000:
+            break
+    # 7.4: кадрів давно немає (гра зависла, екран завантаження, PresentMon зупинився) — 0, а не «застигле» число
+    fps = 0.0 if now - fr[-1][0] > STALE_S else round(n * 1000 / acc, 1)
+    return dict(fps=fps, avg=round(len(ms_all) / span, 1) if span else 0.0,
                 low1=round(1000 / (sum(w1) / len(w1)), 1), low01=round(1000 / (sum(w01) / len(w01)), 1),
                 ft=round(ms_all[-1], 2))
 
@@ -381,7 +395,27 @@ def foreground() -> dict:
     path = E.process_path(pid.value) or ""
     exe = path.replace("/", "\\").rsplit("\\", 1)[-1].lower()
     full = r.l <= m.l and r.t <= m.t and r.r >= m.r and r.b >= m.b
-    return dict(pid=pid.value, exe=exe, rect=(r.l, r.t, r.r, r.b), monitor=(m.l, m.t, m.r, m.b), full=full, hwnd=hwnd)
+    return dict(pid=pid.value, exe=exe, path=path, rect=(r.l, r.t, r.r, r.b), monitor=(m.l, m.t, m.r, m.b), full=full,
+                hwnd=hwnd)
+
+
+GAME_DIRS = ("\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\gog galaxy\\games\\", "\\gog games\\",
+             "\\xboxgames\\", "\\ubisoft game launcher\\games\\", "\\ea games\\",
+             "\\rockstar games\\", "\\games\\", "\\игры\\", "\\ігри\\")
+BIG_WINDOW = 0.45  # віконна гра: вікно займає щонайменше стільки площі монітора
+
+
+def in_game_dir(path: str) -> bool:
+    """7.6: exe лежить у папці ігор (Steam, Epic, Riot, GOG, Xbox, Ubisoft, EA, Battle.net, Rockstar, «Games»)."""
+    p = "\\" + (path or "").replace("/", "\\").lower()
+    return any(m in p for m in GAME_DIRS)
+
+
+def big_window(fg: dict) -> bool:
+    r, m = fg.get("rect") or (0, 0, 0, 0), fg.get("monitor") or (0, 0, 0, 0)
+    w, h = max(0, min(r[2], m[2]) - max(r[0], m[0])), max(0, min(r[3], m[3]) - max(r[1], m[1]))
+    area = max(1, (m[2] - m[0]) * (m[3] - m[1]))
+    return w * h / area >= BIG_WINDOW
 
 
 def is_game(fg: dict, known: set, cfg: dict) -> bool:
@@ -397,7 +431,12 @@ def is_game(fg: dict, known: set, cfg: dict) -> bool:
         return False
     if exe in known:
         return True
-    return bool(cfg.get("auto", True) and fg.get("full"))  # невідома програма на весь монітор — найімовірніше гра
+    if not cfg.get("auto", True):
+        return False
+    if fg.get("full"):
+        return True  # невідома програма на весь монітор — найімовірніше гра
+    # 7.6: гра у вікні, якої немає в бібліотеці: велике вікно програми з папки ігор
+    return bool(fg.get("path")) and in_game_dir(fg["path"]) and big_window(fg)
 
 
 def known_games() -> set:

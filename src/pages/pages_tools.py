@@ -178,8 +178,8 @@ class GamesPage(QWidget):
         self.opt_sw = {}
         tiles = []
         icons = {"power": "bolt", "services": "gear", "kill": "block", "purge": "ram", "timer": "timer",
-                 "dnd": "shield", "balance": "sliders", "bg_low": "list", "auto": "gamepad"}
-        for key in ("power", "services", "kill", "purge", "timer", "dnd", "balance", "bg_low", "auto"):
+                 "dnd": "shield", "balance": "sliders", "bg_low": "list", "winkey": "block", "auto": "gamepad"}
+        for key in ("power", "services", "kill", "purge", "timer", "dnd", "balance", "bg_low", "winkey", "auto"):
             t = ToggleTile(key, icons[key], tr(f"g.opt.{key}"), tr(f"g.opt.{key}.d"))
             t.set_quiet(bool(F.CFG["booster"].get(key)))
             t.clicked.connect(lambda on, k=key: self._set_opt(k, on))
@@ -286,6 +286,9 @@ class GamesPage(QWidget):
             b["profile"] = "custom"  # перемикач змінено вручну — це вже власний набір
             self.prof.select(0)
         F.CFG["booster"] = b
+        if key == "winkey" and E.IS_WIN and F.GameBooster().active:  # режим гри вже йде — одразу, без перезапуску
+            import winkey as WK
+            WK.BLOCKER.start() if on else WK.BLOCKER.stop()
         self._sync_profile()
 
     def _set_profile(self, i: int):

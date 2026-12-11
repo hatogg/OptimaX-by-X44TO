@@ -23,7 +23,7 @@ DEFAULTS = {
     "games": [],  # [{path, prio, dgpu, fso, boost, cores}]
     "booster": {"services": True, "kill": True, "purge": True, "power": True, "timer": True, "auto": True,
                 "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False,
-                "bg_low": True},
+                "bg_low": True, "winkey": False},
     "booster_state": None,
     "games_prio_all": False,  # 7.4: високий пріоритет усім іграм — через IFEO, у журналі
     "games_prio_done": [],  # 7.4: exe, яким пріоритет поставила сама синхронізація (відкат користувача — не вертаємо)
@@ -487,6 +487,10 @@ class GameBooster:
                             state["bglow"].pop()
             if state["bglow"]:
                 log(tr("g.bg_low", n=len(state["bglow"])))
+        if opt.get("winkey") and E.IS_WIN:
+            # 7.6: Win не відкриває «Пуск» посеред гри — гачок клавіатури лише в OptimaX, без змін у Windows
+            import winkey as WK
+            log(tr("g.winkey") if WK.BLOCKER.start() else tr("g.winkey_fail"))
 
     @_boost_locked
     def stop(self, log) -> dict:
@@ -496,6 +500,9 @@ class GameBooster:
                 self.cfg["booster_state"] = None
             return {"ok": True}
         log(tr("g.boost_off"))
+        if E.IS_WIN:
+            import winkey as WK
+            WK.BLOCKER.stop()
         # 6.14: стан режиму гри лежить у settings.json, куди може писати будь-яка програма користувача, а ці команди
         # виконуються з правами адміністратора. Тож із файлу беремо лише те, що режим гри сам міг туди записати
         # (служби зі свого списку, GUID схеми живлення), і передаємо аргументи списком — без cmd.exe.

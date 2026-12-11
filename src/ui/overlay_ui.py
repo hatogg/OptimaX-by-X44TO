@@ -148,6 +148,8 @@ class OverlayController(QObject):
         self.known = set()
         self.known_ts = 0.0
         self.restarts = 0
+        self.away_since = 0.0
+        self.tick_err = ""
 
     @property
     def cfg(self) -> dict:
@@ -202,6 +204,16 @@ class OverlayController(QObject):
 
     # ── цикл ──
     def tick(self) -> None:
+        # 7.6: помилка в одному такті (датчик, PresentMon, вікно) не зупиняє оверлей назавжди — пишемо в журнал один раз
+        try:
+            self._tick()
+        except Exception as e:  # noqa: BLE001
+            msg = f"{type(e).__name__}: {e}"
+            if msg != self.tick_err:
+                self.tick_err = msg
+                LOG.write(tr("e.err", err=f"overlay: {msg}"))
+
+    def _tick(self) -> None:
         c = self.cfg
         if OV.PAUSED.is_set():  # іде замір FPS (fpstest): оверлей не має на нього впливати
             if self.win and self.win.isVisible():
@@ -215,9 +227,20 @@ class OverlayController(QObject):
             # 7.4: гру закрили — запис сесії зупиняємо й зберігаємо (PresentMon тепер не завершується разом із грою)
             self.toggle_record()
         if not game:
-            if self.game and (not fg or fg.get("pid") != self.game.get("pid")):
-                self.hide(keep_stream=bool(self.rec))
+            if self.game and fg and fg.get("pid") == self.game.get("pid"):
+                return  # те саме вікно гри на мить не на весь екран (зміна роздільності) — нічого не міняємо
+            if self.game:
+                # 7.6: гра пішла з переднього плану (Alt+Tab, інша програма) — ховаємо лише вікно.
+                # PresentMon і датчики працюють далі, поки гра жива: після повернення FPS видно одразу, а не через
+                # перезапуск і кілька секунд «—»
+                if self.win and self.win.isVisible():
+                    self.win.hide()
+                self.away_since = self.away_since or time.time()
+                alive = bool(self.stream) and self.stream.game_alive()
+                if self.rec is None and (not alive or time.time() - self.away_since > OV.AWAY_KEEP_S):
+                    self.hide()
             return
+        self.away_since = 0.0
         if game.get("pid") != self.game.get("pid"):
             if self.rec is not None:  # 7.4: запущено іншу гру — спершу зберегти сесію першої, а не загубити її
                 self.toggle_record()

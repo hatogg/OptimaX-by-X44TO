@@ -394,6 +394,15 @@ STRINGS = {
                        "alone."),
     "g.bg_low": ("  · фонових програм із нижчим пріоритетом: {n}", "  · фоновых программ с пониженным приоритетом: {n}",
                  "  · background apps with lower priority: {n}"),
+    "g.opt.winkey": ("Блокувати Win", "Блокировать Win", "Block the Win key"),
+    "g.opt.winkey.d": ("У грі Win не відкриває «Пуск» і не викидає на робочий стіл. Поза грою працює як завжди.",
+                       "В игре Win не открывает «Пуск» и не выбрасывает на рабочий стол. Вне игры работает как обычно.",
+                       "In a game, Win no longer opens Start or drops you to the desktop. Outside games it works as "
+                       "usual."),
+    "g.winkey": ("  · клавіша Win у грі заблокована", "  · клавиша Win в игре заблокирована",
+                 "  · Win key blocked in games"),
+    "g.winkey_fail": ("  · клавішу Win заблокувати не вдалося", "  · клавишу Win заблокировать не удалось",
+                      "  · couldn't block the Win key"),
 
     # ── «Що нового» 7.6 ──
     "wn.760.tools": ("«Інструменти» — усе плитками: Hardware Center, миша, очищення, мережа й нові інструменти на "
@@ -414,12 +423,15 @@ STRINGS = {
                    "процессор или лимит кадров) и что с этим делать.",
                    "What limits FPS: measure while you play — OptimaX tells you whether the GPU, the CPU or a frame cap "
                    "is the limit and what to do about it."),
-    "wn.760.game": ("Режим гри плитками й «Тихіший фон» (браузери й лаунчери з нижчим пріоритетом під час гри). У "
-                    "профілі гри — «Потоки гри» (P-ядра, V-Cache, без потоку 0) і затримка після запуску.",
-                    "Режим игры плитками и «Тише фон» (браузеры и лаунчеры с пониженным приоритетом во время игры). В "
-                    "профиле игры — «Потоки игры» (P-ядра, V-Cache, без потока 0) и задержка после запуска.",
-                    "Game mode as tiles and Quieter background (browsers and launchers at lower priority while you "
-                    "play). Game profiles get Game threads (P-cores, V-Cache, without thread 0) and a launch delay."),
+    "wn.760.game": ("Режим гри плитками, «Тихіший фон» і «Блокувати Win» у грі. У профілі гри — «Потоки гри» (P-ядра, "
+                    "V-Cache, без потоку 0) і затримка після запуску. FPS-оверлей стабільніший: рівний FPS, без «—» "
+                    "після Alt+Tab, ігри у вікні.",
+                    "Режим игры плитками, «Тише фон» и «Блокировать Win» в игре. В профиле игры — «Потоки игры» "
+                    "(P-ядра, V-Cache, без потока 0) и задержка после запуска. FPS-оверлей стабильнее: ровный FPS, без "
+                    "«—» после Alt+Tab, игры в окне.",
+                    "Game mode as tiles, Quieter background and Block Win key in games. Game profiles get Game threads "
+                    "(P-cores, V-Cache, without thread 0) and a launch delay. A steadier FPS overlay: smooth FPS, no "
+                    "\"—\" after Alt+Tab, windowed games."),
     "wn.760.honest": ("Чесніша картка «Мій ПК»: різниця в межах похибки — «≈ 0%», а не приріст; підпис — дискретна "
                       "відеокарта. Виправлено відкат віджетів (Access denied), PrtSc і Win у тесті клавіатури, частоту "
                       "мишей Rapoo.",
