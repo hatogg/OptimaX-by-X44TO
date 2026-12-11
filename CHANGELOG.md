@@ -43,6 +43,9 @@
 
 ### Виправлено
 
+- **Монітор на телефоні не показував FPS** (R.E.P.O. на P106-100: «—»): PresentMon шукав процес за ім'ям exe в
+  нижньому регістрі. Тепер FPS — тим самим потоком, що й FPS-оверлей (за PID гри, з кадрами її інших процесів), плюс
+  1% low.
 - **Відкат Ultimate після перезавантаження з закріпленою схемою** падав з «powercfg -setactive: Group policy
   override settings exist…»: OptimaX оновлює політики комп'ютера й пробує ще раз; якщо Windows перечитує
   закріплення лише під час запуску — так і пише, а чужу групову політику називає й не чіпає.
@@ -65,6 +68,8 @@
   direct (independent flip) presentation (P106-100 + HD 4000: 60 → 100+), about one frame of compositor latency.
 - Sensors and GPU: gauges with 2-minute graphs (the sensors table is one click away), the GPU passport as group
   cards; the phone monitor moved to its own Tools tile.
+- Fixed: the phone monitor showed no FPS (PresentMon looked for a lower-cased exe name); it now uses the overlay's
+  frame stream by game PID and adds 1% low.
 - Fixed: undoing Ultimate Performance after a restart with a locked plan failed with "Group policy override"; OptimaX
   now refreshes computer policy and retries, and names a foreign Group Policy without touching it.
 
