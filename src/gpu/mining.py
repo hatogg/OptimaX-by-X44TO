@@ -501,32 +501,85 @@ def gpu_tweak(game: str, exe: str, gpu: str) -> E.Tweak:
     return t
 
 
-# ───────────────────────── 7.7: без ліміту 60 FPS на майнінговій карті ─────────────────────────
-# Звіт (P106-100 + HD 4000, монітор 60 Гц, Unity, повний екран): гра на майнінговій карті тримала рівно 60 FPS навіть
-# з вимкненою вертикальною синхронізацією в самій грі. Картинку виводить карта з монітором, тож «повний екран» тут —
-# вікно без рамки, і кадр проходить через компонування Windows. Профіль драйвера NVIDIA для exe гри — «вертикальна
-# синхронізація: вимкнено» і «обмежувач кадрів: вимкнено» — знімає ліміт з боку драйвера (через журнал, з відкатом).
-# Чесно: монітор 60 Гц показує не більше 60 кадрів — вище 60 FPS дає меншу затримку, а не плавнішу картинку.
-NV_PREFIX = "mining:nv:"
+# ───────────────────────── 7.7: DXVK без ліміту кадрів ─────────────────────────
+# Тестова збірка 7.7 вимикала VSync у профілі драйвера NVIDIA для exe гри на майнінговій карті. На P106-100 + HD 4000
+# гра з цим профілем впала, а ПК перезавантажився (Kernel-Power 41). Цей шлях прибрано (записи mining:nv:* тестової
+# збірки assign відкочує); без ліміту 60 FPS тепер — через DXVK, з яким та сама гра на тому самому ПК працює.
+NV_PREFIX = "mining:nv:"  # лише щоб відкотити записи тестової збірки
+CONF_PREFIX = "mining:dxvkconf:"  # «mining:» — і «Повернути все» (our_ids) його прибирає
+CONF_NAME = "dxvk.conf"
+CONF_MARK = "# OptimaX"
 
 
-def nv_mining(hw: dict) -> bool:
-    import hardware as H
-    return any(H._gpu_vendor(m.get("name") or "") == "nvidia" or str(m.get("model") or "").upper().startswith(
-        ("P10", "CMP")) for m in (hw or {}).get("mining") or [] if isinstance(m, dict))
+def conf_id(g: dict) -> str:
+    return CONF_PREFIX + game_key(g)
 
 
-def nv_tweak(game: str, exe: str):
-    """Профіль драйвера NVIDIA для exe гри на майнінговій карті: без VSync і обмежувача кадрів. None — не можна
-    (ім'я exe не пройшло перевірку nvdrs, або профіль цієї гри вже змінювали вручну на сторінці драйвера NVIDIA:
-    два записи журналу на ті самі параметри плутали б відкат)."""
-    import nvdrs as NV
-    base = _base(exe)
-    if not NV.exe_ok(base) or E.JOURNAL.has(NV.tweak_id(base)):
+def conf_text(threads: int = None) -> str:
+    """dxvk.conf для гри на майнінговій карті.
+    • dxgi.syncInterval / d3d9.presentInterval = 0 — VSync вимкнено, навіть якщо гра його вмикає: без ліміту 60 FPS.
+      Монітор 60 Гц однаково показує до 60 кадрів: вищий FPS дає меншу затримку, а карта працює на 100%.
+    • dxvk.numCompilerThreads — на процесорі з ≤ 4 потоками компіляція шейдерів лишає грі один потік (за
+      замовчуванням DXVK бере всі)."""
+    threads = threads or os.cpu_count() or 4
+    lines = [f"{CONF_MARK} {E.VERSION}: гра на майнінговій карті через DXVK, без ліміту кадрів.",
+             "# Прибрати: OptimaX → Майнінгова карта → режим гри або «Повернути все».",
+             "dxgi.syncInterval = 0", "d3d9.presentInterval = 0"]
+    if threads <= 4:
+        lines.append(f"dxvk.numCompilerThreads = {max(1, threads - 1)}")
+    return "\n".join(lines) + "\n"
+
+
+def conf_wanted(g: dict) -> bool:
+    """Без ліміту кадрів — за замовчуванням так; ні — якщо захист від падінь уже прибрав його для цієї гри."""
+    import features as F
+    return bool((F.CFG["mining"] or {}).get("dxvk_uncap", True)) and profile(g).get("uncap", True) is not False
+
+
+def conf_source(log=lambda *_: None) -> str:
+    """Готовий dxvk.conf у папці шару (ProgramData\\OptimaX\\dxvk — писати туди може лише адміністратор): звідти його
+    копіює FILE через журнал. Переписуємо, лише якщо вміст інший."""
+    root = layer_root("dxvk")
+    _secure(root, log)
+    path = os.path.join(root, CONF_NAME)
+    data = conf_text().encode("utf-8")
+    try:
+        with open(path, "rb") as f:
+            if f.read() == data:
+                return path
+    except OSError:
+        pass
+    with open(path, "wb") as f:  # лише \n: так DXVK розбирає рядки напевно
+        f.write(data)
+    return path
+
+
+def _foreign_conf(path: str) -> bool:
+    """У папці гри вже лежить чужий dxvk.conf (користувача чи гри) — його не замінюємо."""
+    try:
+        with open(path, "rb") as f:
+            return not f.read(64).startswith(CONF_MARK.encode())
+    except OSError:
+        return False
+
+
+def conf_tweak(g: dict, folders: list, log) -> E.Tweak:
+    """dxvk.conf для гри з DXVK. DXVK читає його з робочої папки процесу, а не з папки exe, тому кладемо і поруч з
+    exe, і в корінь гри (з нього лаунчери зазвичай і запускають). None — класти нікуди (усюди чужі dxvk.conf)."""
+    dests, ops = [], []
+    for d in list(folders) + [g.get("dir") or ""]:
+        if d and d.lower().rstrip("\\/") not in dests:
+            dests.append(d.lower().rstrip("\\/"))
+            dest = _join(d, CONF_NAME)
+            if _foreign_conf(dest):
+                log(tr("mg.conf_kept", path=dest))
+            else:
+                ops.append(dest)
+    if not ops:
         return None
-    t = NV.change_tweak(base, {"vsync": NV.SETTINGS["vsync"][1]["off"], "fps": 0}, exe)
-    t.id = NV_PREFIX + base.lower()
-    t._title = tr("mg.t_nv", game=game, exe=base)
+    src = conf_source(log)
+    t = E.Tweak(conf_id(g), "game", [E.FILE(src, dest) for dest in ops])
+    t._title = tr("mg.t_conf", game=g["name"])
     return t
 
 
@@ -700,7 +753,6 @@ def assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
     gpu = model(hw)
     games = discover() if games is None else games
     todo, res = [], dict(games=len(games), assigned=0, already=0, kept=0, dx9=0, gl=0, failed=0)
-    nv, nv_todo = nv_mining(hw), []  # 7.7: без ліміту 60 FPS (профіль драйвера NVIDIA)
     pair = nv_pair_state(pr)
     if pair["state"] == "nvpair":
         res["nvpair"] = True
@@ -722,20 +774,26 @@ def assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
                 res["kept"] += 1
             else:
                 todo.append(gpu_tweak(g["name"], x["path"], gpu))
-            if s != "user" and nv and not E.JOURNAL.has(NV_PREFIX + _base(x["path"]).lower()):
-                t = nv_tweak(g["name"], x["path"])
-                if t is not None and all(o.id != t.id for o in nv_todo):
-                    nv_todo.append(t)
     if todo:
         r = E.apply_tweaks(todo, log, header=False, by="mining")
         res["assigned"], res["failed"] = r.get("ok", 0), r.get("fail", 0)
         if r.get("error"):
             res["error"] = r["error"]
-    if nv_todo:
-        r = E.apply_tweaks(nv_todo, log, header=False, by="mining")
-        res["nv"] = r.get("ok", 0)
-        if r.get("ok"):
-            log(tr("mg.nv_done", n=r["ok"]))
+    # 7.7: записи тестової збірки (VSync вимкнено в профілі драйвера NVIDIA) — з ними гра падала, відкочуємо
+    nv_left = [i for i in E.JOURNAL.newest_first() if i.startswith(NV_PREFIX)]
+    if nv_left:
+        E.undo_ids(nv_left, log, by="mining")
+        log(tr("mg.nv_undone", n=len(nv_left)))
+    # 7.7: ігри, яким DXVK поклали раніше, — ще й dxvk.conf без ліміту кадрів
+    conf = []
+    for g in games:
+        folders = layer_folders_on(g, "dxvk")
+        if folders and current_mode(g) in ("auto", "dxvk") and conf_wanted(g) and not E.JOURNAL.has(conf_id(g)):
+            t = conf_tweak(g, folders, log)
+            if t is not None:
+                conf.append(t)
+    if conf:
+        res["conf"] = E.apply_tweaks(conf, log, header=False, by="mining").get("ok", 0)
     log(tr("mg.summary", games=res["games"], n=res["assigned"], already=res["already"], kept=res["kept"],
            dx9=res["dx9"], gpu=gpu))
     return res
@@ -1017,6 +1075,8 @@ def disable_layer(kind: str, g: dict, log) -> dict:
     # і призначення exe цієї гри, які зробив шар: без нього DirectX 9 / OpenGL на «Високу продуктивність» не зважає
     api = LAYERS[kind]["api"]
     ids += [gpu_id(x["path"]) for x in g["exes"] if x["api"] == api and kind == "dxvk" and E.JOURNAL.has(gpu_id(x["path"]))]
+    if kind == "dxvk" and E.JOURNAL.has(conf_id(g)):
+        ids.insert(0, conf_id(g))
     res = E.undo_ids(ids, log, by="mining") if ids else {"undone": 0}
     if kind == "mesa" and E.JOURNAL.has(ENV_ID) and not any(t.startswith("glmesa:") for t in E.JOURNAL.newest_first()):
         E.undo_ids([ENV_ID], log, by="mining")  # більше жодної гри з Mesa — прибираємо й змінну
@@ -1287,6 +1347,10 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
         for d in layer_folders_on(g, kind):
             if d.lower() not in want or (kind == "dxvk" and _stale(kind, d, p["dxvk"][want[d.lower()]][1])):
                 undo.append(layer_id(kind, d))
+    # 7.7: dxvk.conf — разом із DXVK: прибрати, якщо DXVK більше немає, змінився набір папок чи «без ліміту» вимкнено
+    if E.JOURNAL.has(conf_id(g)) and (not p["dxvk"] or not conf_wanted(g)
+                                      or any(i.startswith(LAYERS["dxvk"]["prefix"]) for i in undo)):
+        undo.insert(0, conf_id(g))
     if undo:
         E.undo_ids(undo, log, by="mining")
     for d, (a, names) in p["dxvk"].items():
@@ -1298,6 +1362,10 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
             todo.append(layer_tweak("mesa", g["name"], d, layer_info("mesa")["arch"][a]))
     if p["mesa"] and not E.JOURNAL.has(ENV_ID):
         todo.insert(0, env_tweak())
+    if p["dxvk"] and conf_wanted(g) and not E.JOURNAL.has(conf_id(g)):
+        t = conf_tweak(g, list(p["dxvk"]), log)
+        if t is not None:
+            todo.append(t)
     gpu = model(hw)
     todo += [gpu_tweak(g["name"], x["path"], gpu) for x in g["exes"]
              if x["path"].lower() in want_gpu and exe_state(x["path"]) == "free"]
@@ -1318,8 +1386,13 @@ def apply_mode(g: dict, mode: str, log, hw: dict) -> dict:
     if mode not in MODES:
         return {"ok": 0, "error": "mode"}
     prev = current_mode(g)
+    old = profile(g)
+    if old.get("uncap") is False:  # 7.7: користувач сам вибрав режим — «без ліміту», знятий захистом, повертається
+        set_profile(g, uncap=True, guard=None)
     res = _apply(g, mode, log, hw)
     if res.get("fail") or res.get("error"):
+        if old.get("uncap") is False:
+            set_profile(g, uncap=False, guard=old.get("guard"))
         log(tr("mg.mode_failed", game=g["name"], mode=tr(f"mg.mode.{prev}")))
         if res.get("new"):
             E.undo_ids(res["new"], log, by="mining")
@@ -1339,6 +1412,7 @@ def reset_game(g: dict, log) -> dict:
     """Видалити профіль: усе, що OptimaX зробила для гри (шари, призначення exe), повертається, профіль стирається."""
     ids = [gpu_id(x["path"]) for x in g["exes"] if E.JOURNAL.has(gpu_id(x["path"]))]
     ids += [layer_id(k, d) for k in ("dxvk", "mesa") for d in layer_folders_on(g, k)]
+    ids += [conf_id(g)] if E.JOURNAL.has(conf_id(g)) else []
     res = E.undo_ids(ids, log, by="mining") if ids else {"undone": 0}
     if E.JOURNAL.has(ENV_ID) and not any(t.startswith(LAYERS["mesa"]["prefix"]) for t in E.JOURNAL.newest_first()):
         E.undo_ids([ENV_ID], log, by="mining")
@@ -1389,3 +1463,91 @@ def new_games(games: list) -> list:
         m["seen"] = sorted(seen | {game_key(g) for g in fresh})[-2000:]
         F.CFG["mining"] = m
     return [] if first else fresh
+
+
+# ───────────────────────── 7.7: захист від падінь ─────────────────────────
+# Гра на майнінговій карті може покласти ПК: карта без ліміту кадрів працює на 100%, і слабкий блок живлення йде в
+# захист (Kernel-Power 41 без синього екрана), або падає драйвер. Після такого збою (crashlog: гра працювала, коли ПК
+# перезавантажився) чи падіння самої гри (Application Error 1000) OptimaX відступає на крок для цієї гри: спершу
+# прибирає «без ліміту кадрів» (dxvk.conf), а якщо його вже немає — повертає гру до оригіналу. Збій кнопкою живлення
+# і збої до першого запуску цієї версії не рахуються. Повернути — вибрати режим гри ще раз.
+GUARD_CATS = ("gpu", "power", "driver")  # категорії crashlog, до яких причетна відеокарта чи живлення
+APP_CRASH_PS = r"""
+$t=[DateTimeOffset]::FromUnixTimeSeconds({since}).LocalDateTime
+try {{ $ev=Get-WinEvent -FilterHashtable @{{LogName='Application'; ProviderName='Application Error'; Id=1000;
+  StartTime=$t}} -MaxEvents 50 -ErrorAction Stop }} catch {{ $ev=@() }}
+@($ev | ForEach-Object {{ @{{ts=([DateTimeOffset]$_.TimeCreated).ToUnixTimeSeconds();
+  app="$($_.Properties[0].Value)"}} }}) | ConvertTo-Json -Compress
+"""
+
+
+def guard_on() -> bool:
+    import features as F
+    return bool((F.CFG["mining"] or {}).get("guard", True))
+
+
+def app_crashes(since: int) -> list:
+    """Падіння програм (Application Error 1000) після since: [{ts, app}]. Ім'я exe порівнюємо в Python — у запит
+    PowerShell з диска нічого не потрапляє."""
+    if not E.IS_WIN:
+        return []
+    data = E.ps_json(APP_CRASH_PS.format(since=int(since)), 40)
+    return [d for d in E.as_list(data) if isinstance(d, dict)]
+
+
+def touched(g: dict) -> bool:
+    """OptimaX щось змінила для цієї гри: шар, dxvk.conf чи призначення exe на майнінгову карту."""
+    return bool(layer_folders_on(g, "dxvk") or layer_folders_on(g, "mesa") or E.JOURNAL.has(conf_id(g))
+                or any(E.JOURNAL.has(gpu_id(x["path"])) for x in g["exes"]))
+
+
+def _strike(g: dict, why: str, ts: int, log, hw: dict) -> dict:
+    guard = dict(ts=int(ts), why=why)
+    if E.JOURNAL.has(conf_id(g)):
+        E.undo_ids([conf_id(g)], log, by="mining")
+        set_profile(g, uncap=False, guard=dict(guard, step="uncap"))
+        return dict(game=g["name"], step="uncap", why=why)
+    prev = current_mode(g)
+    if prev == "original":
+        return {}
+    r = _apply(g, "original", log, hw)
+    set_profile(g, mode="original", prev=prev, guard=dict(guard, step="original"))
+    return dict(game=g["name"], step="original", why=why, fail=bool(r.get("fail") or r.get("error")))
+
+
+@E._serial
+@_exclusive
+def guard_scan(log, hw: dict, incidents=(), crashes=None, games=None) -> dict:
+    """Збої після попередньої перевірки (incidents — crashlog.analyze, crashes — app_crashes) -> крок назад для ігор,
+    яких вони стосуються. -> {acted: [{game, step: uncap|original, why: pc|crash}]}."""
+    import features as F
+    res = {"acted": []}
+    if not guard_on():
+        return res
+    m = dict(F.CFG["mining"] or {})
+    seen, now = int(m.get("guard_seen") or 0), int(time.time())
+    if not seen:  # перший запуск цієї версії: старі збої — не через неї
+        m["guard_seen"] = now
+        F.CFG["mining"] = m
+        return res
+    hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc") for i in incidents or ()
+            if int(i.get("ts") or 0) > seen and i.get("game_exe") and i.get("category") in GUARD_CATS]
+    crashes = app_crashes(seen) if crashes is None else crashes
+    hits += [(int(c.get("ts") or 0), _base(str(c.get("app") or "")).lower(), "crash") for c in crashes or ()
+             if int(c.get("ts") or 0) > seen and c.get("app")]
+    if hits:
+        games = discover() if games is None else games
+        done = set()
+        for ts, exe, why in sorted(hits):
+            g = next((g for g in games if any(_base(x["path"]).lower() == exe for x in g["exes"])), None)
+            if g is None or game_key(g) in done or not touched(g):
+                continue
+            done.add(game_key(g))
+            a = _strike(g, why, ts, log, hw)
+            if a:
+                log(tr(f"mg.guard_{a['step']}", game=g["name"], why=tr(f"mg.guard_why_{why}")))
+                res["acted"].append(a)
+    m = dict(F.CFG["mining"] or {})  # _strike міг змінити профілі — беремо свіжі
+    m["guard_seen"] = max([seen] + [h[0] for h in hits])
+    F.CFG["mining"] = m
+    return res

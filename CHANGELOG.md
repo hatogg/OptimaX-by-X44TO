@@ -21,10 +21,14 @@
 - **Нові процесори:** мікрокод Intel 13/14 покоління (Vmin Shift, потрібен 0x12B+) і Core Ultra 200S (0x114+,
   Windows 24H2), оновлення Windows з прогнозом розгалужень для Ryzen 5000–9000, драйвер 3D V-Cache для двокристальних
   X3D. На гібридному Intel режим гри переводить фонові програми в режим ефективності (E-ядра).
-- **Майнінгова карта NVIDIA без ліміту 60 FPS.** Гра, яку OptimaX призначає на P106 / P104 / CMP, отримує профіль
-  драйвера NVIDIA без вертикальної синхронізації й обмежувача кадрів (з відкатом разом з іншими призначеннями). Звіт:
-  Unity-гра на P106-100 тримала 60 FPS навіть з вимкненим VSync у грі. Монітор 60 Гц однаково показує до 60 кадрів —
-  вищий FPS дає меншу затримку.
+- **Майнінгова карта: DXVK без ліміту кадрів.** Разом із DXVK OptimaX кладе в папку гри (поруч з exe і в корінь
+  гри) свій dxvk.conf: VSync вимкнено, навіть якщо гра його вмикає, а на процесорі з ≤ 4 потоками компіляція
+  шейдерів лишає грі один потік. З відкатом разом із DXVK; чужий dxvk.conf гри чи користувача не замінюється. Монітор
+  60 Гц однаково показує до 60 кадрів — вищий FPS дає меншу затримку, а карта працює на 100%.
+- **Майнінгова карта: захист від падінь.** Якщо ПК перезавантажився посеред гри на майнінговій карті (раптове
+  вимкнення, синій екран відеодрайвера) або гра впала, OptimaX під час наступної перевірки робить для цієї гри крок
+  назад: спершу прибирає «без ліміту кадрів», а якщо збій повторився — повертає гру до оригіналу, і каже про це.
+  Повернути — вибрати режим гри ще раз.
 
 ### Виправлено
 
@@ -43,8 +47,9 @@
   settings.
 - New CPUs: Intel 13th/14th gen and Core Ultra 200S microcode, the Windows branch prediction update for Ryzen
   5000–9000, the 3D V-Cache driver for dual-CCD X3D; in game mode background apps use efficiency mode on hybrid Intel.
-- Mining NVIDIA cards: games assigned to the P106 / P104 / CMP get an NVIDIA driver profile without VSync or frame
-  limiter (undone with the other assignments) — a Unity game was stuck at 60 FPS.
+- Mining cards: DXVK games get OptimaX's dxvk.conf (no VSync cap, shader compilation leaves a thread free on
+  4-thread CPUs), undone with DXVK; a foreign dxvk.conf is kept. After a PC restart or game crash during a game on
+  the mining card, OptimaX steps back for that game: first the frame cap removal, then the original mode.
 - Fixed: undoing Ultimate Performance after a restart with a locked plan failed with "Group policy override"; OptimaX
   now refreshes computer policy and retries, and names a foreign Group Policy without touching it.
 

@@ -376,11 +376,15 @@ class Main(QWidget):
         hw = self.hw or {}
 
         def job(log, p):
-            return CL.analyze(days=7, mining=bool(hw.get("mining_gpu")))
+            res = CL.analyze(days=7, mining=bool(hw.get("mining_gpu")))
+            if MG.active(hw) and isinstance(res, dict):  # 7.7: захист від падінь гри на майнінговій карті
+                res["mguard"] = MG.guard_scan(log, hw, res.get("incidents") or ())
+            return res
 
         def done(res):
             if not isinstance(res, dict) or "incidents" not in res:
                 return
+            self._mguard_done(res.get("mguard"))
             new = CL.new_since(res, int(F.CFG["crash_seen"] or 0))
             dg = self.pages["diagnose"]
             if res["incidents"]:
@@ -403,6 +407,29 @@ class Main(QWidget):
             if not self.isVisible():
                 self.toast(tr("crash.banner_t"), "warn")
         self.run_quick("crash", job, silent=True, on_done=done)
+
+    def _mguard_done(self, r):
+        """7.7: захист від падінь зробив крок назад для гри на майнінговій карті — сказати, що й чому."""
+        acted = (r or {}).get("acted") if isinstance(r, dict) else None
+        if not acted:
+            return
+        for a in acted:
+            self.toast(tr(f"mg.guard_{a['step']}", game=a["game"], why=tr(f"mg.guard_why_{a['why']}")), "warn")
+        card = self.pages["games"].mining
+        if card:
+            card.refresh_rows()
+
+    def _mguard_ended(self, ended):
+        """7.7: гру на майнінговій карті закрили — чи не впала вона (Application Error)."""
+        card = self.pages["games"].mining
+        games = card.games if card else []
+        exes = {ntpath.basename(x["path"]).lower() for g in games for x in g["exes"]}
+        if not ended or not self.hw or not MG.active(self.hw) or not exes & {e.lower() for e in ended}:
+            return
+        hw = self.hw
+        # подію Application Error Windows пише за кілька секунд після падіння — перевіряємо трохи згодом
+        QTimer.singleShot(15000, lambda: None if self.quitting else self.run_quick(
+            "guard", lambda log, p: MG.guard_scan(log, hw, games=games), silent=True, on_done=self._mguard_done))
 
     # ── простий вигляд, «Що нового», бібліотека ──
     SIMPLE_NAV = ("home", "eco", "library", "games", "diagnose", "backup", "settings")  # 7.6: «Еко» — і в простому
@@ -473,6 +500,8 @@ class Main(QWidget):
         """Сесії ігор (час гри, «що працювало під час збою»), режим гри від «Бібліотеки» і запис FPS."""
         res = self.tracker.tick(names)
         self._pm_sessions(res)
+        if res["ended"]:
+            self._mguard_ended(res["ended"])
         if res["started"] or res["ended"]:
             lib = self.pages.get("library")
             if lib and lib.isVisible():

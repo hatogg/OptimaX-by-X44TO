@@ -287,8 +287,9 @@ def test_dxvk_for_dx11_backs_up_and_restores_the_games_files():
     assert d["files"] == ["d3d10core.dll", "d3d11.dll", "dxgi.dll"] and d["dxgi"] == "dxvk x64 dxgi.dll"
     assert d["bak"] == "the game's own dxgi" and d["mode"] == "dxvk" and d["prev"] == "native" and d["status"]
     b = r["racer_back"]
+    # 7.7: DXVK і його dxvk.conf — два записи журналу
     assert b == {"files": ["dxgi.dll"], "dxgi": "the game's own dxgi", "bak": False, "pref": "GpuPreference=2;",
-                 "undone": 1}, b
+                 "undone": 2}, b
 
 
 def test_failed_change_returns_the_previous_mode():

@@ -357,7 +357,7 @@ def change_tweak(exe: str, wanted: dict, path: str = "") -> E.Tweak:
     if not exe_ok(exe):
         raise ValueError(exe)
     wanted = {k: v for k, v in (wanted or {}).items() if valid_value(k, v)}
-    # 7.7 (аудит): VSync і обмежувач цієї гри вже тримає запис майнінгової карти (mining.nv_tweak) — другий запис
+    # 7.7 (аудит): VSync і обмежувач цієї гри тримає запис тестової збірки 7.7 (mining.NV_PREFIX) — другий запис
     # журналу на ті самі параметри плутав би відкат (повернувся б не той, що був до OptimaX). Ці два — не чіпаємо
     held = E.JOURNAL.has("mining:nv:" + exe.lower()) and bool({"vsync", "fps"} & set(wanted))
     if held:

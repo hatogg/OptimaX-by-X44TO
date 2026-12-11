@@ -167,17 +167,31 @@ STRINGS = {
                    "драйвер 3D V-Cache для X3D; у режимі гри фонові програми — на E-ядрах гібридного Intel.",
                    "New CPUs: Intel 13th/14th gen and Core Ultra microcode, the Windows update for Ryzen 5000–9000, "
                    "the 3D V-Cache driver for X3D; in game mode background apps run on hybrid Intel E-cores."),
+    "wn.770.mining": ("Майнінгова карта: ігри через DXVK — без ліміту кадрів, а після перезавантаження ПК чи "
+                      "падіння гри OptimaX сама робить для неї крок назад.",
+                      "Mining cards: DXVK games run without a frame cap, and after a PC restart or game crash OptimaX "
+                      "steps back for that game on its own."),
     "wn.770.plan": ("Відкат «Максимального плану живлення» після перезавантаження з закріпленою схемою більше не "
                     "падає з «Group policy override».",
                     "Undoing Ultimate Performance after a restart with a locked plan no longer fails with "
                     "\"Group policy override\"."),
-    # ── майнінгова карта без ліміту 60 FPS ──
-    "mg.t_nv": ("{game}: {exe} — без VSync і обмежувача кадрів драйвера NVIDIA",
-                "{game}: {exe} — no NVIDIA driver VSync or frame limiter"),
-    "mg.nv_done": ("  ✓ Без ліміту кадрів драйвера (VSync вимкнено) для exe: {n}. Монітор 60 Гц однаково показує до "
-                   "60 кадрів — вищий FPS дає меншу затримку.",
-                   "  ✓ No driver frame cap (VSync off) for {n} exe. A 60 Hz monitor still shows up to 60 frames — "
-                   "higher FPS means lower latency."),
+    # ── майнінгова карта: DXVK без ліміту кадрів, захист від падінь ──
+    "mg.nv_undone": ("  ↺ Прибрано VSync-off у профілі драйвера NVIDIA з тестової збірки (з ним гра падала): {n}",
+                     "  ↺ Removed the test build's NVIDIA driver VSync-off profile (games crashed with it): {n}"),
+    "mg.t_conf": ("{game}: dxvk.conf — без ліміту кадрів, шейдери не забирають усі потоки",
+                  "{game}: dxvk.conf — no frame cap, shaders don't take every thread"),
+    "mg.conf_kept": ("  · {path} — свій dxvk.conf гри чи користувача, не замінюємо",
+                     "  · {path} — the game's or user's own dxvk.conf, not replaced"),
+    "mg.guard_uncap": ("{game}: після {why} OptimaX прибрала «без ліміту кадрів». Повернути — вибрати режим гри ще "
+                       "раз на сторінці «Майнінгова карта».",
+                       "{game}: after {why} OptimaX removed the no-frame-cap setting. To restore it, choose the "
+                       "game's mode again on the Mining card page."),
+    "mg.guard_original": ("{game}: після {why} OptimaX повернула гру до оригіналу. Повернути — вибрати режим гри ще "
+                          "раз на сторінці «Майнінгова карта».",
+                          "{game}: after {why} OptimaX returned the game to original. To restore it, choose the "
+                          "game's mode again on the Mining card page."),
+    "mg.guard_why_pc": ("перезавантаження ПК під час гри", "a PC restart during the game"),
+    "mg.guard_why_crash": ("падіння гри", "a game crash"),
     "nvp.held_mining": ("  · VSync і обмежувач кадрів цієї гри тримає «Майнінгова карта» — їх не змінюємо (повернути: "
                         "«Майнінгова карта» → «Повернути все»)",
                         "  · VSync and the frame limiter for this game are held by Mining card — not changed (to "

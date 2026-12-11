@@ -13,7 +13,8 @@ TELEGRAM_URL = "https://t.me/OptimaX_by_X44TO"
 
 NOTES = {
     # 7.7.0 — чесний результат і реальний приріст: ноутбуки, пояснення нуля, пресети ігор, нові Intel / Ryzen
-    "7.7.0": ["wn.770.laptop", "wn.770.why", "wn.770.presets", "wn.770.cpu", "wn.770.plan"],
+    "7.7.0": ["wn.770.laptop", "wn.770.why", "wn.770.presets", "wn.770.cpu", "wn.770.mining",
+              "wn.770.plan"],
     # 7.6.0 — «Еко» / «Продуктивність» для роботи від зарядної станції чи ДБЖ (ідея користувача)
     "7.6.0": ["wn.760.tools", "wn.760.ready", "wn.760.fps", "wn.760.game", "wn.760.eco", "wn.760.quick",
               "wn.760.honest", "wn.760.plan", "wn.760.ui"],
