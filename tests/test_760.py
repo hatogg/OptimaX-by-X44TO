@@ -309,4 +309,10 @@ def test_winkey_block_only_real_win_in_game():
     calls = []
     b = WK.Blocker(probe=lambda: calls.append(1) or True)
     assert b._game() and b._game() and len(calls) == 1  # перевірка гри — не на кожне натискання
-    assert b.start() is False and not b.active  # поза Windows гачка немає
+    import engine as E
+    if E.IS_WIN:  # справжня Windows (CI): гачок ставиться й знімається
+        assert b.start() is True and b.active
+        b.stop()
+        assert not b.active
+    else:
+        assert b.start() is False and not b.active  # поза Windows гачка немає
