@@ -408,6 +408,12 @@ def fake_ps(code):
             st, _ = svc_start(n)
             out.append(f"{n}={ {2: 'Auto', 3: 'Manual', 4: 'Disabled'}.get(st, 'Unknown') }")
         return 0, "\n".join(out)
+    m = re.search(r"PowerSetActiveOverlayScheme\(\[guid\]'([0-9a-f-]{36})'\)", code)
+    if m:  # 7.7: відкат «Режиму живлення» (engine.overlay_undo_ps) — лише від розетки, як і в справжньому скрипті
+        if not PW.get("ac", True):
+            return 2, ""
+        PW["overlay"] = m.group(1)
+        return 0, ""
     if "StartType -eq 'Automatic'" in code:
         return 0, "VendorUpdater\nMapsBroker"
     return 0, ""
@@ -526,9 +532,26 @@ class _DLL:
         return lambda *a, **k: 437 if n == "GetOEMCP" else 1
 
 
+class _PowrProf(_DLL):
+    """7.7: «Режим живлення» (накладка на «Збалансовану») — для BALANCED, як у Windows; інакше нічого не змінює."""
+    def PowerGetEffectiveOverlayScheme(self, ref):
+        import uuid
+        g = getattr(ref, "_obj", ref)
+        g.b[:] = list(uuid.UUID(PW.get("overlay", "00000000-0000-0000-0000-000000000000")).bytes_le)
+        return 0
+
+    @property
+    def PowerSetActiveOverlayScheme(self):
+        def fn(g):
+            import uuid
+            PW["overlay"] = str(uuid.UUID(bytes_le=bytes(g.b)))
+            return 0
+        return fn
+
+
 class _Win:
     def __getattr__(self, n):
-        return _DLL()
+        return _PowrProf() if n == "powrprof" else _DLL()
 
 
 # стандартні модулі — до підміни sys.platform (інакше вони шукатимуть _winapi тощо)
@@ -557,6 +580,8 @@ import engine as E  # noqa: E402
 import hardware as H  # noqa: E402
 
 E.run = fake_run
+import power  # noqa: E402
+power.status = lambda: {"ac": PW.get("ac", True), "battery": True, "pct": 80}  # 7.7: ноутбук від розетки
 E.restart_explorer = lambda log=None: None
 E.explorer_start = lambda log=None: None
 E.create_restore_point = lambda log=None: None

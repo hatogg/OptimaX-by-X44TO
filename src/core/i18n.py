@@ -116,6 +116,7 @@ def _load() -> None:
     from lang_v75 import STRINGS as v75
     from lang_eco import STRINGS as eco
     from lang_v76 import STRINGS as v76
+    from lang_v77 import STRINGS as v77
     from lang_tweaks import TEXTS
     STR.update(eng)
     STR.update(ui)
@@ -141,6 +142,7 @@ def _load() -> None:
     STR.update(v75)
     STR.update(eco)
     STR.update(v76)
+    STR.update(v77)
     TWEAK_TEXT.update(TEXTS)
 
 

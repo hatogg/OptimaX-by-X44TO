@@ -2121,6 +2121,99 @@ def f_ultimate(ctx: Ctx) -> None:
     log(tr("e.plan_active", guid=new))
 
 
+# 7.7: повзунок «Режим живлення» (накладка на «Збалансовану»). Чужих GUID не пишемо: лише ці три й те, що було
+OVERLAY_BEST = "ded574b5-45a0-4f42-8737-46345c09c238"  # «Найкраща продуктивність»
+OVERLAY_DEFAULT = "00000000-0000-0000-0000-000000000000"  # «Збалансовано / Рекомендовано»
+OVERLAY_SAVER = "961cc777-2547-4f9d-8174-7d86181b8a7a"  # «Краща батарея»
+
+
+class _GUID(ctypes.Structure):
+    _fields_ = [("b", ctypes.c_ubyte * 16)]
+
+
+def overlay_scheme():
+    """Діючий режим живлення (GUID у нижньому регістрі) або None — не вдалося прочитати (Windows до 1709)."""
+    if not IS_WIN:
+        return OVERLAY_DEFAULT
+    import uuid
+    g = _GUID()
+    try:
+        rc = ctypes.windll.powrprof.PowerGetEffectiveOverlayScheme(ctypes.byref(g))
+    except (AttributeError, OSError):
+        return None
+    return str(uuid.UUID(bytes_le=bytes(g.b))) if rc == 0 else None
+
+
+def set_overlay(guid: str) -> int:
+    """-> код Windows (0 — вдалося). Діє для джерела живлення, від якого ноутбук працює зараз."""
+    import uuid
+    g = _GUID()
+    g.b[:] = list(uuid.UUID(guid).bytes_le)
+    fn = ctypes.windll.powrprof.PowerSetActiveOverlayScheme
+    fn.argtypes = [_GUID]
+    fn.restype = ctypes.c_ulong
+    return int(fn(g))
+
+
+def overlay_undo_ps(guid: str) -> str:
+    """Запис відкату (PowerShell): повернути режим, лише коли ноутбук від розетки — інакше Windows записала б його
+    для батареї, а не туди, звідки ми його змінили; запис тоді лишається в журналі до наступної спроби."""
+    if not GUID_RE.fullmatch(guid):
+        raise ValueError(guid)
+    return ("$c='[DllImport(\"powrprof.dll\")]public static extern uint PowerSetActiveOverlayScheme(Guid g);'\n"
+            "Add-Type -Namespace OX -Name Ov -MemberDefinition $c\n"
+            "Add-Type -AssemblyName System.Windows.Forms\n"
+            "if([System.Windows.Forms.SystemInformation]::PowerStatus.PowerLineStatus -ne 'Online'){exit 2}\n"
+            f"if([OX.Ov]::PowerSetActiveOverlayScheme([guid]{_psq(guid)}) -ne 0){{exit 1}}")
+
+
+def power_mode_state():
+    """True — «Найкраща продуктивність», False — інший режим, None — не застосовно зараз (від батареї, схема не
+    «Збалансована», режим не прочитався): повзунок діє лише на «Збалансовану» і окремо для розетки й батареї."""
+    import power
+    if not power.on_ac() or active_scheme() != BALANCED:
+        return None
+    cur = overlay_scheme()
+    return None if cur is None else cur == OVERLAY_BEST
+
+
+@cmd_doc("PowerSetActiveOverlayScheme(ded574b5-45a0-4f42-8737-46345c09c238)")
+def f_power_mode(ctx: Ctx) -> None:
+    log = ctx.log
+    if DRY_RUN:
+        log("  [dry-run] Power mode: Best performance")
+        ctx.undo.append({"t": "ps", "c": overlay_undo_ps(OVERLAY_DEFAULT)})
+        return
+    import power
+    if not power.on_ac():
+        log(tr("e.pmode_battery"))  # змінили б режим для батареї — не те, що обіцяє зміна
+        ctx.fail("power mode")
+        return
+    if active_scheme() != BALANCED:
+        log(tr("e.pmode_scheme"))  # на «Високій» / Ultimate повзунок не діє — нічого змінювати
+        return
+    old = overlay_scheme()
+    if old is None:
+        log(tr("e.pmode_na"))
+        ctx.fail("power mode")
+        return
+    if old == OVERLAY_BEST:
+        return
+    rec = {"t": "ps", "c": overlay_undo_ps(old)}
+    ctx.undo.append(rec)  # запис відкату — до зміни
+    rc = set_overlay(OVERLAY_BEST)
+    if rc != 0 or overlay_scheme() != OVERLAY_BEST:
+        if rc != 0:
+            ctx.undo.discard(rec)
+        log(tr("e.pmode_fail", rc=rc))
+        ctx.fail("power mode")
+        return
+    log(tr("e.pmode_ok"))
+
+
+f_power_mode.check = lambda live: power_mode_state()
+
+
 @cmd_doc("NtSetTimerResolution(5000)")
 def f_hold_timer(ctx: Ctx) -> None:
     ctx.log(tr("e.timer_ok") if set_timer_resolution(True) else tr("e.timer_fail"))
@@ -3151,6 +3244,9 @@ tw("wifi_gaming", "net", [F(f_wifi_gaming)], p="FM", needs="wifi", warn_on=LAP, 
 tw("ethernet_latency", "net", [F(f_eth_latency)], p="F", needs="ethernet", reboot=True, impact="medium")
 
 # ── Ноутбук ──
+# 7.7: повзунок «Режим живлення» Windows («Найкраща продуктивність») — накладка на «Збалансовану» схему. Виробники
+# ставлять «Рекомендовано» чи «Краща батарея», і навіть від розетки ноутбук тримає нижчі ліміти процесора
+tw("laptop_power_mode", "laptop", [F(f_power_mode)], p="T", needs="battery", min_build=16299)
 tw("laptop_ac_max", "laptop", [P("PERFEPP", 0), P("PERFBOOSTMODE", 2)], p="T", needs="battery",
    conflicts=("cool_mode", "turbo_aggressive"))
 tw("laptop_dc_save", "laptop", [P("PERFBOOSTMODE", 0, mode="dc"), P("PERFEPP", 80, mode="dc"),
@@ -3917,6 +4013,19 @@ ACTIONS = [
 ]
 ACTION_BY_ID = {a.id: a for a in ACTIONS}
 ACTION_BY_ID["trim_on"] = Action("trim_on", a_enable_trim, "fix")
+
+
+def a_igpu_games(ctx: Ctx) -> None:
+    """7.7: ноутбук із двома картами — ігри бібліотеки на дискретну карту (через профілі ігор, з відкатом)."""
+    import gameprof as GP
+    r = GP.fix_igpu_games(ctx.hw or {}, ctx.log)
+    if r["fail"]:
+        ctx.fail("gpu")
+    elif not r["ok"]:
+        ctx.log(tr("e.igpu_none"))
+
+
+ACTION_BY_ID["igpu_games"] = Action("igpu_games", a_igpu_games, "fix")
 
 
 def run_action(a: Action, log: Callable, hw: dict = None):

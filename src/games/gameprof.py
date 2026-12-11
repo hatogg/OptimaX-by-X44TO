@@ -329,6 +329,39 @@ def save(g: dict, prof, log) -> dict:
     return res
 
 
+def igpu_games(hw: dict) -> list:
+    """7.7: ноутбук із двома відеокартами — ігри бібліотеки, яким Windows не дає дискретну карту (у «Графіка» не
+    «Висока продуктивність»). Такі ігри часто малює вбудована графіка — у рази повільніше. Лише головний exe (без
+    сканування папок: перевірка йде у «Перевірці збірки»); профіль, де вибрано «енергозбереження» чи вимкнено,
+    — вибір користувача, його не чіпаємо. -> [гра]"""
+    import gpuselect as GS
+    if not GS.laptop_dgpu(hw):
+        return []
+    profs = profiles()
+    out = []
+    for key, g in sorted(_library().items(), key=lambda kv: kv[1]["name"].lower()):
+        p = profs.get(key)
+        if not g.get("main") or (p and (not p["enabled"] or p["gpu"] == "saving")):
+            continue
+        if E.IS_WIN and not os.path.isfile(g["main"]):
+            continue
+        if GS.winpref(g["main"]) != 2:
+            out.append(g)
+    return out
+
+
+def fix_igpu_games(hw: dict, log) -> dict:
+    """7.7: «Висока продуктивність» для ігор з igpu_games — через профіль гри (журнал, відкат у «Резервних копіях»
+    і прибиранням профілю). Решту налаштувань профілю не змінюємо."""
+    res = {"ok": 0, "fail": 0}
+    for g in igpu_games(hw):
+        p = dict(profile(g), gpu="high", enabled=True)
+        r = save(g, p, log) or {}
+        res["ok"] += int(r.get("ok") or 0)
+        res["fail"] += int(r.get("fail") or 0) + (1 if r.get("error") else 0)
+    return res
+
+
 @E._serial
 def remove(g: dict, log) -> dict:
     """Прибрати профіль: налаштування «Графіка» — як до OptimaX, гра більше не відстежується."""

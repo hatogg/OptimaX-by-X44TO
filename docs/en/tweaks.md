@@ -2,7 +2,7 @@
 
 [← Back to the main page](../../README.en.md) · [Українська](../uk/tweaks.md)
 
-Generated from the program code (129 optimizations in 17 sections, version 7.6.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
+Generated from the program code (130 optimizations in 17 sections, version 7.6.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
 
 Before applying, OptimaX checks compatibility with your hardware and Windows version: irrelevant items are disabled, items harmful to your PC (for example, turning off Game Bar on AMD X3D) are blocked, and the reason is shown under the item.
 
@@ -81,6 +81,7 @@ Plugged-in and battery power, heat, sleep that doesn't drain the battery.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
+| 🔵 | Power mode: Best performance | The Windows power mode slider on the charger set to maximum. Vendors ship Recommended, and the laptop keeps lower CPU limits even when plugged in. | Laptop | yes |
 | 🔵 | Full speed when plugged in | On the charger — maximum performance and aggressive Turbo. | Laptop | yes |
 | 🔵 | Save power on battery | On battery — no Turbo, efficiency mode, battery saver from 30%. An extra 1–2 hours. | Laptop, Old PC | yes |
 | 🟡 | Cool mode | Turns off Turbo Boost and spins fans up earlier — 10–20 °C cooler with almost no FPS loss. | — | yes |

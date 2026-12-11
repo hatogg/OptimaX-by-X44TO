@@ -211,6 +211,13 @@ TEXTS = {
         "Rebuilds the network stack — fixes problems after VPNs and antiviruses. One-time action."),
 
     # ── Ноутбук ──
+    "laptop_power_mode": (
+        "Режим живлення: «Найкраща продуктивність»",
+        "Повзунок «Режим живлення» Windows від зарядки — на максимум. Виробники ставлять «Рекомендовано», і ноутбук "
+        "тримає нижчі ліміти процесора навіть від розетки.",
+        "Power mode: Best performance",
+        "The Windows power mode slider on the charger set to maximum. Vendors ship Recommended, and the laptop keeps "
+        "lower CPU limits even when plugged in."),
     "laptop_ac_max": (
         "Максимум від розетки",
         "Коли ноутбук на зарядці — максимальна продуктивність і агресивний Turbo.",

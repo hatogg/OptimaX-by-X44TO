@@ -1059,6 +1059,8 @@ def build_check(hw: dict, games=None) -> list:
         # 7.5.1: на Ryzen — назад до «Збалансованого» (у налаштуваннях Windows), а не Ultimate
         fix = ("settings", "ms-settings:powersleep") if hw.get("amd_cpu") else ("tweak", "ultimate_power")
         add("power", "warn", fix)
+    if hw.get("laptop") and hw.get("battery"):
+        _laptop_checks(hw, add)
     gm = E.reg_get(r"HKCU\Software\Microsoft\GameBar", "AutoGameModeEnabled")
     if gm and gm[1] == 0:
         add("gamemode", "info", ("tweak", "game_mode_on"))
@@ -1123,6 +1125,30 @@ def build_check(hw: dict, games=None) -> list:
         if c["id"] == "thermal" and c["level"] in ("hot", "gpu"):
             c["level"] = "warn" if c["level"] == "hot" else "info"
     return res
+
+
+def _laptop_checks(hw: dict, add) -> None:
+    """7.7: ноутбук — що найчастіше з'їдає FPS у разів, а не на відсотки: гра від батареї, «Режим живлення»
+    Windows не «Найкраща продуктивність», ігри без дискретної карти в налаштуваннях «Графіка»."""
+    import power
+    if not power.on_ac():
+        add("laptop_power", "info", ("hint", "laptop_ac"))
+    else:
+        mode = E.power_mode_state()  # None — схема не «Збалансована» (повзунок не діє) чи режим не прочитався
+        if mode is False:
+            add("laptop_power", "warn", ("tweak", "laptop_power_mode"))
+        elif mode:
+            add("laptop_power", "ok")
+    try:
+        import gameprof as GP
+        games = GP.igpu_games(hw)
+    except Exception as e:  # noqa: BLE001 — бібліотека ігор не має ламати решту перевірки збірки
+        hw.setdefault("_errors", []).append(f"igpu_games: {type(e).__name__}: {e}")
+        return
+    if games:
+        names = ", ".join(g["name"][:40] for g in games[:4]) + (f" +{len(games) - 4}" if len(games) > 4 else "")
+        import gpuselect as GS
+        add("laptop_gpu", "warn", ("action", "igpu_games"), games=names, gpu=GS.laptop_dgpu(hw))
 
 
 def trim_disabled() -> bool:
