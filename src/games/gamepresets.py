@@ -198,7 +198,9 @@ def pending(gid: str, paths=None) -> int:
         except (OSError, ValueError):
             continue
         cur = get_values(text, p["fmt"], p["section"])
-        n += sum(1 for k, v in p["keys"].items() if k in cur and cur[k] != v)
+        # як і apply_file: значення, яке не пройшло б перевірку запису відкату, не змінюється — і не рахується,
+        # інакше кнопка «Застосувати» не зникала б ніколи (аудит 7.7)
+        n += sum(1 for k, v in p["keys"].items() if k in cur and cur[k] != v and VAL_RE.match(cur[k]))
     return n
 
 

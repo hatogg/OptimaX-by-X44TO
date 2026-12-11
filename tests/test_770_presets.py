@@ -100,3 +100,12 @@ def test_link_on_the_path_is_refused():
         skip("symlinks are not allowed here")
     assert not GP.safe_path(os.path.join(link, "options.txt"), "minecraft")
     assert GP.safe_path(os.path.join(real, "options.txt"), "minecraft")
+
+
+def test_pending_counts_only_what_apply_would_change():
+    odd = CS2.replace('"setting.shaderquality"\t\t"1"', '"setting.shaderquality"\t\t"1 2"')
+    path = tmpfile("cs2_video.txt", odd)
+    n = GP.pending("cs2", [path])
+    ctx = Ctx()
+    GP.apply_file(path, "cs2", ctx)
+    assert n == len(ctx.undo[0]["kv"]) == 2 and GP.pending("cs2", [path]) == 0
