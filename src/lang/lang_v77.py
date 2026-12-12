@@ -219,6 +219,47 @@ STRINGS = {
                       "{name}: no valid Intel Corporation signature — the file won't be run"),
     "mg.guard_why_pc": ("перезавантаження ПК під час гри", "a PC restart during the game"),
     "mg.guard_why_crash": ("падіння гри", "a game crash"),
+    # ── 7.7.1: розумна оптимізація — нестабільні заміри й автовідкат, план ноутбука ──
+    "sm.m.base_more": ("Ще один замір до змін — результати надто різні ({n} з 5)",
+                       "One more measurement before changes — results vary too much ({n} of 5)"),
+    "sm.ev_unstable": ("  ⚠ підсумок: заміри до змін надто різні — нічого не змінено",
+                       "  ⚠ result: measurements before changes vary too much — nothing was changed"),
+    "sm.r.unstable.badge": ("нестабільно", "unstable"),
+    "sm.r.unstable.t": ("Заміри надто різні — зміни не застосовано",
+                        "Measurements vary too much — no changes applied"),
+    "sm.r.unstable.d": ("Розкид між замірами до змін — {s}%, а для чесного порівняння він має бути до 10%. З такою "
+                        "похибкою не видно ні приросту, ні шкоди. Найчастіше причина в нагріві чи живленні: "
+                        "підключіть зарядку, закрийте фонові програми, дайте ПК 5 хвилин охолонути й запустіть ще "
+                        "раз.",
+                        "The spread between measurements before changes is {s}%, and a fair comparison needs it under "
+                        "10%. With this margin neither a gain nor harm can be shown. Heat or power is the usual "
+                        "cause: plug in the charger, close background apps, let the PC cool for 5 minutes and run it "
+                        "again."),
+    "sm.r.unexplained.auto_t": ("Стало гірше — зміни продуктивності відкочено ({n})",
+                                "Worse — performance changes rolled back ({n})"),
+    "sm.r.unexplained.auto_d": ("Окрему винну зміну не знайдено, тож OptimaX сам повернув ваші початкові значення. "
+                                "Інші зміни (приватність, реклама, мережа) лишились.",
+                                "No single culprit was found, so OptimaX restored your original values itself. "
+                                "Other changes (privacy, ads, network) were kept."),
+    "sm.auto_revert_reboot": ("Частина змін повністю повернеться після перезавантаження.",
+                              "Some changes will be fully restored after a restart."),
+    "sm.auto_revert_log": ("[►] Стало гірше, а окрему причину не знайдено — відкочую зміни продуктивності: {n}",
+                           "[►] Worse with no single cause found — rolling back performance changes: {n}"),
+    "sm.auto_revert_part": ("  ⚠ не вдалося відкотити змін: {n} — спробуйте кнопкою нижче або в «Резервних копіях»",
+                            "  ⚠ couldn't roll back {n} changes — try the button below or Backups"),
+    "wn.771.laptop": ("Ноутбук: план «Ігровий» більше не вмикає максимум процесора (EPP 0, агресивний Turbo) — на "
+                      "ноутбуці він забирає вати у відеокарти. Продуктивність від зарядки дає «Режим живлення» "
+                      "Windows.",
+                      "Laptops: the Gaming plan no longer maxes out the CPU (EPP 0, aggressive Turbo) — on a laptop "
+                      "that takes watts from the GPU. Performance on the charger comes from the Windows power mode."),
+    "wn.771.revert": ("Розумна оптимізація: стало гірше, а окрему причину не знайдено — зміни продуктивності "
+                      "відкочуються самі, без кнопки.",
+                      "Smart optimization: worse with no single cause found — performance changes are rolled back "
+                      "automatically."),
+    "wn.771.unstable": ("Розумна оптимізація: якщо заміри до змін надто різні (нагрів, батарея), OptimaX робить ще два "
+                        "і, якщо не допомогло, нічого не змінює та підказує, що зробити.",
+                        "Smart optimization: if measurements before changes vary too much (heat, battery), OptimaX "
+                        "takes two more and, if that doesn't help, changes nothing and tells you what to do."),
     "nvp.held_mining": ("  · VSync і обмежувач кадрів цієї гри тримає «Майнінгова карта» — їх не змінюємо (повернути: "
                         "«Майнінгова карта» → «Повернути все»)",
                         "  · VSync and the frame limiter for this game are held by Mining card — not changed (to "

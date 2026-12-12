@@ -30,7 +30,7 @@ GAME_SECONDS = 45
 STEP_KEYS = ("base", "apply", "after", "search", "done")
 STAGE_STEP = {"init": 0, "base": 0, "apply": 1, "reboot": 1, "after": 2, "scan": 3, "search": 3, "probe": 3,
               "reapply": 3, "confirm": 3, "restore": 3, "recheck": 3, "done": 4}
-RESULT_KIND = {"better": "ok", "same": "acc", "fixed": "ok", "unexplained": "warn"}
+RESULT_KIND = {"better": "ok", "same": "acc", "fixed": "ok", "unexplained": "warn", "unstable": "warn"}
 
 
 def perf_applied() -> list:
@@ -604,8 +604,13 @@ class SmartDialog(QDialog):
         sm = self.s.summary()
         F.CFG["smart_last"] = sm
         F.CFG["smart"] = None
+        res = sm["result"]
+        # 7.7.1: доведено «гірше», а винну не знайдено — зміни продуктивності відкочуємо самі (звіт 7.7.0: −43% на
+        # ноутбуці, а 34 зміни лишались, поки людина не натисне «Відкотити»)
+        auto = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)] if res == "unexplained" else []
+        tele = dict(sm, kept=[i for i in sm["kept"] if i not in auto]) if auto else sm
         import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
-        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", sm))
+        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele))
         F.CFG["tweak_evidence"] = AB.update_evidence(F.CFG["tweak_evidence"], sm)
         self._drop_resume_task()
         self.finished_ok = True
@@ -613,18 +618,20 @@ class SmartDialog(QDialog):
         self.bar.setRange(0, 1)
         self.bar.setValue(1)
         self._sync_steps()
-        res = sm["result"]
         style_badge(self.state, tr(f"sm.r.{res}.badge"), RESULT_KIND.get(res, "acc"))
         d = sm.get("delta") or {}
         self.res.show()
         self.res_big.setText(f"{d.get('avg', 0):+.1f}%" if d else "—")
         # 7.5.3: колір — за вердиктом, а не за знаком середнього FPS (зелений «+0,8%» поруч із «гірше» плутав)
-        col = T["ok"] if res in ("better", "fixed") else T["warn"] if res == "unexplained" else T["text"]
+        col = T["ok"] if res in ("better", "fixed") else T["warn"] if res in ("unexplained", "unstable") else T["text"]
         self.res_big.setStyleSheet(f"color:{col};")
         self.res_t.setText(tr(f"sm.r.{res}.t", n=len(sm["removed"])))
-        self.res_d.setText(tr("sm.r.detail", avg0=f"{(sm.get('base') or {}).get('avg', 0):.0f}",
-                              avg1=f"{(sm.get('final') or {}).get('avg', 0):.0f}",
-                              low=f"{d.get('low1', 0):+.1f}", n=sm["measures"]) + " " + tr(f"sm.r.{res}.d"))
+        if res == "unstable":  # 7.7.1: після замірів «до» нічого не змінено — порівнювати нема з чим
+            self.res_d.setText(tr("sm.r.unstable.d", s=f"{(AB.cv(self.s.base) or 0) * 100:.0f}"))
+        else:
+            self.res_d.setText(tr("sm.r.detail", avg0=f"{(sm.get('base') or {}).get('avg', 0):.0f}",
+                                  avg1=f"{(sm.get('final') or {}).get('avg', 0):.0f}",
+                                  low=f"{d.get('low1', 0):+.1f}", n=sm["measures"]) + " " + tr(f"sm.r.{res}.d"))
         if sm.get("by") == "low1" and sm.get("margin_low1") is not None and d:
             # 7.5.3: вердикт поставив 1% low — показуємо його зміну і його похибку, а не похибку середнього FPS
             self.res_margin.setText(tr("sm.margin_low1", d=f"{d.get('low1', 0):+.1f}", m=f"{sm['margin_low1']:.1f}",
@@ -654,13 +661,33 @@ class SmartDialog(QDialog):
         self.status.setText(tr("sm.done_status", kept=len(sm["kept"])))
         self.log(tr("sm.done_log", res=tr(f"sm.r.{res}.badge"), d=f"{d.get('avg', 0):+.1f}"))
         self.btn_share.show()
-        self.btn_revert.setVisible(res == "unexplained")
+        self.btn_revert.setVisible(res == "unexplained" and not auto)
         # доведеного приросту немає — можна прибрати зміни продуктивності, які нічого не дали
         no_effect = [i for i in sm.get("measured") or [] if E.JOURNAL.has(i)]
         self.btn_noeffect.setVisible(res == "same" and bool(no_effect))
         self.btn_noeffect.setText(tr("sm.no_effect_btn_n", n=len(no_effect)))
         self._finish_buttons()
         self.main.refresh_all()
+        if auto:
+            self._auto_revert(auto)
+
+    def _auto_revert(self, ids: list):
+        """7.7.1: відкат без запитання — після доведеного погіршення, як кнопка «Відкотити всі зміни продуктивності»."""
+        self.log(tr("sm.auto_revert_log", n=len(ids)))
+        boot = any(getattr(E.BY_ID.get(i), "reboot", False) for i in ids)
+
+        def done(_r):
+            left = [i for i in ids if E.JOURNAL.has(i)]
+            if left:  # чесно: що не відкотилось, лишається на кнопці
+                self.log(tr("sm.auto_revert_part", n=len(left)))
+                self.btn_revert.show()
+            n = len(ids) - len(left)
+            self.res_t.setText(tr("sm.r.unexplained.auto_t", n=n))
+            self.res_d.setText(tr("sm.r.unexplained.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else ""))
+            self.main.refresh_all()
+            if n:
+                self.main.toast(tr("sm.reverted", n=n))
+        self._start_worker(lambda log, p: E.undo_ids(ids, log, p), done)
 
     def _open_limits(self):
         self.accept()

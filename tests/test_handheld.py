@@ -82,5 +82,9 @@ def test_handheld_plan_never_pushes_the_cpu_or_breaks_overlays():
             assert ("windowed_opt" in ids) == ("games" in name), name
     assert not set(r["mode_gaming"]) & bad
     assert "windowed_opt" in r["mode_gaming"]
-    # ноутбук не змінився
-    assert "laptop_ac_max" in r["plans"]["laptop/games-fps"]
+    # 7.7.1: ноутбук теж без HOT (процесор забирав вати у відеокарти), але без обмежень консолі
+    for name, ids in r["plans"].items():
+        if name.startswith("laptop/"):
+            assert not set(ids) & set(r["hot"]), (name, set(ids) & set(r["hot"]))
+    assert "laptop_ac_max" not in r["plans"]["laptop/games-fps"]
+    assert "fso_global" in r["plans"]["laptop/games-fps"]  # обмеження консолі (HANDHELD_SKIP) ноутбука не стосуються

@@ -29,6 +29,11 @@ RECHECK_RUNS = 2
 # ними показує похибку — приріст, менший за неї, не вважається доведеним.
 BASE_RUNS = 3
 AFTER_RUNS = 3
+# 7.7.1: заміри «до» розкидані понад UNSTABLE (ноутбук гріється чи працює від батареї, у фоні оновлення) — ще заміри до
+# BASE_RUNS_MAX; не вщухло — зупиняємося до будь-яких змін. З такою похибкою ні приріст, ні шкоду не довести, а пошук
+# винної зміни бачить лише випадковість (звіт 7.7.0: похибка ±30.9%, −43%, причину не знайдено)
+UNSTABLE = 0.10
+BASE_RUNS_MAX = 5
 MEDIAN_EFF = 1.57  # дисперсія медіани ≈ π/2 дисперсії середнього
 # Двосторонній 95% квантиль Стьюдента за ступенями свободи: розкид, оцінений лише з 3 прогонів, сам неточний,
 # тож множник більший за «2 сигми» (з 3+3 замірами — 2.78, з 5+5 — 2.31).
@@ -183,6 +188,11 @@ class Session:
         c = cv(self.base)
         return MIN_NOISE if c is None else max(MIN_NOISE, c)
 
+    def unstable(self) -> bool:
+        """7.7.1: заміри «до» надто різні, щоб порівнювати з ними."""
+        c = cv(self.base)
+        return c is not None and c > UNSTABLE
+
     def margin(self, key: str = "avg") -> float:
         """Похибка порівняння медіан «до» і «після»: 2 стандартні похибки різниці (≈95%), не менше MIN_NOISE."""
         floor = {"avg": MIN_NOISE, "low1": 2 * MIN_NOISE, "low01": 4 * MIN_NOISE}[key]
@@ -293,6 +303,10 @@ class Session:
         if st == "base":
             if len(self.base) < BASE_RUNS:
                 return self._act("measure", label="base", n=len(self.base) + 1)
+            if self.mode == "new" and self.unstable():  # у «перевірці» зміни вже відкочено — там не зупиняємось
+                if len(self.base) < BASE_RUNS_MAX:
+                    return self._act("measure", label="base_more", n=len(self.base) + 1)
+                return self._finish("unstable")
             self.stage = "apply"
             return self.next()
         if st == "apply":
@@ -406,7 +420,7 @@ class Session:
         m = {"avg": float(m["avg"]), "low1": float(m.get("low1") or m["avg"]),
              "low01": float(m.get("low01") or m.get("low1") or m["avg"])}
         label_ = a["label"] if a else "base"
-        if label_ == "base":
+        if label_ in ("base", "base_more"):
             self.base.append(m)
             self._log("sm.ev_base", n=len(self.base), avg=round(m["avg"], 1))
         elif label_ == "after":

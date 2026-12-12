@@ -12,6 +12,9 @@ import features as F
 TELEGRAM_URL = "https://t.me/OptimaX_by_X44TO"
 
 NOTES = {
+    # 7.7.1 — звіт 7.7.0 (ноутбук, −43% після розумної оптимізації): план ноутбука без HOT, автовідкат, нестабільні
+    # заміри
+    "7.7.1": ["wn.771.laptop", "wn.771.revert", "wn.771.unstable"],
     # 7.7.0 — чесний результат і реальний приріст: ноутбуки, пояснення нуля, пресети ігор, нові Intel / Ryzen
     "7.7.0": ["wn.770.laptop", "wn.770.why", "wn.770.presets", "wn.770.cpu", "wn.770.mining",
               "wn.770.plan"],

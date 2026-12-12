@@ -2,6 +2,38 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.7.1] — 2026-12-12
+
+### Змінено
+
+- **Ноутбук: план «Ігровий» без «максимуму процесора».** Звіт 7.7.0: Core Ultra 7 255HX + RTX 5060 Laptop, GPU-тест
+  після розумної оптимізації 385 → 219 FPS. Процесор і відеокарта ноутбука ділять живлення й охолодження, і EPP 0 з
+  агресивним Turbo («Максимум від розетки») забирали вати у відеокарти. Тепер на ноутбуці план, як і на портативній
+  консолі, не містить змін, що тиснуть на процесор; продуктивність від зарядки дає «Режим живлення» Windows. Вручну
+  ці зміни доступні, як і раніше.
+
+### Виправлено
+
+- **Розумна оптимізація: стало гірше, а причину не знайдено — зміни лишались.** Тепер зміни продуктивності
+  відкочуються самі, без кнопки (інші — приватність, реклама, мережа — лишаються). Що не вдалося відкотити, лишається
+  на кнопці «Відкотити всі зміни продуктивності». Анонімний результат (якщо дозволено) рахує зміни вже після відкату.
+- **Розумна оптимізація на нестабільних замірах.** Розкид між замірами «до» понад 10% (нагрів, батарея, фонове
+  оновлення) — ще два заміри; не вщухло — OptimaX нічого не змінює й підказує, що зробити. Раніше з похибкою ±30%
+  сесія застосовувала зміни, і пошук винної бачив лише випадковість.
+
+<details>
+<summary>English</summary>
+
+- Laptops: the Gaming plan no longer maxes out the CPU (EPP 0, aggressive Turbo) — on a laptop that takes watts from
+  the GPU (7.7.0 report: Core Ultra 7 255HX + RTX 5060 Laptop, GPU test 385 → 219 FPS). The Windows power mode gives
+  performance on the charger; the changes stay available manually.
+- Smart optimization: when it's worse and no single cause is found, performance changes are now rolled back
+  automatically (privacy, ads and network changes stay); anything that couldn't be undone stays on the button.
+- Smart optimization: if the measurements before changes spread more than 10% (heat, battery, background updates),
+  two more are taken; if it doesn't settle, nothing is changed and OptimaX says what to do.
+
+</details>
+
 ## [7.7.0] — 2026-12-11
 
 ### Додано

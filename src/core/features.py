@@ -1107,6 +1107,13 @@ def build_plan(ans: dict, hw: dict) -> list:
             ids.add("cool_mode")
     else:
         ids -= set(GAME_ONLY)
+    # 7.7.1: ноутбук теж без HOT (звіт 7.7.0: Core Ultra 7 255HX + RTX 5060 Laptop, GPU-тест 385 → 219 FPS після
+    # розумної оптимізації): процесор і відеокарта ноутбука ділять живлення й охолодження, і «максимум процесора»
+    # (EPP 0, агресивний Turbo) забирає вати у відеокарти. Від зарядки продуктивність дає «Режим живлення» Windows
+    # (laptop_power_mode) — ліміт між процесором і відеокартою тоді розподіляють Windows і утиліта виробника. Вручну
+    # зміни з HOT доступні, як і раніше
+    if ans.get("device") == "laptop":
+        ids -= set(HOT)
     if ans.get("device") == "handheld":
         ids -= set(HOT) | set(HANDHELD_SKIP)
         if usage in ("games", "mixed"):
