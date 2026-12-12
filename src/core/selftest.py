@@ -36,7 +36,8 @@ MODULES = ("engine", "features", "guard", "hardware", "hwnative", "hotkeys", "li
            "pages_gameprof", "lang_gameprof", "mousetools", "pages_mouse", "lang_mouse", "mice", "mouse_atk",
            "mouse_razer", "mouse_asus", "native", "boottime", "latencytest", "gputune", "pages_gputune",
            "healthcheck", "lang_health", "pages_health", "lang_channel", "wingetfix", "lang_winget", "memtools",
-           "pages_memory", "ui_motion", "lang_v613", "lang_tune", "cpusensors", "secfs")
+           "pages_memory", "ui_motion", "lang_v613", "lang_tune", "cpusensors", "secfs",
+           "tls")
 UI_TIMEOUT = 120  # секунд на визначення заліза у вікні
 _PROGRESS = None  # <звіт>-progress.txt: що робилося перед аварійним завершенням
 _CRASH = None     # <звіт>-crash.txt: стек Python у момент нативного збою (faulthandler)
@@ -417,6 +418,15 @@ def check_adblock():
     return {"lists": len(AB.LISTS)}
 
 
+def check_tls():
+    """7.7.2: у збірці має бути набір certifi — без нього завантаження з GitHub на свіжій Windows не пройде."""
+    import tls
+    tls.context()
+    if getattr(sys, "frozen", False) and not tls.CERTIFI:
+        raise AssertionError("certifi bundle missing")
+    return {"certifi": bool(tls.CERTIFI), "roots": len(tls.context().get_ca_certs())}
+
+
 def check_buildinfo():
     import engine as E
     import updater as U
@@ -582,6 +592,7 @@ def main(argv, ui_factory=None) -> int:
         res.run("abtest", check_abtest)
         res.run("safety", check_safety, store.get("hw"))
         res.run("adblock", check_adblock)
+        res.run("tls", check_tls)
         res.run("buildinfo", check_buildinfo)
         if "--selftest-ui" in argv and ui_factory:
             os.makedirs(out_dir, exist_ok=True)

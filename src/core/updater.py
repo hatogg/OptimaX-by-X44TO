@@ -21,6 +21,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -514,17 +515,29 @@ def download(info: dict, log, progress=None, publisher=None) -> str:
         if isinstance(e, urllib.error.HTTPError) and e.code == 404:
             raise
         # сертифікат, антивірус чи проксі, що ламають з'єднання Python, — пробуємо системним завантажувачем
-        log(f"  · {type(e).__name__}: {str(e)[:120]}")
+        log(f"  · {type(e).__name__}: {str(e)[:220]}")  # 7.7.2: повністю, без обрізаного «(_ssl.»
         try:
             os.remove(dest + ".part")
         except OSError:
             pass
+        log(tr("upd.fallback"))
         if progress:
-            progress(0, 1, tr("upd.downloading", mb="…"))
+            progress(0, total or 1, tr("upd.downloading", mb="…"))
         script = ("[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor 3072;"
                   f"Invoke-WebRequest -UseBasicParsing -UserAgent {_ps_quote(UA)} -Uri {_ps_quote(info['url'])} "
                   f"-OutFile {_ps_quote(dest + '.part')}")
-        E.ps(script, 900, ro=True)
+        # 7.7.2: PowerShell мовчить до кінця — розмір файлу показуємо самі, інакше ~300 МБ winget виглядали як
+        # зависання; 30 хв замість 15 — на повільному інтернеті 300 МБ за 15 хв не встигали
+        job = threading.Thread(target=E.inherit_cancel(lambda: E.ps(script, 1800, ro=True)), daemon=True)
+        job.start()
+        while job.is_alive():
+            job.join(0.5)
+            if progress and total:
+                try:
+                    got = os.path.getsize(dest + ".part")
+                except OSError:
+                    got = 0
+                progress(min(got, total), total, tr("upd.downloading", mb=f"{got / 2**20:.0f}"))
         if E.CANCEL.is_set():  # «Зупинити» під час запасного завантаження — це зупинка, а не помилка мережі
             raise RuntimeError(tr("e.stopped").strip()) from None
         if not os.path.exists(dest + ".part") or not os.path.getsize(dest + ".part"):

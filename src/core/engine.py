@@ -26,6 +26,7 @@ except ImportError:  # не Windows: інтерфейс можна перегл�
     winreg = None
 
 import secfs as SF
+import tls
 from i18n import tr, tweak_text
 
 APP_NAME = "OptimaX"
@@ -148,6 +149,7 @@ if IS_WIN:
     SF.pin_environment()  # ComSpec, ProgramData, PSModulePath… — справжні, а не перевизначені користувачем
     if not DRY_RUN:
         SF.pin_temp()  # 7.1.1: тимчасові файли процесу з правами адміністратора — у захищеній папці
+tls.install()  # 7.7.2: HTTPS довіряє і сховищу Windows, і вшитому certifi (свіжа Windows не мала кореневого GitHub)
 APPDATA = os.environ.get("APPDATA") or os.path.expanduser("~")
 DATA_DIR = os.path.join(APPDATA, APP_NAME)
 CREATE_NO_WINDOW = 0x08000000

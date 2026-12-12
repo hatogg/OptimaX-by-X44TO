@@ -389,7 +389,11 @@ def install(log, progress=None) -> dict:
         progress(1, 4, tr("wg.s_download"))
     asset = find_asset(log)
     log(tr("wg.downloading", name=asset["name"], mb=f"{asset['size'] / 2**20:.0f}"))
-    path = U.download(asset, log, None, publisher="")  # zip без підпису; пакети всередині підписані Microsoft
+    # zip без підпису; пакети всередині підписані Microsoft. 7.7.2: смуга показує мегабайти — ~300 МБ без неї
+    # виглядали як зависання на «Крок 2 з 4»
+    mb = (lambda i, n, _t: progress(i, n, tr("wg.dl_mb", got=f"{i / 2**20:.0f}", total=f"{n / 2**20:.0f}"))
+          ) if progress else None
+    path = U.download(asset, log, mb, publisher="")
     try:
         if progress:
             progress(2, 4, tr("wg.s_unpack"))

@@ -1,3 +1,5 @@
 # Qt 6.12 is the last Qt that supports Windows 10 (1809+): newer PyQt6 builds would not start there
 PyQt6>=6.5,<6.13
 PyQt6-Qt6<6.13
+# 7.7.2: root certificates for HTTPS — a fresh Windows lacks GitHub's root until its own browser visits the site
+certifi>=2024.2.2

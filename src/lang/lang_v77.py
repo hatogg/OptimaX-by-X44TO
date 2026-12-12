@@ -264,4 +264,8 @@ STRINGS = {
                         "«Майнінгова карта» → «Повернути все»)",
                         "  · VSync and the frame limiter for this game are held by Mining card — not changed (to "
                         "restore: Mining card → Revert all)"),
+    # 7.7.2
+    "upd.fallback": ("  · Python не зміг з'єднатися — завантажую засобами Windows (PowerShell)…",
+                     "  · Python couldn't connect — downloading with Windows' own tools (PowerShell)…"),
+    "wg.dl_mb": ("Завантаження winget: {got} з {total} МБ", "Downloading winget: {got} of {total} MB"),
 }

@@ -29,7 +29,6 @@ import queue
 import re
 import secrets
 import socket
-import ssl
 import struct
 import subprocess
 import sys
@@ -39,6 +38,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import engine as E
+import tls
 from i18n import tr
 
 TASK = "OptimaX DNS"
@@ -453,7 +453,7 @@ class _PinnedHTTPS(http.client.HTTPSConnection):
 class Doh:
     def __init__(self, host: str, ips, port: int = 443, context=None):
         self.host, self.ips, self.port = host, list(ips), port
-        self.ctx = context or ssl.create_default_context()
+        self.ctx = context or tls.context()  # 7.7.2: і сховище Windows, і certifi (свіжа Windows)
         self.pool = queue.LifoQueue()
         self.n = 0
 
