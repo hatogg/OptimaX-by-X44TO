@@ -7,11 +7,12 @@
 <meta name="description" content="OptimaX — безкоштовна оптимізація Windows 10 і 11: план під ваше залізо, перегляд кожної зміни, заміри FPS і повний відкат.">
 <meta property="og:title" content="OptimaX by X44TO">
 <meta property="og:description" content="Оптимізація Windows, яку видно в замірах: перегляд кожної зміни, тест FPS до і після, повний відкат.">
-<meta property="og:image" content="https://hatogg.github.io/OptimaX-by-X44TO/assets/social-preview-uk.png">
+<meta property="og:image" content="https://x44to.xyz/assets/social-preview-uk.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#141415">
 <link rel="icon" type="image/png" href="assets/logo.png">
+<link rel="apple-touch-icon" href="assets/logo.png">
 <style>
 @font-face {
   font-family: "Geologica";
@@ -20,33 +21,36 @@
   font-display: swap;
 }
 :root {
-  /* 6.18: графіт + один червоний акцент X44TO; без градієнтів і світіння */
-  --night: #141415; --panel: #19191B; --panel2: #232325;
-  --line: rgba(237, 237, 237, .08); --line2: rgba(237, 237, 237, .13); --line3: rgba(237, 237, 237, .22);
-  --text: #EDEDED; --sub: #A1A1A6; --mute: #85858B;
+  /* 7.7: графіт + один червоний акцент X44TO; стиль приладу — шкали, риски, моноширинні показники */
+  --night: #141415; --panel: #19191B; --panel2: #202022; --panel3: #27272A;
+  --line: rgba(237, 237, 237, .07); --line2: rgba(237, 237, 237, .12); --line3: rgba(237, 237, 237, .22);
+  --text: #EDEDED; --sub: #A1A1A6; --mute: #7E7E85;
   --accent: #D92D3A; --accent-hover: #E5404C; --accent-ink: #FF6B73;
-  --mono: "Cascadia Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
-  --radius-s: 8px; --radius-l: 16px;
+  --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
+  --radius-s: 8px; --radius-m: 12px; --radius-l: 18px;
   --gutter: clamp(16px, 4vw, 48px);
   --max: 1200px;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body {
   margin: 0; background: var(--night); color: var(--text);
   font-family: "Geologica", "Segoe UI", system-ui, sans-serif; font-size: 17px; line-height: 1.55;
-  font-variation-settings: "SHRP" 0; -webkit-font-smoothing: antialiased;
+  font-variation-settings: "SHRP" 0; -webkit-font-smoothing: antialiased; overflow-x: hidden;
 }
 a { color: var(--accent-ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; border-radius: 4px; }
 img { max-width: 100%; display: block; }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
 /* шапка */
-header { position: sticky; top: 0; z-index: 10; background: rgba(20, 20, 21, .88); backdrop-filter: blur(10px);
-         border-bottom: 1px solid var(--line); }
-.bar { display: flex; align-items: center; gap: 28px; height: 64px; }
+header { position: sticky; top: 0; z-index: 10; background: rgba(20, 20, 21, .86); backdrop-filter: blur(12px);
+         -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+.bar { display: flex; align-items: center; gap: 24px; height: 64px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; margin-right: auto; }
 .brand img { width: 28px; height: 28px; }
 .brand b { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
@@ -57,94 +61,147 @@ nav.links a:hover { color: var(--text); }
 .lang button { font: inherit; font-size: 13px; color: var(--sub); background: none; border: 0; padding: 4px 10px;
                border-radius: 6px; cursor: pointer; }
 .lang button:hover { color: var(--text); }
-.lang button[aria-pressed="true"] { background: var(--panel2); color: var(--text); }
-.gh { color: var(--sub); display: flex; }
-.gh:hover { color: var(--text); }
+.lang button[aria-pressed="true"] { background: var(--panel3); color: var(--text); }
+.icons { display: flex; gap: 14px; }
+.icons a { color: var(--sub); display: flex; }
+.icons a:hover { color: var(--text); }
 
 /* перший екран */
-.hero { padding: clamp(48px, 9vw, 112px) 0 clamp(40px, 6vw, 72px); }
-.hero .wrap { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 6fr); gap: clamp(24px, 4vw, 56px);
-              align-items: center; }
-h1 { margin: 0; font-size: clamp(36px, 4.7vw, 62px); line-height: 1.04; letter-spacing: -0.03em; font-weight: 500;
+.hero { padding: clamp(44px, 7vw, 96px) 0 0; }
+.hero-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px clamp(24px, 5vw, 72px);
+             align-items: end; }
+h1 { margin: 0; font-size: clamp(40px, 6.2vw, 84px); line-height: .98; letter-spacing: -0.035em; font-weight: 520;
      font-variation-settings: "SHRP" 100; text-wrap: balance; }
-.lead { margin: 24px 0 0; font-size: clamp(17px, 1.5vw, 19px); color: var(--sub); max-width: 34em; }
-.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.lead { margin: 0; font-size: clamp(17px, 1.5vw, 19px); color: var(--sub); max-width: 32em; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
 .btn { display: inline-flex; flex-direction: column; justify-content: center; min-height: 56px; padding: 8px 24px;
        border-radius: var(--radius-s); text-decoration: none; font-weight: 500; line-height: 1.2; }
-.btn small { font-family: var(--mono); font-weight: 400; font-size: 12px; opacity: .78; margin-top: 4px;
+.btn small { font-family: var(--mono); font-weight: 400; font-size: 12px; opacity: .8; margin-top: 4px;
              font-variant-numeric: tabular-nums; }
-.btn.primary { background: var(--accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14); }
+.btn.primary { background: var(--accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); }
 .btn.primary:hover { background: var(--accent-hover); color: #fff; }
-.btn.quiet { background: var(--panel); border: 1px solid var(--line2); color: var(--text); }
+.btn.quiet { background: var(--panel); border: 1px solid var(--line2); color: var(--text); flex-direction: row;
+             align-items: center; gap: 10px; }
 .btn.quiet:hover { background: var(--panel2); }
-.req { margin-top: 20px; font-size: 14px; color: var(--mute); }
-.trace { width: 100%; height: auto; overflow: visible; }
-.trace .t-axis { font-family: var(--mono); font-size: 12px; fill: var(--mute); }
-.trace .t-tag { font-size: 14px; fill: var(--mute); }
-.trace .t-tag.after { fill: var(--text); }
-.trace .after-line { stroke-dasharray: var(--len); stroke-dashoffset: 0; }
-@media (prefers-reduced-motion: no-preference) {
-  .trace.play .after-line { animation: draw 1.6s cubic-bezier(.5, 0, .2, 1) .5s both; }
-}
-@keyframes draw { from { stroke-dashoffset: var(--len); } to { stroke-dashoffset: 0; } }
+.req { margin: 16px 0 0; font-size: 14px; color: var(--mute); }
+
+/* осцилограф часу кадру — головний елемент сторінки */
+.scope { margin: clamp(36px, 5vw, 60px) 0 0; border: 1px solid var(--line2); border-radius: var(--radius-l);
+         background: var(--panel); overflow: hidden; }
+.scope-screen { position: relative; height: clamp(220px, 30vw, 360px); }
+.scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.scope-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; padding: 16px 20px;
+               border-top: 1px solid var(--line2); background: var(--panel2); }
+.switch { display: flex; padding: 3px; border-radius: 10px; background: var(--night); border: 1px solid var(--line2); }
+.switch button { font: inherit; font-size: 15px; color: var(--sub); background: none; border: 0; cursor: pointer;
+                 padding: 9px 16px; border-radius: 7px; display: flex; align-items: center; gap: 9px; }
+.switch button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--mute); }
+.switch button[data-mode="after"]::before { background: var(--accent-ink); }
+.switch button:hover { color: var(--text); }
+.switch button[aria-pressed="true"] { background: var(--panel3); color: var(--text); }
+.readouts { display: flex; gap: clamp(20px, 3vw, 40px); margin-left: auto; }
+.ro { min-width: 88px; }
+.ro span { display: block; font-size: 13px; color: var(--mute); }
+.ro b { display: block; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 400;
+        font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; transition: color .3s; }
+.ro b small { font-size: 13px; color: var(--mute); margin-left: 3px; letter-spacing: 0; }
+.ro b.good { color: var(--accent-ink); }
+.demo { margin: 12px 0 0; font-size: 13px; color: var(--mute); }
+
+/* шкала з реальних даних */
+.gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: clamp(48px, 7vw, 88px) 0 0;
+          border-top: 1px solid var(--line2); }
+.gauge { padding: 20px 20px 0 0; position: relative; }
+.gauge + .gauge { padding-left: 20px; border-left: 1px solid var(--line); }
+.gauge b { display: block; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 400;
+           font-size: clamp(30px, 3.6vw, 46px); line-height: 1.1; letter-spacing: -0.03em; }
+.gauge b small { font-size: .42em; color: var(--mute); margin-left: 6px; letter-spacing: 0; }
+.gauge span { display: block; color: var(--sub); font-size: 15px; margin-top: 6px; }
+.ticks { height: 10px; margin-top: 18px; opacity: .9;
+         background: repeating-linear-gradient(90deg, var(--line3) 0 1px, transparent 1px 8px) bottom / 100% 5px no-repeat,
+                     repeating-linear-gradient(90deg, var(--line3) 0 1px, transparent 1px 40px) bottom / 100% 10px no-repeat; }
 
 /* розділи */
-section { padding: clamp(56px, 8vw, 104px) 0; border-top: 1px solid var(--line); }
-h2 { margin: 0 0 16px; font-size: clamp(28px, 3.4vw, 42px); line-height: 1.12; letter-spacing: -0.02em;
-     font-weight: 500; font-variation-settings: "SHRP" 80; text-wrap: balance; }
-.intro { color: var(--sub); max-width: 40em; margin: 0 0 36px; }
+section { padding: clamp(64px, 9vw, 120px) 0; }
+section + section { border-top: 1px solid var(--line); }
+.hero + section { margin-top: clamp(40px, 6vw, 80px); border-top: 1px solid var(--line); }
+h2 { margin: 0 0 16px; font-size: clamp(30px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -0.025em;
+     font-weight: 500; font-variation-settings: "SHRP" 80; text-wrap: balance; max-width: 18em; }
+.intro { color: var(--sub); max-width: 38em; margin: 0 0 40px; }
 
-/* інтерфейс */
-.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; }
-.tabs button { font: inherit; font-size: 15px; color: var(--sub); background: none; border: 1px solid transparent;
-               padding: 8px 14px; border-radius: 8px; cursor: pointer; }
+/* інтерфейс: вкладки збоку, скриншот у вікні Windows */
+.viewer { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
+.tabs { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 88px; }
+.tabs button { font: inherit; font-size: 15px; text-align: left; color: var(--sub); background: none;
+               border: 0; border-left: 2px solid var(--line2); padding: 9px 14px; cursor: pointer; }
 .tabs button:hover { color: var(--text); background: var(--panel); }
-.tabs button[aria-selected="true"] { color: var(--text); background: var(--panel2); border-color: var(--line2); }
-.shot { border-radius: var(--radius-l); overflow: hidden; border: 1px solid var(--line2); background: var(--panel); }
-.shot img { width: 100%; height: auto; aspect-ratio: 1920 / 1260; object-fit: cover; object-position: top; }
-.caption { color: var(--sub); margin: 16px 0 0; font-size: 15px; min-height: 2.6em; }
+.tabs button[aria-selected="true"] { color: var(--text); border-left-color: var(--accent); background: var(--panel); }
+.win { border-radius: var(--radius-m); overflow: hidden; border: 1px solid var(--line2); background: var(--panel);
+       box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .7); }
+.win-bar { display: flex; align-items: center; gap: 10px; height: 36px; padding-left: 12px; font-size: 13px;
+           color: var(--sub); background: var(--night); border-bottom: 1px solid var(--line); }
+.win-bar img { width: 16px; height: 16px; }
+.win-bar i { margin-left: auto; display: flex; height: 100%; font-style: normal; }
+.win-bar i span { width: 46px; display: grid; place-items: center; color: var(--mute); }
+.win-bar i span svg { width: 10px; height: 10px; }
+.shot img { width: 100%; height: auto; aspect-ratio: 1920 / 1260; object-fit: cover; object-position: top;
+            transition: opacity .18s; }
+.shot img.fade { opacity: .25; }
+.caption { color: var(--sub); margin: 16px 0 0; font-size: 15px; min-height: 2.6em; max-width: 46em; }
 
-/* кроки: номер як поділка на шкалі */
+/* кроки на лінійці: це справжня послідовність */
 ol.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-           gap: 0 24px; counter-reset: s; }
-ol.steps li { counter-increment: s; padding-top: 16px; border-top: 1px solid var(--line2); position: relative; }
+           gap: 0 24px; counter-reset: s; position: relative; }
+ol.steps::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 12px;
+  background: repeating-linear-gradient(90deg, var(--line3) 0 1px, transparent 1px 12px) top / 100% 5px no-repeat; }
+ol.steps li { counter-increment: s; padding-top: 30px; border-top: 1px solid var(--line3); position: relative; }
 ol.steps li::before { content: counter(s, decimal-leading-zero); display: block; font-family: var(--mono);
-                      font-size: 12px; color: var(--mute); margin-bottom: 12px; font-variant-numeric: tabular-nums; }
-ol.steps li::after { content: ""; position: absolute; left: 0; top: -1px; width: 1px; height: 8px; background: var(--line3); }
-ol.steps b { display: block; font-size: 18px; font-weight: 500; margin-bottom: 8px; }
+                      font-size: 13px; color: var(--accent-ink); margin-bottom: 12px; font-variant-numeric: tabular-nums; }
+ol.steps li::after { content: ""; position: absolute; left: 0; top: -1px; width: 2px; height: 18px; background: var(--accent); }
+ol.steps b { display: block; font-size: 19px; font-weight: 500; margin-bottom: 8px; }
 ol.steps span { color: var(--sub); font-size: 15px; }
 
 /* безпека */
 .safe { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 5vw, 72px); }
 .safe ul { list-style: none; margin: 0; padding: 0; }
-.safe li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.safe li { padding: 18px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 28px 1fr; }
 .safe li:first-child { padding-top: 0; }
+.safe li::before { content: ""; width: 9px; height: 9px; margin-top: 8px; border: 1.5px solid var(--accent-ink); border-radius: 50%; }
 .safe li b { display: block; font-weight: 500; margin-bottom: 4px; }
-.safe li span { color: var(--sub); font-size: 15px; }
+.safe li span { color: var(--sub); font-size: 15px; grid-column: 2; }
+.safe li b { grid-column: 2; }
 .note { color: var(--sub); font-size: 15px; max-width: 34em; margin: 0 0 12px; }
 .note.gap { margin-top: 20px; }
 .cmd { display: inline-block; margin-top: 20px; font-family: var(--mono); font-size: 13px;
-       background: var(--panel); border: 1px solid var(--line2); border-radius: var(--radius-s); padding: 10px 14px;
-       color: var(--sub); }
+       background: var(--night); border: 1px solid var(--line2); border-radius: var(--radius-s); padding: 10px 14px;
+       color: var(--text); }
+.cmd::before { content: "> "; color: var(--accent-ink); }
 
 /* можливості */
-.groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 4vw, 56px); }
-.groups h3 { margin: 0 0 4px; font-size: 20px; font-weight: 500; }
+.groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line2);
+          border-radius: var(--radius-l); overflow: hidden; }
+.groups > div { padding: clamp(20px, 3vw, 32px); background: var(--panel); }
+.groups > div + div { border-left: 1px solid var(--line2); }
+.groups h3 { margin: 0 0 4px; font-size: 21px; font-weight: 500; font-variation-settings: "SHRP" 60; }
 .groups dl { margin: 0; }
-.groups dt { font-weight: 500; margin-top: 16px; }
+.groups dt { font-weight: 500; margin-top: 18px; }
 .groups dd { margin: 4px 0 0; color: var(--sub); font-size: 15px; }
 
+/* Telegram і підтримка */
+.news { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 48px; align-items: center; }
+.news .intro { margin: 0; }
+.news .cta { margin: 0; }
+
 /* питання */
-#faq-list { max-width: 820px; }
+#faq-list { max-width: 840px; border-top: 1px solid var(--line); }
 details { border-bottom: 1px solid var(--line); }
 summary { cursor: pointer; padding: 20px 0; font-weight: 500; list-style: none; display: flex; gap: 16px;
           justify-content: space-between; }
-summary:hover { color: var(--text); }
 summary::-webkit-details-marker { display: none; }
 summary::after { content: "+"; color: var(--mute); font-family: var(--mono); font-weight: 400; font-size: 20px;
-                 line-height: 1; }
-details[open] summary::after { content: "−"; }
-details p { margin: 0 0 20px; color: var(--sub); }
+                 line-height: 1; transition: transform .2s; }
+details[open] summary::after { transform: rotate(45deg); color: var(--accent-ink); }
+details p { margin: 0 0 20px; color: var(--sub); max-width: 44em; }
 
 footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--mute); font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
@@ -152,15 +209,33 @@ footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-left: auto; }
 footer a { color: var(--sub); text-decoration: none; }
 footer a:hover { color: var(--text); }
 
-@media (max-width: 600px) {
-  .trace .t-axis { font-size: 21px; }
-  .trace .t-tag { font-size: 24px; }
-}
 @media (max-width: 960px) {
-  .hero .wrap, .safe { grid-template-columns: 1fr; }
-  ol.steps { grid-template-columns: 1fr; gap: 24px; }
+  .hero-text, .safe, .news { grid-template-columns: 1fr; }
+  ol.steps { grid-template-columns: 1fr; gap: 28px; }
+  ol.steps::before { display: none; }
   .groups { grid-template-columns: 1fr; }
+  .groups > div + div { border-left: 0; border-top: 1px solid var(--line2); }
   nav.links { display: none; }
+  .viewer { grid-template-columns: 1fr; }
+  .tabs { flex-direction: row; position: static; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter));
+          padding: 0 var(--gutter); }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button { white-space: nowrap; border-left: 0; border-bottom: 2px solid var(--line2); }
+  .tabs button[aria-selected="true"] { border-bottom-color: var(--accent); }
+  .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gauge:nth-child(3) { padding-left: 0; border-left: 0; }
+  .gauge:nth-child(n+3) { border-top: 1px solid var(--line); margin-top: 20px; }
+}
+@media (max-width: 600px) {
+  .bar { gap: 14px; }
+  .scope-panel { padding: 14px; }
+  .readouts { margin-left: 0; width: 100%; justify-content: space-between; gap: 12px; }
+  .ro { min-width: 0; }
+  .ro b { font-size: 22px; }
+  .switch { width: 100%; }
+  .switch button { flex: 1; justify-content: center; white-space: nowrap; font-size: 14px; padding: 9px 8px; }
+  .btn { width: 100%; align-items: center; text-align: center; }
+  .win-bar i { display: none; }
 }
 </style>
 </head>
@@ -178,28 +253,62 @@ footer a:hover { color: var(--text); }
       <button type="button" data-lang="uk" aria-pressed="true">UA</button>
       <button type="button" data-lang="en" aria-pressed="false">EN</button>
     </div>
-    <a class="gh" href="https://github.com/hatogg/OptimaX-by-X44TO" aria-label="GitHub">
-      <svg width="22" height="22" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
-    </a>
+    <div class="icons">
+      <a href="https://t.me/OptimaX_by_X44TO" aria-label="Telegram" rel="noopener">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1.1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5z"/></svg>
+      </a>
+      <a href="https://github.com/hatogg/OptimaX-by-X44TO" aria-label="GitHub">
+        <svg width="22" height="22" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      </a>
+    </div>
   </div>
 </header>
 
 <main id="top">
   <div class="hero">
     <div class="wrap">
-      <div>
+      <div class="hero-text">
         <h1 data-t="h1"></h1>
-        <p class="lead" data-t="lead"></p>
-        <div class="cta">
-          <a class="btn primary" id="dl-setup" href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest">
-            <span data-t="dl_setup"></span><small id="dl-setup-meta" data-t="dl_meta"></small>
-          </a>
+        <div>
+          <p class="lead" data-t="lead"></p>
+          <div class="cta">
+            <a class="btn primary" id="dl-setup" href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest">
+              <span data-t="dl_setup"></span><small id="dl-setup-meta" data-t="dl_meta"></small>
+            </a>
+            <a class="btn quiet" href="https://t.me/OptimaX_by_X44TO" rel="noopener">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1.1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5z"/></svg>
+              <span data-t="tg_btn"></span>
+            </a>
+          </div>
+          <p class="req" data-t="req"></p>
         </div>
-        <p class="req" data-t="req"></p>
       </div>
-      <svg class="trace" id="trace" viewBox="0 0 700 380" role="img" aria-labelledby="trace-title">
-        <title id="trace-title" data-t="trace_title"></title>
-      </svg>
+
+      <figure class="scope">
+        <div class="scope-screen">
+          <canvas id="scope" role="img" aria-labelledby="scope-title"></canvas>
+        </div>
+        <div class="scope-panel">
+          <div class="switch" role="group" aria-labelledby="scope-title">
+            <button type="button" data-mode="before" aria-pressed="true" data-t="mode_before"></button>
+            <button type="button" data-mode="after" aria-pressed="false" data-t="mode_after"></button>
+          </div>
+          <div class="readouts" aria-live="off">
+            <div class="ro"><span data-t="r_avg"></span><b id="ro-avg">—</b></div>
+            <div class="ro"><span data-t="r_low"></span><b id="ro-low">—</b></div>
+            <div class="ro"><span data-t="r_stut"></span><b id="ro-stut">—</b></div>
+          </div>
+        </div>
+        <p class="sr" id="scope-title" data-t="scope_title"></p>
+      </figure>
+      <p class="demo" data-t="demo_note"></p>
+
+      <div class="gauges">
+        <div class="gauge"><b id="st-dl">1 400+</b><span data-t="st_dl"></span><div class="ticks"></div></div>
+        <div class="gauge"><b id="st-ver">7.7.1</b><span data-t="st_ver"></span><div class="ticks"></div></div>
+        <div class="gauge"><b>139</b><span data-t="st_opt"></span><div class="ticks"></div></div>
+        <div class="gauge"><b>0<small>₴</small></b><span data-t="st_price"></span><div class="ticks"></div></div>
+      </div>
     </div>
   </div>
 
@@ -207,9 +316,19 @@ footer a:hover { color: var(--text); }
     <div class="wrap">
       <h2 data-t="screens_h"></h2>
       <p class="intro" data-t="screens_intro"></p>
-      <div class="tabs" role="tablist" id="tabs"></div>
-      <div class="shot" role="tabpanel" id="shot-panel"><img id="shot" src="assets/screens/uk/analysis.png" alt="" width="1920" height="1260"></div>
-      <p class="caption" id="caption" aria-live="polite"></p>
+      <div class="viewer">
+        <div class="tabs" role="tablist" id="tabs"></div>
+        <div>
+          <div class="win">
+            <div class="win-bar" aria-hidden="true"><img src="assets/logo.png" alt="">OptimaX<i>
+              <span><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></span>
+              <span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg></span>
+              <span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></span></i></div>
+            <div class="shot" role="tabpanel" id="shot-panel"><img id="shot" src="assets/screens/uk/analysis.png" alt="" width="1920" height="1260"></div>
+          </div>
+          <p class="caption" id="caption" aria-live="polite"></p>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -274,6 +393,19 @@ footer a:hover { color: var(--text); }
     </div>
   </section>
 
+  <section id="news">
+    <div class="wrap news">
+      <div>
+        <h2 data-t="tg_h"></h2>
+        <p class="intro" data-t="tg_d"></p>
+      </div>
+      <div class="cta">
+        <a class="btn primary" href="https://t.me/OptimaX_by_X44TO" rel="noopener"><span data-t="tg_btn"></span></a>
+        <a class="btn quiet" href="https://send.monobank.ua/jar/8c6mp6KcpG" rel="noopener"><span data-t="sup_btn"></span></a>
+      </div>
+    </div>
+  </section>
+
   <section id="faq">
     <div class="wrap">
       <h2 data-t="faq_h"></h2>
@@ -304,14 +436,18 @@ const T = {
     nav_screens: "Інтерфейс", nav_how: "Як це працює", nav_safe: "Безпека", nav_faq: "Питання",
     h1: "Оптимізація Windows, яку видно в замірах",
     lead: "OptimaX розбирається, що за залізо у вашому ПК, показує кожну зміну до застосування, перевіряє результат FPS-тестом і повертає будь-що до вашого значення.",
-    dl_setup: "Завантажити для Windows", dl_meta: "інсталятор",
+    dl_setup: "Завантажити для Windows", dl_meta: "інсталятор", tg_btn: "Канал у Telegram",
     req: "Windows 10 (1809+) і Windows 11, 64-bit. Безкоштовно, з відкритим кодом.",
-    trace_title: "Графік часу кадру: до оптимізації — нерівний із фризами, після — нижчий і рівний",
-    before: "до", after: "після OptimaX", ms60: "16,7 мс (60 FPS)", ms120: "8,3 мс (120 FPS)",
+    scope_title: "Графік часу кадру: без оптимізації — нерівний, із фризами; після — нижчий і рівний",
+    mode_before: "Без оптимізації", mode_after: "Після OptimaX",
+    r_avg: "Середній FPS", r_low: "1% low", r_stut: "Фризи за 5 с",
+    demo_note: "Демонстрація того, як OptimaX показує заміри. Справжні цифри для вашого ПК дає тест FPS у програмі.",
+    ms60: "16,7 мс · 60 FPS", ms120: "8,3 мс · 120 FPS",
+    st_dl: "завантажень з GitHub", st_ver: "остання версія", st_opt: "оптимізацій, кожна з відкатом", st_price: "без реклами й платних функцій",
     screens_h: "Інтерфейс", screens_intro: "Темний, спокійний і з поясненням до кожного пункту. Скриншоти з режиму перегляду на демо-конфігурації.",
     how_h: "Як це працює", how_intro: "П'ять кроків від першого запуску до перевіреного результату.",
     s1: "Аналіз", s1d: "Процесор з P/E-ядрами чи X3D, відеокарти, пам'ять, диски, монітор і батарея. І найслабше місце збірки.",
-    s2: "План", s2d: "Майстер складає план за кількома запитаннями, експертне меню дає 136 оптимізацій під повний контроль.",
+    s2: "План", s2d: "Майстер складає план за кількома запитаннями, експертне меню дає 139 оптимізацій під повний контроль.",
     s3: "Перегляд", s3d: "Кожна зміна видна заздалегідь. Те, що шкодить саме вашому залізу, заблоковано з поясненням.",
     s4: "Застосування", s4d: "Спершу точка відновлення, потім консоль і кнопка «Зупинити». За бажанням — пробний режим.",
     s5: "Заміри", s5d: "Тест FPS до і після або розумна оптимізація, яка сама прибирає те, що зашкодило.",
@@ -331,19 +467,21 @@ const T = {
     feat_h: "Що всередині", feat_intro: "Повний список — у посібнику й переліку всіх оптимізацій на GitHub.",
     fg1: "Для ігор", fg2: "Для системи", fg3: "Інструменти",
     f: [
-      ["fg1", "Розумна оптимізація", "Заміри до і після, шкідлива зміна знаходиться половинним поділом і прибирається."],
+      ["fg1", "Розумна оптимізація", "Заміри до і після, шкідлива зміна знаходиться половинним поділом і прибирається. Без приросту — пояснює чому."],
       ["fg1", "Тест FPS «до і після»", "Середній FPS, 1% і 0.1% low, фризи й графік часу кадру через PresentMon."],
-      ["fg1", "«Чому лагає?»", "Перегрів, упор у процесор, брак пам'яті чи фонова програма — простими словами."],
-      ["fg1", "Режим гри й ядра", "Служби, фонові програми, таймер 0,5 мс; гра на кристалі V-Cache чи P-ядрах."],
-      ["fg2", "136 оптимізацій", "Процесор, пам'ять, мережа, приватність, AI і реклама Windows 11, служби, Провідник."],
-      ["fg2", "Сторож налаштувань", "Помічає, коли оновлення Windows повертає рекламу чи телеметрію."],
-      ["fg2", "Ноутбук", "Знос батареї, ліміт заряду, частота екрана від живлення, холодний режим."],
+      ["fg1", "Готовність до ігор", "Що обмежує FPS, і пресети для слабкого ПК у CS2, Fortnite і Minecraft — з відкатом."],
+      ["fg1", "Режим гри й ядра", "Служби, фонові програми, таймер 0,5 мс; гра на кристалі V-Cache, P-ядрах чи E-ядра для фону."],
+      ["fg2", "139 оптимізацій", "Процесор, пам'ять, мережа, приватність, AI і реклама Windows 11, служби, Провідник."],
+      ["fg2", "Нові процесори", "Мікрокод Intel 13/14 і Core Ultra 200S, драйвер 3D V-Cache для двокристальних X3D."],
+      ["fg2", "Ноутбук", "Гра не на вбудованій графіці, режим живлення, знос батареї, ліміт заряду, частота екрана."],
       ["fg2", "Блок реклами як Pi-hole", "DNS-фільтр на ПК для всіх програм і всієї домашньої мережі."],
+      ["fg3", "Датчики й відеокарта", "Дугові шкали температури й навантаження, частоти, споживання і графік за 2 хвилини."],
+      ["fg3", "Майнінгова карта", "Гра на P106 і подібних картах, DXVK без ліміту кадрів і захист від падінь."],
       ["fg3", "GPU-тест і стрес-тест", "Власна 3D-сцена з балами й покадровою перевіркою стабільності."],
-      ["fg3", "Мережа", "Найшвидший DNS, пінг до ігрових регіонів, тест bufferbloat."],
-      ["fg3", "Очищення й диск", "Сміття, кеш шейдерів, аналізатор місця, старі драйвери."],
       ["fg3", "Картка результату", "Картинка з реально заміряними цифрами для Telegram, Discord чи форуму."],
     ],
+    tg_h: "Оновлення — першими в Telegram", tg_d: "Коротко про кожен реліз: що нового, що виправлено й на що звернути увагу. Там же можна написати про баг або ідею.",
+    sup_btn: "Підтримати на банку",
     faq_h: "Питання",
     q: [
       ["Це безкоштовно?", "Так. OptimaX — вільне ПЗ під ліцензією GNU AGPL-3.0: користуйтеся, змінюйте й поширюйте, лишаючи код відкритим."],
@@ -351,6 +489,7 @@ const T = {
       ["Windows SmartScreen пише «Невідомий видавець». Що робити?", "Натисніть «Докладніше» → «Виконати в будь-якому разі». Файл не підписаний платним сертифікатом; перевірити, що його не підмінено, можна за SHA256SUMS.txt у релізі."],
       ["Після оптимізації Windows не завантажується.", "Завантажтеся в безпечний режим і відкрийте C:\\ProgramData\\OptimaX\\rescue\\OptimaX-Rescue.cmd. Покрокова інструкція — у посібнику."],
       ["Чи дасть це більше FPS?", "Залежить від ПК. Тому OptimaX і міряє: тест FPS чи розумна оптимізація покажуть реальну різницю, а те, що не допомогло, можна відкотити."],
+      ["Де дізнаватися про оновлення?", "Програма сама повідомляє про нову версію, а коротко про кожен реліз пишемо в Telegram-каналі OptimaX."],
       ["Як підтримати OptimaX?", "Програма безкоштовна, без реклами й платних функцій. Якщо вона вам допомогла, можна закинути на банку — посилання «Підтримати» внизу сторінки. А ще допомагають зірка на GitHub і пост про ваш результат."],
     ],
     foot: "OptimaX by X44TO. Ліцензія GNU AGPL-3.0.",
@@ -358,9 +497,11 @@ const T = {
     docs: "docs/uk/guide.md", version: "версія {v}, {mb} МБ",
     tabs: [
       ["analysis", "Дашборд", "Оцінка ПК від 0 до 100, рівень оптимізації й приватності, найслабше місце, швидкі дії та живі показники."],
-      ["memory", "Пам'ять", "Скільки RAM зайнято насправді, хто її тримає, і звільнення лише програм, що сплять у фоні."],
+      ["review", "Перегляд змін", "Перед застосуванням видно кожну зміну: що вплине на звичні речі, що помірне, а що безпечне. Зайве вимикається перемикачем."],
       ["smart", "Розумна оптимізація", "Заміри до і після: приріст показано разом із похибкою, а зміну, з якою FPS падає, програма прибирає сама."],
       ["fps-test", "Тест FPS", "Середній FPS, 1% low і графік часу кадру до і після змін у вашій грі."],
+      ["diagnose", "Чому лагає?", "Що гальмує саме в грі: упор у процесор, фонова програма, перегрів чи брак пам'яті — з кнопкою виправлення."],
+      ["memory", "Пам'ять", "Скільки RAM зайнято насправді, хто її тримає, і звільнення лише програм, що сплять у фоні."],
       ["gpu-test", "GPU-тест", "Власна 3D-сцена OptimaX: бенчмарк на хвилину або стрес-тест до години."],
       ["ad-blocker", "Блок реклами", "Статистика запитів за добу, топ заблокованих доменів, пристрої мережі."],
       ["crash-banner", "Аварійний відкат", "Після аварійного перезавантаження програма пропонує відкотити саме останні зміни."],
@@ -370,14 +511,18 @@ const T = {
     nav_screens: "Interface", nav_how: "How it works", nav_safe: "Safety", nav_faq: "Questions",
     h1: "Windows optimization you can measure",
     lead: "OptimaX figures out what hardware your PC has, shows every change before it's applied, checks the result with an FPS test and rolls anything back to your own value.",
-    dl_setup: "Download for Windows", dl_meta: "installer",
+    dl_setup: "Download for Windows", dl_meta: "installer", tg_btn: "Telegram channel",
     req: "Windows 10 (1809+) and Windows 11, 64-bit. Free and open source.",
-    trace_title: "Frame-time graph: before optimization it is uneven with stutters, after it is lower and flat",
-    before: "before", after: "after OptimaX", ms60: "16.7 ms (60 FPS)", ms120: "8.3 ms (120 FPS)",
+    scope_title: "Frame-time graph: without optimization it is uneven with stutters, after OptimaX it is lower and flat",
+    mode_before: "Without optimization", mode_after: "After OptimaX",
+    r_avg: "Average FPS", r_low: "1% low", r_stut: "Stutters in 5 s",
+    demo_note: "A demo of how OptimaX shows its measurements. The real numbers for your PC come from the FPS test in the app.",
+    ms60: "16.7 ms · 60 FPS", ms120: "8.3 ms · 120 FPS",
+    st_dl: "downloads from GitHub", st_ver: "latest version", st_opt: "optimizations, each with rollback", st_price: "no ads, no paid features",
     screens_h: "Interface", screens_intro: "Dark, calm and with an explanation for every item. Screenshots from preview mode on a demo configuration.",
     how_h: "How it works", how_intro: "Five steps from the first start to a checked result.",
     s1: "Analysis", s1d: "CPU with P/E cores or X3D, graphics cards, memory, drives, monitor and battery. And the weakest spot of the build.",
-    s2: "Plan", s2d: "The wizard builds a plan from a few questions; the expert menu puts 136 optimizations under full control.",
+    s2: "Plan", s2d: "The wizard builds a plan from a few questions; the expert menu puts 139 optimizations under full control.",
     s3: "Review", s3d: "Every change is visible in advance. Anything harmful to your particular hardware is blocked with an explanation.",
     s4: "Apply", s4d: "A restore point first, then a console and a Stop button. Optionally, trial mode.",
     s5: "Measure", s5d: "A before/after FPS test, or smart optimization that removes whatever hurt on its own.",
@@ -397,19 +542,21 @@ const T = {
     feat_h: "What's inside", feat_intro: "The full list is in the guide and in the list of all optimizations on GitHub.",
     fg1: "For games", fg2: "For the system", fg3: "Tools",
     f: [
-      ["fg1", "Smart optimization", "Before and after measurements; a harmful change is found by halving and removed."],
+      ["fg1", "Smart optimization", "Before and after measurements; a harmful change is found by halving and removed. No gain? It explains why."],
       ["fg1", "Before/after FPS test", "Average FPS, 1% and 0.1% lows, stutters and a frame-time graph through PresentMon."],
-      ["fg1", "Why is it lagging?", "Overheating, a CPU bottleneck, too little memory or a background app, in plain words."],
-      ["fg1", "Game mode and cores", "Services, background apps, a 0.5 ms timer; the game on the V-Cache die or the P-cores."],
-      ["fg2", "136 optimizations", "CPU, memory, network, privacy, Windows 11 AI and ads, services, File Explorer."],
-      ["fg2", "Settings guard", "Notices when a Windows update brings back ads or telemetry."],
-      ["fg2", "Laptop", "Battery wear, charge limit, refresh rate by power source, cool mode."],
+      ["fg1", "Game readiness", "What limits your FPS, plus low-end presets for CS2, Fortnite and Minecraft — with rollback."],
+      ["fg1", "Game mode and cores", "Services, background apps, a 0.5 ms timer; the game on the V-Cache die or the P-cores, background on E-cores."],
+      ["fg2", "139 optimizations", "CPU, memory, network, privacy, Windows 11 AI and ads, services, File Explorer."],
+      ["fg2", "New CPUs", "Intel 13th/14th gen and Core Ultra 200S microcode, the 3D V-Cache driver for dual-CCD X3D."],
+      ["fg2", "Laptop", "Games off the integrated GPU, power mode, battery wear, charge limit, refresh rate."],
       ["fg2", "Ad blocker like Pi-hole", "A DNS filter on the PC for every app and the whole home network."],
+      ["fg3", "Sensors and GPU", "Arc gauges for temperature and load, clocks, power draw and a 2-minute graph."],
+      ["fg3", "Mining card", "Games on a P106 and similar cards, DXVK with no frame cap and a crash guard."],
       ["fg3", "GPU test and stress test", "Its own 3D scene with a score and a frame-exact stability check."],
-      ["fg3", "Network", "The fastest DNS, ping to game regions, a bufferbloat test."],
-      ["fg3", "Cleanup and disk", "Junk, shader cache, a disk space analyzer, old drivers."],
       ["fg3", "Result card", "An image with actually measured numbers for Telegram, Discord or a forum."],
     ],
+    tg_h: "Updates first, on Telegram", tg_d: "A short note on every release: what's new, what's fixed and what to watch out for. You can report a bug or share an idea there too.",
+    sup_btn: "Support on Monobank",
     faq_h: "Questions",
     q: [
       ["Is it free?", "Yes. OptimaX is free software under the GNU AGPL-3.0: use it, change it and share it, keeping the code open."],
@@ -417,6 +564,7 @@ const T = {
       ["Windows SmartScreen says “Unknown publisher”. What do I do?", "Click More info → Run anyway. The file isn't signed with a paid certificate; you can check it wasn't tampered with using SHA256SUMS.txt in the release."],
       ["Windows doesn't start after the optimization.", "Start in Safe Mode and open C:\\ProgramData\\OptimaX\\rescue\\OptimaX-Rescue.cmd. Step-by-step instructions are in the guide."],
       ["Will it give me more FPS?", "It depends on the PC. That's exactly why OptimaX measures: the FPS test or smart optimization shows the real difference, and what didn't help can be rolled back."],
+      ["Where do I hear about updates?", "The app tells you about a new version itself, and every release gets a short note in the OptimaX Telegram channel."],
       ["How can I support OptimaX?", "The program is free, with no ads and no paid features. If it helped you, you can chip in to the Monobank jar — the Support link at the bottom of the page. A star on GitHub and a post about your result help too."],
     ],
     foot: "OptimaX by X44TO. GNU AGPL-3.0 license.",
@@ -424,9 +572,11 @@ const T = {
     docs: "docs/en/guide.md", version: "version {v}, {mb} MB",
     tabs: [
       ["analysis", "Dashboard", "A 0–100 PC score, optimization and privacy levels, the weakest spot, quick actions and live readings."],
-      ["memory", "Memory", "How much RAM is really in use, what holds it, and a clean-up that touches only apps asleep in the background."],
+      ["review", "Review changes", "Every change is visible before it's applied: what affects everyday things, what's moderate and what's safe. Switch off anything you don't want."],
       ["smart", "Smart optimization", "Measured before and after: the gain is shown with its error, and a change that drops FPS is removed automatically."],
       ["fps-test", "FPS test", "Average FPS, 1% low and a frame-time graph before and after the changes in your game."],
+      ["diagnose", "Why is it lagging?", "What slows your game down: a CPU bottleneck, a background app, overheating or low memory — with a button to fix it."],
+      ["memory", "Memory", "How much RAM is really in use, what holds it, and a clean-up that touches only apps asleep in the background."],
       ["gpu-test", "GPU test", "The OptimaX 3D scene: a one-minute benchmark or a stress test of up to an hour."],
       ["ad-blocker", "Ad blocker", "Query statistics for the day, top blocked domains, network devices."],
       ["crash-banner", "Emergency rollback", "After a crash restart the program offers to roll back exactly the latest changes."],
@@ -444,56 +594,156 @@ const PAGES = { uk: "./", en: "en.html" };
 let lang = PAGE_LANG || store.get("optimax-lang") || ((navigator.language || "").toLowerCase().startsWith("uk") ? "uk" : "en");
 let tab = 0;
 let release = null;
+let downloads = null;
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function fmt(s, kw) { return s.replace(/\{(\w+)\}/g, (_, k) => kw[k]); }
+function num(n) { return n.toLocaleString(lang === "uk" ? "uk-UA" : "en-US"); }
 
-function drawTrace() {
-  const t = T[lang], svg = document.getElementById("trace");
-  const W = 700, H = 380, x0 = 8, x1 = 692, split = x0 + (x1 - x0) * 0.44, top = 46, bot = 352;
-  let seed = 7;
+// ───────── осцилограф часу кадру (демо: показує, як виглядає звіт, а не заміряні цифри) ─────────
+const scope = (() => {
+  const cv = document.getElementById("scope"), ctx = cv.getContext("2d");
+  const N = 600;                         // ~10 с при 60 кадрах
+  const buf = new Float32Array(N), mode = new Uint8Array(N);
+  let head = 0, filled = 0, target = 0, mix = 0, seed = 11, running = false, last = 0, acc = 0, visible = true;
+  let W = 0, H = 0, dpr = 1, touched = false;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const y = ms => bot - (ms / 26) * (bot - top);
-  const pts = [];
-  for (let i = 0; i <= 120; i++) {
-    const x = x0 + (x1 - x0) * i / 120;
-    let ms;
-    if (x < split) {
-      ms = 13.2 + (rnd() - 0.5) * 3.4;
-      if (rnd() < 0.09 && x < split - 30) ms += 6 + rnd() * 7.5;
-    } else {
-      const k = Math.min(1, (x - split) / 26), a = 13.2 + (rnd() - 0.5) * 3.4, b = 7.4 + (rnd() - 0.5) * 0.9;
-      ms = a * (1 - k) + b * k;
+  function sample() {
+    // без оптимізації: ~75 FPS з тремтінням і фризами; після: ~135 FPS рівно
+    const a = 13.3 + (rnd() - 0.5) * 3.2 + (rnd() < 0.016 ? 7 + rnd() * 9 : 0);
+    const b = 7.4 + (rnd() - 0.5) * 0.9 + (rnd() < 0.004 ? 2 + rnd() * 2 : 0);
+    return a * (1 - mix) + b * mix;
+  }
+  function push() {
+    mix += (target - mix) * 0.06;
+    if (Math.abs(target - mix) < 0.002) mix = target;
+    buf[head] = sample(); mode[head] = mix > 0.5 ? 1 : 0;
+    head = (head + 1) % N; filled = Math.min(N, filled + 1);
+  }
+  function at(i) { return buf[(head - filled + i + N) % N]; }
+  function modeAt(i) { return mode[(head - filled + i + N) % N]; }
+  function size() {
+    dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = cv.getBoundingClientRect();
+    W = r.width; H = r.height;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    draw();
+  }
+  function draw() {
+    if (!W) return;
+    const t = T[lang], padL = 0, padR = 0, top = 24, bot = H - 26, max = 26;
+    const y = ms => bot - Math.min(ms, max) / max * (bot - top);
+    ctx.clearRect(0, 0, W, H);
+    // сітка приладу
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 8; i++) {
+      const x = Math.round(W * i / 8) + .5;
+      ctx.strokeStyle = "rgba(237,237,237,.045)"; ctx.beginPath(); ctx.moveTo(x, top - 10); ctx.lineTo(x, bot); ctx.stroke();
     }
-    pts.push([x, y(ms)]);
-  }
-  const P = arr => arr.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
-  const iS = pts.findIndex(p => p[0] >= split), after = pts.slice(iS - 1), before = pts.slice(0, iS);
-  // 6.18: як на осцилографі — пунктир 60/120 FPS, риски шкали часу внизу, одна червона лінія «після»
-  let s = `<title id="trace-title">${t.trace_title}</title>`;
-  for (const [ms, label] of [[16.7, t.ms60], [8.33, t.ms120]]) {
-    s += `<line x1="${x0}" x2="${x1}" y1="${y(ms)}" y2="${y(ms)}" stroke="#313134" stroke-dasharray="2 6"/>`;
-    s += `<text class="t-axis" x="${x1}" y="${y(ms) - 8}" text-anchor="end">${label}</text>`;
-  }
-  s += `<line x1="${x0}" x2="${x1}" y1="${bot + 14}" y2="${bot + 14}" stroke="#313134"/>`;
-  for (let i = 0; i <= 48; i++) {
-    const x = (x0 + (x1 - x0) * i / 48).toFixed(1), h = i % 6 ? 4 : 9;
-    s += `<line x1="${x}" x2="${x}" y1="${bot + 14}" y2="${bot + 14 - h}" stroke="${i % 6 ? "#3A3A3E" : "#5A5A60"}"/>`;
-  }
-  s += `<path d="${P(before)}" fill="none" stroke="#56565C" stroke-width="2" stroke-linejoin="round"/>`;
-  for (let i = 1; i < before.length; i++) {
-    if (bot - before[i][1] > (bot - top) * 0.62) {
-      const n = before[i + 1] || pts[iS];
-      s += `<path d="M${before[i - 1][0].toFixed(1)} ${before[i - 1][1].toFixed(1)} L${before[i][0].toFixed(1)} ${before[i][1].toFixed(1)} L${n[0].toFixed(1)} ${n[1].toFixed(1)}" fill="none" stroke="#A1A1A6" stroke-width="2.4" stroke-linejoin="round"/>`;
+    ctx.strokeStyle = "rgba(237,237,237,.18)";
+    for (let i = 0; i <= 80; i++) {
+      const x = Math.round(W * i / 80) + .5, h = i % 10 ? 4 : 9;
+      ctx.beginPath(); ctx.moveTo(x, bot + 12); ctx.lineTo(x, bot + 12 - h); ctx.stroke();
     }
+    ctx.beginPath(); ctx.moveTo(0, bot + 12.5); ctx.lineTo(W, bot + 12.5); ctx.stroke();
+    ctx.font = `12px ${getComputedStyle(document.body).getPropertyValue("--mono")}`;
+    ctx.textAlign = "left"; const labels = [];
+    for (const [ms, label] of [[16.7, t.ms60], [8.33, t.ms120]]) {
+      const yy = Math.round(y(ms)) + .5;
+      ctx.setLineDash([2, 6]); ctx.strokeStyle = "rgba(237,237,237,.22)";
+      ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke(); ctx.setLineDash([]);
+      labels.push([label, yy]);
+    }
+    const tag = () => { for (const [label, yy] of labels) {
+      const w = ctx.measureText(label).width + 12;
+      ctx.fillStyle = "rgba(25,25,27,.92)"; ctx.fillRect(10, yy - 21, w, 18);
+      ctx.fillStyle = "#8E8E95"; ctx.fillText(label, 16, yy - 8);
+    } };
+    if (filled < 2) { tag(); return; }
+    // на вузькому екрані видно менше кадрів, щоб лінія не злипалась
+    const vis = Math.min(filled, N, Math.max(120, Math.round(W / 1.7)));
+    const dx = W / (vis - 1), x0 = W - (filled - 1) * dx;
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    // лінія кусками за режимом: сіра — без оптимізації, червона — після
+    let i = filled - vis;
+    while (i < filled - 1) {
+      const m = modeAt(i);
+      let j = i;
+      while (j < filled - 1 && modeAt(j + 1) === m) j++;
+      ctx.beginPath();
+      for (let k = i; k <= Math.min(j + 1, filled - 1); k++) {
+        const xx = x0 + k * dx, yy = y(at(k));
+        k === i ? ctx.moveTo(xx, yy) : ctx.lineTo(xx, yy);
+      }
+      ctx.strokeStyle = m ? "#FF6B73" : "#6E6E75"; ctx.lineWidth = m ? 2.2 : 1.8; ctx.stroke();
+      i = j + 1;
+    }
+    // фризи підсвічені світлішою рискою
+    ctx.strokeStyle = "#C9C9CE"; ctx.lineWidth = 2;
+    for (let k = filled - vis + 1; k < filled; k++) {
+      if (!modeAt(k) && at(k) > 19) {
+        const xx = x0 + k * dx;
+        ctx.beginPath(); ctx.moveTo(xx, y(at(k - 1))); ctx.lineTo(xx, y(at(k))); ctx.stroke();
+      }
+    }
+    // курсор запису
+    tag();
+    const hx = W - 1.5;
+    ctx.fillStyle = mix > .5 ? "#FF6B73" : "#A1A1A6";
+    ctx.beginPath(); ctx.arc(hx - 2, y(at(filled - 1)), 3.5, 0, 7); ctx.fill();
   }
-  s += `<path class="after-line" d="${P(after)}" fill="none" stroke="#FF6B73" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>`;
-  s += `<line x1="${split}" x2="${split}" y1="${top - 22}" y2="${bot + 14}" stroke="#414145" stroke-width="1.5"/>`;
-  s += `<text class="t-tag" x="${split - 12}" y="${top - 8}" text-anchor="end">${t.before}</text>`;
-  s += `<text class="t-tag after" x="${split + 12}" y="${top - 8}">${t.after}</text>`;
-  svg.innerHTML = s;
-  const line = svg.querySelector(".after-line");
-  line.style.setProperty("--len", Math.ceil(line.getTotalLength()));
-}
+  function readouts() {
+    if (filled < 60) return;
+    const n = Math.min(filled, 300), arr = [];  // останні 5 с
+    let sum = 0, stut = 0;
+    for (let k = filled - n; k < filled; k++) { const v = at(k); arr.push(v); sum += v; if (v > 19) stut++; }
+    arr.sort((p, q) => q - p);
+    const p99 = arr[Math.floor(n * 0.01)];
+    const avg = document.getElementById("ro-avg"), low = document.getElementById("ro-low"), st = document.getElementById("ro-stut");
+    avg.textContent = Math.round(1000 / (sum / n)); low.textContent = Math.round(1000 / p99); st.textContent = stut;
+    for (const el of [avg, low]) el.classList.toggle("good", mix > .5);
+    st.classList.toggle("good", mix > .5 && stut === 0);
+  }
+  function loop(now) {
+    if (!running) return;
+    acc += Math.min(100, now - (last || now)); last = now;
+    let steps = 0;
+    while (acc >= 16.67 && steps < 6) { push(); acc -= 16.67; steps++; }
+    draw();
+    if ((now / 250 | 0) !== (loop.r || 0)) { loop.r = now / 250 | 0; readouts(); }
+    requestAnimationFrame(loop);
+  }
+  function start() { if (running || REDUCED || !visible || document.hidden) return; running = true; last = 0; requestAnimationFrame(loop); }
+  function stop() { running = false; }
+  function set(m, user) {
+    target = m === "after" ? 1 : 0;
+    if (user) touched = true;
+    document.querySelectorAll(".switch button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m ? "true" : "false"));
+    if (REDUCED) { mix = target; prefill(); }
+  }
+  function prefill() {
+    // без анімації: одразу повний екран — половина «без», половина «після»
+    filled = 0; head = 0; const keep = target;
+    mix = 0; target = 0; for (let k = 0; k < N / 2; k++) push();
+    target = 1; mix = 1; for (let k = 0; k < N / 2; k++) push();
+    target = keep; mix = keep;
+    if (keep === 0) { for (let k = 0; k < N; k++) push(); }
+    draw(); readouts();
+  }
+  document.querySelectorAll(".switch button").forEach(b => b.addEventListener("click", () => set(b.dataset.mode, true)));
+  new ResizeObserver(size).observe(cv);
+  new IntersectionObserver(es => { visible = es[0].isIntersecting; visible ? start() : stop(); }).observe(cv);
+  document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
+  if (REDUCED) { target = 1; mix = 1; set("after"); prefill(); }
+  else {
+    for (let k = 0; k < N * 0.7; k++) push();
+    start();
+    // один показовий момент: через 3 с перемикач сам переходить на «Після OptimaX»
+    setTimeout(() => { if (!touched) set("after"); }, 3000);
+  }
+  return { draw, readouts };
+})();
 
 function renderTabs() {
   const t = T[lang], box = document.getElementById("tabs");
@@ -509,8 +759,10 @@ function renderTabs() {
     b.tabIndex = i === tab ? 0 : -1;
     b.addEventListener("click", () => { tab = i; renderTabs(); showShot(); });
     b.addEventListener("keydown", e => {
-      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-      tab = (tab + (e.key === "ArrowRight" ? 1 : t.tabs.length - 1)) % t.tabs.length;
+      const k = e.key, n = t.tabs.length;
+      if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(k)) return;
+      e.preventDefault();
+      tab = (tab + (k === "ArrowRight" || k === "ArrowDown" ? 1 : n - 1)) % n;
       renderTabs(); showShot(); document.getElementById("tab-" + t.tabs[tab][0]).focus();
     });
     box.appendChild(b);
@@ -519,11 +771,14 @@ function renderTabs() {
 
 function showShot() {
   const [id, name, cap] = T[lang].tabs[tab];
-  const img = document.getElementById("shot");
-  img.src = `assets/screens/${lang}/${id}.png`;
-  img.alt = `${name}: ${cap}`;
+  const img = document.getElementById("shot"), src = `assets/screens/${lang}/${id}.png`;
   document.getElementById("shot-panel").setAttribute("aria-labelledby", "tab-" + id);
   document.getElementById("caption").textContent = cap;
+  if (img.getAttribute("src") === src) { img.alt = `${name}: ${cap}`; return; }
+  const next = new Image();
+  img.classList.add("fade");
+  next.onload = next.onerror = () => { img.src = src; img.alt = `${name}: ${cap}`; img.classList.remove("fade"); };
+  next.src = src;
 }
 
 function renderLists() {
@@ -544,14 +799,17 @@ function renderLists() {
 }
 
 function renderRelease() {
-  if (!release) return;
-  const t = T[lang], mb = a => Math.round(a.size / 1048576);
-  const setup = release.assets.find(a => /^OptimaX-Setup-[\d.]+\.exe$/i.test(a.name));
-  const v = (release.tag_name || "").replace(/^v/i, "");
-  if (setup) {
-    document.getElementById("dl-setup").href = setup.browser_download_url;
-    document.getElementById("dl-setup-meta").textContent = fmt(t.version, { v, mb: mb(setup) });
+  if (release) {
+    const t = T[lang], mb = a => Math.round(a.size / 1048576);
+    const setup = release.assets.find(a => /^OptimaX-Setup-[\d.]+\.exe$/i.test(a.name));
+    const v = (release.tag_name || "").replace(/^v/i, "");
+    if (setup) {
+      document.getElementById("dl-setup").href = setup.browser_download_url;
+      document.getElementById("dl-setup-meta").textContent = fmt(t.version, { v, mb: mb(setup) });
+    }
+    if (v) document.getElementById("st-ver").textContent = v;
   }
+  if (downloads) document.getElementById("st-dl").textContent = num(downloads);
 }
 
 function apply(l) {
@@ -562,7 +820,7 @@ function apply(l) {
   document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l ? "true" : "false"));
   document.getElementById("f-docs").href = `https://github.com/${REPO}/blob/main/${t.docs}`;
   document.getElementById("privacy-link").href = `https://github.com/${REPO}/blob/main/${t.privacy_doc}`;
-  drawTrace(); renderTabs(); showShot(); renderLists(); renderRelease();
+  scope.draw(); renderTabs(); showShot(); renderLists(); renderRelease();
 }
 
 document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click", () => {
@@ -571,12 +829,19 @@ document.querySelectorAll(".lang button").forEach(b => b.addEventListener("click
   apply(b.dataset.lang);
 }));
 apply(lang);
-requestAnimationFrame(() => document.getElementById("trace").classList.add("play"));
 
-fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: "application/vnd.github+json" } })
+// усі релізи одним запитом: остання версія для кнопки й сума завантажень інсталяторів для шкали
+fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100`, { headers: { Accept: "application/vnd.github+json" } })
   .then(r => (r.ok ? r.json() : null))
-  .then(rel => { if (rel && Array.isArray(rel.assets)) { release = rel; renderRelease(); } })
-  .catch(() => { /* без мережі кнопки ведуть на сторінку релізів */ });
+  .then(list => {
+    if (!Array.isArray(list)) return;
+    release = list.find(r => !r.draft && !r.prerelease && Array.isArray(r.assets)) || null;
+    const total = list.reduce((s, r) => s + (r.assets || [])
+      .filter(a => /\.(exe|zip)$/i.test(a.name)).reduce((x, a) => x + (a.download_count || 0), 0), 0);
+    if (total > 0) downloads = total;
+    renderRelease();
+  })
+  .catch(() => { /* без мережі кнопки ведуть на сторінку релізів, а шкала показує запасне число */ });
 })();
 </script>
 </body>

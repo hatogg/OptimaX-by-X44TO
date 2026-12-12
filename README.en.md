@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest"><img alt="Download the installer" src="https://img.shields.io/badge/Download-installer-5B8CFF?style=for-the-badge&logo=windows&logoColor=white"></a>
   &nbsp;
-  <a href="https://hatogg.github.io/OptimaX-by-X44TO/"><img alt="Website" src="https://img.shields.io/badge/Website-OptimaX-181D27?style=for-the-badge"></a>
+  <a href="https://x44to.xyz/"><img alt="Website" src="https://img.shields.io/badge/Website-OptimaX-181D27?style=for-the-badge"></a>
 </p>
 
 <p align="center">

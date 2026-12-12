@@ -10,7 +10,7 @@ OptimaX — збирання сайту для GitHub Pages: окрема ста
   en.html    — англійська
 
 Плюс для пошуку: власні <title> і опис для кожної мови, canonical, hreflang, Open Graph і Twitter,
-структуровані дані schema.org (SoftwareApplication) і sitemap.xml. Скрипт на сторінці лишається: на
+структуровані дані schema.org (SoftwareApplication), sitemap.xml і robots.txt. Скрипт на сторінці лишається: на
 зібраній сторінці мову задає адреса, а кнопки UA/EN переходять на сторінку іншої мови.
 
 Запуск: python tools/build_site.py <тека-джерела> <тека-сайту>   (у .github/workflows/pages.yml)
@@ -24,7 +24,8 @@ import os
 import re
 import sys
 
-BASE = "https://hatogg.github.io/OptimaX-by-X44TO/"
+# 7.7: сайт переїхав на власний домен (Settings → Pages → Custom domain); старі адреси github.io GitHub перенаправляє сам
+BASE = "https://x44to.xyz/"
 REPO = "https://github.com/hatogg/OptimaX-by-X44TO"
 
 LANGS = {
@@ -259,6 +260,10 @@ def sitemap(date: str) -> str:
             f"{urls}</urlset>\n")
 
 
+def robots() -> str:
+    return f"User-agent: *\nAllow: /\n\nSitemap: {BASE}sitemap.xml\n"
+
+
 def build(src_dir: str, out_dir: str, date: str = None) -> list:
     with open(os.path.join(src_dir, "index.html"), encoding="utf-8") as f:
         page = f.read()
@@ -273,6 +278,10 @@ def build(src_dir: str, out_dir: str, date: str = None) -> list:
     path = os.path.join(out_dir, "sitemap.xml")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(sitemap(date or datetime.date.today().isoformat()))
+    written.append(path)
+    path = os.path.join(out_dir, "robots.txt")
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(robots())
     written.append(path)
     return written
 

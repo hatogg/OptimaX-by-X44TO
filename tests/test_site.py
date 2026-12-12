@@ -16,7 +16,7 @@ import build_site as BS  # noqa: E402
 def built(tmp_path_factory):
     out = tmp_path_factory.mktemp("site")
     BS.build(os.path.join(ROOT, "site"), str(out), date="2026-01-01")
-    return {name: (out / name).read_text(encoding="utf-8") for name in ("index.html", "en.html", "sitemap.xml")}
+    return {name: (out / name).read_text(encoding="utf-8") for name in ("index.html", "en.html", "sitemap.xml", "robots.txt")}
 
 
 def test_js_literal_parser():
@@ -72,3 +72,8 @@ def test_privacy_link_per_language(built):
     assert 'id="privacy-link" href="https://github.com/hatogg/OptimaX-by-X44TO/blob/main/docs/uk/code-signing.md"' in built["index.html"]
     assert 'id="privacy-link" href="https://github.com/hatogg/OptimaX-by-X44TO/blob/main/docs/en/code-signing.md"' in built["en.html"]
     assert "Чого OptimaX не робить" in built["index.html"] and "What OptimaX never does" in built["en.html"]
+
+
+def test_robots_points_to_sitemap(built):
+    assert BS.BASE.startswith("https://") and BS.BASE.endswith("/")
+    assert f"Sitemap: {BS.BASE}sitemap.xml" in built["robots.txt"]

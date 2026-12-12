@@ -1,4 +1,4 @@
-# Сайт програми на GitHub Pages: https://hatogg.github.io/OptimaX-by-X44TO/
+# Сайт програми на GitHub Pages: https://x44to.xyz/
 # Сторінка — site/index.html; картинки беруться з docs/assets, щоб не тримати їх у репозиторії двічі.
 # tools/build_site.py збирає з неї index.html (українська) і en.html з текстом у HTML для пошуковиків.
 # Увімкнути один раз: Settings → Pages → Source: GitHub Actions (tools/publish_github.ps1 робить це сам).

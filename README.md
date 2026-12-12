@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest"><img alt="Завантажити інсталятор" src="https://img.shields.io/badge/%D0%97%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B8%D1%82%D0%B8-%D1%96%D0%BD%D1%81%D1%82%D0%B0%D0%BB%D1%8F%D1%82%D0%BE%D1%80-5B8CFF?style=for-the-badge&logo=windows&logoColor=white"></a>
   &nbsp;
-  <a href="https://hatogg.github.io/OptimaX-by-X44TO/"><img alt="Сайт програми" src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%B8-181D27?style=for-the-badge"></a>
+  <a href="https://x44to.xyz/"><img alt="Сайт програми" src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%B8-181D27?style=for-the-badge"></a>
 </p>
 
 <p align="center">
