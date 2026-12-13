@@ -27,11 +27,17 @@
   і «Залишити?» на 15 с — без відповіді частота повертається.
 - **Сценарії в профілі гри:** лише основний екран на час гри, не гасити екран, підняти частоту на час гри — з
   поверненням після гри і після збою.
+- **Карта маршруту в «Мережі»:** ПК → роутер → провайдер → … → сервер гри (або 1.1.1.1). Кожен вузол — пінг,
+  графік за хвилину, внесок у затримку, джитер і втрати; найгірший відрізок підсвічено, а над картою — де саме
+  затримка (Wi-Fi, роутер, провайдер чи далі) і що з цим зробити. Вузли, що не відповідають на ping, так і
+  позначені — без вигаданих цифр. Заміри йдуть лише поки сторінку видно.
 - **Налаштування графіки для будь-якої гри на Unreal Engine 4/5 і для Deadlock**, упор для кожної гри («Більше FPS»,
   «Баланс», «Якість») і окремий ліміт FPS трохи нижче частоти монітора (типово вимкнений).
 
 ### Змінено
 
+- **«Інструменти»: 21 плитка замість 32.** Схожі сторінки стали вкладками однієї плитки (наприклад, «Пристрої» —
+  миша, периферія й керування пристроями). «Мережа» — окремий пункт бокового меню, «Блок реклами» — її вкладка.
 - **Фризи рахуються чесно.** Раніше фриз — кадр довший за 2,5 медіани всього запису: при 300 FPS кадр 8 мс був
   «фризом», а зміна сцени зсувала медіану. Тепер — щонайменше вдвічі довший за ковзну медіану, на 8 мс довший і не
   коротший за 20 мс; серія довгих кадрів — один фриз, перехід на інший FPS — не фриз.
@@ -54,6 +60,9 @@
   keep-or-revert dialog. Game profile scenarios: main screen only, keep the screen on, raise refresh rate.
 - Graphics settings for any Unreal Engine 4/5 game and Deadlock, per-game focus (More FPS / Balance / Quality) and an
   optional FPS cap just below the refresh rate.
+- Network: a route map from the PC to the game server — ping, a one-minute graph, contribution, jitter and loss
+  for every hop, and where the delay comes from (Wi-Fi, router, provider or further).
+- Tools: 21 tiles instead of 32 (similar pages became tabs); Network is its own menu item with Ad block as a tab.
 - Stutters are counted honestly (rolling median, 20 ms / +8 ms floors, a run is one stutter, an FPS level change isn't
   one). Disabling fullscreen optimizations is no longer part of automatic plans.
 

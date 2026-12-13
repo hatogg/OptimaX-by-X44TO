@@ -129,4 +129,8 @@ STRINGS = {
     "v78np.u.tip": ("TTL {ttl} · {addr}\nпінг {ms} мс · джитер {j} мс · втрати {loss} % · відповідей {ok} з {sent}",
                     "TTL {ttl} · {addr}\nping {ms} ms · jitter {j} ms · loss {loss} % · {ok} of {sent} replies"),
     "v78np.u.tip_pc": ("Цей ПК · з'єднання з роутером: {link}", "This PC · connection to the router: {link}"),
+    "wn.780.route": ("«Мережа»: карта маршруту від ПК до сервера гри — кожен вузол із пінгом і графіком, і де саме "
+                     "виникає затримка: Wi-Fi, роутер, провайдер чи далі.",
+                     "Network: a route map from your PC to the game server — every hop with ping and a graph, and "
+                     "where exactly the delay comes from: Wi-Fi, router, provider or further."),
 }
