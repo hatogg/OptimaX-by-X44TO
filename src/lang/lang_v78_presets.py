@@ -59,4 +59,7 @@ STRINGS = {
     "v78p.ask_tail": ("Гра має бути закрита; відкат — «Повернути» (лише змінені параметри).",
                       "Close the game first; undo with Restore (changed settings only)."),
     "v78p.nothing": ("  · змінювати нічого — {path}", "  · nothing to change — {path}"),
+    "v78p.readonly": ("  ⚠ Файл лише для читання (його так заблокували, щоб гра не міняла налаштувань) — не змінюємо: "
+                      "{path}",
+                      "  ⚠ The file is read-only (locked so the game won't change its settings) — left as is: {path}"),
 }
