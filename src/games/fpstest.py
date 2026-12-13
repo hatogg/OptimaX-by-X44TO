@@ -470,7 +470,9 @@ def _group_rows(path: str, key_cols: tuple, need_keys: bool = False) -> dict:
     """Рядки CSV, згруповані за стовпцями key_cols -> {ключ: [(present, display, ftype, sim)]}. Немає стовпця часу
     кадру (чи потрібного стовпця ключа, need_keys) — {}. 7.8: рядок без числа між Present (у PresentMon 2.x там
     буває NA) лишається, якщо є проміжок на екрані."""
-    with open(path, newline="", encoding="utf-8", errors="replace") as f:
+    # 7.8 (аудит): utf-8-sig — CSV, пересохранений Excel / Блокнотом, починається з BOM, і перший стовпець
+    # («Application») не впізнавався: parse_csv_by_app повертав порожньо
+    with open(path, newline="", encoding="utf-8-sig", errors="replace") as f:
         rd = csv.reader(f)
         head = [h.strip() for h in next(rd, [])]
         pc, dc = col_index(head, PRESENT_COLS), col_index(head, DISPLAY_COLS)

@@ -199,3 +199,14 @@ def test_overlay_session_report_spikes():
     ft = OV._frames(frames, FT)
     idx = FT.stutter_index(ft)
     assert idx == [1500]
+
+
+def test_csv_with_bom_keeps_first_column():
+    """Аудит 7.8: CSV, пересохранений з BOM, — стовпець «Application» (перший) лишається впізнаваним."""
+    head = "Application,ProcessID,SwapChainAddress,MsBetweenPresents\n"
+    p = os.path.join(tempfile.mkdtemp(prefix="oxfr_"), "bom.csv")
+    with open(p, "w", encoding="utf-8-sig", newline="") as f:
+        f.write(head + "game.exe,1,0x1,16.6\n" * 60)
+    assert len(FT.parse_csv(p)) == 60
+    got = FT.parse_csv_by_app(p)
+    assert list(got) == ["game.exe"] and len(got["game.exe"]) == 60
