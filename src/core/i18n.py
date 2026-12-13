@@ -117,6 +117,11 @@ def _load() -> None:
     from lang_eco import STRINGS as eco
     from lang_v76 import STRINGS as v76
     from lang_v77 import STRINGS as v77
+    from lang_v78_frames import STRINGS as v78_frames
+    from lang_v78_ac import STRINGS as v78_ac
+    from lang_v78_game import STRINGS as v78_game
+    from lang_v78_net import STRINGS as v78_net
+    from lang_v78_presets import STRINGS as v78_presets
     from lang_tweaks import TEXTS
     STR.update(eng)
     STR.update(ui)
@@ -143,6 +148,11 @@ def _load() -> None:
     STR.update(eco)
     STR.update(v76)
     STR.update(v77)
+    STR.update(v78_frames)
+    STR.update(v78_ac)
+    STR.update(v78_game)
+    STR.update(v78_net)
+    STR.update(v78_presets)
     TWEAK_TEXT.update(TEXTS)
 
 
