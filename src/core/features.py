@@ -618,6 +618,37 @@ class GameBooster:
         return {"ok": not fail, "partial": 1 if fail else 0, "stopped": len(stop) - fail}
 
     @_boost_locked
+    def release_prio(self, exes, log) -> int:
+        """7.8 (аудит): суворий античит визначився вже посеред гри (служба запустилася разом із нею) — високий
+        пріоритет, який режим гри поставив її процесам, повертаємо одразу, а не аж після гри (профіль гри робить так
+        само). Лише живий процес із тим самим ім'ям і досі нашим high; не вдалося — запис лишається для stop()."""
+        state = self.cfg["booster_state"]
+        prio = state.get("prio") if isinstance(state, dict) else None
+        if not (isinstance(prio, list) and prio):
+            return 0
+        names = {str(x).lower() for x in exes or () if isinstance(x, str)}
+        import monitor as M
+        alive = {pid: (n or "").lower() for pid, n in E.processes()} if E.IS_WIN else {}
+        keep, n = [], 0
+        for item in prio:
+            mine = (isinstance(item, (list, tuple)) and len(item) == 3 and isinstance(item[1], str)
+                    and item[1].lower() in names)
+            if not mine:
+                keep.append(item)
+                continue
+            pid, name, old = item
+            if not (E.IS_WIN and isinstance(pid, int) and not isinstance(pid, bool) and old in PRIORITY_CLASSES
+                    and alive.get(pid) == name.lower() and M._get_priority(pid) == HIGH_PRIORITY):
+                continue  # процес завершився чи пріоритет уже не наш — повертати нічого
+            if M._set_priority(pid, old):
+                n += 1
+            else:
+                keep.append(item)
+        state["prio"] = keep
+        self.cfg["booster_state"] = state
+        return n
+
+    @_boost_locked
     def _stop(self, log) -> dict:
         state = self.cfg["booster_state"]
         if not isinstance(state, dict) or not state:
@@ -753,6 +784,12 @@ def game_tweak(path: str, opt: str) -> E.Tweak:
 @E._serial
 def set_game_option(path: str, opt: str, on: bool, log) -> dict:
     t = game_tweak(path, opt)
+    if on and opt == "prio":
+        import anticheat as AC
+        ac = AC.for_exe(path)
+        if ac:  # 7.8 (аудит): суворий античит — і через IFEO пріоритет процесу гри не змінюємо (обережний режим)
+            log(tr("v78ac.log_skip", game=game_name(path), ac=AC.label(ac)))
+            return {"ok": 0, "fail": 1}
     if on:
         mined = "gpu:" + path.lower()  # mining.gpu_id: exe уже призначено на майнінгову карту тим самим значенням
         if opt == "dgpu" and E.JOURNAL.has(mined):

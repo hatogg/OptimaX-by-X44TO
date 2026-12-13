@@ -437,6 +437,11 @@ def write(path: str, text: str, enc: str) -> None:
     tmp = path + ".optimax-tmp"
     if not _same_dir(d, real) or SF.is_reparse(path):
         raise RuntimeError(tr("gp.bad_path", path=path))
+    if _read_only(path):
+        # 7.8 (аудит): гравці блокують файл «лише для читання», щоб гра не перезаписувала свої налаштування. Атрибут
+        # не знімаємо (це їхній вибір), а кажемо прямо; раніше os.replace падав «Відмовлено в доступі», а поруч
+        # лишався GameUserSettings.ini.optimax-tmp
+        raise RuntimeError(tr("v78p.readonly", path=path))
     with SF.remove_then_create(tmp, "wb") as f:  # чужий .tmp чи посилання на його місці не дописуємо
         f.write(text.encode(enc))
     if not _same_dir(d, real) or SF.is_reparse(path) or SF.is_reparse(tmp):
@@ -445,7 +450,26 @@ def write(path: str, text: str, enc: str) -> None:
         except OSError:
             pass
         raise RuntimeError(tr("gp.bad_path", path=path))
-    os.replace(tmp, path)
+    try:
+        os.replace(tmp, path)
+    except OSError:  # 7.8 (аудит): не замінили — тимчасового файлу в папці гри не лишаємо
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass  # головна помилка — заміна файлу: її й піднімаємо далі
+        raise
+
+
+def _read_only(path: str) -> bool:
+    """Файл має атрибут «лише для читання» (Windows) чи без права запису (інші ОС)."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    attrs = getattr(st, "st_file_attributes", None)
+    if attrs is not None:
+        return bool(attrs & 0x1)  # FILE_ATTRIBUTE_READONLY
+    return not (st.st_mode & 0o222)
 
 
 def _steam_dir() -> str:
@@ -671,6 +695,8 @@ def apply_file(path: str, gid: str, ctx, mode: str = "fps", low_vram: bool = Fal
     if not old:
         ctx.log(tr("gp.already", path=path) if mode == "fps" and not cap else tr("v78p.nothing", path=path))
         return
+    if _read_only(path):  # 7.8 (аудит): певна відмова — без запису відкату, який нічого б не повертав
+        raise RuntimeError(tr("v78p.readonly", path=path))
     rec = {"t": "gcfg", "g": gid, "p": path, "kv": old}
     if p is UNREAL and exes_of(gid):
         rec["x"] = list(exes_of(gid))  # 7.8: щоб і після перезапуску відкат знав, чи гра запущена

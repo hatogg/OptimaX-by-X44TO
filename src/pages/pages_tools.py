@@ -398,6 +398,13 @@ class GamesPage(QWidget):
 
     def set_option(self, row: GameRow, opt: str, on: bool):
         path = row.g["path"]
+        if on and opt == "prio":
+            import anticheat as AC
+            ac = AC.for_exe(path)
+            if ac:  # 7.8 (аудит): суворий античит — високий пріоритет недоступний (обережний режим)
+                row.chips[opt].setChecked(False)
+                self.main.toast(tr("v78ac.prio_off", ac=AC.label(ac)), "warn")
+                return
         F.update_game(path, **{opt: on})
         row.g[opt] = on
         if opt == "boost":

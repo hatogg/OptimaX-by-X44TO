@@ -251,3 +251,37 @@ def test_journal_records_and_saved_choice(monkeypatch):
     GP.set_choice("ue.FactoryGame", cap=True)
     assert GP.choice("ue.FactoryGame") == ("balance", True)
     assert "evil" not in store["gpresets"]
+
+
+def test_read_only_file_is_left_alone(monkeypatch):
+    """Аудит 7.8: файл, заблокований «лише для читання» (щоб гра не перезаписувала), не змінюємо й кажемо прямо —
+    без запису відкату й без GameUserSettings.ini.optimax-tmp поруч."""
+    local = tempfile.mkdtemp(prefix="oxla_")
+    monkeypatch.setenv("LOCALAPPDATA", local)
+    path = put(os.path.join(local, "FactoryGame", "Saved", "Config", "Windows", "GameUserSettings.ini"), UE_INI)
+    monkeypatch.setitem(GP._UE, "ue.FactoryGame", {"name": "S", "exes": ["factorygame.exe"], "files": [path]})
+    os.chmod(path, 0o444)
+    ctx = Ctx()
+    try:
+        try:
+            GP.apply_file(path, "ue.FactoryGame", ctx, "fps")
+            raise AssertionError("a read-only file must not be rewritten")
+        except RuntimeError as e:
+            assert path in str(e)
+        assert ctx.undo == [] and GP.read(path)[0] == UE_INI
+        assert not os.path.exists(path + ".optimax-tmp")
+    finally:
+        os.chmod(path, 0o644)
+    # заміна не вдалася (файл зайняла гра, антивірус) — тимчасовий файл прибираємо, помилку не ховаємо
+    real = os.replace
+
+    def busy(a, b):
+        raise PermissionError(13, "busy")
+    monkeypatch.setattr(os, "replace", busy)
+    try:
+        GP.write(path, "x", "utf-8")
+        raise AssertionError("the error must surface")
+    except PermissionError:
+        pass
+    monkeypatch.setattr(os, "replace", real)
+    assert not os.path.exists(path + ".optimax-tmp") and GP.read(path)[0] == UE_INI

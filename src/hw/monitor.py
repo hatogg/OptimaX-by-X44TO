@@ -695,6 +695,10 @@ class Balancer:
                 continue
             if busy_only and total < self.BUSY:
                 continue
+            if AC.for_exe(name):
+                # 7.8 (аудит): гра із суворим античитом, якої немає серед відомих ігор (VALORANT, Genshin… ставлять
+                # не Steam / Epic): пріоритет і EcoQoS її процесу не змінюємо й тоді, коли вона не на передньому плані
+                continue
             old = _get_priority(pid)
             t = _proc_times(pid)
             if old in LOWER_FROM and t and _set_priority(pid, BELOW_NORMAL):
