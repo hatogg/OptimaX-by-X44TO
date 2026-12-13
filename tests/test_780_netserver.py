@@ -64,7 +64,12 @@ def test_count_record_header_filters():
     import collections
     mem = {0x1000: v4(200, 60, "185.40.64.65", "192.168.1.10", 7120, 51000),
            0x2000: v4(999, 60, "8.8.8.8", "192.168.1.10", 53, 50000)}
-    read = lambda ptr, n: mem[ptr][:n]  # noqa: E731
+    calls = []
+
+    def read(ptr, n):  # адреса може бути всередині даних події (дані після PID — з 8-го байта)
+        base = max(b for b in mem if b <= ptr)
+        calls.append((base, ptr - base, n))
+        return mem[base][ptr - base:ptr - base + n]
     raw = collections.Counter()
     assert GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x1000), read, raw, {200})
     assert not GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x2000), read, raw, {200})   # чужий процес
@@ -74,6 +79,14 @@ def test_count_record_header_filters():
     assert sum(raw.values()) == 1
     out = GS.decode_raw(raw)
     assert out == {("udp", "send", "185.40.64.65", "192.168.1.10", 7120, 51000): 1}
+    # 7.8: чужий процес — лише PID (pid_at), без копіювання даних події
+    calls.clear()
+    pid_at = lambda ptr: struct.unpack_from("<I", mem[ptr], 0)[0]  # noqa: E731
+    assert not GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x2000), read, raw, {200}, pid_at)
+    assert calls == []
+    assert GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x1000), read, raw, {200}, pid_at)
+    assert calls == [(0x1000, 8, 12)]
+    assert sum(raw.values()) == 2
 
 
 def test_public_filter():

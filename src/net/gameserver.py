@@ -428,25 +428,32 @@ def cleanup_orphans_async(log=None) -> None:
         threading.Thread(target=cleanup_orphans, args=(log,), name="OptimaX net orphans", daemon=True).start()
 
 
-def count_record(rec: bytes, read, raw: dict, pids=None) -> bool:
+_NEED = {eid: PAYLOAD6 if v6 else PAYLOAD4 for eid, (_p, v6, _d) in EVENTS.items()}
+_U64 = struct.Struct("<Q").unpack_from
+_U32 = struct.Struct("<I").unpack_from
+
+
+def count_record(rec: bytes, read, raw: dict, pids=None, pid_at=None) -> bool:
     """Обробка однієї події ETW — дешево: заголовок EVENT_RECORD (x64: провайдер @24, Id @40, UserDataLength @86,
     UserData @96), фільтр за провайдером/подією/PID і лічильник; адреси розбираються вже після вікна (decode_raw).
-    read(адреса, n) -> bytes. -> True, якщо подію пораховано."""
-    if rec[24:40] != PROVIDER_LE:
+    read(адреса, n) -> bytes; pid_at(адреса) -> PID з даних події без копіювання (None — через read).
+    -> True, якщо подію пораховано.
+    7.8: колбек отримує ВСІ події мережі системи (завантаження в Steam — тисячі на секунду), а гра — лише частина:
+    чужий процес відсіюється до будь-якої копії даних (без зрізів заголовка й без read)."""
+    if not rec.startswith(PROVIDER_LE, 24):
         return False
     eid = rec[40] | (rec[41] << 8)
-    kind = EVENTS.get(eid)
-    if kind is None:
+    need = _NEED.get(eid)
+    if need is None or (rec[86] | (rec[87] << 8)) < need:
         return False
-    need = PAYLOAD6 if kind[1] else PAYLOAD4
-    ulen, = struct.unpack_from("<H", rec, 86)
-    uptr, = struct.unpack_from("<Q", rec, 96)
-    if not uptr or ulen < need:
+    uptr = _U64(rec, 96)[0]
+    if not uptr:
         return False
-    data = read(uptr, need)
-    if pids is not None and struct.unpack_from("<I", data, 0)[0] not in pids:
-        return False
-    raw[(eid, data[8:])] += 1
+    if pids is not None:
+        pid = pid_at(uptr) if pid_at is not None else _U32(read(uptr, 4), 0)[0]
+        if pid not in pids:
+            return False
+    raw[(eid, read(uptr + 8, need - 8))] += 1
     return True
 
 
@@ -477,10 +484,14 @@ class Capture:
         ct, adv, props, LOGFILE, CALLBACK, LT = _api()
         self._api = (ct, adv, props)
         raw, pids, string_at = self.raw, self.pids, ct.string_at
+        u32_at = ctypes.c_uint32.from_address
+
+        def pid_at(addr):
+            return u32_at(addr).value
 
         def on_event(ptr):
             try:
-                if count_record(string_at(ptr, 104), string_at, raw, pids):
+                if count_record(string_at(ptr, 104), string_at, raw, pids, pid_at):
                     self.events += 1
             except Exception:  # noqa: BLE001 — одна дивна подія не зупиняє вікно, але й не зникає безслідно
                 self.bad += 1
