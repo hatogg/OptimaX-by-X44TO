@@ -554,6 +554,15 @@ class Main(QWidget):
             if d.get("strict"):
                 self.toast(tr("v78ac.toast_found", game=g.get("name", ""), ac=AC.label(d)), "warn")
                 self.gameprof_tick(force=True)  # профіль гри: пріоритет і потоки — назад, далі обережний режим
+                if F.BOOSTER.active:  # 7.8 (аудит): і пріоритет, який поставив режим гри
+                    self._ac_release(list(g.get("exes") or []), tr("v78ac.log_boost", game=g.get("name", ""),
+                                                                   ac=AC.label(d)))
+
+    def _ac_release(self, exes: list, note: str):
+        def job(log, p):
+            log(note)
+            return {"ok": True, "returned": F.BOOSTER.release_prio(exes, log)}
+        self.run_quick(tr("g.title"), job, silent=True)
 
     def _library_tick(self, names: set):
         """Сесії ігор (час гри, «що працювало під час збою»), режим гри від «Бібліотеки» і запис FPS."""

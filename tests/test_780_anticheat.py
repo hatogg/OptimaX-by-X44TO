@@ -362,3 +362,11 @@ def test_ui_library_badge_and_profile_priority_disabled():
     assert shown and text == "Античит: Riot Vanguard (рівня ядра) — обережний режим", text
     assert "пріоритет" in tip and "EcoQoS" in tip
     assert r["badge_none"] is True
+
+
+def test_game_mode_priority_given_back_when_anticheat_found_mid_game():
+    """Аудит 7.8: служба суворого античиту запустилась разом із грою — високий пріоритет, поставлений режимом гри,
+    повертається одразу (а пріоритет інших ігор лишається до кінця режиму гри)."""
+    r = fake_report()["release"]
+    assert r["before"] == 0x80 and r["after"] == 0x20 and r["n"] == 1
+    assert r["left"] == [[81, "alpha.exe", 0x20]] and r["other"] == 0x80 and r["other_back"] == 0x20

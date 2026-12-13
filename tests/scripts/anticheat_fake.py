@@ -140,6 +140,23 @@ F.set_game_option(ALPHA["main"], "prio", True, log)
 R["my_prio"]["alpha_journal"] = E.JOURNAL.has(F.game_tweak(ALPHA["main"], "prio").id)
 F.set_game_option(ALPHA["main"], "prio", False, log)
 
+# ── 9. аудит 7.8: суворий античит визначився посеред гри — пріоритет, поставлений режимом гри, повертається ──
+GAMMA = lib_game("Gamma", r"D:\Games\Gamma", "gamma.exe")
+F.CFG["library"] = {"ts": 9e12, "games": [VALO, ALPHA, BETA, GAMMA]}
+PROCS.clear()
+PROCS.update({80: ("gamma.exe", GAMMA["main"]), 81: ("alpha.exe", ALPHA["main"])})
+PRIO.update({80: 0x20, 81: 0x20})
+F.BOOSTER.start(log, game=GAMMA["main"])
+before = PRIO[80]
+AC.on_services({GAMMA["key"]: {"ace"}}, F.CFG["library"]["games"])
+F.CFG["booster_state"] = dict(F.CFG["booster_state"], prio=F.CFG["booster_state"]["prio"] + [[81, "alpha.exe", 0x20]])
+PRIO[81] = 0x80
+n = F.BOOSTER.release_prio(GAMMA["exes"], log)
+R["release"] = {"before": before, "after": PRIO[80], "n": n, "left": F.CFG["booster_state"]["prio"],
+                "other": PRIO[81]}
+F.BOOSTER.stop(log)
+R["release"]["other_back"] = PRIO[81]
+
 out_dir = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "."
 with open(os.path.join(out_dir, "roundtrip.json"), "w", encoding="utf-8") as f:
     json.dump(R, f, ensure_ascii=False, indent=1, default=str)
