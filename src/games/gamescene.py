@@ -68,36 +68,50 @@ class Queue:
 class _Awake:
     """Постійний потік, що тримає ES_DISPLAY_REQUIRED (стан SetThreadExecutionState прив'язаний до потоку)."""
 
-    def __init__(self):
+    WAIT_S = 2.0  # скільки чекати, поки потік виконає виклик (мікросекунди; запас — на зайнятий GIL)
+
+    def __init__(self, api=None):
         self.want = False
         self.ev = threading.Event()
+        self.done = threading.Event()
         self.th = None
         self.ok = True
+        self._api = api  # підставний SetThreadExecutionState для тестів
 
     def _run(self):
-        k32 = ctypes.windll.kernel32
-        k32.SetThreadExecutionState.restype = ctypes.c_uint32
-        k32.SetThreadExecutionState.argtypes = [ctypes.c_uint32]
+        if self._api is not None:
+            set_state = self._api
+        else:
+            k32 = ctypes.windll.kernel32
+            k32.SetThreadExecutionState.restype = ctypes.c_uint32
+            k32.SetThreadExecutionState.argtypes = [ctypes.c_uint32]
+            set_state = k32.SetThreadExecutionState
         held = False
         while True:
             self.ev.wait()
             self.ev.clear()
             if self.want and not held:
-                self.ok = bool(k32.SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED))
+                self.ok = bool(set_state(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED))
                 held = self.ok
             elif not self.want and held:
-                k32.SetThreadExecutionState(ES_CONTINUOUS)
+                set_state(ES_CONTINUOUS)
                 held = False
+            self.done.set()
 
     def set(self, on: bool) -> bool:
+        """-> чи вдалося. 7.8: чекаємо, поки потік справді викличе SetThreadExecutionState, — інакше журнал і
+        підсумок профілю брали self.ok від попереднього разу (за замовчуванням True) ще до виклику."""
         self.want = bool(on)
-        if not E.IS_WIN:
+        if not E.IS_WIN and self._api is None:
             return True
         if self.th is None:
             self.th = threading.Thread(target=self._run, name="ox-awake", daemon=True)
             self.th.start()
+        self.done.clear()
         self.ev.set()
-        return True
+        if not self.done.wait(self.WAIT_S):
+            self.ok = False
+        return self.ok if self.want else True
 
 
 AWAKE = _Awake()
@@ -177,9 +191,9 @@ class Scenes:
         """-> True / False / None (не застосовне тут — не збій)."""
         if s == "awake":
             self.applied["awake"] = True
-            AWAKE.set(True)
-            log(tr("v78g.awake_on") if AWAKE.ok else tr("v78g.awake_fail"))
-            return AWAKE.ok
+            ok = AWAKE.set(True)
+            log(tr("v78g.awake_on") if ok else tr("v78g.awake_fail"))
+            return ok
         import display as D
         if s == "solo":
             saved = D.save_topology()

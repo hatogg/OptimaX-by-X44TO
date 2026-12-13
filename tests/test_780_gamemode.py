@@ -177,6 +177,18 @@ def test_launcher_to_game_does_not_repeat_start_and_end():
     assert r.events[2:] == [("off", "awake"), ("off", "solo")]
 
 
+def test_awake_result_is_the_real_call():
+    """7.8: «не гасити екран» — результат саме цього виклику SetThreadExecutionState (у постійному потоці), а не
+    значення від попереднього разу; знімається тим самим потоком."""
+    calls = []
+    a = GS._Awake(api=lambda flags: (calls.append(flags), 0)[1])  # Windows відмовила
+    assert a.set(True) is False
+    a2 = GS._Awake(api=lambda flags: (calls.append(flags), 1)[1])
+    assert a2.set(True) is True
+    assert a2.set(False) is True
+    assert calls[-2:] == [GS.ES_CONTINUOUS | GS.ES_DISPLAY_REQUIRED | GS.ES_SYSTEM_REQUIRED, GS.ES_CONTINUOUS]
+
+
 def test_stop_all_restores_without_waiting():
     r = Recorder()
     r.sync({"g": {"solo"}}, print, now=0)
