@@ -196,6 +196,23 @@ def test_memory_is_validated_and_trimmed():
     assert mem["g4.exe"]["ping"] == 20.0 and mem["g4.exe"]["seen"] == 300  # той самий сервер — медіана лишається
 
 
+def test_memory_seen_is_finite():
+    """7.8: «коли бачено» з settings.json — Infinity / NaN / 1e300 не валять сторінку «Мережа»."""
+    import json
+    from datetime import datetime
+    raw = json.loads('{"a.exe": {"addr": "8.8.8.8", "port": 7000, "seen": Infinity},'
+                     ' "b.exe": {"addr": "8.8.4.4", "port": 7000, "seen": NaN},'
+                     ' "c.exe": {"addr": "1.1.1.1", "port": 7000, "seen": 1e300},'
+                     ' "d.exe": {"addr": "9.9.9.9", "port": 7000, "seen": true},'
+                     ' "e.exe": {"addr": "4.4.4.4", "port": 7000, "seen": 1700000000.5}}')
+    m = GS.clean_memory(raw)
+    assert [m[k]["seen"] for k in ("a.exe", "b.exe", "c.exe", "d.exe", "e.exe")] == [0, 0, 0, 0, 1700000000]
+    for e in m.values():
+        if e["seen"]:
+            datetime.fromtimestamp(e["seen"])
+    assert set(GS.remember(raw, "f.exe", dict(addr="8.8.8.9", port=1), now=1)) >= {"a.exe", "f.exe"}
+
+
 def test_ping_stats_and_weak_cpu():
     assert GS.ping_stats([30.0, None, 34.0, 32.0, None]) == dict(ms=32.0, ok=3, sent=5, loss=40)
     assert GS.ping_stats([None, None])["ms"] is None

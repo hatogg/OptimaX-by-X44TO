@@ -57,6 +57,7 @@ SKIP_PORTS = {"tcp": frozenset((80, 443)), "udp": frozenset((53, 123, 443, 1900,
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 INET_HOST = "1.1.1.1"   # пінг до інтернету, коли сервер не знайдено (з підписом «інтернет»)
 KEEP_GAMES = 40
+SEEN_MAX = 4102444800   # 2100-01-01: «коли бачено» з settings.json — не далі (межа довіри)
 IP_SUCCESS, IP_REQ_TIMED_OUT = 0, 11010
 IP_TTL_EXPIRED = frozenset((11013, 11014))  # TTL_EXPIRED_TRANSIT, TTL_EXPIRED_REASSEM — відповів проміжний вузол
 
@@ -244,8 +245,13 @@ def clean_memory(data) -> dict:
         addr, port = e.get("addr"), e.get("port")
         if not (isinstance(addr, str) and is_public(addr) and isinstance(port, int) and 0 < port < 65536):
             continue
+        # 7.8: час — лише скінченне число в розумних межах: json читає й Infinity / NaN / 1e300, а int(inf) і
+        # datetime.fromtimestamp(1e20) кидали виняток — сторінка «Мережа» не будувалася
+        seen = e.get("seen")
+        seen = int(seen) if isinstance(seen, (int, float)) and not isinstance(seen, bool) and 0 <= seen < SEEN_MAX \
+            else 0
         c = dict(addr=str(ipaddress.ip_address(addr)), port=port, proto="tcp" if e.get("proto") == "tcp" else "udp",
-                 seen=int(e["seen"]) if isinstance(e.get("seen"), (int, float)) else 0)
+                 seen=seen)
         if isinstance(e.get("ping"), (int, float)) and 0 <= e["ping"] < 10000:
             c["ping"] = round(float(e["ping"]), 1)
         hop = e.get("hop")
