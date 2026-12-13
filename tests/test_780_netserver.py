@@ -5,6 +5,8 @@ import socket
 import struct
 import sys
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from _util import ROOT
@@ -215,3 +217,67 @@ def test_overlay_lines_include_ping_in_minimal():
 def test_endpoint():
     assert GS.endpoint("1.2.3.4", 7000) == "1.2.3.4:7000"
     assert GS.endpoint("2001:db8::1", 7000) == "[2001:db8::1]:7000"
+
+
+class _FakeCap:
+    """Підставне вікно журналу: лічить start / finish."""
+    made = []
+
+    def __init__(self, pids=None):
+        self.started, self.error, self.finished = 0.0, "", 0
+        _FakeCap.made.append(self)
+
+    def start(self):
+        import time
+        self.started = time.time()
+        return True
+
+    def finish(self):
+        self.finished += 1
+        return {}
+
+
+def test_loop_stops_capture_after_exception(monkeypatch):
+    """7.8: виняток посеред вікна не лишає сесію ETW працювати — finish у finally."""
+    import threading
+    import engine as E
+    _FakeCap.made.clear()
+    monkeypatch.setattr(E, "is_admin", lambda: True)
+    monkeypatch.setattr(GS, "local_addresses", lambda: set())
+    monkeypatch.setattr(GS, "processes_tree", lambda: [(42, "game.exe", 1)])
+    monkeypatch.setattr(GS, "related_pids", lambda *a, **k: {42})
+    monkeypatch.setattr(GS, "Capture", _FakeCap)
+    monkeypatch.setattr(E, "process_path", lambda pid: "C:\\Games\\game.exe")
+    w = GS.Watcher()
+    w._orphans_done = True
+    w.exe, w.pid = "game.exe", 42
+    calls = []
+
+    def game_pid(exe):  # другий такт (вікно журналу вже відкрите) — збій
+        calls.append(exe)
+        if len(calls) > 1:
+            raise OSError("process")
+        return 42
+    monkeypatch.setattr(w, "_game_pid", game_pid)
+    with pytest.raises(OSError):
+        w._loop("game.exe", threading.Event())
+    assert len(_FakeCap.made) == 1 and _FakeCap.made[0].finished == 1
+
+
+def test_capture_worker_keeps_callback():
+    """7.8: потік ProcessTrace тримає колбек ETW, доки не повернеться."""
+    import inspect
+    src = inspect.getsource(GS.Capture._open)
+    assert "args=(adv, arr, self._cb)" in src
+    assert list(inspect.signature(GS._process_trace).parameters) == ["adv", "arr", "cb"]
+
+
+def test_watcher_shutdown_joins_thread():
+    import threading
+    w = GS.Watcher()
+    ev = threading.Event()
+    w.stop_evt = ev
+    w.thread = threading.Thread(target=ev.wait, daemon=True)
+    w.thread.start()
+    w.shutdown(2.0)
+    assert ev.is_set() and not w.thread.is_alive()

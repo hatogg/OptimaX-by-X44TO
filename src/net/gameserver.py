@@ -496,6 +496,14 @@ class Capture:
                           LT.ERROR_ALREADY_EXISTS: "busy"}.get(rc, f"etw:{rc}")
             return False
         self._handle = handle.value
+        try:
+            return self._open(ctypes, adv, LOGFILE)
+        except BaseException:
+            # 7.8: сесію вже створено — виняток тут не має лишити її (з провайдером мережі) працювати до перезапуску
+            self.finish()
+            raise
+
+    def _open(self, ctypes, adv, LOGFILE) -> bool:
         prov = ctypes.create_string_buffer(PROVIDER_LE, 16)
         # рівень 4 (Information): події send/recv; ключові слова — усі (MatchAny 0), зайве відсіює on_event
         rc = adv.EnableTraceEx2(self._handle, prov, 1, 4, 0, 0, 0, None)  # EVENT_CONTROL_CODE_ENABLE_PROVIDER
@@ -515,8 +523,10 @@ class Capture:
         self._trace = th
         arr = ctypes.c_uint64(th)
         self._arr = arr
-        self._worker = threading.Thread(target=lambda: adv.ProcessTrace(ctypes.byref(arr), 1, None, None),
-                                        name="OptimaX net ETW", daemon=True)
+        # 7.8: потік тримає посилання на колбек, поки ProcessTrace не повернеться: finish() чекає його лише 5 с, і
+        # Capture (а з ним колбек) збирач сміття міг звільнити, поки ETW ще викликає колбек, — збій процесу
+        self._worker = threading.Thread(target=_process_trace, args=(adv, arr, self._cb), name="OptimaX net ETW",
+                                        daemon=True)
         self._worker.start()
         self.started = time.time()
         return True
@@ -541,6 +551,13 @@ class Capture:
         except Exception as e:  # noqa: BLE001
             self.error = self.error or f"{type(e).__name__}: {e}"
         return decode_raw(self.raw)
+
+
+def _process_trace(adv, arr, cb) -> None:
+    """Потік ProcessTrace; cb — лише щоб колбек жив, доки ETW може його викликати."""
+    import ctypes
+    adv.ProcessTrace(ctypes.byref(arr), 1, None, None)
+    del cb
 
 
 def decode_raw(raw: dict) -> dict:
@@ -756,6 +773,14 @@ class Watcher:
         with self.lock:
             self.stop_evt.set()
 
+    def shutdown(self, wait: float = 3.0) -> None:
+        """7.8: закриття OptimaX — зупинити й дочекатися потоку: сесія ETW переживає процес, що її створив, і без
+        цього провайдер мережі писав би в неї до наступного запуску OptimaX (cleanup_orphans)."""
+        self.stop()
+        th = self.thread
+        if th is not None and th.is_alive():
+            th.join(wait)
+
     def status(self, exe: str = "") -> dict:
         with self.lock:
             if exe and exe.lower() != self.exe:
@@ -802,57 +827,59 @@ class Watcher:
         server, target, approx, traced, none = None, None, False, False, False
         pings, misses = collections.deque(maxlen=15), 0
         next_ping, next_save = 0.0, time.time() + 60
-        while not stop.is_set():
-            now = time.time()
-            gpid = self._game_pid(exe)
-            if not gpid:
-                break  # гра закрилася
-            if cap is None and now >= next_window:
-                path = E.process_path(gpid) or ""
-                pids = related_pids(processes_tree(), gpid, exe, ntpath.dirname(path).lower(), E.process_path)
-                cap = Capture(pids)
-                if not cap.start():
-                    self._set(exe, state="admin" if cap.error == "admin" else "error", error=cap.error)
-                    if cap.error == "admin":
-                        return
-                    cap, next_window = None, now + RETRY_S
-            elif cap is not None and now - cap.started >= WINDOW_S:
-                found = choose_server(flows(cap.finish(), local))
-                cap = None
-                next_window = now + (EVERY_S if found else RETRY_S)
-                if found and (not server or (found["addr"], found["port"]) != (server["addr"], server["port"])):
-                    # новий матч — новий сервер: пінг і трасування з нуля
-                    server, target, approx, traced, none, misses = found, found["addr"], False, False, False, 0
-                    pings.clear()
-                    self._set(exe, state="found", addr=found["addr"], port=found["port"], proto=found["proto"],
-                              ping=None, approx=False, traced=False, inet=None)
-                    save_server(exe, dict(found))
-                elif not found and not server:
-                    none = True
-                    self._set(exe, state="none")
-            if now >= next_ping:
-                next_ping = now + PING_EVERY_S
-                if target:
-                    ms = ping_once(target)
-                    if ms is not None:
-                        pings.append(ms)
-                    misses = 0 if ms is not None else misses + 1
-                    if not pings and misses >= NO_REPLY_TRACE and not traced and cap is None:
-                        traced = True
-                        hop = pick_hop(trace(server["addr"], stop=stop), server["addr"])
-                        if hop:
-                            target, approx = hop[0], True
-                            server = dict(server, hop=hop[0], approx=True)
-                            save_server(exe, server)
-                    self._set(exe, ping=median(list(pings)[-5:]), approx=approx, traced=traced)
-                elif none:
-                    self._set(exe, inet=ping_once(INET_HOST))
-            if server and pings and now >= next_save:
-                next_save = now + 60
-                save_server(exe, dict(server, ping=round(median(pings), 1)))
-            stop.wait(0.25 if cap is not None else 0.5)
-        if cap is not None:
-            cap.finish()
+        try:  # 7.8: сесію журналу зупиняємо за будь-якого виходу — і після винятку посеред вікна
+            while not stop.is_set():
+                now = time.time()
+                gpid = self._game_pid(exe)
+                if not gpid:
+                    break  # гра закрилася
+                if cap is None and now >= next_window:
+                    path = E.process_path(gpid) or ""
+                    pids = related_pids(processes_tree(), gpid, exe, ntpath.dirname(path).lower(), E.process_path)
+                    cap = Capture(pids)
+                    if not cap.start():
+                        self._set(exe, state="admin" if cap.error == "admin" else "error", error=cap.error)
+                        if cap.error == "admin":
+                            return
+                        cap, next_window = None, now + RETRY_S
+                elif cap is not None and now - cap.started >= WINDOW_S:
+                    found = choose_server(flows(cap.finish(), local))
+                    cap = None
+                    next_window = now + (EVERY_S if found else RETRY_S)
+                    if found and (not server or (found["addr"], found["port"]) != (server["addr"], server["port"])):
+                        # новий матч — новий сервер: пінг і трасування з нуля
+                        server, target, approx, traced, none, misses = found, found["addr"], False, False, False, 0
+                        pings.clear()
+                        self._set(exe, state="found", addr=found["addr"], port=found["port"], proto=found["proto"],
+                                  ping=None, approx=False, traced=False, inet=None)
+                        save_server(exe, dict(found))
+                    elif not found and not server:
+                        none = True
+                        self._set(exe, state="none")
+                if now >= next_ping:
+                    next_ping = now + PING_EVERY_S
+                    if target:
+                        ms = ping_once(target)
+                        if ms is not None:
+                            pings.append(ms)
+                        misses = 0 if ms is not None else misses + 1
+                        if not pings and misses >= NO_REPLY_TRACE and not traced and cap is None:
+                            traced = True
+                            hop = pick_hop(trace(server["addr"], stop=stop), server["addr"])
+                            if hop:
+                                target, approx = hop[0], True
+                                server = dict(server, hop=hop[0], approx=True)
+                                save_server(exe, server)
+                        self._set(exe, ping=median(list(pings)[-5:]), approx=approx, traced=traced)
+                    elif none:
+                        self._set(exe, inet=ping_once(INET_HOST))
+                if server and pings and now >= next_save:
+                    next_save = now + 60
+                    save_server(exe, dict(server, ping=round(median(pings), 1)))
+                stop.wait(0.25 if cap is not None else 0.5)
+        finally:
+            if cap is not None:
+                cap.finish()
         if server and pings:
             save_server(exe, dict(server, ping=round(median(pings), 1)))
         self._set(exe, state="off" if stop.is_set() else "search")
