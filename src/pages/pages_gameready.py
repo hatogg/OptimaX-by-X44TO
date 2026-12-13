@@ -17,7 +17,7 @@ import gameready as GR
 import pages_tools as PT
 from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, dot, badge, style_badge, clear_layout, section_card, page_header, \
-    scroller, Ask
+    scroller, Ask, Segmented, Switch
 
 KIND = {GR.OK: "ok", GR.WARN: "warn", GR.BAD: "bad", GR.INFO: "acc"}
 
@@ -47,9 +47,12 @@ class GameReadyPage(QWidget):
         cv2.addLayout(self.hw_box)
         v.addWidget(c2)
         # 7.7: пресети налаштувань ігор для слабкого ПК (gamepresets)
-        c3, cv3 = section_card(tr("gp.card"), tr("gp.card_d"))
+        c3, cv3 = section_card(tr("gp.card"), tr("v78p.card_d"))  # 7.8: не лише три гри
         self.gp_box = vbox(spacing=2)
         cv3.addLayout(self.gp_box)
+        self.gp_note = self._muted(tr("v78p.explain"))  # 7.8: що робить кожен упор і чого OptimaX не знає
+        cv3.addWidget(self.gp_note)
+        self.gp_meta = {}
         v.addWidget(c3)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
@@ -138,30 +141,53 @@ class GameReadyPage(QWidget):
         if not rows:
             self.hw_box.addWidget(self._muted(tr("hw.detecting")))
 
-    # ── 7.7: пресети ігор ──
+    # ── 7.7: пресети ігор; 7.8: упор на гру, ліміт FPS, Unreal Engine і Deadlock ──
     def scan_presets(self):
-        """Пошук файлів налаштувань і що в них ще не на мінімумі — у фоні (диск, реєстр)."""
-        self.main.run_quick("presets", lambda log, p: [(gid, fs, GP.pending(gid, fs)) for gid, fs in GP.available()],
-                            silent=True, on_done=self.fill_presets)
+        """Пошук файлів налаштувань і скільки параметрів зміниться для вибраного упору — у фоні (диск, реєстр)."""
+        hw = self.main.hw or {}
+        self.main.run_quick("presets", lambda log, p: self._scan(hw), silent=True, on_done=self.fill_presets)
+
+    @staticmethod
+    def _scan(hw: dict) -> dict:
+        lv, mb = GP.low_vram(hw), GP.vram_mb(hw)
+        hz = (hw.get("refresh") or (0, 0))[0] if isinstance(hw.get("refresh"), (list, tuple)) else 0
+        cap = GP.fps_cap(hz)
+        rows = []
+        for gid, fs in GP.available():
+            mode, lim = GP.choice(gid)
+            rows.append(dict(gid=gid, n=GP.pending(gid, fs, mode, lv, cap if lim else 0), mode=mode, lim=lim,
+                             has_lim=GP.has_fps_key(gid, fs), name=GP.game_name(gid),
+                             ue=GP.UE_GID.match(gid) is not None))
+        return dict(rows=rows, low=lv, mb=mb, hz=hz, cap=cap)
 
     def fill_presets(self, res):
         clear_layout(self.gp_box)
-        if not isinstance(res, list):
+        if not isinstance(res, dict) or not isinstance(res.get("rows"), list):
             return
-        if not res:
-            self.gp_box.addWidget(self._muted(tr("gp.none")))
-        for gid, _fs, n in res:
-            self.gp_box.addWidget(self._preset_row(gid, n))
+        self.gp_meta = res
+        tex = "v78p.tex_low" if res["low"] else "v78p.tex_ok" if res["mb"] else "v78p.tex_unk"
+        self.gp_note.setText(tr("v78p.explain") + " " + tr(tex, mb=res["mb"]))
+        if not res["rows"]:
+            self.gp_box.addWidget(self._muted(tr("v78p.none")))
+        for r in res["rows"]:
+            self.gp_box.addWidget(self._preset_row(r))
 
-    def _preset_row(self, gid: str, n: int) -> QFrame:
+    def _preset_row(self, r: dict) -> QFrame:
+        gid, n, mode = r["gid"], r["n"], r["mode"]
         f = QFrame()
         f.setObjectName("row")
-        h = hbox(f, (14, 10, 14, 10), 12)
+        outer = vbox(f, (14, 10, 14, 10), 8)
+        h = hbox(spacing=12)
         mine = E.JOURNAL.has(GP.PREFIX + gid)
         h.addWidget(dot(T["ok" if mine or not n else "warn"], 10), 0, Qt.AlignmentFlag.AlignVCenter)
         vv = vbox(spacing=2)
-        vv.addWidget(label(tr(f"gp.g.{gid}"), "rowTitle"))
-        state = "gp.state_applied" if mine else "gp.state_n" if n else "gp.state_done"
+        vv.addWidget(label(r["name"] + (" · " + tr("v78p.ue") if r.get("ue") else ""), "rowTitle"))
+        if mine:
+            state = "gp.state_applied"
+        elif n:
+            state = "gp.state_n"
+        else:
+            state = {"fps": "gp.state_done", "balance": "v78p.state_done"}.get(mode, "v78p.state_quality")
         vv.addWidget(label(tr(state, n=n), "desc"))
         h.addLayout(vv, 1)
         if mine:
@@ -172,16 +198,53 @@ class GameReadyPage(QWidget):
             b = button(tr("gp.apply"), "primary")
             b.clicked.connect(lambda _=False, g=gid, bb=b: self.apply_preset(g, bb))
             h.addWidget(b)
+        outer.addLayout(h)
+        # упор і ліміт FPS — на гру; поки зміни OptimaX діють, вибір заблоковано: спершу «Повернути»
+        opts = hbox(spacing=12)
+        seg = Segmented([tr(f"v78p.m.{m}") for m in GP.MODES], shrink=True)
+        seg.select(GP.MODES.index(mode))
+        seg.changed.connect(lambda i, g=gid: self._set_mode(g, GP.MODES[i]))
+        seg.setEnabled(not mine)
+        if mine:
+            seg.setToolTip(tr("v78p.locked"))
+        opts.addWidget(seg)
+        if r.get("has_lim"):
+            cap = self.gp_meta.get("cap") or 0
+            sw = Switch()
+            sw.set_quiet(bool(r.get("lim")) and bool(cap))
+            sw.setEnabled(bool(cap) and not mine)
+            sw.clicked.connect(lambda on, g=gid: self._set_cap(g, on))
+            opts.addWidget(sw, 0, Qt.AlignmentFlag.AlignVCenter)
+            tv = vbox(spacing=1)
+            tv.addWidget(label(tr("v78p.cap", fps=cap) if cap else tr("v78p.cap_off"), "rowTitle"))
+            tv.addWidget(label(tr("v78p.cap_d", fps=cap, hz=self.gp_meta.get("hz") or 0) if cap
+                               else tr("v78p.cap_nohz"), "desc", wrap=True))
+            opts.addLayout(tv, 1)
+        else:
+            opts.addStretch(1)
+        outer.addLayout(opts)
         return f
 
+    def _set_mode(self, gid: str, mode: str):
+        GP.set_choice(gid, mode=mode)
+        self.scan_presets()
+
+    def _set_cap(self, gid: str, on: bool):
+        GP.set_choice(gid, cap=bool(on))
+        self.scan_presets()
+
     def apply_preset(self, gid: str, btn):
-        t = GP.preset_tweak(gid)
-        if not Ask.ask(self, t.title, tr("gp.card_d"), tr("gp.apply")):
+        mode, lim = GP.choice(gid)
+        meta = self.gp_meta or {}
+        cap = (meta.get("cap") or 0) if lim else 0
+        t = GP.preset_tweak(gid, mode=mode, low_vram=bool(meta.get("low")), cap=cap)
+        text = tr(f"v78p.ask.{mode}") + (" " + tr("v78p.ask_cap", fps=cap) if cap else "") + " " + tr("v78p.ask_tail")
+        if not Ask.ask(self, t.title, text, tr("gp.apply")):
             return
         hw = self.main.hw or {}
         self.main.run_quick(t.title, lambda log, p: E.apply_tweaks([t], log, header=False, hw=hw), busy=btn,
                             on_done=lambda _r: self.scan_presets())
 
     def undo_preset(self, gid: str, btn):
-        self.main.run_quick(tr(f"gp.g.{gid}"), lambda log, p: E.undo_ids([GP.PREFIX + gid], log), busy=btn,
+        self.main.run_quick(GP.game_name(gid), lambda log, p: E.undo_ids([GP.PREFIX + gid], log), busy=btn,
                             on_done=lambda _r: self.scan_presets())
