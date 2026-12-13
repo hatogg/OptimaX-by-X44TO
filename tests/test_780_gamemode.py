@@ -68,6 +68,32 @@ def test_policies_are_not_touched():
     assert W.policy_decision({"SetActiveHoursMaxRange": 1, "ActiveHoursMaxRange": 99}) == (None, 18)
 
 
+def test_hold_from_two_threads_writes_once(monkeypatch):
+    """7.8: режим гри вмикають два потоки одночасно — період активності записується один раз, другий бачить «held»,
+    а не порожній журнал (і не рапортує збій)."""
+    import threading
+    import time
+    import engine as E
+    held, writes, out = set(), [], []
+
+    def apply(items, log, **kw):
+        time.sleep(0.2)  # перший потік ще пише
+        writes.append(items[0].id)
+        held.add(items[0].id)
+        return {"ok": 1}
+    monkeypatch.setattr(E, "apply_tweaks", apply)
+    monkeypatch.setattr(E.JOURNAL, "has", lambda tid: tid in held)
+    cfg = {}
+    th = [threading.Thread(target=lambda: out.append(W.hold(lambda *_: None, cfg, now=time.mktime(
+        (2026, 12, 13, 22, 0, 0, 0, 0, -1))))) for _ in range(2)]
+    for t in th:
+        t.start()
+    for t in th:
+        t.join(5)
+    assert writes == [W.HOURS_ID]
+    assert sorted(r.get("skip") or "did" for r in out) == ["did", "held"]
+
+
 def test_restore_only_if_nobody_changed_active_hours():
     ours = {"start": 14, "end": 1, "smart": None}
     assert W.restore_ok(ours, {"start": 14, "end": 1, "smart": None})

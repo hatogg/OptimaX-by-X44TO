@@ -209,8 +209,11 @@ def hours_tweak(start: int, end: int, smart_off: bool) -> E.Tweak:
     return t
 
 
+@E._serial
 def hold(log, cfg=None, now=None) -> dict:
-    """Режим гри увімкнувся: зсунути період активності (через журнал). -> {did, skip}."""
+    """Режим гри увімкнувся: зсунути період активності (через журнал). -> {did, skip}.
+    7.8: перевірка «вже зсунуто» і запис — під одним CHANGE_LOCK: режим гри вмикають кілька потоків (кнопка,
+    «Бібліотека», профіль гри), і другий інакше бачив порожній журнал, поки перший ще писав, — і рапортував збій."""
     import features as F
     cfg = cfg or F.CFG
     if E.JOURNAL.has(HOURS_ID):  # уже зсунуто (минулий раз не повернули) — вдруге не пишемо
@@ -238,6 +241,7 @@ def hold(log, cfg=None, now=None) -> dict:
     return {"did": True}
 
 
+@E._serial
 def release(log, cfg=None) -> dict:
     """Гру закрито (чи OptimaX запустилась після аварії): повернути старий період — лише якщо його не змінили."""
     import features as F
