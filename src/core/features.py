@@ -89,7 +89,7 @@ DEFAULTS = {
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки
     "inspect": None,  # перевірка ПК перед покупкою: {ts, claimed, steps: {id: status}}
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,
-                "white": [], "black": [], "auto": True},  # FPS-оверлей (overlay.py)
+                "white": [], "black": [], "auto": True, "ping": False},  # FPS-оверлей (overlay.py); 7.8: ping
     "overlay_sessions": [],  # записані сесії оверлея: {path, game, ts, stats, diag}
     "diag_hist": [],  # історія «Чому лагає?»: що обмежувало FPS і на якій карті малювала гра
     # кулери й андервольт відеокарти (gputune.py): профіль, заводські значення до першої зміни {ключ карти: знімок},

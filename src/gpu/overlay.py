@@ -484,6 +484,8 @@ def overlay_lines(mode: str, st: dict, s: dict, extra: dict) -> list:
         out.append((tr("ov.waiting"), "dim"))
     if extra.get("source"):
         out.append((tr("ov.source", exe=extra["source"]), "dim"))
+    if extra.get("ping"):  # 7.8: пінг до сервера гри (gameserver.overlay_line) — у будь-якому вигляді, якщо ввімкнено
+        out.append(extra["ping"])
     if mode == "minimal":
         return out
     out.append((f"1% {n(st.get('low1'))} · 0.1% {n(st.get('low01'))} · {n(st.get('ft'), '{:.1f}')} ms", "dim"))

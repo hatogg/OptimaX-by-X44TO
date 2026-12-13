@@ -529,6 +529,14 @@ def build_overlay(page, v):
     r.addWidget(page.ov_on)
     r.addWidget(label(tr("ov.enable"), "rowTitle"), 1)
     cv.addLayout(r)
+    # 7.8: рядок пінгу до сервера гри (gameserver), типово вимкнений
+    r = hbox(margins=(14, 2, 14, 4), spacing=10)
+    page.ov_ping = Switch()
+    page.ov_ping.setChecked(bool(cfg.get("ping")))
+    page.ov_ping.toggled.connect(lambda on: F.CFG.__setitem__("overlay", dict(F.CFG["overlay"] or {}, ping=bool(on))))
+    r.addWidget(page.ov_ping)
+    r.addWidget(label(tr("v78n.ov.opt"), "desc", wrap=True), 1)
+    cv.addLayout(r)
     for key, items, cur in (("mode", [tr(f"ov.m.{m}") for m in OV.MODES], OV.MODES.index(cfg.get("mode", "standard"))
                              if cfg.get("mode", "standard") in OV.MODES else 1),
                             ("corner", [tr(f"ov.c.{x}") for x in OV.CORNERS], OV.CORNERS.index(cfg.get("corner", "tl"))
