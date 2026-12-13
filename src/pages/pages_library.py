@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt, QRectF, QFileInfo, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPixmap, QLinearGradient, QFont
 from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider
 
+import anticheat as AC
 import engine as E
 import secfs as SF
 import fpstest as FT
@@ -69,6 +70,18 @@ def cover_pixmap(g: dict, w: int = TILE_W, h: int = TILE_H) -> QPixmap:
     return out
 
 
+def sync_ac_badge(lb, g: dict, short: bool = False) -> None:
+    """7.8: античит гри (anticheat.py): «Античит: Riot Vanguard (рівня ядра) — обережний режим» з підказкою, що саме
+    OptimaX не робить. short — лише назва (плитка)."""
+    d = AC.info(g)
+    if not d:
+        lb.hide()
+        return
+    style_badge(lb, d["name"] if short else AC.label(d), "warn" if d["strict"] else "muted")
+    lb.setToolTip(AC.label(d) + "\n" + AC.tooltip(d))
+    lb.show()
+
+
 def sync_profile_badge(lb, g: dict) -> None:
     """Позначка профілю гри: «● Профіль активний» (гра запущена, профіль застосовано), «Профіль» або нічого."""
     if g.get("key") in GP.MANAGER.active_keys():
@@ -104,6 +117,8 @@ class GameTile(QFrame):
         v.addWidget(self.sub)
         self.prof = badge("", "muted")  # профіль гри: є / активний зараз (gameprof.py)
         v.addWidget(self.prof)
+        self.ac = badge("", "muted")  # 7.8: античит гри
+        v.addWidget(self.ac)
         self.sync()
 
     def sync(self):
@@ -114,6 +129,7 @@ class GameTile(QFrame):
             parts.append(f"{fps[-1]['avg']:.0f} FPS")
         self.sub.setText(" · ".join(parts) or tr(f"mg.store.{self.g['store']}"))
         sync_profile_badge(self.prof, self.g)
+        sync_ac_badge(self.ac, self.g, short=True)
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
@@ -153,6 +169,11 @@ class LibraryPage(QWidget):
         dv.addLayout(top)
         self.det_info = label("", "desc", wrap=True)
         dv.addWidget(self.det_info)
+        ah = hbox(spacing=8)
+        self.det_ac = badge("", "muted")  # 7.8: античит гри й обережний режим (підказка — що OptimaX не робить)
+        ah.addWidget(self.det_ac)
+        ah.addStretch()
+        dv.addLayout(ah)
         bh = hbox(spacing=8)
         self.btn_play = button(tr("lib.play"), "primary", self.play)
         self.btn_play.setMinimumWidth(140)
@@ -280,12 +301,13 @@ class LibraryPage(QWidget):
             info.append(tr("lib.last", when=datetime.fromtimestamp(last).strftime("%d.%m.%Y %H:%M")))
         if n:
             info.append(tr("lib.sessions", n=n))
-        if g.get("anticheat"):
+        if g.get("anticheat") and not AC.info(g):  # 7.8: інакше — окремий значок нижче
             info.append(tr("lib.anticheat", name=g["anticheat"]))
         if GP.has_profile(g):
             info.append(tr("gprof.title_short") + ": " + GP.summary(GP.profile(g)))
         self.det_info.setText(" · ".join(info))
         sync_profile_badge(self.det_prof, g)
+        sync_ac_badge(self.det_ac, g)
         self.btn_profile.setEnabled(bool(GP.sane_game(g)))
         self.btn_play.setEnabled(bool(LB.launch_target(g)))
         hist = LB.fps_history(g["exes"])

@@ -56,6 +56,8 @@ def refresh(games: list = None) -> list:
     items = [entry(g) for g in games]
     F.CFG["library"] = dict(F.CFG["library"] or {}, ts=int(time.time()), games=items)
     F.remember_game_exes(games)
+    import anticheat as AC
+    AC.refresh_all(items)  # 7.8: античит кожної гри — ще до запуску (лише папки, які давно не перевіряли)
     reset_covers()
     if E.IS_WIN:  # 7.1.1: корінь Steam і список кешу обкладинок — тут, у фоновому потоці, а не під час побудови плиток
         _cover_index(_cover_state(), _cover_base(_cover_state()["root"]))

@@ -569,6 +569,7 @@ class Manager:
                 if key not in started and p["boost"] and not a.get("boost"):
                     boost_on.append(key)  # 7.3: режим гри ввімкнули в профілі під час гри — це прохання, а не збіг
                 a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"], threads=p["threads"])
+                self._cautious(g, a, p, log, res)
                 new = {pid: n for pid, n in pids.items() if pid not in a["done"]}
                 a["done"] = set(pids)
                 # 7.6: затримка після запуску — пріоритет і потоки ставимо, коли гра вже завантажилась
@@ -587,9 +588,19 @@ class Manager:
             self._save_state(log)
             return res
 
+    def _cautious(self, g: dict, a: dict, p: dict, log, res: dict) -> None:
+        """7.8: суворий античит (anticheat.py) — процес гри не чіпаємо: ні пріоритет, ні потоки. Античит міг
+        визначитися вже під час гри (служба запустилася з нею) — тоді поставлений нами пріоритет повертаємо."""
+        import anticheat as AC
+        ac = AC.cautious(g)
+        if ac and not a.get("ac") and (PRIO_CLASS.get(p["prio"]) or p["threads"] != "keep" or a["prio"]):
+            log(tr("v78ac.log_skip", game=g["name"], ac=AC.label(ac)))
+            self._restore_prio(a, log, res)
+        a["ac"] = ac
+
     def _apply_prio(self, a: dict, pids: dict, log, res: dict) -> None:
         want = PRIO_CLASS.get(a.get("want_prio"))
-        if not want:
+        if not want or a.get("ac"):  # 7.8: обережний режим — пріоритет процесу гри не змінюємо
             return
         for pid, name in sorted(pids.items()):
             old = _get_prio(pid)
@@ -615,7 +626,7 @@ class Manager:
     def _apply_threads(self, a: dict, pids: dict, log, res: dict) -> None:
         """7.6: потоки гри. Повертати нічого: маску процесу Windows забуває разом із процесом."""
         mode = a.get("threads") or "keep"
-        if mode == "keep" or not pids:
+        if mode == "keep" or not pids or a.get("ac"):  # 7.8: обережний режим — спорідненість не змінюємо
             return
         mask = affinity_mask(mode)
         if not mask:

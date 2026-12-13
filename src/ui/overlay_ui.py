@@ -248,6 +248,15 @@ class OverlayController(QObject):
             self.hk.stop()
             self.hk = None
 
+    def _ac_strict(self, game: dict) -> bool:
+        """7.8: чи захищає гру суворий античит (anticheat.py) — один раз на процес гри."""
+        pid = game.get("pid")
+        got = getattr(self, "_ac_seen", None)
+        if not got or got[0] != pid:
+            import anticheat as AC
+            got = self._ac_seen = (pid, bool(AC.for_exe(game.get("path") or game.get("exe") or "")))
+        return got[1]
+
     def _hotkey(self, action: str) -> None:
         if action == "overlay":
             c = self.cfg
@@ -279,6 +288,8 @@ class OverlayController(QObject):
             self.known, self.known_ts = OV.known_games(), time.time()
         fg = OV.foreground() if E.IS_WIN else (self.game or {})
         game = fg if fg and OV.is_game(fg, self.known, c) else {}
+        if game and F.CFG["ac_cautious_overlay"] is True and self._ac_strict(game):
+            game = {}  # 7.8: користувач попросив не показувати оверлей над іграми із суворим античитом
         if self.rec is not None and self.stream and not self.stream.game_alive():
             # 7.4: гру закрили — запис сесії зупиняємо й зберігаємо (PresentMon тепер не завершується разом із грою)
             self.toggle_record()
