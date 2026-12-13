@@ -889,7 +889,8 @@ def _bg_rows(s: dict) -> list:
         avg, ts = _num(r.get("avg")), _num(r.get("ts"))
         if not avg or avg <= 0 or not ts:
             continue
-        rows.append(dict(ts=int(ts), avg=avg, low1=_num(r.get("low1")), prof=any(a <= ts <= b for a, b in spans)))
+        rows.append(dict(ts=int(ts), avg=avg, low1=_num(r.get("low1")), prof=any(a <= ts <= b for a, b in spans),
+                         fg=r.get("fg") is True))
     return rows
 
 
@@ -913,6 +914,10 @@ def real_effect(g: dict, s: dict = None) -> dict:
     if not s:
         return {}
     rows = _bg_rows(s)
+    if len({r["fg"] for r in rows}) > 1:
+        # 7.8: частину сесій зіграно з генерацією кадрів — FPS на екрані з нею й без неї не порівнюють; лишаємо ті,
+        # що як остання сесія (записи до 7.8 — без генерації)
+        rows = [r for r in rows if r["fg"] == rows[-1]["fg"]]
     on = [r for r in rows if r["prof"]]
     off = [r for r in rows if not r["prof"]]
     if len(on) < REAL_N or len(off) < REAL_N:

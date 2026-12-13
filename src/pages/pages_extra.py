@@ -334,6 +334,8 @@ class DiagnosePage(QWidget):
         if fr.get("avg"):
             cells += [(tr("diag.s.fps"), f"{fr['avg']:.0f}"), ("1% low", f"{fr.get('low1') or 0:.0f}"),
                       (tr("diag.s.stutter"), f"{fr.get('stutters_pm') or 0:.1f}")]
+            if fr.get("fg") and fr.get("game_avg"):  # 7.8: генерація кадрів — FPS самої гри окремо
+                cells.append((tr("v78f.game_fps"), f"{fr['game_avg']:.0f} · ×{fr.get('fg_ratio') or 0:.1f}"))
         if pc.get("load_gen"):
             cells.append((tr("diag.s.pcie"), f"{pc['load_gen']}.0 x{pc.get('load_width') or '?'} · {pc.get('share', 0)}%"))
         if st.get("gpu_power"):
@@ -396,6 +398,8 @@ class DiagnosePage(QWidget):
             return f"{v}  ±{sp * 100:.1f}%" if sp is not None and k in FT.METRICS else str(v)
         rows = [("avg", tr("fps.avg")), ("low1", "1% low"), ("low01", "0.1% low"), ("stutters_pm", tr("fps.stutters_pm")),
                 ("smooth", tr("fps.smooth"))]
+        if (b or {}).get("fg") or (a or {}).get("fg"):  # 7.8: генерація кадрів — і FPS самої гри
+            rows.insert(1, ("game_avg", tr("v78f.game_fps")))
         for i, (k, cap) in enumerate(rows, 1):
             self.fps_grid.addWidget(label(cap, "desc"), i, 0)
             for j, r in enumerate((b, a), 1):
@@ -408,7 +412,7 @@ class DiagnosePage(QWidget):
                 self.fps_grid.addWidget(d, i, 3)
             elif cmp_ and k == "smooth" and cmp_.get("d_smooth") is not None:
                 self.fps_grid.addWidget(label(f"{cmp_['d_smooth']:+.1f}", "desc"), i, 3)
-            elif cmp_ and k == "stutters_pm":
+            elif cmp_ and k == "stutters_pm" and "d_stutter_pm" in cmp_:
                 self.fps_grid.addWidget(label(f"{cmp_['d_stutter_pm']:+.1f}", "desc"), i, 3)
         self.fps_grid.setColumnStretch(4, 1)
         self.chart.set_series([(b.get("series", []) if b else [], T["mute"]), (a.get("series", []) if a else [],
@@ -417,7 +421,11 @@ class DiagnosePage(QWidget):
         last = a if a.get("bottleneck") else b
         set_limit_label(self.fps_limit, last.get("bottleneck") if last else None, during_fps=True)
         self.btn_revert.hide()
-        if cmp_:
+        if cmp_.get("incompatible"):
+            # 7.8: генерація кадрів в одному замірі була, в іншому — ні: приріст не рахуємо
+            self.verdict.setText(tr("v78f.mismatch", b=self._fg_word(b), a=self._fg_word(a)))
+            self.verdict.setStyleSheet(f"color:{T['warn']};")
+        elif cmp_:
             col = {"better": T["ok"], "same": T["sub"], "worse": T["bad"]}[cmp_["verdict"]]
             text = tr(f"fps.v2.{cmp_['verdict']}", avg=f"{cmp_['d_avg']:+.1f}", low=f"{cmp_['d_low']:+.1f}",
                       m=f"{cmp_['m_avg']:.1f}")
@@ -433,6 +441,13 @@ class DiagnosePage(QWidget):
         else:
             self.verdict.setText(tr("fps.hint") if self.game else "")
             self.verdict.setStyleSheet("")
+
+    @staticmethod
+    def _fg_word(m: dict) -> str:
+        fg = (m or {}).get("fg")
+        if (m or {}).get("fg_mixed"):
+            return tr("v78f.fg_mixed")
+        return tr("v78f.fg_on") if fg else tr("v78f.fg_off") if fg is False else tr("v78f.fg_unknown")
 
     def get_pm(self):
         if not Ask.ask(self, tr("fps.get_pm"), tr("fps.get_pm_q"), tr("fps.download")):

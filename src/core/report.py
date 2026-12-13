@@ -89,7 +89,9 @@ def sections(hw: dict, checks: list, analysis: dict) -> list:
                 r = t.get(k)
                 if r:
                     lines.append(f"{_exe_name(exe)} — {tr('fps.' + k)}: {r['avg']} FPS, 1% low {r['low1']}, "
-                                 f"0.1% low {r['low01']}, {tr('fps.stutters')}: {r['stutters']}")
+                                 f"0.1% low {r['low01']}, {tr('fps.stutters')}: {r['stutters']}" +
+                                 (" · " + tr("v78f.lib_fg", game=f"{r['game_avg']:.0f}") if r.get("fg") and
+                                  r.get("game_avg") else ""))  # 7.8: генерація кадрів
         out.append((tr("rep.fps"), lines))
     net = F.CFG["net"] or {}
     if net.get("dns") or net.get("bb"):

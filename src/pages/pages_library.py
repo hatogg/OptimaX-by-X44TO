@@ -293,9 +293,12 @@ class LibraryPage(QWidget):
                                ([r["low1"] for r in hist if r.get("low1")], T["warn"])])
         if hist:
             r = hist[-1]
-            self.det_fps.setText(tr("lib.fps_last", avg=f"{r.get('avg') or 0:.0f}", low=f"{r.get('low1') or 0:.0f}",
-                                    st=f"{r.get('stutters_pm') or 0:.1f}", n=len(hist),
-                                    when=datetime.fromtimestamp(r["ts"]).strftime("%d.%m %H:%M")))
+            text = tr("lib.fps_last", avg=f"{r.get('avg') or 0:.0f}", low=f"{r.get('low1') or 0:.0f}",
+                      st=f"{r.get('stutters_pm') or 0:.1f}", n=len(hist),
+                      when=datetime.fromtimestamp(r["ts"]).strftime("%d.%m %H:%M"))
+            if r.get("fg") and r.get("game_avg"):  # 7.8: генерація кадрів — і FPS самої гри
+                text += " · " + tr("v78f.lib_fg", game=f"{r['game_avg']:.0f}")
+            self.det_fps.setText(text)
         else:
             self.det_fps.setText(tr("lib.fps_none") if FT.find_presentmon() else tr("lib.fps_need_pm"))
         import pages_nvdrs as PNV
