@@ -211,6 +211,12 @@ def _join(root: str):
     return ntpath.join if "\\" in root or ":" in root else posixpath.join
 
 
+def _dkey(d) -> str:
+    """7.8 (аудит): папка гри для порівняння записів кешу. Профілі ігор (gameprof.sane_game) знімають кінцевий «\\»,
+    а бібліотека — ні: без цього та сама гра була «суворою» на значку й «звичайною» для профілю."""
+    return str(d or "").lower().replace("/", "\\").rstrip("\\")
+
+
 def _is_container(path: str) -> bool:
     parts = [x for x in re.split(r"[\\/]+", path) if x]
     if len(parts) < 2:
@@ -301,6 +307,8 @@ def detect(g: dict, listdir=None, now: float = None) -> dict:
     root, exe_dir = game_root(g)
     files = set()
     if root and not _reparse(root, listdir):
+        if exe_dir and _link_between(root, exe_dir, listdir):
+            exe_dir = ""  # 7.8 (аудит): папка exe за посиланням усередині гри — її не відкриваємо (лише корінь)
         files = scan(root, listdir, exe_dir)["ids"]
     ids = order(set(known) | files)
     how = ""
@@ -311,7 +319,7 @@ def detect(g: dict, listdir=None, now: float = None) -> dict:
         if top == "vanguard" and how == "known":
             how = "path"
         kernel = AC[top]["kernel"] if top in files or known.get(top) else (None if AC[top]["kernel"] else False)
-    return dict(ids=ids, how=how, kernel=kernel, ts=int(now or time.time()), dir=str(g.get("dir") or "").lower())
+    return dict(ids=ids, how=how, kernel=kernel, ts=int(now or time.time()), dir=_dkey(g.get("dir")))
 
 
 def merge_services(rec: dict, ids) -> dict:
@@ -396,22 +404,33 @@ def cached(g: dict) -> dict:
     if not isinstance(key, str):
         return {}
     rec = sane(_cache().get(key))
-    if rec and rec["dir"] and rec["dir"] != str(g.get("dir") or "").lower():
+    if rec and rec["dir"] and _dkey(rec["dir"]) != _dkey(g.get("dir")):
         return {}  # гру перевстановили в іншу папку — запис уже не про неї
     return rec
 
 
-def remember(g: dict, rec: dict) -> None:
+def _entry(g: dict, rec: dict) -> dict:
+    return sane(rec) or dict(ids=[], how="", kernel=None, ts=int(time.time()), dir=_dkey(g.get("dir")))
+
+
+def _store(new: dict) -> None:
+    """Записи {ключ гри: запис} — у кеш одним збереженням settings.json (свіжий кеш + нові записи)."""
     import library as LB
-    key = (g or {}).get("key")
-    if not isinstance(key, str) or not key:
+    if not new:
         return
     data = _cache()
-    data[key] = sane(rec) or dict(ids=[], how="", kernel=None, ts=int(time.time()), dir=str(g.get("dir") or "").lower())
+    data.update(new)
     if len(data) > MAX_CACHE:
         for k in sorted(data, key=lambda k: data[k].get("ts") or 0)[:len(data) - MAX_CACHE]:
             data.pop(k, None)
     LB.set_setting(CACHE_KEY, data)
+
+
+def remember(g: dict, rec: dict) -> None:
+    key = (g or {}).get("key")
+    if not isinstance(key, str) or not key:
+        return
+    _store({key: _entry(g, rec)})
 
 
 def info(g: dict) -> dict:
@@ -483,19 +502,24 @@ def refresh_all(games: list, listdir=None, now: float = None) -> int:
     if _game_running():
         return 0
     data = _cache()
-    n = 0
+    new = {}
     for g in games or []:
-        if not isinstance(g, dict) or not isinstance(g.get("key"), str):
+        if not isinstance(g, dict) or not isinstance(g.get("key"), str) or not g["key"]:
             continue
         old = sane(data.get(g["key"]))
-        if old and old["dir"] == str(g.get("dir") or "").lower() and now - old["ts"] < RESCAN_S:
+        if old and _dkey(old["dir"]) == _dkey(g.get("dir")) and now - old["ts"] < RESCAN_S:
             continue
+        # 7.8 (аудит): гру запустили посеред обходу (десятки ігор, сотні папок) — зупиняємось одразу, а не після
+        # останньої гри; знайдене досі зберігаємо
+        if new and _game_running():
+            break
         rec = detect(g, listdir, now)
         if old and old.get("how") == "services":  # ознака зі служб лишається, папка її не скасовує
             rec = merge_services(rec, old["ids"])
-        remember(g, rec)
-        n += 1
-    return n
+        new[g["key"]] = _entry(g, rec)
+    # 7.8 (аудит): одне збереження settings.json на весь обхід, а не по одному (з fsync) на кожну гру
+    _store(new)
+    return len(new)
 
 
 def _game_running() -> bool:
@@ -544,6 +568,26 @@ def _reparse(path: str, listdir) -> bool:
         return True
     import stat
     return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & 0x400)
+
+
+def _link_between(root: str, exe_dir: str, listdir) -> bool:
+    """7.8 (аудит): чи є посилання / точка з'єднання на шляху від кореня гри до папки exe (scan починає з неї
+    напряму, тож без цього Binaries\\Win64-посилання вело б у чужу папку). Не перевірити — вважаємо, що є."""
+    split = ntpath if _join(root) is ntpath.join else posixpath
+    rel = exe_dir[len(root):].replace("\\", "/").strip("/")
+    path = root
+    for part in [x for x in rel.split("/") if x]:
+        if part == "..":
+            return True
+        parent, path = path, split.join(path, part)
+        if listdir is _listdir:
+            if _reparse(path, listdir):
+                return True
+            continue
+        # підставний listdir (тести): посилання — те, що позначив батьківський перелік
+        if any(e[0].lower() == part.lower() and e[2] for e in listdir(parent)):
+            return True
+    return False
 
 
 DEMO_RUNNING = ("audiosrv", "dhcp", "dnscache", "wlansvc", "vgk")
@@ -651,7 +695,7 @@ def on_services(found: dict, games: list) -> list:
             continue
         old = cached(g)
         rec = merge_services(old or dict(ids=[], how="", kernel=None, ts=int(time.time()),
-                                         dir=str(g.get("dir") or "").lower()), ids)
+                                         dir=_dkey(g.get("dir"))), ids)
         if rec.get("ids") != (old or {}).get("ids"):
             remember(g, rec)
             out.append((g, info(g)))

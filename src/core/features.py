@@ -753,6 +753,12 @@ def game_tweak(path: str, opt: str) -> E.Tweak:
 @E._serial
 def set_game_option(path: str, opt: str, on: bool, log) -> dict:
     t = game_tweak(path, opt)
+    if on and opt == "prio":
+        import anticheat as AC
+        ac = AC.for_exe(path)
+        if ac:  # 7.8 (аудит): суворий античит — і через IFEO пріоритет процесу гри не змінюємо (обережний режим)
+            log(tr("v78ac.log_skip", game=game_name(path), ac=AC.label(ac)))
+            return {"ok": 0, "fail": 1}
     if on:
         mined = "gpu:" + path.lower()  # mining.gpu_id: exe уже призначено на майнінгову карту тим самим значенням
         if opt == "dgpu" and E.JOURNAL.has(mined):

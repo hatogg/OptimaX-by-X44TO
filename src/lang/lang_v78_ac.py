@@ -42,6 +42,10 @@ STRINGS = {
     "v78ac.log_found": ("  🛡 {game} — {ac} (служба запустилася разом із грою)",
                         "  🛡 {game} — {ac} (the service started together with the game)"),
     "v78ac.toast_found": ("{game} — {ac}", "{game} — {ac}"),
+    # «Мої ігри»: високий пріоритет (IFEO) для гри із суворим античитом (аудит 7.8)
+    "v78ac.prio_off": ("Високий пріоритет недоступний: {ac}. OptimaX не змінює пріоритет процесу такої гри.",
+                       "High priority is not available: {ac}. OptimaX does not change the priority of such a game's "
+                       "process."),
     # вікно «Профіль гри»
     "v78ac.prof_off": ("Недоступно для цієї гри: {ac} — суворий античит. Щоб не ризикувати вильотом чи баном, OptimaX "
                        "не змінює пріоритет і потоки процесу гри (обережний режим). Решта профілю діє.",

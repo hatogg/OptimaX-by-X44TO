@@ -139,6 +139,64 @@ def test_game_root_never_goes_above_the_game():
     assert AC.game_root(lib)[0] == lib["dir"]
 
 
+def test_exe_folder_behind_a_link_is_not_opened():
+    """Аудит 7.8: обхід починається з папки exe напряму — посилання між коренем гри й нею не розкриваємо."""
+    root = r"D:\Games\Sky"
+    exe_dir = root + r"\Binaries\Win64"
+    tree = {root: [("Binaries", True, True), ("Sky.exe", False, False)],
+            root + r"\Binaries": [("Win64", True, False)],
+            exe_dir: [("EasyAntiCheat", True, False)]}
+    g = dict(key="t780:sky", dir=root, exes=["sky-win64-shipping.exe"], main=exe_dir + r"\Sky-Win64-Shipping.exe")
+    seen = []
+
+    def spy(p):
+        seen.append(p.lower())
+        return fake_fs(tree)(p)
+    assert AC.detect(g, spy)["ids"] == [] and exe_dir.lower() not in seen, seen
+    tree[root][0] = ("Binaries", True, False)  # звичайна папка — знаходимо, як і раніше
+    assert AC.detect(g, fake_fs(tree))["ids"] == ["eac"]
+
+
+def test_cache_matches_game_folder_with_trailing_slash(monkeypatch):
+    """Аудит 7.8: бібліотека зберігає папку як є, профіль гри (gameprof.sane_game) — без кінцевого «\\»."""
+    import library as LB
+    store = {}
+    monkeypatch.setattr(LB, "setting", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(LB, "set_setting", lambda k, v: store.__setitem__(k, v))
+    lib = dict(key="t780:trail", name="T", dir="D:\\Games\\Trail\\", exes=["trail.exe"], main="")
+    AC.remember(lib, dict(ids=["ace"], how="files", kernel=True, ts=1, dir="d:\\games\\trail\\"))
+    prof = dict(lib, dir="D:\\Games\\Trail")
+    assert AC.cautious(lib)["id"] == "ace" and AC.cautious(prof)["id"] == "ace"
+    assert not AC.cautious(dict(lib, dir="D:\\Games\\Other")), "reinstalled elsewhere — not about this game"
+
+
+def test_refresh_all_saves_once_and_stops_when_a_game_starts(monkeypatch):
+    """Аудит 7.8: один запис settings.json на весь обхід; гру запустили посеред обходу — далі папок не обходимо."""
+    import library as LB
+    store, saves = {}, []
+    monkeypatch.setattr(LB, "setting", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(LB, "set_setting", lambda k, v: (saves.append(k), store.__setitem__(k, v)))
+    games = [dict(key=f"t780:g{i}", name=f"G{i}", dir=f"D:\\Games\\G{i}", exes=[f"g{i}.exe"], main="")
+             for i in range(6)]
+    running = {"on": False}
+    monkeypatch.setattr(AC, "_game_running", lambda: running["on"])
+    walked = []
+
+    def ls(p):
+        walked.append(p)
+        if p == "D:\\Games\\G2":
+            running["on"] = True  # гра запустилася, поки обходили G2
+        return [("EasyAntiCheat", True, False)] if p == "D:\\Games\\G0" else []
+    assert AC.refresh_all(games, ls, now=1000.0) == 3
+    assert saves == [AC.CACHE_KEY] and set(store[AC.CACHE_KEY]) == {"t780:g0", "t780:g1", "t780:g2"}
+    assert not [p for p in walked if p.startswith(("D:\\Games\\G3", "D:\\Games\\G4", "D:\\Games\\G5"))]
+    assert store[AC.CACHE_KEY]["t780:g0"]["ids"] == ["eac"]
+    running["on"] = False
+    saves.clear()
+    assert AC.refresh_all(games, ls, now=1001.0) == 3 and saves == [AC.CACHE_KEY], "the rest — next time"
+    assert AC.refresh_all(games, ls, now=1002.0) == 0 and saves == [AC.CACHE_KEY], "nothing new — no save"
+
+
 # ───────────────────────── (б) служби ─────────────────────────
 def test_service_running_before_the_game_is_not_evidence():
     assert AC.new_services({"easyanticheat", "audiosrv"}, {"easyanticheat", "audiosrv", "beservice"}) == {"battleye"}
@@ -248,6 +306,15 @@ def test_game_mode_and_other_paths_respect_cautious_mode():
     assert r["kill_list_ac"] == [] and len(r["protected"]) == 4
     assert r["prio_all"]["add"] == ["alpha.exe"], "high priority for all games skips strict anti-cheat games"
     assert r["cores"] == {"n": 1, "aff": [50]}
+
+
+def test_balancer_and_my_games_priority_respect_cautious_mode():
+    """Аудит 7.8: балансувальник фону не приглушує гру із суворим античитом, якої немає серед відомих ігор (VALORANT
+    ставить Riot Client, не Steam / Epic), а «Високий пріоритет» у «Моїх іграх» (IFEO) для неї не пишеться."""
+    r = fake_report()
+    assert r["balancer"]["lowered"] == ["chrome.exe"] and r["balancer"]["prio"] == {"70": 0x20, "71": 0x4000}
+    assert r["my_prio"]["valo"] == {"ok": 0, "fail": 1} and not r["my_prio"]["valo_journal"]
+    assert r["my_prio"]["valo_logged"] and r["my_prio"]["alpha_journal"]
 
 
 # ───────────────────────── інтерфейс ─────────────────────────

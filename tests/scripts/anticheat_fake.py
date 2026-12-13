@@ -118,6 +118,28 @@ hw = {"cores_mode": "pcores", "p_mask": 0xF0}
 n = M.GameCores().tick([{"path": VALO["main"], "cores": True}, {"path": ALPHA["main"], "cores": True}], hw, log)
 R["cores"] = {"n": n, "aff": sorted(AFF)}
 
+# ── 7. аудит 7.8: балансувальник фону — гра із суворим античитом поза відомими іграми не приглушується ──
+PROCS.clear()
+PROCS.update({70: ("VALORANT-Win64-Shipping.exe", r"C:\Riot Games\VALORANT\live\ShooterGame\x.exe"),
+              71: ("chrome.exe", r"C:\Program Files\Google\Chrome\chrome.exe")})
+PRIO.update({70: 0x20, 71: 0x20})
+bal = M.Balancer()
+bal.sampler.sample = lambda: {70: ("VALORANT-Win64-Shipping.exe", 0.4), 71: ("chrome.exe", 0.3)}
+M._proc_times = lambda pid: (1, 0) if pid in PROCS else None
+M._set_eco = lambda pid, on: False
+bal.tick(set(), log, fg_pid=0)
+R["balancer"] = {"lowered": sorted(v[0] for v in bal.lowered.values()), "prio": {pid: PRIO[pid] for pid in (70, 71)}}
+
+# ── 8. аудит 7.8: «Мої ігри» → «Високий пріоритет» (IFEO) для гри із суворим античитом не пишеться ──
+LOG.clear()
+valo_exe = r"C:\Riot Games\VALORANT\live\VALORANT.exe"
+res = F.set_game_option(valo_exe, "prio", True, log)
+R["my_prio"] = {"valo": res, "valo_journal": E.JOURNAL.has(F.game_tweak(valo_exe, "prio").id),
+                "valo_logged": [x for x in LOG if "🛡" in x]}
+F.set_game_option(ALPHA["main"], "prio", True, log)
+R["my_prio"]["alpha_journal"] = E.JOURNAL.has(F.game_tweak(ALPHA["main"], "prio").id)
+F.set_game_option(ALPHA["main"], "prio", False, log)
+
 out_dir = sys.argv[sys.argv.index("--out") + 1] if "--out" in sys.argv else "."
 with open(os.path.join(out_dir, "roundtrip.json"), "w", encoding="utf-8") as f:
     json.dump(R, f, ensure_ascii=False, indent=1, default=str)
