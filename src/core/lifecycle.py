@@ -117,7 +117,10 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     """Перед видаленням: (за бажанням) відкотити всі зміни, повернути режим гри, прибрати задачі планувальника."""
     res = {"undone": 0}
     log(f"{E.APP_TITLE} {E.VERSION} — {tr('lc.cleanup')}")
-    if F.CFG["booster_state"]:
+    import wuhold as WU
+    # 7.8: і зсунутий режимом гри період активності Windows Update (запис у журналі лишився після збою повернення) —
+    # «тимчасове на час гри» не має пережити видалення OptimaX, навіть якщо інші зміни лишаються
+    if F.CFG["booster_state"] or WU.pending():
         F.BOOSTER.stop(log)
     if revert and E.JOURNAL.count():
         res.update(E.undo_ids(E.JOURNAL.newest_first(), log))

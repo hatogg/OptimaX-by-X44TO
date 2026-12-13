@@ -267,3 +267,30 @@ def test_fso_global_is_manual_only():
     assert r["clean"]["solo"] is True and r["clean"]["awake"] is False and r["clean"]["hz"] is False
     assert r["is_set"] is True
     assert r["booster_default"] is False
+
+
+CODE_UNINSTALL = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=en"]
+import engine as E, features as F, wuhold as W, lifecycle as LC
+import time
+r = W.hold(lambda *_: None, F.CFG, now=time.mktime((2026, 12, 13, 22, 0, 0, 0, 0, -1)))
+R = {"hold": r, "pending": W.pending(), "state": F.CFG["booster_state"]}
+LC.E.run = lambda *a, **k: (0, "")  # schtasks — не запускаємо
+LC.uninstall_cleanup(False, lambda *_: None)
+R["after"] = W.pending()
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_uninstall_returns_active_hours_left_by_game_mode():
+    """7.8: режиму гри вже немає, а зсунутий ним період активності лишився в журналі (повернення не вдалося) —
+    видалення OptimaX без відкату інших змін однаково повертає це «тимчасове на час гри»."""
+    p = subprocess.run([sys.executable, "-c", CODE_UNINSTALL], cwd=ROOT, env=env_for("gaming"), capture_output=True,
+                       timeout=300)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((ln for ln in out.splitlines() if ln.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, out[-3000:]
+    r = json.loads(line[7:])
+    assert r["hold"].get("did") and r["pending"] and not r["state"]
+    assert r["after"] is False
