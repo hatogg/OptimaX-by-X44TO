@@ -677,6 +677,7 @@ class NetworkPage(QWidget):
         if net.get("bb"):
             self.fill_bb(net["bb"])
         self.sync()
+        self._build_tabs()  # 7.8: вкладки «Мережа» / «Блок реклами» — останнім, коли решта сторінки вже на місці
 
     def sync(self):
         self.btn_dns_undo.setVisible(E.JOURNAL.has("dns"))
@@ -908,6 +909,48 @@ class NetworkPage(QWidget):
     def open_tweaks(self):
         self.main.open_expert()
         self.main.pages["optimize"].expert.set_group("net")
+
+    # ── 7.8: вкладка «Блок реклами» (раніше — окрема плитка «Інструментів»). Хто ввімкнув блокування, має змогу
+    # його вимкнути, тож сторінка лишилась, лише вбудована сюди ──
+    TABS = ("network", "adblock")
+
+    def _build_tabs(self):
+        outer = self.layout()
+        self.header = outer.itemAt(0).widget()
+        # усе між шапкою й журналом — вкладка «Мережа» (хоч би що додали на сторінку згодом)
+        self._net_parts = [outer.itemAt(i).widget() for i in range(1, outer.count() - 1) if outer.itemAt(i).widget()]
+        self._ab = None
+        self.tab = "network"
+        self.tabs = Segmented([tr("v78t.net.tab"), tr("v78t.net.ab_tab")])
+        self.tabs.changed.connect(lambda i: self.show_tab(self.TABS[i]))
+        self.header.layout().addWidget(self.tabs, 0, Qt.AlignmentFlag.AlignTop)  # опис під назвою у вкладок різний
+
+    def adblock_page(self):
+        """Сторінка блоку реклами — будується за першим зверненням (вкладка, трей, Main.pages["adblock"])."""
+        if self._ab is None:
+            from pages_lab import AdblockPage  # pages_lab сам імпортує pages_extra
+            self._ab = AdblockPage(self.main, embedded=True)
+            self._ab.hide()
+            outer = self.layout()
+            outer.insertWidget(outer.count() - 1, self._ab, 1)  # над журналом, який спільний для обох вкладок
+        return self._ab
+
+    def show_tab(self, tab: str) -> None:
+        ab = tab == "adblock"
+        page = self.adblock_page() if ab else self._ab
+        self.tab = tab
+        self.tabs.select(self.TABS.index(tab))
+        for w in self._net_parts:
+            w.setVisible(not ab)
+        if page is not None:
+            page.setVisible(ab)
+        self.header.sub_lbl.setText(tr("ab.sub" if ab else "net.sub"))
+        if ab and self.isVisible():
+            page.on_show()
+
+    def on_show(self):
+        if self.tab == "adblock" and self._ab is not None:
+            self._ab.on_show()
 
 
 # ───────────────────────── Програми ─────────────────────────

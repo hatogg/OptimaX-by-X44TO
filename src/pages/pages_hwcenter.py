@@ -22,6 +22,7 @@ import engine as E
 import secfs as SF
 import features as F
 import hwtests as HT
+import pages_toolhub as TH
 from i18n import tr
 from pages_extra import page_body, log_strip
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
@@ -339,6 +340,7 @@ class HwCenterPage(QWidget):
         # 7.6: рядки вкладок більше не показуємо — назва розділу в шапці, повернення — «←» до плиток
         self.header.title_lbl.setText(tr(f"hwc.sec.{key}").replace("&&", "&"))
         self.header.sub_lbl.setText(tr(f"tools.d.{key}"))
+        TH.sync_tabs(self.main, self.header, ("hwc", key))  # 7.8: злита плитка — вкладки в шапці
         for k, c in self.chips.items():
             c.setChecked(k == key)
         gt = getattr(self, "gt_timer", None)

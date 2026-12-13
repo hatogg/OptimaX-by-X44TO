@@ -12,46 +12,114 @@ from PyQt6.QtGui import QPainter, QPen, QColor, QFont
 from PyQt6.QtWidgets import QWidget, QAbstractButton, QSizePolicy
 
 from i18n import tr
-from ui_kit import T, qc, mix, label, vbox, page_header, scroller, icon_pixmap, make_font
+from ui_kit import T, qc, mix, label, vbox, hbox, page_header, scroller, icon_pixmap, make_font, Segmented
 import ui_motion as UM
 
 # (група, [(ідентифікатор, іконка, куди веде, ключ назви)])
+# 7.8: 32 плитки — забагато. Схожі інструменти злиті в одну плитку з вкладками (TABS); «Мережа» — пункт меню,
+# «Блок реклами» — вкладка «Мережі»
 GROUPS = (
     ("games", [("gameready", "check", ("page", "gameready"), "tools.t.gameready"),
-               ("bottleneck", "bars", ("page", "bottleneck"), "tools.t.bottleneck"),
+               ("bottleneck", "bars", ("page", "bottleneck"), "v78t.t.bottleneck"),
                ("steam", "library", ("page", "steam"), "tools.t.steam"),
-               ("overlay", "monitor", ("hwc", "overlay"), "hwc.sec.overlay"),
-               ("procs", "list", ("hwc", "procs"), "hwc.sec.procs"),
-               ("latency", "timer", ("hwc", "latency"), "hwc.sec.latency"),
-               ("phone", "phone", ("page", "phone"), "ph.title")]),  # 7.7: з «Діагностики»
-    ("hw", [("overview", "hwc", ("hwc", "overview"), "hwc.sec.overview"),
+               ("overlay", "monitor", ("hwc", "overlay"), "v78t.t.overlay"),
+               ("latency", "timer", ("hwc", "latency"), "hwc.sec.latency")]),
+    ("hw", [("overview", "hwc", ("hwc", "overview"), "v78t.t.overview"),
             ("sensors", "thermo", ("hwc", "sensors"), "hwc.sec.sensors"),
             ("cpu", "chip", ("hwc", "cpu"), "hwc.sec.cpu"),
-            ("gpu", "monitor", ("hwc", "gpu"), "hwc.sec.gpu"),
+            ("gpu", "monitor", ("hwc", "gpu"), "v78t.t.gpu"),
             ("ram", "ram", ("hwc", "ram"), "hwc.sec.ram"),
-            ("vram", "ram", ("hwc", "vram"), "hwc.sec.vram"),
             ("storage", "disk", ("hwc", "storage"), "hwc.sec.storage"),
             ("display", "monitor", ("hwc", "display"), "hwc.sec.display"),
-            ("devices", "sliders", ("page", "devices"), "tools.t.devices"),
-            ("build", "shield", ("hwc", "build"), "hwc.sec.build"),
+            ("devices", "mouse", ("page", "mouse"), "v78t.t.devices"),
+            ("build", "shield", ("hwc", "build"), "v78t.t.build"),
             ("gputune", "gauge", ("hwc", "gputune"), "tools.t.gputune"),
-            ("stress", "bolt", ("hwc", "stress"), "hwc.sec.stress"),
-            ("mouse", "mouse", ("page", "mouse"), "nav.mouse"),
-            ("peripherals", "sliders", ("hwc", "peripherals"), "hwc.sec.peripherals"),
-            ("laptop", "laptop", ("page", "laptop"), "nav.laptop"),
-            ("info", "hwc", ("hwc", "info"), "hwc.sec.info")]),
+            ("laptop", "laptop", ("page", "laptop"), "nav.laptop")]),
     ("sys", [("cleanup", "broom", ("page", "cleanup"), "nav.cleanup"),
-             ("startup", "rocket", ("page", "startup"), "nav.startup"),
-             ("apps", "box", ("page", "apps"), "nav.apps"),
-             ("network", "globe", ("page", "network"), "nav.network"),
-             ("adblock", "block", ("page", "adblock"), "nav.adblock"),
-             ("windiag", "pulse", ("hwc", "windiag"), "hwc.sec.windiag"),
-             ("boot", "power", ("hwc", "boot"), "hwc.sec.boot"),
+             ("apps", "box", ("page", "apps"), "v78t.t.apps"),
+             ("windiag", "pulse", ("hwc", "windiag"), "v78t.t.windiag"),
              ("inspect", "search", ("hwc", "inspect"), "hwc.sec.inspect"),
              ("reports", "doc", ("hwc", "reports"), "hwc.sec.reports")]),
 )
+# 7.8: злита плитка -> вкладки ((куди веде, ключ підпису)). Вкладка — та сама сторінка чи розділ Hardware Center, що
+# й раніше, тож старі переходи (Main.go / open_hwc) ведуть туди ж, а перемикач у шапці показує сусідні вкладки
+TABS = {
+    "bottleneck": ((("page", "bottleneck"), "tools.t.bottleneck"), (("hwc", "procs"), "hwc.sec.procs")),
+    "overlay": ((("hwc", "overlay"), "hwc.sec.overlay"), (("page", "phone"), "ph.title")),
+    "overview": ((("hwc", "overview"), "hwc.sec.overview"), (("hwc", "info"), "hwc.sec.info")),
+    "gpu": ((("hwc", "gpu"), "hwc.sec.gpu"), (("hwc", "vram"), "hwc.sec.vram")),
+    "devices": ((("page", "mouse"), "nav.mouse"), (("hwc", "peripherals"), "hwc.sec.peripherals"),
+                (("page", "devices"), "tools.t.devices")),
+    "build": ((("hwc", "build"), "hwc.sec.build"), (("hwc", "stress"), "hwc.sec.stress")),
+    "apps": ((("page", "apps"), "nav.apps"), (("page", "startup"), "nav.startup")),
+    "windiag": ((("hwc", "windiag"), "hwc.sec.windiag"), (("hwc", "boot"), "hwc.sec.boot")),
+}
+GROUP_TITLE = {"games": "tools.g.games", "hw": "tools.g.hw", "sys": "v78t.g.sys"}  # 7.8: «Мережа» пішла в меню
+TAB_OF = {tg: (tid, i) for tid, tabs in TABS.items() for i, (tg, _k) in enumerate(tabs)}
+# 7.8: сторінки, яких більше немає окремо: ключ -> (сторінка, вкладка). Main.go("adblock") відкриває «Мережу» на
+# вкладці «Блок реклами», Main.pages["adblock"] — вбудована сторінка блоку реклами (трей, фонові дії)
+PAGE_ALIASES = {"adblock": ("network", "adblock")}
 # сторінки, що живуть під «Інструментами»: у меню їх немає, у шапці — «←» назад до плиток
-TOOL_PAGES = {"hwcenter"} | {t[2][1] for _, tiles in GROUPS for t in tiles if t[2][0] == "page"}
+TOOL_PAGES = {"hwcenter"} | {t[2][1] for _, tiles in GROUPS for t in tiles if t[2][0] == "page"} | \
+    {tg[1] for tg in TAB_OF if tg[0] == "page"}
+
+
+def tile_desc_key(tid: str) -> str:
+    """Опис плитки: у злитої — свій (v78t.d.*), у решти — як і раніше (tools.d.*)."""
+    return f"v78t.d.{tid}" if tid in TABS else f"tools.d.{tid}"
+
+
+def open_target(main, target: tuple) -> None:
+    kind, key = target
+    if kind == "hwc":
+        main.open_hwc(key)
+    else:
+        main.go(key)
+
+
+def _tab_holder(header) -> QWidget:
+    """Місце для перемикачів вкладок у шапці — одне на шапку (у шапці Hardware Center перемикачі всіх його злитих
+    плиток, видно один)."""
+    holder = header.__dict__.get("_v78_holder")
+    if holder is None:
+        holder = header._v78_holder = QWidget()
+        hbox(holder)
+        lay = header.layout()
+        right = lay.count() > 2  # праворуч у шапці вже є кнопка (як «Оновити» в автозапуску)
+        # угорі, на рівні назви: під назвою в сторінок різний опис (1–3 рядки), і внизу перемикач стрибав би
+        # між вкладками. Кнопка справа — у тому ж рядку, з відступом
+        lay.insertWidget(2, holder, 0, Qt.AlignmentFlag.AlignTop)
+        if right:
+            lay.insertSpacing(3, 10)
+            for j in range(4, lay.count()):
+                if lay.itemAt(j).widget() is not None:
+                    lay.setAlignment(lay.itemAt(j).widget(), Qt.AlignmentFlag.AlignTop)
+    return holder
+
+
+def sync_tabs(main, header, target: tuple) -> None:
+    """7.8: перемикач вкладок злитої плитки в шапці сторінки (як у «Очищенні»): назва шапки — назва плитки, вибрана
+    вкладка — ця сторінка чи розділ. Для сторінок поза злитими плитками перемикачі ховаються."""
+    hit = TAB_OF.get(tuple(target))
+    bars = header.__dict__.setdefault("_v78_tabs", {})
+    for tid, seg in bars.items():
+        seg.setVisible(bool(hit) and tid == hit[0])
+    if not hit:
+        return
+    tid, i = hit
+    seg = bars.get(tid)
+    if seg is None:
+        # «&» у підписі кнопки Qt сприймає як гарячу клавішу
+        seg = Segmented([tr(k).replace("&&", "&").replace("&", "&&") for _tg, k in TABS[tid]], shrink=True)
+        seg.setAccessibleName(tr(f"v78t.t.{tid}"))
+        seg.changed.connect(lambda j, t=tid: open_target(main, TABS[t][j][0]))
+        _tab_holder(header).layout().addWidget(seg)
+        bars[tid] = seg
+    seg.select(i)
+    seg.show()
+    header.title_lbl.setText(tr(f"v78t.t.{tid}"))
+
+
 TILE_W, TILE_H, GAP = 232, 124, 14
 
 
@@ -178,10 +246,10 @@ class ToolsPage(QWidget):
         body = QWidget()
         v = vbox(body, (32, 4, 32, 24), 10)
         for gid, items in GROUPS:
-            v.addWidget(label(tr(f"tools.g.{gid}"), "micro"))
+            v.addWidget(label(tr(GROUP_TITLE[gid]), "micro"))
             tiles = []
             for tid, ic, target, title_key in items:
-                t = Tile(tid, ic, tr(title_key).replace("&&", "&"), tr(f"tools.d.{tid}"))
+                t = Tile(tid, ic, tr(title_key).replace("&&", "&"), tr(tile_desc_key(tid)))
                 t.clicked.connect(lambda _=False, tg=target, i=tid: self.open(tg, i))
                 self.tiles[tid] = t
                 tiles.append(t)
@@ -195,11 +263,7 @@ class ToolsPage(QWidget):
 
     def open(self, target: tuple, tid: str) -> None:
         self.opened.emit(tid)
-        kind, key = target
-        if kind == "hwc":
-            self.main.open_hwc(key)
-        else:
-            self.main.go(key)
+        open_target(self.main, target)
 
     def set_hw(self, hw) -> None:
         """«Ноутбук» — лише на ноутбуці (поки залізо не визначене, плитка лишається)."""

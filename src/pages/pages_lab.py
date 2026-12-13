@@ -645,7 +645,8 @@ UPSTREAM_KEYS = list(AB.UPSTREAMS)
 
 
 class AdblockPage(QWidget):
-    def __init__(self, main):
+    def __init__(self, main, embedded: bool = False):
+        """embedded — 7.8: вкладка сторінки «Мережа»: без власної шапки й журналу (вони — у «Мережі»)."""
         super().__init__()
         self.main = main
         self.ab = AB.Backend(F.CFG)
@@ -659,7 +660,8 @@ class AdblockPage(QWidget):
         self.search_timer.setSingleShot(True)
         self.search_timer.timeout.connect(self.refresh)
         outer = vbox(self)
-        outer.addWidget(page_header(tr("nav.adblock"), tr("ab.sub")))
+        if not embedded:
+            outer.addWidget(page_header(tr("nav.adblock"), tr("ab.sub")))
         body, v = page_body()
 
         # ── стан ──
@@ -898,7 +900,8 @@ class AdblockPage(QWidget):
         v.addWidget(ib)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
-        log_strip(outer)
+        if not embedded:
+            log_strip(outer)
         self.fill_cfg()
         self.sync()
 

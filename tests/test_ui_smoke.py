@@ -112,7 +112,7 @@ def test_main_window(demo, lang):
     assert not r["bad"] and not r["raw"], (r["bad"], r["raw"])
     assert st["hw"] and st["pages"] >= 14, st
     t = st["tools"]  # 7.6: плитки «Інструментів» відкривають сторінки з «←» назад і підсвіченим пунктом меню
-    assert t["tiles"] >= 30 and t["back_home"], t
+    assert t["tiles"] == 21 and t["back_home"], t  # 7.8: злиті плитки з вкладками, «Мережа» — у меню
     assert all(back and nav == "tools" for _tid, back, nav in t["opened"]), t
     assert st["modes"]["rows"] >= 10 and st["modes"]["smart"] and st["modes"]["safe"] >= 10, st["modes"]
     assert st["modes"]["limit"]

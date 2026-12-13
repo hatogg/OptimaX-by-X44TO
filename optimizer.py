@@ -81,10 +81,10 @@ import updater as U
 import whatsnew as WN
 from i18n import tr
 from pages_extra import DiagnosePage, NetworkPage, AppsPage
-from pages_lab import BenchPage, AdblockPage
+from pages_lab import BenchPage
 from pages_hwcenter import HwCenterPage
 from pages_mouse import MousePage
-from pages_toolhub import ToolsPage, TOOL_PAGES
+from pages_toolhub import ToolsPage, TOOL_PAGES, PAGE_ALIASES, sync_tabs
 from pages_gameready import GameReadyPage
 from pages_devctl import DevicesPage
 from pages_steam import SteamPage
@@ -111,12 +111,13 @@ NAV = [
                         ("library", "library", "nav.library"), ("games", "gamepad", "nav.games"),
                         ("diagnose", "gauge", "nav.diagnose"),
                         ("bench", "bolt", "nav.bench")]),
-    # «Ноутбук» видно лише на ноутбуках (nav_visible); мережа й блок реклами — інструменти, а не головне;
+    # «Ноутбук» видно лише на ноутбуках (nav_visible);
     # перемикачі колишньої сторінки «Вигляд» — у групі «Вигляд» експертного меню
     # «Залізо» (перевірка збірки, MSI Mode, розгін) — тепер розділ Hardware Center
     # 7.6: Hardware Center, «Миша», «Ноутбук» і всі інструменти — плитки однієї сторінки «Інструменти»
     # (pages_toolhub.py); у меню їх немає, у шапці їхніх сторінок — «←» до плиток
-    ("nav.g.tools", [("tools", "grid", "nav.tools")]),
+    # 7.8: «Мережа» — знову пункт меню (з вкладкою «Блок реклами»), а не плитка «Інструментів»
+    ("nav.g.tools", [("tools", "grid", "nav.tools"), ("network", "globe", "nav.network")]),
     ("nav.g.system", [("backup", "shield", "nav.backup"), ("settings", "gear", "nav.settings")]),
 ]
 
@@ -147,12 +148,15 @@ class Pages(dict):
     """Сторінки головного вікна, що створюються за першим зверненням (self.pages["games"]) або фоном
     (Main._build_pages). Звичайні dict-операції бачать лише вже створені сторінки."""
 
-    def __init__(self, make, specs):
+    def __init__(self, make, specs, aliases=None):
         super().__init__()
         self._make = make
         self._specs = dict(specs)
+        self._alias = dict(aliases or {})  # 7.8: ключ -> функція(pages): сторінка, вбудована в іншу
 
     def __missing__(self, key):
+        if key in self._alias:  # не зберігаємо: це не окрема сторінка головного вікна
+            return self._alias[key](self)
         if key not in self._specs:
             raise KeyError(key)
         page = self._make(key, self._specs[key])
@@ -253,9 +257,10 @@ class Main(QWidget):
             ("gameready", GameReadyPage), ("devices", DevicesPage), ("steam", SteamPage),
             ("bottleneck", BottleneckPage), ("phone", PhonePage),
             ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
-            ("adblock", AdblockPage),
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),
-            ("settings", SettingsPage)))
+            ("settings", SettingsPage)),
+            # 7.8: «Блок реклами» — вкладка «Мережі»; трей і фонові дії звертаються до неї як і раніше
+            {"adblock": lambda pages: pages["network"].adblock_page()})
         self.pages["home"]  # головна — одразу; решта добудовується після показу вікна (_build_pages)
         self.snow = UM.SnowLayer(self)  # 7.5.2: сніг узимку; тост і скляні вікна з'являються поверх нього
         self.sync_snow()
@@ -870,6 +875,11 @@ class Main(QWidget):
         QTimer.singleShot(self.BUILD_GAP_MS, self._build_pages)
 
     def go(self, key: str):
+        if key in PAGE_ALIASES:  # 7.8: «Блок реклами» — сторінка «Мережа» на потрібній вкладці
+            parent, tab = PAGE_ALIASES[key]
+            self.go(parent)
+            self.pages[parent].show_tab(tab)
+            return
         self._last_nav = time.monotonic()
         # 7.6: сторінки інструментів у меню не мають свого пункту — підсвічуємо «Інструменти»
         idx = self.nav_keys.index(key if key in self.nav_keys else "tools")
@@ -893,6 +903,9 @@ class Main(QWidget):
                 b.setProperty("wired", True)
                 b.clicked.connect(lambda: self.go("tools"))
             b.setVisible(key in TOOL_PAGES)
+        if key in TOOL_PAGES and key != "hwcenter":  # 7.8: вкладки злитої плитки (Hardware Center веде їх сам)
+            for h in self.pages[key].findChildren(QWidget, "pageHeader"):
+                sync_tabs(self, h, ("page", key))
 
     # ── трей ──
     def _tray(self):

@@ -129,7 +129,8 @@ steps["pages"] = len(all_pages)
 import pages_toolhub as TH  # noqa: E402
 tools = w.pages["tools"]
 st_t = {"tiles": len(tools.tiles), "opened": []}
-for tid in ("gameready", "bottleneck", "steam", "devices", "cpu", "mouse"):
+# 7.8: «Миша» тепер — вкладка плитки «Пристрої»
+for tid in ("gameready", "bottleneck", "steam", "devices", "cpu", "apps"):
     tools.tiles[tid].click()
     pump(timeout=0.1)
     cur = w.stack.currentWidget()
