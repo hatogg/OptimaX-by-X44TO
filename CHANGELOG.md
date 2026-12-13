@@ -2,6 +2,63 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.8.0] — 2026-12-13
+
+### Додано
+
+- **FPS з генерацією кадрів.** З DLSS FG, FSR FG, AFMF чи XeSS-FG згенеровані кадри приходять пачками, і проміжки між
+  ними виглядали як фризи, а FPS — неправильним. Тепер кожен кадр розпізнається одразу (тип кадру PresentMon або
+  кадри без старту симуляції), FPS, 1% low і фризи рахуються за показом на екрані, а окремо — FPS самої гри
+  («150 FPS · 75 гра (FG)» в оверлеї). Заміри «до/після», де генерація була лише в одному, не порівнюються.
+- **Античит гри й обережний режим.** OptimaX визначає античит кожної гри ще до запуску (за файлами в папці гри,
+  службами, що стартували разом із грою, і списком відомих ігор) і показує його в бібліотеці. Із суворим античитом
+  (Vanguard, ACE, Ricochet, Javelin, HoYoverse, NetEase, GameGuard, XIGNCODE3, Denuvo AC, FACEIT) пріоритет,
+  спорідненість і EcoQoS процесу гри не змінюються ніде — лише система.
+- **Сервер гри й пінг до нього.** Короткі вікна ETW (12 с на старті гри, далі раз на 3 хв, а не всю гру) знаходять
+  сервер, пінг рахується без ping.exe; сервер, що не відповідає на ping, — пінг до вузла перед ним з позначкою «≈».
+  Сервер запам'ятовується для кожної гри; блок «Сервери ігор» на сторінці «Мережа» працює й до запуску гри, пінг —
+  також в оверлеї (опція). На процесорах до 4 потоків типово вимкнено.
+- **Windows Update на час гри** (опція режиму гри): служби, які Windows запустила знову посеред гри, зупиняються
+  повторно (до 3 разів, без підпроцесів), а «Період активності» зсувається, щоб Windows не перезавантажила ПК.
+  Після гри все повертається, якщо користувач сам нічого не змінив; після збою — при наступному запуску й у
+  OptimaX-Rescue.cmd.
+- **Частота екранів.** На старті гри — попередження, якщо монітор працює на нижчій частоті, ніж може (не від
+  батареї ноутбука, раз на добу). У «Готовності до ігор» — «Підняти частоту»: спершу пробно, без запису в реєстр,
+  і «Залишити?» на 15 с — без відповіді частота повертається.
+- **Сценарії в профілі гри:** лише основний екран на час гри, не гасити екран, підняти частоту на час гри — з
+  поверненням після гри і після збою.
+- **Налаштування графіки для будь-якої гри на Unreal Engine 4/5 і для Deadlock**, упор для кожної гри («Більше FPS»,
+  «Баланс», «Якість») і окремий ліміт FPS трохи нижче частоти монітора (типово вимкнений).
+
+### Змінено
+
+- **Фризи рахуються чесно.** Раніше фриз — кадр довший за 2,5 медіани всього запису: при 300 FPS кадр 8 мс був
+  «фризом», а зміна сцени зсувала медіану. Тепер — щонайменше вдвічі довший за ковзну медіану, на 8 мс довший і не
+  коротший за 20 мс; серія довгих кадрів — один фриз, перехід на інший FPS — не фриз.
+- **Оптимізація повноекранного режиму** (`fso_global`) більше не входить в автоматичні плани й профілі: приросту на
+  Windows 10 1903+/11 не доведено, а поверх такої гри не видно оверлей OptimaX. Вручну зміна доступна з чесним описом.
+
+<details>
+<summary>English</summary>
+
+- FPS with frame generation (DLSS FG, FSR FG, AFMF, XeSS-FG): on-screen FPS, 1% low and stutters come from displayed
+  frames, the game's own FPS is shown separately ("150 FPS · 75 game (FG)"); before/after runs with generation in only
+  one of them aren't compared.
+- Each game's anti-cheat is detected before launch and shown in the library; with a strict anti-cheat OptimaX never
+  changes the game process's priority, affinity or EcoQoS.
+- Game server and ping: short ETW windows find the server, ping without ping.exe (≈ hop before the server when it
+  ignores ping), remembered per game; Network page and overlay. Off by default on CPUs with up to 4 threads.
+- Windows Update during games (Game mode option): services restarted by Windows are stopped again (up to 3 times) and
+  active hours are shifted; everything is restored after the game, after a crash and in OptimaX-Rescue.cmd.
+- Refresh rate: a warning at game start when the monitor runs below its max; "Raise refresh rate" with a 15-second
+  keep-or-revert dialog. Game profile scenarios: main screen only, keep the screen on, raise refresh rate.
+- Graphics settings for any Unreal Engine 4/5 game and Deadlock, per-game focus (More FPS / Balance / Quality) and an
+  optional FPS cap just below the refresh rate.
+- Stutters are counted honestly (rolling median, 20 ms / +8 ms floors, a run is one stutter, an FPS level change isn't
+  one). Disabling fullscreen optimizations is no longer part of automatic plans.
+
+</details>
+
 ## [7.7.1] — 2026-12-12
 
 ### Змінено

@@ -124,4 +124,34 @@ STRINGS = {
     "v78g.ov_fso_game": ("{game}: оверлей не видно — вимкнено оптимізацію повноекранного режиму. Відкотити — у "
                          "«Резервних копіях».",
                          "{game}: the overlay is hidden — fullscreen optimizations are off. Roll back in Backups."),
+    "wn.780.fg": ("FPS з генерацією кадрів (DLSS FG, FSR FG, AFMF): OptimaX показує FPS на екрані й FPS самої гри "
+                  "окремо, а заміри з генерацією й без неї не порівнює між собою.",
+                  "FPS with frame generation (DLSS FG, FSR FG, AFMF): OptimaX shows on-screen FPS and the game's own "
+                  "FPS separately and never compares runs with and without generation."),
+    "wn.780.stutter": ("Чесні фризи: при високому FPS короткі кадри більше не рахуються фризами, а перехід на інший "
+                       "FPS (меню, важка сцена) — це не фриз.",
+                       "Honest stutters: at high FPS short frames no longer count as stutters, and a switch to "
+                       "another FPS level (menu, heavy scene) isn't a stutter."),
+    "wn.780.ac": ("Античит гри видно в бібліотеці ще до запуску. Із суворим античитом (Vanguard, ACE, Ricochet…) "
+                  "OptimaX не чіпає процес гри — лише систему.",
+                  "Each game's anti-cheat is shown in the library before launch. With a strict anti-cheat (Vanguard, "
+                  "ACE, Ricochet…) OptimaX doesn't touch the game process — only the system."),
+    "wn.780.ping": ("Сервер гри й пінг до нього: в оверлеї та на сторінці «Мережа», навіть до запуску гри.",
+                    "Game server and ping to it: in the overlay and on the Network page, even before launch."),
+    "wn.780.wu": ("Режим гри: Windows Update не прокидається посеред гри й не перезавантажить ПК (вмикається в "
+                  "«Режимі гри», з повним поверненням).",
+                  "Game mode: Windows Update doesn't wake up mid-game or restart the PC (turn on in Game mode, fully "
+                  "restored after)."),
+    "wn.780.screen": ("Екран: попередження, коли монітор працює на нижчій частоті, підняття частоти з автоповерненням "
+                      "за 15 с і сценарії гри — лише основний екран, не гасити екран.",
+                      "Screen: a warning when the monitor runs below its max refresh rate, raising it with an "
+                      "automatic revert in 15 s, and game scenarios — main screen only, keep the screen on."),
+    "wn.780.presets": ("Налаштування графіки для будь-якої гри на Unreal Engine і для Deadlock: «Більше FPS», "
+                       "«Баланс» або «Якість» для кожної гри.",
+                       "Graphics settings for any Unreal Engine game and for Deadlock: More FPS, Balance or Quality "
+                       "per game."),
+    "wn.780.fso": ("Вимкнення оптимізації повноекранного режиму більше не входить в автоматичні плани: приросту не "
+                   "доведено, а оверлей поверх такої гри не видно.",
+                   "Disabling fullscreen optimizations is no longer part of automatic plans: no proven gain, and the "
+                   "overlay isn't visible over such a game."),
 }
