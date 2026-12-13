@@ -64,7 +64,7 @@ STRINGS = {
     "gp.g.fortnite": ("Fortnite", "Fortnite"),
     "gp.g.minecraft": ("Minecraft (Java)", "Minecraft (Java)"),
     "gp.title": ("{game}: налаштування для слабкого ПК", "{game}: low-end PC settings"),
-    "gp.card": ("Налаштування ігор для слабкого ПК", "Game settings for a low-end PC"),
+    "gp.card": ("Налаштування графіки ігор", "Game graphics settings"),
     "gp.card_d": ("Тіні, деталі, згладжування й ефекти — на мінімум у файлі налаштувань гри. На слабкому залізі це "
                   "дає більше FPS, ніж будь-які зміни Windows. Роздільність і тіні гравців не змінюються. Гра має "
                   "бути закрита; відкат — у «Резервних копіях» (лише ці параметри).",
