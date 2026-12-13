@@ -1,4 +1,127 @@
 """OptimaX 7.8 — рядки інтерфейсу (game). Кожен ключ: (українська, English)."""
 
 STRINGS = {
+    # ── Windows Update на час гри (wuhold.py) ──
+    "v78g.opt_wu": ("Windows Update не заважає", "Windows Update stays away"),
+    "v78g.opt_wu_d": ("Служби оновлень, які Windows знову запускає посеред гри, зупиняються ще раз (до 3 разів), а "
+                      "«Період активності» на час гри покриває найближчі 10 годин — ПК не перезавантажиться для "
+                      "оновлень. Після гри — як було.",
+                      "Update services that Windows restarts mid-game are stopped again (up to 3 times), and Active "
+                      "hours cover the next 10 hours while you play — the PC won't restart for updates. Everything "
+                      "goes back after the game."),
+    "v78g.wu_hours_t": ("Windows Update: період активності на час гри", "Windows Update: active hours while playing"),
+    "v78g.wu_hours_on": ("  · Windows Update: період активності {start}:00–{end}:00 — без перезавантаження для "
+                         "оновлень", "  · Windows Update: active hours {start}:00–{end}:00 — no restart for updates"),
+    "v78g.wu_hours_fail": ("  ✗ Windows Update: період активності змінити не вдалося",
+                           "  ✗ Windows Update: could not change active hours"),
+    "v78g.wu_covered": ("  · Windows Update: період активності вже покриває найближчі години — не змінюємо",
+                        "  · Windows Update: active hours already cover the next hours — left as is"),
+    "v78g.wu_policy": ("  · Windows Update: період активності задає групова політика — не змінюємо",
+                       "  · Windows Update: active hours are set by Group Policy — left as is"),
+    "v78g.wu_noreboot": ("  · Windows Update: групова політика й так не перезавантажує ПК, поки ви в системі — "
+                         "період активності не змінюємо",
+                         "  · Windows Update: Group Policy already blocks restarts while you are signed in — active "
+                         "hours left as is"),
+    "v78g.wu_hours_back": ("  · Windows Update: період активності — як до гри",
+                           "  · Windows Update: active hours are back as before the game"),
+    "v78g.wu_hours_changed": ("  · Windows Update: період активності за час гри змінили — лишаємо нове значення",
+                              "  · Windows Update: active hours were changed during the game — keeping the new value"),
+    "v78g.wu_hours_undo_fail": ("  ✗ Windows Update: період активності повернути не вдалося — він лишився в "
+                                "«Резервних копіях» і OptimaX-Rescue.cmd",
+                                "  ✗ Windows Update: could not restore active hours — the entry stays in Backups and "
+                                "OptimaX-Rescue.cmd"),
+    "v78g.wu_restop": ("  · Windows знову запустила {svc} посеред гри — зупинено ({n} з {max})",
+                       "  · Windows started {svc} again mid-game — stopped ({n} of {max})"),
+    "v78g.wu_restop_fail": ("  ✗ {svc} знову працює, зупинити не вдалося",
+                            "  ✗ {svc} is running again and could not be stopped"),
+    "v78g.wu_give_up": ("  · {svc} уже {max} рази запускався знову — більше не зупиняємо до кінця гри",
+                        "  · {svc} was restarted {max} times — no longer stopping it until the game ends"),
+
+    # ── частота екранів (display.py) ──
+    "v78g.hz_screen": ("Екран {n} · {w}×{h}", "Display {n} · {w}×{h}"),
+    "v78g.hz_primary": ("основний", "main"),
+    "v78g.hz_low": ("{name}: {cur} Гц, хоча може {max} Гц. Підняти — «Готовність до ігор» → «Частота екранів».",
+                    "{name}: {cur} Hz, though it can do {max} Hz. Raise it in Game readiness → Display refresh rate."),
+    "v78g.hz_card": ("Частота екранів", "Display refresh rate"),
+    "v78g.hz_card_d": ("Екран на нижчій частоті, ніж може при поточній роздільності, — найчастіша причина «FPS "
+                       "високий, а картинка не плавна».",
+                       "A display running below the refresh rate it supports at the current resolution is the most "
+                       "common reason for «high FPS, but not smooth»."),
+    "v78g.hz_none": ("Екранів не знайдено.", "No displays found."),
+    "v78g.hz_row_ok": ("{cur} Гц — максимум при цій роздільності.", "{cur} Hz — the maximum at this resolution."),
+    "v78g.hz_row_low": ("Зараз {cur} Гц, а може {max} Гц.", "Now {cur} Hz, but it can do {max} Hz."),
+    "v78g.hz_raise": ("Підняти частоту", "Raise refresh rate"),
+    "v78g.hz_try": ("  · частота екрана: {old} → {new} Гц (пробно, без запису в Windows)",
+                    "  · refresh rate: {old} → {new} Hz (trial, not saved in Windows)"),
+    "v78g.hz_try_fail": ("Підняти частоту не вдалося — подробиці в журналі.",
+                         "Could not raise the refresh rate — see the log."),
+    "v78g.hz_fail": ("  ✗ {hz} Гц: драйвер відмовив (код {rc})", "  ✗ {hz} Hz: the driver refused (code {rc})"),
+    "v78g.hz_mark_fail": ("  ✗ не вдалося записати позначку для повернення ({err}) — частоту не змінено",
+                          "  ✗ could not write the restore marker ({err}) — refresh rate not changed"),
+    "v78g.hz_keep_t": ("Залишити {hz} Гц?", "Keep {hz} Hz?"),
+    "v78g.hz_keep_d": ("Якщо картинка нормальна — «Залишити». Якщо екран погас чи мерехтить, нічого не натискайте: "
+                       "через 15 с повернеться {old} Гц.",
+                       "If the picture looks fine, choose Keep. If the screen went black or flickers, press nothing: "
+                       "{old} Hz comes back in 15 s."),
+    "v78g.hz_keep_yes": ("Залишити", "Keep"),
+    "v78g.hz_keep_no": ("Повернути ({s})", "Revert ({s})"),
+    "v78g.hz_kept": ("  ✓ частота {hz} Гц збережена в Windows", "  ✓ {hz} Hz saved in Windows"),
+    "v78g.hz_t": ("Екран {n}: {hz} Гц", "Display {n}: {hz} Hz"),
+    "v78g.hz_kept_toast": ("Екран тепер {hz} Гц. Відкат — у «Резервних копіях».",
+                           "The display now runs at {hz} Hz. Roll back in Backups."),
+    "v78g.hz_back_toast": ("Повернуто {hz} Гц.", "Back to {hz} Hz."),
+    "v78g.hz_back_fail_toast": ("Повернути {hz} Гц не вдалося — після перезавантаження Windows поверне її сама.",
+                                "Could not go back to {hz} Hz — Windows will restore it after a restart."),
+    "v78g.hz_back": ("  · частота екрана — знову {hz} Гц", "  · refresh rate is back to {hz} Hz"),
+    "v78g.hz_back_fail": ("  ✗ повернути {hz} Гц не вдалося (код {rc}); після перезавантаження Windows поверне її сама",
+                          "  ✗ could not go back to {hz} Hz (code {rc}); Windows restores it after a restart"),
+    "v78g.hz_game_on": ("  · частота екрана на час гри: {old} → {new} Гц", "  · refresh rate while playing: {old} → "
+                        "{new} Hz"),
+    "v78g.hz_game_same": ("  · частота екрана вже максимальна", "  · refresh rate is already at maximum"),
+    "v78g.hz_game_battery": ("  · від батареї чи в «Еко» частоту екрана не піднімаємо",
+                             "  · on battery or in Eco the refresh rate is not raised"),
+    "v78g.hz_game_changed": ("  · частоту екрана за час гри змінили ({hz} Гц) — лишаємо",
+                             "  · the refresh rate was changed during the game ({hz} Hz) — left as is"),
+
+    # ── сценарії гри в профілі (gamescene.py) ──
+    "v78g.sc_solo": ("Лише основний екран", "Main display only"),
+    "v78g.sc_solo_d": ("Інші екрани вимикаються, поки працює гра, і вмикаються після неї (і після перезавантаження "
+                       "Windows поверне розташування сама). Вимикаються лише НЕ-основні екрани — на ноутбуці з грою "
+                       "на зовнішньому моніторі вимкнеться вбудований.",
+                       "Other displays turn off while the game runs and come back after it (Windows also restores "
+                       "the layout after a restart). Only non-main displays are turned off — on a laptop playing on "
+                       "an external monitor the built-in one turns off."),
+    "v78g.sc_awake": ("Не гасити екран", "Keep the display on"),
+    "v78g.sc_awake_d": ("Екран не згасне й ПК не засне, поки працює гра (зручно для ігор із геймпадом і катсцен).",
+                        "The display won't turn off and the PC won't sleep while the game runs (handy for gamepad "
+                        "games and cutscenes)."),
+    "v78g.sc_hz": ("Підняти частоту на час гри", "Raise refresh rate while playing"),
+    "v78g.sc_hz_d": ("Основний екран — на максимальну частоту при поточній роздільності, після гри — як було. Від "
+                     "батареї й у режимі «Еко» не діє.",
+                     "The main display runs at its maximum refresh rate for the current resolution, then goes back. "
+                     "Not on battery or in Eco."),
+    "v78g.sum_solo": ("лише основний екран", "main display only"),
+    "v78g.sum_awake": ("екран не гасне", "display stays on"),
+    "v78g.sum_hz": ("максимальна частота", "max refresh rate"),
+    "v78g.solo_on": ("  · лише основний екран на час гри", "  · main display only while playing"),
+    "v78g.solo_none": ("  · екран один — вимикати нічого", "  · only one display — nothing to turn off"),
+    "v78g.solo_fail": ("  ✗ інші екрани вимкнути не вдалося ({rc})", "  ✗ could not turn other displays off ({rc})"),
+    "v78g.solo_back": ("  · екрани — як до гри", "  · displays are back as before the game"),
+    "v78g.solo_back_fail": ("  ✗ повернути екрани не вдалося ({rc}) — Win+P → «Розширити» або перезавантаження",
+                            "  ✗ could not restore displays ({rc}) — Win+P → Extend, or restart"),
+    "v78g.awake_on": ("  · екран не гасне, поки йде гра", "  · display stays on while playing"),
+    "v78g.awake_fail": ("  ✗ Windows не дала тримати екран увімкненим", "  ✗ Windows refused to keep the display on"),
+    "v78g.awake_off": ("  · екран знову гасне за налаштуваннями Windows",
+                       "  · the display turns off per Windows settings again"),
+    "v78g.scene_state_fail": ("  ✗ не вдалося записати, що повертати після гри ({err})",
+                              "  ✗ could not record what to restore after the game ({err})"),
+
+    # ── FSO і оверлей ──
+    "v78g.ov_fso": ("Оверлей може бути не видно: вимкнено оптимізацію повноекранного режиму (FSO). Повернути її — "
+                    "«Резервні копії» → «Вимкнути Fullscreen Optimizations для всіх ігор» → «Відкотити».",
+                    "The overlay may be hidden: fullscreen optimizations (FSO) are turned off. To bring them back: "
+                    "Backups → «Disable fullscreen optimizations for all games» → Roll back."),
+    "v78g.ov_fso_game": ("{game}: оверлей не видно — вимкнено оптимізацію повноекранного режиму. Відкотити — у "
+                         "«Резервних копіях».",
+                         "{game}: the overlay is hidden — fullscreen optimizations are off. Roll back in Backups."),
 }

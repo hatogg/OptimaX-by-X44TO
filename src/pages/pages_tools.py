@@ -195,7 +195,11 @@ class GamesPage(QWidget):
         self.prio_all_sw = ToggleTile("prio_all", "rocket", tr("g.opt.prio_all"), tr("g.opt.prio_all.d"))
         self.prio_all_sw.set_quiet(bool(F.CFG["games_prio_all"]))  # 7.4: високий пріоритет усім іграм — IFEO
         self.prio_all_sw.clicked.connect(self._set_prio_all)
-        tiles += [self.found_sw, self.always_sw, self.prio_all_sw]
+        # 7.8: Windows Update на час гри — сторож служб і період активності (wuhold.py)
+        self.wu_sw = ToggleTile("wu_hold", "shield", tr("v78g.opt_wu"), tr("v78g.opt_wu_d"))
+        self.wu_sw.set_quiet(bool(F.CFG["booster"].get("wu_hold")))
+        self.wu_sw.clicked.connect(lambda on: self._set_opt("wu_hold", bool(on)))
+        tiles += [self.found_sw, self.always_sw, self.prio_all_sw, self.wu_sw]
         self.opt_grid = TileGrid(tiles)
         v.addWidget(self.opt_grid)
         self._sync_profile()

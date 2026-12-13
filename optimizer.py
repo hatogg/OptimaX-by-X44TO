@@ -74,6 +74,7 @@ import crashlog as CL
 import ecomode as ECO
 import freezecatch as FZ
 import gameprof as GP
+import wuhold as WU
 import library as LB
 import phonemon as PH
 import updater as U
@@ -283,8 +284,13 @@ class Main(QWidget):
         self.guard_timer.start(30 * 60 * 1000)
         if F.CFG["timer_hold"]:
             E.set_timer_resolution(True)
-        if F.CFG["booster_state"]:  # минулого разу програма закрилася з увімкненим режимом гри
+        # минулого разу програма закрилася з увімкненим режимом гри. 7.8: або лишився зсунутий ним період
+        # активності Windows Update (wuhold.py) — stop поверне і його
+        if F.CFG["booster_state"] or WU.pending():
             self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), ok_msg=tr("g.recovered"))
+        import display as DSP
+        if DSP.pending():  # 7.8: OptimaX закрилася, поки чекала «Залишити нову частоту?» — повертаємо попередню
+            self.run_quick(tr("v78g.hz_card"), lambda log, p: DSP.revert_pending(log), silent=True)
         # профілі ігор: минулого разу OptimaX закрилася посеред гри з профілем — повертаємо схему й пріоритети, і
         # лише потім профілі знову застосовуються (MANAGER.ready)
         if GP.needs_recovery():
@@ -530,6 +536,8 @@ class Main(QWidget):
         """Сесії ігор (час гри, «що працювало під час збою»), режим гри від «Бібліотеки» і запис FPS."""
         res = self.tracker.tick(names)
         self._pm_sessions(res)
+        if res["started"]:
+            self._hz_check()
         if res["ended"]:
             self._mguard_ended(res["ended"])
         if res["started"] or res["ended"]:
@@ -1204,6 +1212,11 @@ class Main(QWidget):
             self._boost_deferring = True
             self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.finish_deferred(log), silent=True,
                            on_done=lambda _r: setattr(self, "_boost_deferring", False))
+        # 7.8: служби Windows Update, які Windows знову запустила посеред гри (раз на 2 хв, лише ctypes)
+        if F.BOOSTER.active and F.BOOSTER.wu_due() and not getattr(self, "_wu_busy", False):
+            self._wu_busy = True
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.wu_watch(log), silent=True,
+                           on_done=lambda _r: setattr(self, "_wu_busy", False))
         try:  # профілі ігор: гра з профілем запустилася чи закрилася
             self.gameprof_tick(procs=procs)
         except Exception as e:
@@ -1281,6 +1294,32 @@ class Main(QWidget):
         # майнінгова карта: на якій карті насправді малює запущена гра (раз за запуск гри, через 40 с після старту)
         if self.hw and MG.active(self.hw) and (F.CFG["mining"] or {}).get("check", True):
             self._render_watch(names)
+
+    def _hz_check(self):
+        """7.8: гра запустилась — чи не працює основний екран (чи екран гри) на нижчій частоті, ніж може. Лише ctypes,
+        у фоні; про той самий екран — не частіше разу на добу."""
+        if getattr(self, "_hz_busy", False):
+            return
+        self._hz_busy = True
+        warned = dict(F.CFG["hz_warned"] or {})
+
+        def job(log, p):
+            import display as D
+            return D.low_rate(not PW.on_ac(), warned, game_device=D.foreground_device())
+
+        def done(r):
+            self._hz_busy = False
+            if not isinstance(r, list) or not r:
+                return
+            import display as D
+            w = {k: v for k, v in (F.CFG["hz_warned"] or {}).items() if D.valid_device(k)}
+            for d in r[:2]:
+                w[d["key"]] = int(time.time())
+                msg = tr("v78g.hz_low", name=d["label"], cur=d["cur"], max=d["max"])
+                LOG.write("  " + msg)
+                self.toast(msg, "warn")
+            F.CFG["hz_warned"] = w
+        self.run_quick("display", job, silent=True, on_done=done)
 
     def gameprof_tick(self, force: bool = False, procs=None):
         """Профілі ігор: дешева перевірка в потоці інтерфейсу, зміни — у фоні й лише тоді, коли щось змінилося.

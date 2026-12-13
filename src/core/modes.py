@@ -28,8 +28,8 @@ FOR_LIMIT = {
             "ultimate_power", "turbo_aggressive", "processor_idle", "min_cpu_state", "hybrid_cores",
             "disable_services", "bg_apps_off", "sysmain_smart", "defender_limit", "timer_resolution",
             "dynamic_tick", "disable_vbs", "lock_power"},
-    "gpu": {"gpu_hw_scheduling", "msi_gpu", "fso_global", "windowed_opt", "vrr_windowed", "amd_ulps", "pcie_aspm",
-            "disable_xbox_gamebar", "disable_vbs"},
+    "gpu": {"gpu_hw_scheduling", "msi_gpu", "windowed_opt", "vrr_windowed", "amd_ulps", "pcie_aspm",
+            "disable_xbox_gamebar", "disable_vbs"},  # 7.8: без fso_global — лише вручну
     "ram": {"memory_compression", "bg_apps_off", "sysmain_smart", "disable_services", "visual_fx_perf",
             "transparency_off"},
     "disk": {"disable_search_index", "sysmain_smart", "ntfs_lastaccess", "ntfs_8dot3", "defender_limit",

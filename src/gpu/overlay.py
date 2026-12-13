@@ -101,6 +101,15 @@ def is_exclusive(mode: str) -> bool:
     return any(x in m for x in EXCLUSIVE)
 
 
+FSO_ID = "fso_global"  # 7.8: твік «Вимкнути Fullscreen Optimizations для всіх ігор» (engine.py)
+
+
+def fso_hint(fso_off: bool, mode: str = "") -> bool:
+    """7.8: показати підказку «оверлей не видно через вимкнену оптимізацію повноекранного режиму»: твік застосовано
+    і (якщо режим виводу вже відомий) гра справді в монопольному повноекранному режимі."""
+    return bool(fso_off) and (not mode or is_exclusive(mode))
+
+
 def flip_downgrade(before: str, after: str) -> bool:
     """Гра вийшла з Independent Flip у Composed після появи оверлея."""
     return "independent flip" in (before or "").lower() and "composed" in (after or "").lower() and \

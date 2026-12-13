@@ -87,4 +87,5 @@ def test_handheld_plan_never_pushes_the_cpu_or_breaks_overlays():
         if name.startswith("laptop/"):
             assert not set(ids) & set(r["hot"]), (name, set(ids) & set(r["hot"]))
     assert "laptop_ac_max" not in r["plans"]["laptop/games-fps"]
-    assert "fso_global" in r["plans"]["laptop/games-fps"]  # обмеження консолі (HANDHELD_SKIP) ноутбука не стосуються
+    # 7.8: fso_global — лише вручну, у жоден план (раніше тут перевірялося, що ноутбука не стосуються обмеження консолі)
+    assert "fso_global" not in r["plans"]["laptop/games-fps"]

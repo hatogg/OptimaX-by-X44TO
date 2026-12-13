@@ -23,8 +23,10 @@ DEFAULTS = {
     "games": [],  # [{path, prio, dgpu, fso, boost, cores}]
     "booster": {"services": True, "kill": True, "purge": True, "power": True, "timer": True, "auto": True,
                 "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False,
-                "bg_low": True, "winkey": False},
+                "bg_low": True, "winkey": False, "wu_hold": False},
     "booster_state": None,
+    "wu_hours": None,  # 7.8: період активності Windows Update, який записав режим гри (wuhold.py)
+    "hz_warned": {},  # 7.8: коли востаннє попереджали про знижену частоту екрана {екран: ts} (display.py)
     "games_prio_all": False,  # 7.4: високий пріоритет усім іграм — через IFEO, у журналі
     "games_prio_done": [],  # 7.4: exe, яким пріоритет поставила сама синхронізація (відкат користувача — не вертаємо)
     "cleaner": {"enabled": False, "standby_mb": 1024, "free_mb": 1024},
@@ -270,6 +272,8 @@ CFG = Config()
 HEAVY_KEYS = ("services", "kill", "purge")  # важкі дії режиму гри — після завантаження гри, якщо він увімкнувся сам
 DEFER_S = 60
 PURGE_FREE_MB = 1024  # очищати standby, лише коли вільної пам'яті менше
+WU_SERVICES_WATCH = ("wuauserv", "DoSvc", "BITS")  # 7.8: те саме, що wuhold.WU_SERVICES (без імпорту в такті)
+WU_WATCH_S = 120
 BOOST_SERVICES = ["WSearch", "SysMain", "DiagTrack", "WerSvc", "BITS", "DoSvc", "wuauserv", "Spooler", "MapsBroker"]
 BOOST_KILL = ["OneDrive.exe", "MicrosoftEdgeUpdate.exe", "Widgets.exe", "WidgetService.exe",
               "PhoneExperienceHost.exe", "YourPhone.exe", "CompatTelRunner.exe", "SkypeApp.exe"]
@@ -373,8 +377,21 @@ class GameBooster:
     def active(self) -> bool:
         return bool(self.cfg["booster_state"])
 
-    @_boost_locked
     def start(self, log, game: str = None, skip: tuple = (), auto: bool = False) -> dict:
+        """Увімкнути режим гри (див. _start). 7.8: період активності Windows Update — уже після, поза _BOOST_LOCK:
+        журнал бере CHANGE_LOCK, а профілі ігор (gameprof.sync) тримають CHANGE_LOCK і чекають на _BOOST_LOCK —
+        у зворотному порядку два потоки заблокували б один одного."""
+        was = self.active
+        res = self._start(log, game, skip, auto)
+        if not was and self.active and (self.cfg["booster_state"] or {}).get("wu"):
+            import wuhold as W
+            r = W.hold(log, self.cfg)
+            if r.get("partial"):
+                res = dict(res, partial=1)
+        return res
+
+    @_boost_locked
+    def _start(self, log, game: str = None, skip: tuple = (), auto: bool = False) -> dict:
         """game — шлях exe гри, через яку режим увімкнувся автоматично (для її профілю); skip — дії, які на цей раз
         не виконувати (профіль гри сам задає схему живлення чи пріоритет); auto — режим увімкнувся сам, бо гра щойно
         запустилась: важкі дії (зупинка служб, закриття фонових програм, очищення standby) — через DEFER_S, коли гра
@@ -390,7 +407,8 @@ class GameBooster:
             opt["power"] = False
             log(tr("eco.booster"))
         state = {"ts": int(time.time()), "services": [], "onedrive": False, "plan": None, "timer": False,
-                 "dnd": None, "profile": boost_profile(game), "game": game or "", "prio": []}
+                 "dnd": None, "profile": boost_profile(game), "game": game or "", "prio": [],
+                 "wu": bool(opt.get("wu_hold"))}  # 7.8: Windows Update на час гри (wuhold.py)
         self.cfg["booster_state"] = state  # одразу зберігаємо, щоб відновити після аварійного закриття
         log(tr("g.boost_on"))
         if opt.get("power"):
@@ -525,8 +543,70 @@ class GameBooster:
             import winkey as WK
             log(tr("g.winkey") if WK.BLOCKER.start() else tr("g.winkey_fail"))
 
-    @_boost_locked
     def stop(self, log) -> dict:
+        """Вимкнути режим гри (див. _stop). 7.8: період активності Windows Update — після, поза _BOOST_LOCK (як у
+        start). Повертається і тоді, коли стану режиму гри немає, а запис журналу лишився (аварія, скинуті
+        налаштування)."""
+        res = self._stop(log)
+        self._wu_next = 0.0
+        import wuhold as W
+        if W.pending():
+            r = W.release(log, self.cfg)
+            if r.get("partial"):
+                res = dict(res, partial=1)
+        return res
+
+    # ── 7.8: сторож служб Windows Update посеред гри ──
+    # Правило слабких ПК (≤ 4 потоки): посеред гри — жодних підпроцесів. Сторож їх і не запускає: раз на 2 хв три
+    # виклики Service Control Manager через ctypes (мікросекунди), а повторна зупинка — ControlService, теж без
+    # net.exe. Тож він лишається ввімкненим і на слабкому CPU: служба оновлень, яку Windows запустила посеред гри
+    # (сканування, завантаження, розпакування), забирає там значно більше, ніж коштує сам опит.
+    _wu_next = 0.0
+
+    def wu_due(self, now: float = None) -> bool:
+        """Дешево, у потоці інтерфейсу: чи час сторожу подивитися на служби."""
+        st = self.cfg["booster_state"]
+        if not (isinstance(st, dict) and st.get("wu") is True and not st.get("deferred")):
+            return False
+        services = st.get("services")
+        if not (isinstance(services, list) and any(s in services for s in WU_SERVICES_WATCH)):
+            return False
+        now = time.time() if now is None else now
+        if not self._wu_next:
+            self._wu_next = now + WU_WATCH_S
+            return False
+        return now >= self._wu_next
+
+    @_boost_locked
+    def wu_watch(self, log) -> dict:
+        """Служби Windows Update, які зупинив режим гри, а Windows знову запустила, — зупинити ще раз (до 3 разів на
+        службу за гру)."""
+        import wuhold as W
+        self._wu_next = time.time() + W.WATCH_S
+        state = self.cfg["booster_state"]
+        if not isinstance(state, dict) or not state.get("wu"):
+            return {"ok": True}
+        services = state.get("services") if isinstance(state.get("services"), list) else []
+        ours = [s for s in W.WU_SERVICES if s in services]
+        counts = state.get("wu_restops") if isinstance(state.get("wu_restops"), dict) else {}
+        gave = state.get("wu_gave_up") if isinstance(state.get("wu_gave_up"), list) else []
+        stop, give_up = W.watch_step(W.svc_running(ours), ours, counts, gave)
+        state["wu_restops"] = counts
+        state["wu_gave_up"] = gave + give_up
+        self.cfg["booster_state"] = state  # лічильник — до зупинки
+        fail = 0
+        for s in stop:
+            if W.svc_stop(s):
+                log(tr("v78g.wu_restop", svc=s, n=counts[s], max=W.MAX_RESTOPS))
+            else:
+                fail += 1
+                log(tr("v78g.wu_restop_fail", svc=s))
+        for s in give_up:
+            log(tr("v78g.wu_give_up", svc=s, max=W.MAX_RESTOPS))
+        return {"ok": not fail, "partial": 1 if fail else 0, "stopped": len(stop) - fail}
+
+    @_boost_locked
+    def _stop(self, log) -> dict:
         state = self.cfg["booster_state"]
         if not isinstance(state, dict) or not state:
             if state:  # не словник — файл налаштувань зіпсовано чи підмінено: відновлювати за ним нічого
@@ -1078,12 +1158,13 @@ HANDHELD_ADD = ["windowed_opt"]
 # це звичка, тож її додає лише явно вибрана мета «мінімальна затримка»
 # 7.5.1: без processor_idle і dynamic_tick — вони «лише вручну» (каталог, 6.17): заборона простою знижує частоту на
 # CPU з Turbo/PBO, а disabledynamictick Microsoft радить лише для налагодження
-LATENCY = ["timer_resolution", "msi_gpu", "fso_global", "turbo_aggressive", "disable_mouse_accel"]
-FPS = ["msi_gpu", "fso_global", "turbo_aggressive"]  # 6.7: без disable_vbs — захист ядра вимикають лише вручну
+# 7.8: без fso_global — лише вручну (конфлікт з оверлеєм, приросту на Windows 10 1903+ / 11 не доведено)
+LATENCY = ["timer_resolution", "msi_gpu", "turbo_aggressive", "disable_mouse_accel"]
+FPS = ["msi_gpu", "turbo_aggressive"]  # 6.7: без disable_vbs — захист ядра вимикають лише вручну
 HOT = ["ultimate_power", "processor_idle", "power_throttling", "turbo_aggressive", "core_parking", "min_cpu_state",
        "laptop_ac_max", "pcie_aspm"]
 AI_FEATURES = ["ai_copilot", "ai_recall", "ai_click_to_do", "ai_apps", "ai_edge", "search_no_bing"]
-GAME_ONLY = ["disable_mouse_accel", "fso_global", "timer_resolution", "dynamic_tick", "msi_gpu"]
+GAME_ONLY = ["disable_mouse_accel", "timer_resolution", "dynamic_tick", "msi_gpu"]
 
 
 def wizard_defaults(hw: dict) -> dict:

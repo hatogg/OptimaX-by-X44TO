@@ -40,6 +40,7 @@ import time
 
 import engine as E
 import features as F
+import gamescene as GS
 from i18n import tr
 
 POWER = ("keep", "high", "ultimate")
@@ -55,7 +56,9 @@ POWER_RANK = {"high": 1, "ultimate": 2}
 THREADS = ("keep", "no_cpu0", "pcores", "vcache")
 MAX_DELAY = 120  # 7.6: затримка застосування після запуску гри, с (щоб не заважати завантаженню й античиту)
 DEFAULT = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False, "threads": "keep",
-           "delay": 0}
+           "delay": 0, "solo": False, "awake": False, "hz": False}
+# 7.8: сценарії гри (gamescene.py): лише основний екран, не гасити екран, підняти частоту — так / ні
+SCENE_KEYS = ("solo", "awake", "hz")
 POWER_ID = F.PROFILE_POWER_ID
 GPU_PREFIX = "gprof:gpu:"
 CFG_KEY = "game_profiles"
@@ -81,7 +84,7 @@ def clean(raw) -> dict:
         v = raw.get(k)
         if isinstance(v, str) and v in allowed:
             p[k] = v
-    for k in ("enabled", "boost"):
+    for k in ("enabled", "boost") + SCENE_KEYS:
         if isinstance(raw.get(k), bool):
             p[k] = raw[k]
     d = raw.get("delay")
@@ -92,7 +95,7 @@ def clean(raw) -> dict:
 
 def is_set(p: dict) -> bool:
     """Чи змінює профіль хоч щось."""
-    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost", "threads"))
+    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost", "threads") + SCENE_KEYS)
 
 
 # ───────────────────────── потоки гри (7.6) ─────────────────────────
@@ -502,7 +505,7 @@ class Manager:
 
     def busy(self) -> bool:
         """Є що повертати (закриття OptimaX)."""
-        return bool(self.active or self.booster_ours or E.JOURNAL.has(POWER_ID))
+        return bool(self.active or self.booster_ours or E.JOURNAL.has(POWER_ID) or GS.SCENE.applied)
 
     def needs_sync(self, procs=None) -> bool:
         """Дешево, у потоці інтерфейсу: чи запустилася / закрилася гра з профілем або з'явився новий її процес.
@@ -511,6 +514,8 @@ class Manager:
             return False
         try:
             if self.retry_at and time.time() >= self.retry_at:
+                return True
+            if GS.SCENE.due():  # 7.8: минув запас часу після закриття гри — зняти її сценарії
                 return True
             w = watched()
             if not w and not self.active:
@@ -584,6 +589,10 @@ class Manager:
                 self._apply_threads(a, due, log, res)
             self._sync_power(log, res)
             self._sync_booster(log, res, started + boost_on)
+            # 7.8: сценарії гри — у тій самій черзі (після застосування профілю; кінець — після старту)
+            r = GS.SCENE.sync({k: {s for s in SCENE_KEYS if w[k][1].get(s)} for k in live}, log)
+            res["ok"] += r["ok"]
+            res["fail"] += r["fail"]
             self._save_state(log)
             return res
 
@@ -724,6 +733,8 @@ class Manager:
             if self.booster_ours and F.BOOSTER.active:
                 F.BOOSTER.stop(log)
             self.booster_ours = False
+            r = GS.SCENE.stop_all(log)  # 7.8: екрани, частота, «не гасити екран»
+            res["fail"] += r["fail"]
             self._save_state(log)
             return res
 
@@ -734,6 +745,10 @@ class Manager:
         with self.lock:
             res = {"ok": 0, "fail": 0, "did": False}
             try:
+                if GS.needs_recovery():  # 7.8: екрани й частота, змінені сценаріями гри
+                    r = GS.SCENE.recover(log)
+                    res["did"] = res["did"] or r["did"]
+                    res["fail"] += r["fail"]
                 if E.JOURNAL.has(POWER_ID):
                     res["did"] = True
                     self._undo_power(log, res)
@@ -819,7 +834,7 @@ def write_state(state) -> str:
 
 def needs_recovery() -> bool:
     st = load_state()
-    return E.JOURNAL.has(POWER_ID) or bool(isinstance(st, dict) and st.get("prio"))
+    return E.JOURNAL.has(POWER_ID) or bool(isinstance(st, dict) and st.get("prio")) or GS.needs_recovery()
 
 
 MANAGER = Manager()
@@ -957,6 +972,9 @@ def summary(p: dict) -> str:
         parts.append(tr("gprof.sum_threads", v=tr(f"gprof.threads.{p['threads']}")))
     if p["boost"]:
         parts.append(tr("gprof.sum_boost"))
+    for k in SCENE_KEYS:  # 7.8
+        if p.get(k):
+            parts.append(tr(f"v78g.sum_{k}"))
     if p.get("delay"):
         parts.append(tr("gprof.sum_delay", s=p["delay"]))
     text = " · ".join(parts)
