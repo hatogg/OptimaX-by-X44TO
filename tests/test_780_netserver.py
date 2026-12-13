@@ -311,3 +311,10 @@ def test_watcher_shutdown_joins_thread():
     w.thread.start()
     w.shutdown(2.0)
     assert ev.is_set() and not w.thread.is_alive()
+
+
+def test_exe_title_not_raw_exe():
+    import library as LB
+    assert LB.exe_title("valorant-win64-shipping.exe", {}) == "Valorant"
+    assert LB.exe_title("cs2.exe", {"cs2.exe": "Counter-Strike 2"}) == "Counter-Strike 2"
+    assert LB.exe_title("r5apex.exe", {}) == "R5apex"

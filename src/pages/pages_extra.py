@@ -843,7 +843,7 @@ class NetworkPage(QWidget):
             row.setObjectName("row")
             h = hbox(row, (14, 8, 14, 8), 12)
             tv = vbox(spacing=1)
-            tv.addWidget(label(names.get(exe) or exe, "rowTitle"))
+            tv.addWidget(label(LB.exe_title(exe, names), "rowTitle"))
             when = datetime.fromtimestamp(e["seen"]).strftime("%d.%m %H:%M") if e.get("seen") else "—"
             sub = tr("v78n.line", ep=GS.endpoint(e["addr"], e["port"]), proto=e["proto"].upper(), when=when)
             if e.get("ping") is not None:

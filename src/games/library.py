@@ -85,6 +85,21 @@ def known_exes() -> dict:
     return out
 
 
+def exe_title(exe: str, names: dict = None) -> str:
+    """7.8: назва гри для показу: з бібліотеки, інакше — з імені exe без «-Win64-Shipping» і «.exe» (не сирий exe)."""
+    exe = (exe or "").lower()
+    n = (names if names is not None else known_exes()).get(exe)
+    if n:
+        return n
+    stem = exe[:-4] if exe.endswith(".exe") else exe
+    for tail in ("-win64-shipping", "-wingdk-shipping", "_x64", "-x64", "64"):
+        if stem.endswith(tail) and len(stem) > len(tail):
+            stem = stem[:-len(tail)]
+            break
+    stem = stem.replace("_", " ").replace("-", " ").strip()
+    return stem[:1].upper() + stem[1:] if stem else exe
+
+
 def setting(key: str, default=None):
     return (F.CFG["library"] or {}).get(key, default)
 

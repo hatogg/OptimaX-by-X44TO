@@ -22,4 +22,8 @@ STRINGS = {
     # «Мережа»: вкладки (блок реклами — вкладка «Мережі», а не окрема плитка)
     "v78t.net.tab": ("Мережа", "Network"),
     "v78t.net.ab_tab": ("Блок реклами", "Ad blocker"),
+    "wn.780.tools": ("«Інструменти» компактніші: 21 плитка замість 32 — схожі сторінки стали вкладками однієї плитки. "
+                     "«Мережа» тепер окремий пункт меню, «Блок реклами» — її вкладка.",
+                     "Tools are more compact: 21 tiles instead of 32 — similar pages became tabs of one tile. Network "
+                     "is now its own menu item, with Ad block as its tab."),
 }
