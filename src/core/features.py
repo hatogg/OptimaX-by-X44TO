@@ -89,7 +89,7 @@ DEFAULTS = {
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки
     "inspect": None,  # перевірка ПК перед покупкою: {ts, claimed, steps: {id: status}}
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,
-                "white": [], "black": [], "auto": True},  # FPS-оверлей (overlay.py)
+                "white": [], "black": [], "auto": True, "ping": False},  # FPS-оверлей (overlay.py); 7.8: ping
     "overlay_sessions": [],  # записані сесії оверлея: {path, game, ts, stats, diag}
     # 7.8: ховати оверлей над грою із суворим античитом (anticheat.py). Оверлей — звичайне вікно + ETW PresentMon,
     # у гру нічого не вбудовує, тож за замовчуванням працює й там

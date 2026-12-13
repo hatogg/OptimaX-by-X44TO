@@ -272,6 +272,8 @@ class Main(QWidget):
         self.overlay = OverlayController(self)
         self.overlay.start()
         self.pm_rec = {}  # exe гри -> procmon.Recorder
+        import gameserver as GS  # 7.8: сесії журналу мережі, які лишила OptimaX після аварії
+        GS.cleanup_orphans_async(LOG.write)
         self.pm_timer = QTimer(self)
         self.pm_timer.timeout.connect(self._pm_tick)
 
@@ -555,6 +557,9 @@ class Main(QWidget):
         except Exception as e:  # noqa: BLE001 — визначення античиту не має зупиняти облік ігор
             LOG.write(f"  anticheat: {type(e).__name__}: {e}")
         self._pm_sessions(res)
+        for exe in res["started"]:  # 7.8: сервер гри й пінг до нього (gameserver: короткі вікна ETW, свій потік)
+            import gameserver as GS
+            GS.WATCH.ensure(exe)
         if res["ended"]:
             self._mguard_ended(res["ended"])
         if res["started"] or res["ended"]:

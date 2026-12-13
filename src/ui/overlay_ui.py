@@ -356,6 +356,10 @@ class OverlayController(QObject):
                          waiting=time.time() - self.seen_since < OV.NO_FRAMES_S + 1)
         elif E.IS_WIN:
             extra["pm_err"] = "nopm"
+        if c.get("ping"):  # 7.8: пінг до сервера гри; пошук сервера й пінг — у власному потоці gameserver
+            import gameserver as GS
+            GS.WATCH.ensure(game.get("exe", ""), game.get("pid", 0), prefer=True)
+            extra["ping"] = GS.overlay_line(GS.WATCH.status(game.get("exe", "")))
         lines = OV.overlay_lines(c.get("mode", "standard"), st, self.last_s, extra)
         graph = self.stream.series(160) if (self.stream and c.get("mode") == "extended") else []
         self.win.set_content(lines, graph, self.rec is not None)

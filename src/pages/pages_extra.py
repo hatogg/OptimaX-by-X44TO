@@ -9,7 +9,7 @@ import os
 import subprocess
 from datetime import datetime
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QProgressBar, QMenu, QLineEdit, QFileDialog
 
@@ -619,6 +619,7 @@ class NetworkPage(QWidget):
         self.ping_box = vbox(spacing=2)
         pv.addLayout(self.ping_box)
         v.addWidget(pc)
+        self._build_servers(v)  # 7.8: сервери ігор і пінг до них (gameserver)
 
         # bufferbloat
         bc, bv = section_card(tr("net.bb.title"), tr("net.bb.sub"))
@@ -782,6 +783,93 @@ class NetworkPage(QWidget):
             h.addWidget(label(tr("net.ping.jl", j=f"{r['jitter']:.0f}" if r.get("jitter") is not None else "—",
                                  l=r.get("loss", 0)), "desc"))
             self.ping_box.addWidget(row)
+
+    # ── сервери ігор (7.8, gameserver) ──
+    def _build_servers(self, v):
+        import gameserver as GS
+        sc, sv = section_card(tr("v78n.title"), tr("v78n.sub"))
+        r = hbox(margins=(14, 0, 14, 4), spacing=10)
+        self.sw_srv = Switch()
+        self.sw_srv.set_quiet(GS.enabled())
+        self.sw_srv.toggled.connect(lambda on: GS.set_enabled(bool(on)))
+        r.addWidget(self.sw_srv)
+        r.addWidget(label(tr("v78n.enable"), "rowTitle", wrap=True), 1)
+        sv.addLayout(r)
+        notes = ([tr("v78n.weak")] if GS.weak_cpu() else []) + ([] if E.is_admin() else [tr("v78n.admin_note")])
+        if notes:
+            n = label("\n".join(notes), "desc", wrap=True)
+            n.setContentsMargins(14, 2, 14, 4)
+            sv.addWidget(n)
+        self.srv_box = vbox(spacing=2)
+        sv.addLayout(self.srv_box)
+        v.addWidget(sc)
+        self.srv_live, self.srv_sig = {}, None
+        self.fill_servers()
+        self.srv_timer = QTimer(self)
+        self.srv_timer.timeout.connect(self.sync_servers)
+        self.srv_timer.start(2000)
+
+    def fill_servers(self):
+        import gameserver as GS
+        import library as LB
+        clear_layout(self.srv_box)
+        self.srv_live = {}
+        mem = GS.memory()
+        self.srv_sig = sorted((k, e["addr"], e["port"]) for k, e in mem.items())
+        if not mem:
+            n = label(tr("v78n.empty"), "desc", wrap=True)
+            n.setContentsMargins(14, 4, 14, 6)
+            self.srv_box.addWidget(n)
+            return
+        names = LB.known_exes()
+        for exe, e in sorted(mem.items(), key=lambda kv: -kv[1].get("seen", 0)):
+            row = QFrame()
+            row.setObjectName("row")
+            h = hbox(row, (14, 8, 14, 8), 12)
+            tv = vbox(spacing=1)
+            tv.addWidget(label(names.get(exe) or exe, "rowTitle"))
+            when = datetime.fromtimestamp(e["seen"]).strftime("%d.%m %H:%M") if e.get("seen") else "—"
+            sub = tr("v78n.line", ep=GS.endpoint(e["addr"], e["port"]), proto=e["proto"].upper(), when=when)
+            if e.get("ping") is not None:
+                sub += " · " + tr("v78n.median", ms=f"{e['ping']:.0f}")
+            tv.addWidget(label(sub, "muted"))
+            if e.get("approx"):
+                tv.addWidget(label(tr("v78n.via_hop", hop=e["hop"]), "desc", wrap=True))
+            h.addLayout(tv, 1)
+            val = label("—", "value")
+            h.addWidget(val)
+            b = button(tr("v78n.check"))
+            b.clicked.connect(lambda _=False, ee=e, vl=val, bb=b: self.check_server(ee, vl, bb))
+            h.addWidget(b)
+            self.srv_live[exe] = val
+            self.srv_box.addWidget(row)
+
+    def sync_servers(self):
+        """Раз на 2 с, лише коли сторінку видно: новий сервер у пам'яті — перебудувати список; гра йде — пінг зараз."""
+        if not self.isVisible():
+            return
+        import gameserver as GS
+        if sorted((k, e["addr"], e["port"]) for k, e in GS.memory().items()) != self.srv_sig:
+            self.fill_servers()
+        st = GS.WATCH.status()
+        val = self.srv_live.get(st.get("exe") or "")
+        if val is not None and st.get("state") == "found":
+            val.setText(GS.overlay_line(st)[0])
+            val.setToolTip(tr("v78n.live"))
+
+    def check_server(self, e: dict, val, btn):
+        import gameserver as GS
+
+        def done(r):
+            if not isinstance(r, dict) or r.get("error"):
+                return
+            if r.get("ms") is None:
+                val.setText(tr("v78n.res_none"))
+            else:
+                val.setText(tr("v78n.res_approx" if r.get("approx") else "v78n.res_ok", ms=f"{r['ms']:.0f}",
+                               ok=r["ok"], n=r["sent"]))
+            val.setToolTip("")
+        self.main.run_quick(tr("v78n.check"), lambda log, p: GS.check(e, 5, log), busy=btn, silent=True, on_done=done)
 
     # ── bufferbloat ──
     def run_bb(self):
