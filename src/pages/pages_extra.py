@@ -589,6 +589,11 @@ class NetworkPage(QWidget):
         outer = vbox(self)
         outer.addWidget(page_header(tr("nav.network"), tr("net.sub")))
         body, v = page_body()
+        # 7.8: карта маршруту ПК → роутер → провайдер → … → ціль: де саме виникає затримка (netpath_ui).
+        # Заміри картка запускає й зупиняє сама — у своїх showEvent/hideEvent.
+        import netpath_ui as NPUI
+        self._netpath = NPUI.NetPathCard(main)
+        v.addWidget(self._netpath)
 
         # DNS
         dc, dv = section_card(tr("net.dns.title"), tr("net.dns.sub"))
