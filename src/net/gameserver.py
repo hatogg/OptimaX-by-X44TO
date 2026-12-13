@@ -57,6 +57,7 @@ SKIP_PORTS = {"tcp": frozenset((80, 443)), "udp": frozenset((53, 123, 443, 1900,
 CGNAT = ipaddress.ip_network("100.64.0.0/10")
 INET_HOST = "1.1.1.1"   # пінг до інтернету, коли сервер не знайдено (з підписом «інтернет»)
 KEEP_GAMES = 40
+SEEN_MAX = 4102444800   # 2100-01-01: «коли бачено» з settings.json — не далі (межа довіри)
 IP_SUCCESS, IP_REQ_TIMED_OUT = 0, 11010
 IP_TTL_EXPIRED = frozenset((11013, 11014))  # TTL_EXPIRED_TRANSIT, TTL_EXPIRED_REASSEM — відповів проміжний вузол
 
@@ -244,8 +245,13 @@ def clean_memory(data) -> dict:
         addr, port = e.get("addr"), e.get("port")
         if not (isinstance(addr, str) and is_public(addr) and isinstance(port, int) and 0 < port < 65536):
             continue
+        # 7.8: час — лише скінченне число в розумних межах: json читає й Infinity / NaN / 1e300, а int(inf) і
+        # datetime.fromtimestamp(1e20) кидали виняток — сторінка «Мережа» не будувалася
+        seen = e.get("seen")
+        seen = int(seen) if isinstance(seen, (int, float)) and not isinstance(seen, bool) and 0 <= seen < SEEN_MAX \
+            else 0
         c = dict(addr=str(ipaddress.ip_address(addr)), port=port, proto="tcp" if e.get("proto") == "tcp" else "udp",
-                 seen=int(e["seen"]) if isinstance(e.get("seen"), (int, float)) else 0)
+                 seen=seen)
         if isinstance(e.get("ping"), (int, float)) and 0 <= e["ping"] < 10000:
             c["ping"] = round(float(e["ping"]), 1)
         hop = e.get("hop")
@@ -428,25 +434,32 @@ def cleanup_orphans_async(log=None) -> None:
         threading.Thread(target=cleanup_orphans, args=(log,), name="OptimaX net orphans", daemon=True).start()
 
 
-def count_record(rec: bytes, read, raw: dict, pids=None) -> bool:
+_NEED = {eid: PAYLOAD6 if v6 else PAYLOAD4 for eid, (_p, v6, _d) in EVENTS.items()}
+_U64 = struct.Struct("<Q").unpack_from
+_U32 = struct.Struct("<I").unpack_from
+
+
+def count_record(rec: bytes, read, raw: dict, pids=None, pid_at=None) -> bool:
     """Обробка однієї події ETW — дешево: заголовок EVENT_RECORD (x64: провайдер @24, Id @40, UserDataLength @86,
     UserData @96), фільтр за провайдером/подією/PID і лічильник; адреси розбираються вже після вікна (decode_raw).
-    read(адреса, n) -> bytes. -> True, якщо подію пораховано."""
-    if rec[24:40] != PROVIDER_LE:
+    read(адреса, n) -> bytes; pid_at(адреса) -> PID з даних події без копіювання (None — через read).
+    -> True, якщо подію пораховано.
+    7.8: колбек отримує ВСІ події мережі системи (завантаження в Steam — тисячі на секунду), а гра — лише частина:
+    чужий процес відсіюється до будь-якої копії даних (без зрізів заголовка й без read)."""
+    if not rec.startswith(PROVIDER_LE, 24):
         return False
     eid = rec[40] | (rec[41] << 8)
-    kind = EVENTS.get(eid)
-    if kind is None:
+    need = _NEED.get(eid)
+    if need is None or (rec[86] | (rec[87] << 8)) < need:
         return False
-    need = PAYLOAD6 if kind[1] else PAYLOAD4
-    ulen, = struct.unpack_from("<H", rec, 86)
-    uptr, = struct.unpack_from("<Q", rec, 96)
-    if not uptr or ulen < need:
+    uptr = _U64(rec, 96)[0]
+    if not uptr:
         return False
-    data = read(uptr, need)
-    if pids is not None and struct.unpack_from("<I", data, 0)[0] not in pids:
-        return False
-    raw[(eid, data[8:])] += 1
+    if pids is not None:
+        pid = pid_at(uptr) if pid_at is not None else _U32(read(uptr, 4), 0)[0]
+        if pid not in pids:
+            return False
+    raw[(eid, read(uptr + 8, need - 8))] += 1
     return True
 
 
@@ -477,10 +490,14 @@ class Capture:
         ct, adv, props, LOGFILE, CALLBACK, LT = _api()
         self._api = (ct, adv, props)
         raw, pids, string_at = self.raw, self.pids, ct.string_at
+        u32_at = ctypes.c_uint32.from_address
+
+        def pid_at(addr):
+            return u32_at(addr).value
 
         def on_event(ptr):
             try:
-                if count_record(string_at(ptr, 104), string_at, raw, pids):
+                if count_record(string_at(ptr, 104), string_at, raw, pids, pid_at):
                     self.events += 1
             except Exception:  # noqa: BLE001 — одна дивна подія не зупиняє вікно, але й не зникає безслідно
                 self.bad += 1
@@ -496,6 +513,14 @@ class Capture:
                           LT.ERROR_ALREADY_EXISTS: "busy"}.get(rc, f"etw:{rc}")
             return False
         self._handle = handle.value
+        try:
+            return self._open(ctypes, adv, LOGFILE)
+        except BaseException:
+            # 7.8: сесію вже створено — виняток тут не має лишити її (з провайдером мережі) працювати до перезапуску
+            self.finish()
+            raise
+
+    def _open(self, ctypes, adv, LOGFILE) -> bool:
         prov = ctypes.create_string_buffer(PROVIDER_LE, 16)
         # рівень 4 (Information): події send/recv; ключові слова — усі (MatchAny 0), зайве відсіює on_event
         rc = adv.EnableTraceEx2(self._handle, prov, 1, 4, 0, 0, 0, None)  # EVENT_CONTROL_CODE_ENABLE_PROVIDER
@@ -515,8 +540,10 @@ class Capture:
         self._trace = th
         arr = ctypes.c_uint64(th)
         self._arr = arr
-        self._worker = threading.Thread(target=lambda: adv.ProcessTrace(ctypes.byref(arr), 1, None, None),
-                                        name="OptimaX net ETW", daemon=True)
+        # 7.8: потік тримає посилання на колбек, поки ProcessTrace не повернеться: finish() чекає його лише 5 с, і
+        # Capture (а з ним колбек) збирач сміття міг звільнити, поки ETW ще викликає колбек, — збій процесу
+        self._worker = threading.Thread(target=_process_trace, args=(adv, arr, self._cb), name="OptimaX net ETW",
+                                        daemon=True)
         self._worker.start()
         self.started = time.time()
         return True
@@ -541,6 +568,13 @@ class Capture:
         except Exception as e:  # noqa: BLE001
             self.error = self.error or f"{type(e).__name__}: {e}"
         return decode_raw(self.raw)
+
+
+def _process_trace(adv, arr, cb) -> None:
+    """Потік ProcessTrace; cb — лише щоб колбек жив, доки ETW може його викликати."""
+    import ctypes
+    adv.ProcessTrace(ctypes.byref(arr), 1, None, None)
+    del cb
 
 
 def decode_raw(raw: dict) -> dict:
@@ -756,6 +790,14 @@ class Watcher:
         with self.lock:
             self.stop_evt.set()
 
+    def shutdown(self, wait: float = 3.0) -> None:
+        """7.8: закриття OptimaX — зупинити й дочекатися потоку: сесія ETW переживає процес, що її створив, і без
+        цього провайдер мережі писав би в неї до наступного запуску OptimaX (cleanup_orphans)."""
+        self.stop()
+        th = self.thread
+        if th is not None and th.is_alive():
+            th.join(wait)
+
     def status(self, exe: str = "") -> dict:
         with self.lock:
             if exe and exe.lower() != self.exe:
@@ -802,57 +844,59 @@ class Watcher:
         server, target, approx, traced, none = None, None, False, False, False
         pings, misses = collections.deque(maxlen=15), 0
         next_ping, next_save = 0.0, time.time() + 60
-        while not stop.is_set():
-            now = time.time()
-            gpid = self._game_pid(exe)
-            if not gpid:
-                break  # гра закрилася
-            if cap is None and now >= next_window:
-                path = E.process_path(gpid) or ""
-                pids = related_pids(processes_tree(), gpid, exe, ntpath.dirname(path).lower(), E.process_path)
-                cap = Capture(pids)
-                if not cap.start():
-                    self._set(exe, state="admin" if cap.error == "admin" else "error", error=cap.error)
-                    if cap.error == "admin":
-                        return
-                    cap, next_window = None, now + RETRY_S
-            elif cap is not None and now - cap.started >= WINDOW_S:
-                found = choose_server(flows(cap.finish(), local))
-                cap = None
-                next_window = now + (EVERY_S if found else RETRY_S)
-                if found and (not server or (found["addr"], found["port"]) != (server["addr"], server["port"])):
-                    # новий матч — новий сервер: пінг і трасування з нуля
-                    server, target, approx, traced, none, misses = found, found["addr"], False, False, False, 0
-                    pings.clear()
-                    self._set(exe, state="found", addr=found["addr"], port=found["port"], proto=found["proto"],
-                              ping=None, approx=False, traced=False, inet=None)
-                    save_server(exe, dict(found))
-                elif not found and not server:
-                    none = True
-                    self._set(exe, state="none")
-            if now >= next_ping:
-                next_ping = now + PING_EVERY_S
-                if target:
-                    ms = ping_once(target)
-                    if ms is not None:
-                        pings.append(ms)
-                    misses = 0 if ms is not None else misses + 1
-                    if not pings and misses >= NO_REPLY_TRACE and not traced and cap is None:
-                        traced = True
-                        hop = pick_hop(trace(server["addr"], stop=stop), server["addr"])
-                        if hop:
-                            target, approx = hop[0], True
-                            server = dict(server, hop=hop[0], approx=True)
-                            save_server(exe, server)
-                    self._set(exe, ping=median(list(pings)[-5:]), approx=approx, traced=traced)
-                elif none:
-                    self._set(exe, inet=ping_once(INET_HOST))
-            if server and pings and now >= next_save:
-                next_save = now + 60
-                save_server(exe, dict(server, ping=round(median(pings), 1)))
-            stop.wait(0.25 if cap is not None else 0.5)
-        if cap is not None:
-            cap.finish()
+        try:  # 7.8: сесію журналу зупиняємо за будь-якого виходу — і після винятку посеред вікна
+            while not stop.is_set():
+                now = time.time()
+                gpid = self._game_pid(exe)
+                if not gpid:
+                    break  # гра закрилася
+                if cap is None and now >= next_window:
+                    path = E.process_path(gpid) or ""
+                    pids = related_pids(processes_tree(), gpid, exe, ntpath.dirname(path).lower(), E.process_path)
+                    cap = Capture(pids)
+                    if not cap.start():
+                        self._set(exe, state="admin" if cap.error == "admin" else "error", error=cap.error)
+                        if cap.error == "admin":
+                            return
+                        cap, next_window = None, now + RETRY_S
+                elif cap is not None and now - cap.started >= WINDOW_S:
+                    found = choose_server(flows(cap.finish(), local))
+                    cap = None
+                    next_window = now + (EVERY_S if found else RETRY_S)
+                    if found and (not server or (found["addr"], found["port"]) != (server["addr"], server["port"])):
+                        # новий матч — новий сервер: пінг і трасування з нуля
+                        server, target, approx, traced, none, misses = found, found["addr"], False, False, False, 0
+                        pings.clear()
+                        self._set(exe, state="found", addr=found["addr"], port=found["port"], proto=found["proto"],
+                                  ping=None, approx=False, traced=False, inet=None)
+                        save_server(exe, dict(found))
+                    elif not found and not server:
+                        none = True
+                        self._set(exe, state="none")
+                if now >= next_ping:
+                    next_ping = now + PING_EVERY_S
+                    if target:
+                        ms = ping_once(target)
+                        if ms is not None:
+                            pings.append(ms)
+                        misses = 0 if ms is not None else misses + 1
+                        if not pings and misses >= NO_REPLY_TRACE and not traced and cap is None:
+                            traced = True
+                            hop = pick_hop(trace(server["addr"], stop=stop), server["addr"])
+                            if hop:
+                                target, approx = hop[0], True
+                                server = dict(server, hop=hop[0], approx=True)
+                                save_server(exe, server)
+                        self._set(exe, ping=median(list(pings)[-5:]), approx=approx, traced=traced)
+                    elif none:
+                        self._set(exe, inet=ping_once(INET_HOST))
+                if server and pings and now >= next_save:
+                    next_save = now + 60
+                    save_server(exe, dict(server, ping=round(median(pings), 1)))
+                stop.wait(0.25 if cap is not None else 0.5)
+        finally:
+            if cap is not None:
+                cap.finish()
         if server and pings:
             save_server(exe, dict(server, ping=round(median(pings), 1)))
         self._set(exe, state="off" if stop.is_set() else "search")

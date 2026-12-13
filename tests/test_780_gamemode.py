@@ -38,6 +38,15 @@ def test_watcher_ignores_stopped_unknown_and_foreign_services():
     assert W.watch_step({"BITS": True}, ["wuauserv"], {}, []) == ([], [])
 
 
+def test_watcher_counts_from_settings_are_data():
+    """7.8: лічильник повторних зупинок — з settings.json: сміття там не валить сторожа."""
+    counts = {"wuauserv": "abc", "BITS": [1], "DoSvc": 3}
+    stop, give = W.watch_step({"wuauserv": True, "BITS": True, "DoSvc": True}, ["wuauserv", "BITS", "DoSvc"], counts,
+                              [])
+    assert stop == ["wuauserv", "BITS"] and give == ["DoSvc"]
+    assert counts["wuauserv"] == 1 and counts["BITS"] == 1
+
+
 # ── період активності ──
 def test_active_hours_cover_next_ten_hours_and_respect_limits():
     assert W.covers(8, 17, 9, 0, 8) and not W.covers(8, 17, 9, 0, 10)
@@ -66,6 +75,32 @@ def test_policies_are_not_touched():
     assert W.policy_decision({"NoAutoRebootWithLoggedOnUsers": 1})[0] == "noreboot"
     assert W.policy_decision({"SetActiveHoursMaxRange": 1, "ActiveHoursMaxRange": 12}) == (None, 12)
     assert W.policy_decision({"SetActiveHoursMaxRange": 1, "ActiveHoursMaxRange": 99}) == (None, 18)
+
+
+def test_hold_from_two_threads_writes_once(monkeypatch):
+    """7.8: режим гри вмикають два потоки одночасно — період активності записується один раз, другий бачить «held»,
+    а не порожній журнал (і не рапортує збій)."""
+    import threading
+    import time
+    import engine as E
+    held, writes, out = set(), [], []
+
+    def apply(items, log, **kw):
+        time.sleep(0.2)  # перший потік ще пише
+        writes.append(items[0].id)
+        held.add(items[0].id)
+        return {"ok": 1}
+    monkeypatch.setattr(E, "apply_tweaks", apply)
+    monkeypatch.setattr(E.JOURNAL, "has", lambda tid: tid in held)
+    cfg = {}
+    th = [threading.Thread(target=lambda: out.append(W.hold(lambda *_: None, cfg, now=time.mktime(
+        (2026, 12, 13, 22, 0, 0, 0, 0, -1))))) for _ in range(2)]
+    for t in th:
+        t.start()
+    for t in th:
+        t.join(5)
+    assert writes == [W.HOURS_ID]
+    assert sorted(r.get("skip") or "did" for r in out) == ["did", "held"]
 
 
 def test_restore_only_if_nobody_changed_active_hours():
@@ -177,6 +212,18 @@ def test_launcher_to_game_does_not_repeat_start_and_end():
     assert r.events[2:] == [("off", "awake"), ("off", "solo")]
 
 
+def test_awake_result_is_the_real_call():
+    """7.8: «не гасити екран» — результат саме цього виклику SetThreadExecutionState (у постійному потоці), а не
+    значення від попереднього разу; знімається тим самим потоком."""
+    calls = []
+    a = GS._Awake(api=lambda flags: (calls.append(flags), 0)[1])  # Windows відмовила
+    assert a.set(True) is False
+    a2 = GS._Awake(api=lambda flags: (calls.append(flags), 1)[1])
+    assert a2.set(True) is True
+    assert a2.set(False) is True
+    assert calls[-2:] == [GS.ES_CONTINUOUS | GS.ES_DISPLAY_REQUIRED | GS.ES_SYSTEM_REQUIRED, GS.ES_CONTINUOUS]
+
+
 def test_stop_all_restores_without_waiting():
     r = Recorder()
     r.sync({"g": {"solo"}}, print, now=0)
@@ -229,3 +276,30 @@ def test_fso_global_is_manual_only():
     assert r["clean"]["solo"] is True and r["clean"]["awake"] is False and r["clean"]["hz"] is False
     assert r["is_set"] is True
     assert r["booster_default"] is False
+
+
+CODE_UNINSTALL = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=en"]
+import engine as E, features as F, wuhold as W, lifecycle as LC
+import time
+r = W.hold(lambda *_: None, F.CFG, now=time.mktime((2026, 12, 13, 22, 0, 0, 0, 0, -1)))
+R = {"hold": r, "pending": W.pending(), "state": F.CFG["booster_state"]}
+LC.E.run = lambda *a, **k: (0, "")  # schtasks — не запускаємо
+LC.uninstall_cleanup(False, lambda *_: None)
+R["after"] = W.pending()
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_uninstall_returns_active_hours_left_by_game_mode():
+    """7.8: режиму гри вже немає, а зсунутий ним період активності лишився в журналі (повернення не вдалося) —
+    видалення OptimaX без відкату інших змін однаково повертає це «тимчасове на час гри»."""
+    p = subprocess.run([sys.executable, "-c", CODE_UNINSTALL], cwd=ROOT, env=env_for("gaming"), capture_output=True,
+                       timeout=300)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((ln for ln in out.splitlines() if ln.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, out[-3000:]
+    r = json.loads(line[7:])
+    assert r["hold"].get("did") and r["pending"] and not r["state"]
+    assert r["after"] is False

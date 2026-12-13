@@ -2029,6 +2029,11 @@ class Main(QWidget):
             self.overlay.shutdown()
         except Exception:
             pass
+        try:  # 7.8: вікно журналу мережі (сервер гри) — зупинити сесію ETW, а не лишити її після виходу
+            import gameserver as GS
+            GS.WATCH.shutdown()
+        except Exception as ex:  # noqa: BLE001 — закриття не зупиняємо; лишену сесію прибере наступний запуск
+            LOG.write(tr("e.err", err=f"gameserver: {type(ex).__name__}: {ex}"))
         try:
             PH.MONITOR.stop(remember=False)  # сервер зупиняється, а ввімкненим лишається до наступного запуску
         except Exception:

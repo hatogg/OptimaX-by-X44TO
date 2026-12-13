@@ -5,6 +5,8 @@ import socket
 import struct
 import sys
 
+import pytest
+
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from _util import ROOT
@@ -62,7 +64,12 @@ def test_count_record_header_filters():
     import collections
     mem = {0x1000: v4(200, 60, "185.40.64.65", "192.168.1.10", 7120, 51000),
            0x2000: v4(999, 60, "8.8.8.8", "192.168.1.10", 53, 50000)}
-    read = lambda ptr, n: mem[ptr][:n]  # noqa: E731
+    calls = []
+
+    def read(ptr, n):  # адреса може бути всередині даних події (дані після PID — з 8-го байта)
+        base = max(b for b in mem if b <= ptr)
+        calls.append((base, ptr - base, n))
+        return mem[base][ptr - base:ptr - base + n]
     raw = collections.Counter()
     assert GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x1000), read, raw, {200})
     assert not GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x2000), read, raw, {200})   # чужий процес
@@ -72,6 +79,14 @@ def test_count_record_header_filters():
     assert sum(raw.values()) == 1
     out = GS.decode_raw(raw)
     assert out == {("udp", "send", "185.40.64.65", "192.168.1.10", 7120, 51000): 1}
+    # 7.8: чужий процес — лише PID (pid_at), без копіювання даних події
+    calls.clear()
+    pid_at = lambda ptr: struct.unpack_from("<I", mem[ptr], 0)[0]  # noqa: E731
+    assert not GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x2000), read, raw, {200}, pid_at)
+    assert calls == []
+    assert GS.count_record(record(GS.PROVIDER_LE, 42, 20, 0x1000), read, raw, {200}, pid_at)
+    assert calls == [(0x1000, 8, 12)]
+    assert sum(raw.values()) == 2
 
 
 def test_public_filter():
@@ -181,6 +196,23 @@ def test_memory_is_validated_and_trimmed():
     assert mem["g4.exe"]["ping"] == 20.0 and mem["g4.exe"]["seen"] == 300  # той самий сервер — медіана лишається
 
 
+def test_memory_seen_is_finite():
+    """7.8: «коли бачено» з settings.json — Infinity / NaN / 1e300 не валять сторінку «Мережа»."""
+    import json
+    from datetime import datetime
+    raw = json.loads('{"a.exe": {"addr": "8.8.8.8", "port": 7000, "seen": Infinity},'
+                     ' "b.exe": {"addr": "8.8.4.4", "port": 7000, "seen": NaN},'
+                     ' "c.exe": {"addr": "1.1.1.1", "port": 7000, "seen": 1e300},'
+                     ' "d.exe": {"addr": "9.9.9.9", "port": 7000, "seen": true},'
+                     ' "e.exe": {"addr": "4.4.4.4", "port": 7000, "seen": 1700000000.5}}')
+    m = GS.clean_memory(raw)
+    assert [m[k]["seen"] for k in ("a.exe", "b.exe", "c.exe", "d.exe", "e.exe")] == [0, 0, 0, 0, 1700000000]
+    for e in m.values():
+        if e["seen"]:
+            datetime.fromtimestamp(e["seen"])
+    assert set(GS.remember(raw, "f.exe", dict(addr="8.8.8.9", port=1), now=1)) >= {"a.exe", "f.exe"}
+
+
 def test_ping_stats_and_weak_cpu():
     assert GS.ping_stats([30.0, None, 34.0, 32.0, None]) == dict(ms=32.0, ok=3, sent=5, loss=40)
     assert GS.ping_stats([None, None])["ms"] is None
@@ -215,3 +247,67 @@ def test_overlay_lines_include_ping_in_minimal():
 def test_endpoint():
     assert GS.endpoint("1.2.3.4", 7000) == "1.2.3.4:7000"
     assert GS.endpoint("2001:db8::1", 7000) == "[2001:db8::1]:7000"
+
+
+class _FakeCap:
+    """Підставне вікно журналу: лічить start / finish."""
+    made = []
+
+    def __init__(self, pids=None):
+        self.started, self.error, self.finished = 0.0, "", 0
+        _FakeCap.made.append(self)
+
+    def start(self):
+        import time
+        self.started = time.time()
+        return True
+
+    def finish(self):
+        self.finished += 1
+        return {}
+
+
+def test_loop_stops_capture_after_exception(monkeypatch):
+    """7.8: виняток посеред вікна не лишає сесію ETW працювати — finish у finally."""
+    import threading
+    import engine as E
+    _FakeCap.made.clear()
+    monkeypatch.setattr(E, "is_admin", lambda: True)
+    monkeypatch.setattr(GS, "local_addresses", lambda: set())
+    monkeypatch.setattr(GS, "processes_tree", lambda: [(42, "game.exe", 1)])
+    monkeypatch.setattr(GS, "related_pids", lambda *a, **k: {42})
+    monkeypatch.setattr(GS, "Capture", _FakeCap)
+    monkeypatch.setattr(E, "process_path", lambda pid: "C:\\Games\\game.exe")
+    w = GS.Watcher()
+    w._orphans_done = True
+    w.exe, w.pid = "game.exe", 42
+    calls = []
+
+    def game_pid(exe):  # другий такт (вікно журналу вже відкрите) — збій
+        calls.append(exe)
+        if len(calls) > 1:
+            raise OSError("process")
+        return 42
+    monkeypatch.setattr(w, "_game_pid", game_pid)
+    with pytest.raises(OSError):
+        w._loop("game.exe", threading.Event())
+    assert len(_FakeCap.made) == 1 and _FakeCap.made[0].finished == 1
+
+
+def test_capture_worker_keeps_callback():
+    """7.8: потік ProcessTrace тримає колбек ETW, доки не повернеться."""
+    import inspect
+    src = inspect.getsource(GS.Capture._open)
+    assert "args=(adv, arr, self._cb)" in src
+    assert list(inspect.signature(GS._process_trace).parameters) == ["adv", "arr", "cb"]
+
+
+def test_watcher_shutdown_joins_thread():
+    import threading
+    w = GS.Watcher()
+    ev = threading.Event()
+    w.stop_evt = ev
+    w.thread = threading.Thread(target=ev.wait, daemon=True)
+    w.thread.start()
+    w.shutdown(2.0)
+    assert ev.is_set() and not w.thread.is_alive()

@@ -46,7 +46,10 @@ def watch_step(running: dict, ours, counts: dict, gave_up) -> tuple:
     for s in ours:
         if s not in WU_SERVICES or running.get(s) is not True:
             continue
-        n = int(counts.get(s) or 0)
+        n = counts.get(s)
+        # 7.8: лічильник із settings.json (його пише будь-яка програма) — лише невід'ємне ціле, інакше 0: рядок чи
+        # список у файлі кидали ValueError / TypeError, і сторож падав щоразу до кінця гри
+        n = n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else 0
         if n < MAX_RESTOPS:
             counts[s] = n + 1
             stop.append(s)
@@ -209,8 +212,11 @@ def hours_tweak(start: int, end: int, smart_off: bool) -> E.Tweak:
     return t
 
 
+@E._serial
 def hold(log, cfg=None, now=None) -> dict:
-    """Режим гри увімкнувся: зсунути період активності (через журнал). -> {did, skip}."""
+    """Режим гри увімкнувся: зсунути період активності (через журнал). -> {did, skip}.
+    7.8: перевірка «вже зсунуто» і запис — під одним CHANGE_LOCK: режим гри вмикають кілька потоків (кнопка,
+    «Бібліотека», профіль гри), і другий інакше бачив порожній журнал, поки перший ще писав, — і рапортував збій."""
     import features as F
     cfg = cfg or F.CFG
     if E.JOURNAL.has(HOURS_ID):  # уже зсунуто (минулий раз не повернули) — вдруге не пишемо
@@ -238,6 +244,7 @@ def hold(log, cfg=None, now=None) -> dict:
     return {"did": True}
 
 
+@E._serial
 def release(log, cfg=None) -> dict:
     """Гру закрито (чи OptimaX запустилась після аварії): повернути старий період — лише якщо його не змінили."""
     import features as F
