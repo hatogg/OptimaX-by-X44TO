@@ -526,9 +526,34 @@ class Main(QWidget):
                                                     r.get("ok") else tr("lib.start_fail", game=g["name"]),
                                                     "ok" if isinstance(r, dict) and r.get("ok") else "bad"))
 
+    def _ac_tick(self, res: dict):
+        """7.8: античит гри за службами, що запустилися разом із нею (anticheat.py). Знімок «до» — коли жодна гра не
+        працює, «після» — у момент запуску (і ще раз за 40 с на ПК з > 4 потоками). Лише ctypes, без підпроцесів."""
+        import anticheat as AC
+        if not self.tracker.active:
+            AC.WATCH.idle()
+            return
+        found = {}
+        if res["started"]:
+            started = set(res["started"])
+            keys = [g["key"] for g in LB.games() if isinstance(g, dict) and set(g.get("exes") or ()) & started]
+            found = AC.WATCH.started(keys, others=bool(set(self.tracker.active) - started))
+        found.update(AC.WATCH.tick())
+        if not found:
+            return
+        for g, d in AC.on_services(found, LB.games()):
+            LOG.write(tr("v78ac.log_found", game=g.get("name", ""), ac=AC.label(d)))
+            if d.get("strict"):
+                self.toast(tr("v78ac.toast_found", game=g.get("name", ""), ac=AC.label(d)), "warn")
+                self.gameprof_tick(force=True)  # профіль гри: пріоритет і потоки — назад, далі обережний режим
+
     def _library_tick(self, names: set):
         """Сесії ігор (час гри, «що працювало під час збою»), режим гри від «Бібліотеки» і запис FPS."""
         res = self.tracker.tick(names)
+        try:
+            self._ac_tick(res)
+        except Exception as e:  # noqa: BLE001 — визначення античиту не має зупиняти облік ігор
+            LOG.write(f"  anticheat: {type(e).__name__}: {e}")
         self._pm_sessions(res)
         if res["ended"]:
             self._mguard_ended(res["ended"])

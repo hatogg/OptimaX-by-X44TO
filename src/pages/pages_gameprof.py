@@ -8,6 +8,7 @@ from datetime import datetime
 from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog, QFrame, QSpinBox, QWidget, QScrollArea
 
+import anticheat as AC
 import gameprof as GP
 from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Switch, Segmented, Ask, dark_titlebar,
@@ -98,6 +99,9 @@ class ProfileDialog(QDialog):
         v.addWidget(rv)
 
         self.segs = {}
+        # 7.8: суворий античит — пріоритет і потоки гри неактивні (обережний режим), з поясненням чому
+        self.ac = AC.cautious(g)
+        self.ac_notes = []
         gpu_d = tr("gprof.gpu_d")
         try:
             import mining as MG
@@ -115,6 +119,8 @@ class ProfileDialog(QDialog):
             seg.changed.connect(lambda i, s=seg: setattr(s, "idx", i))
             col.addWidget(seg, 0, Qt.AlignmentFlag.AlignLeft)
             self.segs[key] = (seg, values)
+            if key == "prio":
+                self._ac_off(seg, col)
             v.addWidget(box)
 
         # 7.6: потоки гри — лише режими, що мають сенс на цьому процесорі
@@ -127,6 +133,7 @@ class ProfileDialog(QDialog):
         seg.changed.connect(lambda i, s=seg: setattr(s, "idx", i))
         col.addWidget(seg, 0, Qt.AlignmentFlag.AlignLeft)
         self.segs["threads"] = (seg, th)
+        self._ac_off(seg, col)
         v.addWidget(box)
         # 7.6: затримка після запуску гри
         dr, box, col = self._row(tr("gprof.delay_t"), tr("gprof.delay_d"))
@@ -173,6 +180,17 @@ class ProfileDialog(QDialog):
         scr = self.screen().availableGeometry().height() if self.screen() else 900
         body.adjustSize()
         self.resize(self.WIDTH, min(body.sizeHint().height() + 90, int(scr * 0.9)))
+
+    def _ac_off(self, seg, col) -> None:
+        """Вибір неактивний, а під ним — чому (значення в профілі лишається, але не застосовується)."""
+        if not self.ac:
+            return
+        seg.setEnabled(False)
+        seg.setToolTip(AC.tooltip(self.ac))
+        note = label(tr("v78ac.prof_off", ac=AC.label(self.ac)), "desc", wrap=True)
+        note.setStyleSheet(f"color:{T['warn']};")
+        col.addWidget(note)
+        self.ac_notes.append(note)
 
     def _row(self, title: str, desc: str):
         f = QFrame()

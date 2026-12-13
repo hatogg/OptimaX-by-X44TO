@@ -91,6 +91,9 @@ DEFAULTS = {
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,
                 "white": [], "black": [], "auto": True},  # FPS-оверлей (overlay.py)
     "overlay_sessions": [],  # записані сесії оверлея: {path, game, ts, stats, diag}
+    # 7.8: ховати оверлей над грою із суворим античитом (anticheat.py). Оверлей — звичайне вікно + ETW PresentMon,
+    # у гру нічого не вбудовує, тож за замовчуванням працює й там
+    "ac_cautious_overlay": False,
     "diag_hist": [],  # історія «Чому лагає?»: що обмежувало FPS і на якій карті малювала гра
     # кулери й андервольт відеокарти (gputune.py): профіль, заводські значення до першої зміни {ключ карти: знімок},
     # чи застосовано зараз, позначка «перевіряється» (pending) і «застосовувати під час запуску». 6.15 — тестовий
@@ -454,10 +457,13 @@ class GameBooster:
             names = {n.lower() for _, n in E.processes()}
             state["onedrive"] = "onedrive.exe" in names
             n = 0
+            import anticheat as AC
             for p in BOOST_KILL:
-                if p.lower() in names:
+                if p.lower() in names and p.lower() not in AC.AC_PROCS:  # 7.8: процеси античитів — ніколи
                     E.run(f"taskkill /f /im {p}", 8, log)
                     n += 1
+                elif p.lower() in names:
+                    log(tr("v78ac.log_kill", exe=p))
             log(tr("g.killed", n=n))
         if opt.get("purge"):
             # 7.3: лише коли вільної пам'яті справді мало. Standby — це кеш файлів (зокрема самої гри): Windows і так
@@ -480,7 +486,13 @@ class GameBooster:
             self.cfg["booster_state"] = state
             _set_toasts(0)
             log(tr("g.dnd"))
+        ac = {}
         if opt.get("prio") and game:
+            import anticheat as AC
+            ac = AC.for_exe(game)
+            if ac:  # 7.8: суворий античит — обережний режим: процес гри не відкриваємо на зміну
+                log(tr("v78ac.log_boost", game=game_name(game), ac=AC.label(ac)))
+        if opt.get("prio") and game and not ac:
             import monitor as M
             exe = os.path.basename(game.replace("\\", "/")).lower()
             for pid, n in E.processes():
@@ -739,6 +751,9 @@ def prio_all_state(names) -> tuple:
     # гра з «Моїх ігор» із власним «Високим пріоритетом» — той самий ключ реєстру, двічі не пишемо
     mine = {ntpath.basename(g["path"]).lower() for g in CFG["games"] or [] if g.get("prio") and g.get("path")}
     want = {str(n).lower() for n in names if prio_exe_ok(n)} - mine if CFG["games_prio_all"] else set()
+    if want:  # 7.8: ігри із суворим античитом — обережний режим, їхньому процесу пріоритет не ставимо (і прибираємо)
+        import anticheat as AC
+        want -= AC.strict_exes()
     # 7.4: запис, який поставила синхронізація, а тепер його немає в журналі, — користувач відкотив його сам
     # (резервні копії, «зміни між тестами FPS», OptimaX-Rescue.cmd): назад не ставимо
     want -= _prio_done() - have

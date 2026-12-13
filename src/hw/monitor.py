@@ -14,6 +14,7 @@ import sys
 import time
 from collections import Counter, defaultdict
 
+import anticheat as AC
 import engine as E
 from i18n import tr
 
@@ -644,7 +645,7 @@ PROTECTED = IGNORE_PROCS | {"smss.exe", "wininit.exe", "services.exe", "lsass.ex
                             "streamlabs obs.exe", "nvcontainer.exe", "nvidia share.exe", "radeonsoftware.exe",
                             "amdrsserv.exe", "vgc.exe", "vgtray.exe", "easyanticheat.exe", "easyanticheat_eos.exe",
                             "beservice.exe", "faceit.exe", "faceitclient.exe", "discord.exe", "rtsshooksloader64.exe",
-                            "msiafterburner.exe"}
+                            "msiafterburner.exe"} | AC.AC_PROCS  # 7.8: процеси античитів не приглушуємо
 
 
 class Balancer:
@@ -950,6 +951,10 @@ class GameCores:
             if pid in self.done:
                 continue
             self.done.add(pid)
+            ac = AC.for_exe(wanted[low]["path"])
+            if ac:  # 7.8: суворий античит — обережний режим, спорідненість процесу гри не змінюємо
+                log(tr("v78ac.log_cores", game=name, ac=AC.label(ac)))
+                continue
             if set_affinity(pid, mask):
                 n += 1
                 log(tr("cores.applied", game=name, mode=tr(f"cores.mode.{mode}"), cpus=mask_text(mask)))
