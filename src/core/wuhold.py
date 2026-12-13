@@ -46,7 +46,10 @@ def watch_step(running: dict, ours, counts: dict, gave_up) -> tuple:
     for s in ours:
         if s not in WU_SERVICES or running.get(s) is not True:
             continue
-        n = int(counts.get(s) or 0)
+        n = counts.get(s)
+        # 7.8: лічильник із settings.json (його пише будь-яка програма) — лише невід'ємне ціле, інакше 0: рядок чи
+        # список у файлі кидали ValueError / TypeError, і сторож падав щоразу до кінця гри
+        n = n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else 0
         if n < MAX_RESTOPS:
             counts[s] = n + 1
             stop.append(s)

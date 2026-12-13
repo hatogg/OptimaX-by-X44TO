@@ -38,6 +38,15 @@ def test_watcher_ignores_stopped_unknown_and_foreign_services():
     assert W.watch_step({"BITS": True}, ["wuauserv"], {}, []) == ([], [])
 
 
+def test_watcher_counts_from_settings_are_data():
+    """7.8: лічильник повторних зупинок — з settings.json: сміття там не валить сторожа."""
+    counts = {"wuauserv": "abc", "BITS": [1], "DoSvc": 3}
+    stop, give = W.watch_step({"wuauserv": True, "BITS": True, "DoSvc": True}, ["wuauserv", "BITS", "DoSvc"], counts,
+                              [])
+    assert stop == ["wuauserv", "BITS"] and give == ["DoSvc"]
+    assert counts["wuauserv"] == 1 and counts["BITS"] == 1
+
+
 # ── період активності ──
 def test_active_hours_cover_next_ten_hours_and_respect_limits():
     assert W.covers(8, 17, 9, 0, 8) and not W.covers(8, 17, 9, 0, 10)
