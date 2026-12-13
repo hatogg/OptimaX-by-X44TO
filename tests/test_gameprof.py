@@ -136,11 +136,12 @@ def demo() -> dict:
 
 def test_untrusted_profile_data_is_whitelisted():
     r = demo()
+    scenes = {"solo": False, "awake": False, "hz": False}  # 7.8: сценарії гри (gamescene.py)
     default = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False, "threads": "keep",
-               "delay": 0}
+               "delay": 0, **scenes}
     assert r["clean"][:5] == [default] * 5
     assert r["clean"][5] == {"enabled": False, "power": "ultimate", "gpu": "saving", "prio": "above", "boost": True,
-                             "threads": "keep", "delay": 0}
+                             "threads": "keep", "delay": 0, **scenes}
     assert 0x100 not in r["prio_values"], "never realtime"
     assert r["profiles_junk"] == {}
 
@@ -178,7 +179,7 @@ def test_profile_dialog():
         skip("PyQt6 is not installed")
     r = _run(UI_CODE)
     assert r["profile"] == {"enabled": True, "power": "ultimate", "gpu": "keep", "prio": "keep", "boost": True,
-                            "threads": "keep", "delay": 0}
+                            "threads": "keep", "delay": 0, "solo": False, "awake": False, "hz": False}
     assert any("200" in t for t in r["fps"])
     assert r["changed"]["prio"] == "high" and r["changed"]["enabled"] is False
 

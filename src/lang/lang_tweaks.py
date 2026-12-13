@@ -90,9 +90,13 @@ TEXTS = {
         "Removes the background overlay and DVR capture — less input lag. Win+G will stop working."),
     "fso_global": (
         "Вимкнути Fullscreen Optimizations для всіх ігор",
-        "Справжній повноекранний режим замість «гібридного» — у частині ігор менше затримки.",
+        "Справжній повноекранний режим замість «гібридного». Лише вручну: на Windows 10 1903+ і 11 оптимізація "
+        "повноекранного режиму зазвичай дає ту саму затримку (independent flip), тож гарантованого приросту немає; "
+        "а FPS-оверлей OptimaX (і інші оверлеї) поверх такої гри не видно.",
         "Disable fullscreen optimizations for all games",
-        "True exclusive fullscreen instead of the hybrid mode — lower latency in some games."),
+        "True exclusive fullscreen instead of the hybrid mode. Manual only: on Windows 10 1903+ and 11 fullscreen "
+        "optimizations usually give the same latency (independent flip), so there is no guaranteed gain; and the "
+        "OptimaX FPS overlay (and other overlays) is not visible over such a game."),
     "windowed_opt": (
         "Оптимізація ігор у вікні",
         "Сучасна flip-модель для ігор у вікні та без рамки: менша затримка й підтримка VRR.",

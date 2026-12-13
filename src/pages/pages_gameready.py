@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import time
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QWidget, QFrame
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import QWidget, QFrame, QDialog
 
 import features as F
 import engine as E
@@ -17,7 +17,7 @@ import gameready as GR
 import pages_tools as PT
 from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, dot, badge, style_badge, clear_layout, section_card, page_header, \
-    scroller, Ask, Segmented, Switch
+    scroller, Ask, Segmented, Switch, dark_titlebar, fade_in_window
 
 KIND = {GR.OK: "ok", GR.WARN: "warn", GR.BAD: "bad", GR.INFO: "acc"}
 
@@ -46,6 +46,11 @@ class GameReadyPage(QWidget):
         self.hw_box = vbox(spacing=2)
         cv2.addLayout(self.hw_box)
         v.addWidget(c2)
+        # 7.8: частота екранів — нижча за максимальну при поточній роздільності (display.py)
+        c4, cv4 = section_card(tr("v78g.hz_card"), tr("v78g.hz_card_d"))
+        self.hz_box = vbox(spacing=2)
+        cv4.addLayout(self.hz_box)
+        v.addWidget(c4)
         # 7.7: пресети налаштувань ігор для слабкого ПК (gamepresets)
         c3, cv3 = section_card(tr("gp.card"), tr("v78p.card_d"))  # 7.8: не лише три гри
         self.gp_box = vbox(spacing=2)
@@ -72,6 +77,7 @@ class GameReadyPage(QWidget):
     def on_show(self):
         self.fill_checks()
         self.scan_presets()
+        self.scan_displays()
         if self.res is None or time.time() - (self.res.get("ts") or 0) > 3600:
             self.check()
 
@@ -248,3 +254,100 @@ class GameReadyPage(QWidget):
     def undo_preset(self, gid: str, btn):
         self.main.run_quick(GP.game_name(gid), lambda log, p: E.undo_ids([GP.PREFIX + gid], log), busy=btn,
                             on_done=lambda _r: self.scan_presets())
+
+    # ── 7.8: частота екранів ──
+    def scan_displays(self):
+        import display as D
+        self.main.run_quick("display", lambda log, p: D.displays(), silent=True, on_done=self.fill_displays)
+
+    def fill_displays(self, res):
+        clear_layout(self.hz_box)
+        if not isinstance(res, list) or not res:
+            self.hz_box.addWidget(self._muted(tr("v78g.hz_none")))
+            return
+        import display as D
+        for d in res:
+            f = QFrame()
+            f.setObjectName("row")
+            h = hbox(f, (14, 10, 14, 10), 12)
+            low = D.hz_lower(d["cur"], d["max"])
+            h.addWidget(dot(T["warn" if low else "ok"], 10), 0, Qt.AlignmentFlag.AlignVCenter)
+            vv = vbox(spacing=2)
+            title = d["label"] + (" · " + tr("v78g.hz_primary") if d["primary"] else "")
+            vv.addWidget(label(title, "rowTitle"))
+            vv.addWidget(label(tr("v78g.hz_row_low" if low else "v78g.hz_row_ok", cur=d["cur"], max=d["max"]),
+                               "desc", wrap=True))
+            h.addLayout(vv, 1)
+            if low:
+                b = button(tr("v78g.hz_raise"), "primary")
+                b.clicked.connect(lambda _=False, dev=d["device"], bb=b: self.raise_hz(dev, bb))
+                h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
+            self.hz_box.addWidget(f)
+
+    def raise_hz(self, device: str, btn):
+        """Спершу пробно (без реєстру), потім «Залишити?» на KEEP_S секунд: без відповіді чи «Ні» — назад."""
+        import display as D
+
+        def tried(r):
+            if not (isinstance(r, dict) and r.get("ok")):
+                self.main.toast(tr("v78g.hz_try_fail"), "warn")
+                self.scan_displays()
+                return
+            keep = KeepDialog(self, r["old"], r["new"]).exec() == QDialog.DialogCode.Accepted
+            job = (lambda log, p: D.keep_pending(log)) if keep else (lambda log, p: D.revert_pending(log))
+
+            def done(rr):
+                kept = keep and isinstance(rr, dict) and bool(rr.get("ok"))
+                if kept:
+                    self.main.toast(tr("v78g.hz_kept_toast", hz=r["new"]))
+                elif isinstance(rr, dict) and rr.get("partial"):  # чесно: повернути не вдалося
+                    self.main.toast(tr("v78g.hz_back_fail_toast", hz=r["old"]), "bad")
+                else:
+                    self.main.toast(tr("v78g.hz_back_toast", hz=r["old"]), "warn")
+                self.scan_displays()
+            self.main.run_quick(tr("v78g.hz_card"), job, silent=True, on_done=done)
+        self.main.run_quick(tr("v78g.hz_card"), lambda log, p: D.raise_rate(device, log), busy=btn, silent=True,
+                            on_done=tried)
+
+
+class KeepDialog(QDialog):
+    """«Залишити нову частоту?» з відліком: немає відповіді за display.KEEP_S секунд — повертаємо попередню (екран
+    міг погаснути на непідтримуваній частоті, і користувач кнопки просто не бачить)."""
+
+    def __init__(self, parent, old: int, new: int):
+        super().__init__(parent)
+        import display as D
+        import engine as E
+        self.setWindowTitle(E.APP_TITLE)
+        self.setModal(True)
+        self.setMinimumWidth(480)
+        self.left = D.KEEP_S
+        v = vbox(self, (26, 24, 26, 20), 10)
+        v.addWidget(label(tr("v78g.hz_keep_t", hz=new), "h2", wrap=True))
+        v.addWidget(label(tr("v78g.hz_keep_d", old=old, new=new), "sub", wrap=True))
+        v.addSpacing(10)
+        h = hbox(spacing=8)
+        h.addStretch()
+        self.no = button("", None, self.reject)
+        h.addWidget(self.no)
+        ok = button(tr("v78g.hz_keep_yes"), "primary", self.accept)
+        h.addWidget(ok)
+        v.addLayout(h)
+        self.no.setDefault(True)  # Enter наосліп (екран погас) — повернути, а не залишити
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self._tick()
+        self.timer.start(1000)
+
+    def _tick(self):
+        if self.left <= 0:
+            self.timer.stop()
+            self.reject()
+            return
+        self.no.setText(tr("v78g.hz_keep_no", s=self.left))
+        self.left -= 1
+
+    def showEvent(self, e):
+        dark_titlebar(self)
+        fade_in_window(self)
+        super().showEvent(e)

@@ -1,0 +1,277 @@
+"""
+OptimaX 7.8 — сценарії гри в профілі (gameprof.py): що зробити з екранами й сном, поки працює гра.
+
+• solo — «лише основний екран»: інші екрани вимикаються на час гри (display.solo_primary), потім повертається
+  збережена конфігурація;
+• awake — «не гасити екран»: SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED). Стан
+  належить потоку, що його поставив (потік завершився — Windows його знімає), а sync профілів іде щоразу в новому
+  робочому потоці. Тож тримає його окремий постійний потік OptimaX; із закриттям чи падінням OptimaX Windows знімає
+  його сама — позначка для цього не потрібна;
+• hz — «підняти частоту на час гри»: максимальна частота основного екрана без запису в реєстр; після гри — стара,
+  лише якщо за час гри частоту ніхто не змінив.
+
+Порядок подій: усе робить Manager.sync профілів (одна черга, E._serial + lock) — якщо гра впала через секунду,
+повернення однаково відбудеться ПІСЛЯ застосування. Кінець гри чекає GRACE_S: лаунчер закрився, а процес гри ще
+не з'явився (чи гра перезапускається) — сценарій не знімається й не застосовується вдруге.
+Що повертати — у позначці в захищеній папці (E.admin_dir("state")) ДО зміни: після падіння OptimaX посеред гри
+наступний запуск поверне екрани й частоту (recover).
+"""
+from __future__ import annotations
+
+import ctypes
+import json
+import os
+import threading
+import time
+
+import engine as E
+from i18n import tr
+
+SCENES = ("solo", "hz", "awake")  # порядок застосування; повернення — у зворотному
+GRACE_S = 20
+STATE_FILE = "gamescene.json"
+ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x1, 0x2
+
+
+class Queue:
+    """Які сценарії потрібні зараз (чиста логіка). update({гра: {сценарії}}, now) — живі ігри; гра, що зникла,
+    ще GRACE_S вважається живою (перехід лаунчер → гра, перезапуск)."""
+
+    def __init__(self, grace: float = GRACE_S):
+        self.grace = grace
+        self.live: dict = {}
+        self.ending: dict = {}
+
+    def update(self, live: dict, now: float) -> None:
+        for k, flags in live.items():
+            self.ending.pop(k, None)
+            self.live[k] = set(flags)
+        for k in list(self.live):
+            if k not in live and k not in self.ending:
+                self.ending[k] = now + self.grace
+        for k, t in list(self.ending.items()):
+            if t <= now:
+                self.ending.pop(k)
+                self.live.pop(k, None)
+
+    def wanted(self) -> set:
+        return set().union(*self.live.values()) if self.live else set()
+
+    def due(self, now: float) -> bool:
+        return any(t <= now for t in self.ending.values())
+
+    def clear(self) -> None:
+        self.live.clear()
+        self.ending.clear()
+
+
+class _Awake:
+    """Постійний потік, що тримає ES_DISPLAY_REQUIRED (стан SetThreadExecutionState прив'язаний до потоку)."""
+
+    def __init__(self):
+        self.want = False
+        self.ev = threading.Event()
+        self.th = None
+        self.ok = True
+
+    def _run(self):
+        k32 = ctypes.windll.kernel32
+        k32.SetThreadExecutionState.restype = ctypes.c_uint32
+        k32.SetThreadExecutionState.argtypes = [ctypes.c_uint32]
+        held = False
+        while True:
+            self.ev.wait()
+            self.ev.clear()
+            if self.want and not held:
+                self.ok = bool(k32.SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED))
+                held = self.ok
+            elif not self.want and held:
+                k32.SetThreadExecutionState(ES_CONTINUOUS)
+                held = False
+
+    def set(self, on: bool) -> bool:
+        self.want = bool(on)
+        if not E.IS_WIN:
+            return True
+        if self.th is None:
+            self.th = threading.Thread(target=self._run, name="ox-awake", daemon=True)
+            self.th.start()
+        self.ev.set()
+        return True
+
+
+AWAKE = _Awake()
+
+
+def state_path() -> str:
+    return os.path.join(E.admin_dir("state"), STATE_FILE)
+
+
+def load_state():
+    try:
+        with open(state_path(), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def write_state(state) -> str:
+    try:
+        p = state_path()
+        if not state:
+            if os.path.exists(p):
+                os.remove(p)
+        else:
+            E._write_atomic(p, state, durable=True)
+        return ""
+    except OSError as e:
+        return f"{type(e).__name__}: {e}"
+
+
+def needs_recovery() -> bool:
+    st = load_state()
+    return bool(st and (st.get("solo") or st.get("hz")))
+
+
+def _on_battery() -> bool:
+    import power
+    return not power.on_ac()
+
+
+class Scenes:
+    """Застосовані сценарії та що повертати."""
+
+    def __init__(self):
+        self.q = Queue()
+        self.applied: dict = {}  # сценарій -> що повертати (solo: топологія, hz: {device, old, new}, awake: True)
+        self.err = ""
+
+    def due(self, now: float = None) -> bool:
+        return self.q.due(time.time() if now is None else now)
+
+    def _save(self, log) -> None:
+        state = {k: v for k, v in self.applied.items() if k in ("solo", "hz") and v}
+        err = write_state(dict(state, ts=int(time.time())) if state else None)
+        if err and err != self.err:
+            log(tr("v78g.scene_state_fail", err=err))
+        self.err = err
+
+    def sync(self, live: dict, log, now: float = None) -> dict:
+        """live — {ключ гри: {сценарії}} ігор із профілем, що працюють зараз. -> {ok, fail}."""
+        res = {"ok": 0, "fail": 0}
+        self.q.update({k: {s for s in v if s in SCENES} for k, v in live.items()}, time.time() if now is None else now)
+        want = self.q.wanted()
+        for s in reversed(SCENES):  # спершу повернення (частоту — до топології)
+            if s in self.applied and s not in want:
+                ok = self._restore(s, log)
+                res["ok" if ok else "fail"] += 1
+        for s in SCENES:
+            if s in want and s not in self.applied:
+                ok = self._apply(s, log)
+                if ok is not None:
+                    res["ok" if ok else "fail"] += 1
+        return res
+
+    def _apply(self, s: str, log):
+        """-> True / False / None (не застосовне тут — не збій)."""
+        if s == "awake":
+            self.applied["awake"] = True
+            AWAKE.set(True)
+            log(tr("v78g.awake_on") if AWAKE.ok else tr("v78g.awake_fail"))
+            return AWAKE.ok
+        import display as D
+        if s == "solo":
+            saved = D.save_topology()
+            if not saved:
+                log(tr("v78g.solo_none"))
+                self.applied["solo"] = None  # нема що вимикати — і повертати нічого
+                return None
+            self.applied["solo"] = saved
+            self._save(log)  # що повертати — до зміни
+            if D.solo_primary(log):
+                return True
+            self.applied["solo"] = None
+            self._save(log)
+            return False
+        if s == "hz":
+            import features as F
+            prim = next((d for d in D.displays() if d["primary"]), None)
+            if not prim or not D.hz_lower(prim["cur"], prim["max"]):
+                self.applied["hz"] = None
+                log(tr("v78g.hz_game_same"))
+                return None
+            rfp = (F.CFG["refresh_power"] or {}).get("enabled")
+            if F.eco_active() or (prim["internal"] and _on_battery()) or (rfp and _on_battery()):
+                self.applied["hz"] = None  # від батареї й «Еко» низька частота — вибір, а не недогляд
+                log(tr("v78g.hz_game_battery"))
+                return None
+            info = {"device": prim["device"], "old": int(prim["cur"]), "new": int(prim["max"])}
+            self.applied["hz"] = info
+            self._save(log)
+            rc = D.set_rate(info["device"], info["new"], persist=False)
+            if rc != D.DISP_CHANGE_SUCCESSFUL:
+                self.applied["hz"] = None
+                self._save(log)
+                log(tr("v78g.hz_fail", hz=info["new"], rc=rc))
+                return False
+            log(tr("v78g.hz_game_on", old=info["old"], new=info["new"]))
+            return True
+        return None
+
+    def _restore(self, s: str, log) -> bool:
+        info = self.applied.pop(s, None)
+        if s == "awake":
+            AWAKE.set(False)
+            log(tr("v78g.awake_off"))
+            return True
+        ok = restore_one(s, info, log)
+        if not ok:
+            self.applied[s] = info  # не вдалося — спробуємо під час закриття OptimaX / наступного запуску
+        self._save(log)
+        return ok
+
+    def stop_all(self, log) -> dict:
+        """OptimaX закривається: повернути все одразу (без очікування GRACE_S)."""
+        self.q.clear()
+        return self.sync({}, log)
+
+    def recover(self, log) -> dict:
+        """Запуск після аварії посеред гри: повернути екрани й частоту з позначки."""
+        st = load_state() or {}
+        res = {"did": False, "fail": 0}
+        for s in ("hz", "solo"):
+            if st.get(s):
+                res["did"] = True
+                if not restore_one(s, st.get(s), log):
+                    res["fail"] += 1
+        if not res["fail"]:
+            write_state(None)
+        return res
+
+
+def restore_one(s: str, info, log) -> bool:
+    import display as D
+    if not info:
+        return True
+    if s == "solo":
+        return D.restore_topology(info, log)
+    if s == "hz":
+        if not (isinstance(info, dict) and D.valid_device(info.get("device"))
+                and all(isinstance(info.get(k), int) and not isinstance(info.get(k), bool) and 1 < info[k] <= D.MAX_HZ
+                        for k in ("old", "new"))):
+            return True  # зіпсована позначка — повертати за нею нічого
+        cur = D.modes_of(info["device"]).get("cur")
+        if cur is not None and not D.hz_same(cur, info["new"]):
+            log(tr("v78g.hz_game_changed", hz=cur))  # частоту за час гри змінили не ми — лишаємо
+            return True
+        rc = D.set_rate(info["device"], info["old"], persist=False)
+        if rc != D.DISP_CHANGE_SUCCESSFUL and not D.reset_to_registry(info["device"]):
+            log(tr("v78g.hz_back_fail", hz=info["old"], rc=rc))
+            return False
+        log(tr("v78g.hz_back", hz=info["old"]))
+        return True
+    return True
+
+
+SCENE = Scenes()

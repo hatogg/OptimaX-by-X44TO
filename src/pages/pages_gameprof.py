@@ -149,6 +149,15 @@ class ProfileDialog(QDialog):
         self.sw_boost.set_quiet(p["boost"])
         r.insertWidget(0, self.sw_boost, 0, Qt.AlignmentFlag.AlignTop)
         v.addWidget(rv)
+        # 7.8: сценарії гри (gamescene.py) — що зробити з екранами й сном, поки гра працює; усе повертається після гри
+        self.sw_scene = {}
+        for key in GP.SCENE_KEYS:
+            r, rv, _c = self._row(tr(f"v78g.sc_{key}"), tr(f"v78g.sc_{key}_d"))
+            sw = Switch()
+            sw.set_quiet(bool(p.get(key)))
+            r.insertWidget(0, sw, 0, Qt.AlignmentFlag.AlignTop)
+            self.sw_scene[key] = sw
+            v.addWidget(rv)
 
         # FPS цієї гри — лише справжні заміри
         fh = hbox(spacing=8)
@@ -218,6 +227,7 @@ class ProfileDialog(QDialog):
     def profile(self) -> dict:
         p = {k: values[seg.idx] for k, (seg, values) in self.segs.items()}
         p.update(enabled=self.sw_on.isChecked(), boost=self.sw_boost.isChecked(), delay=int(self.delay.value()))
+        p.update({k: sw.isChecked() for k, sw in self.sw_scene.items()})
         return GP.clean(p)
 
     def _save(self):

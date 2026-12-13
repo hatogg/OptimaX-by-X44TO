@@ -3182,7 +3182,10 @@ tw("disable_xbox_gamebar", "gaming", [R(GCS, "GameDVR_Enabled", 0), R(POL + r"\G
    block_on=X3D)
 tw("fso_global", "gaming", [R(GCS, "GameDVR_FSEBehaviorMode", 2), R(GCS, "GameDVR_HonorUserFSEBehaviorMode", 1),
                             R(GCS, "GameDVR_FSEBehavior", 2), R(GCS, "GameDVR_DXGIHonorFSEWindowsCompatible", 1)],
-   p="FX", impact="medium", block_on=("mining_display",))  # справжній повноекранний режим — лише на карті з монітором
+   impact="medium", block_on=("mining_display",))  # справжній повноекранний режим — лише на карті з монітором
+# 7.8: fso_global — лише вручну (жодного профілю, плану чи «розумної оптимізації»): з вимкненою FSO гра виводиться
+# напряму, і оверлей OptimaX поверх неї не видно, а на Windows 10 1903+ / 11 FSO дає ті самі переваги (independent
+# flip) — доказу приросту немає
 tw("windowed_opt", "gaming", [KV(DX_PREF, DX_GLOBAL, "SwapEffectUpgradeEnable", "1")], p="FMX", win11=True)
 tw("timer_resolution", "gaming", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\kernel",
                                     "GlobalTimerResolutionRequests", 1), F(f_hold_timer)], p="FMX", reboot=True,

@@ -211,12 +211,14 @@ class OverlayController(QObject):
     def cfg(self) -> dict:
         return dict(F.CFG["overlay"] or {})
 
-    def set_enabled(self, on: bool) -> list:
+    def set_enabled(self, on: bool, hint: bool = True) -> list:
         c = self.cfg
         c["enabled"] = on
         F.CFG["overlay"] = c
         if on:
             self.timer.start(OV.UPDATE_MS)
+            if hint and OV.fso_hint(E.JOURNAL.has(OV.FSO_ID)):  # 7.8: сам нічого не відкочуємо — лише кажемо, що й де
+                self.notify.emit(tr("v78g.ov_fso"), "warn")
             return self.start_hotkeys()
         self.timer.stop()
         self.hide()
@@ -225,7 +227,7 @@ class OverlayController(QObject):
 
     def start(self) -> None:
         if self.cfg.get("enabled"):
-            self.set_enabled(True)
+            self.set_enabled(True, hint=False)  # 7.8: підказку про FSO — коли вмикає користувач (і в грі)
 
     # ── гарячі клавіші ──
     def hotkey_table(self) -> dict:
@@ -345,7 +347,10 @@ class OverlayController(QObject):
             self.notify.emit(tr("ov.flip", game=game["exe"]), "warn")
         if mode and OV.is_exclusive(mode) and game["exe"] not in self.excl_warned:
             self.excl_warned.add(game["exe"])
-            self.notify.emit(tr("ov.exclusive", game=game["exe"]), "warn")
+            # 7.8: монопольний режим через вимкнену FSO — підказка, де її повернути
+            fso = OV.fso_hint(E.JOURNAL.has(OV.FSO_ID), mode)
+            self.notify.emit(tr("v78g.ov_fso_game", game=game["exe"]) if fso else tr("ov.exclusive", game=game["exe"]),
+                             "warn")
         if not self.gpu_name and E.IS_WIN and time.time() - self.seen_since > 8:
             self.gpu_name = OV.render_gpu(game["pid"]) or " "
             if self.sensors and self.gpu_name.strip():
