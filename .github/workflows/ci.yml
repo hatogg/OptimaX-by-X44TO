@@ -9,7 +9,7 @@ name: CI
 
 on:
   push:
-    branches: ["**"]
+    branches: ["**", "!badges"]  # гілка badges — лише JSON плашки VirusTotal
   pull_request:
   workflow_dispatch:
   workflow_call:

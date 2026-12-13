@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OptimaX — звіт VirusTotal</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0d1014; color: #c9ced6;
+         font: 15px/1.5 system-ui, sans-serif; }
+  a { color: #ff4d4d; }
+</style>
+</head>
+<body>
+<!-- Плашка VirusTotal у README веде сюди: адресу звіту поточної версії пише .github/workflows/virustotal.yml -->
+<p id="m">Відкриваю звіт VirusTotal…</p>
+<script>
+fetch("https://raw.githubusercontent.com/hatogg/OptimaX-by-X44TO/badges/vt.json", { cache: "no-store" })
+  .then(r => { if (!r.ok) throw r.status; return r.json(); })
+  .then(d => { if (!/^https:\/\/www\.virustotal\.com\//.test(d.url)) throw 0; location.replace(d.url); })
+  .catch(() => {
+    document.getElementById("m").innerHTML = 'Звіт ще не готовий. Перевірте суму з SHA256SUMS.txt на ' +
+      '<a href="https://www.virustotal.com/">virustotal.com</a> або відкрийте ' +
+      '<a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest">останній реліз</a>.';
+  });
+</script>
+</body>
+</html>
