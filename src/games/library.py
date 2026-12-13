@@ -310,6 +310,10 @@ def add_fps(exe: str, res: dict) -> list:
     if not isinstance(res, dict) or not res.get("avg"):  # запис не вдався (гру згорнули, кадрів немає) — не історія
         return rows
     row = {k: res.get(k) for k in ("avg", "low1", "low01", "stutters_pm", "smooth")}
+    if res.get("fg") is not None:  # 7.8: генерація кадрів — FPS із нею й без неї не порівнюють
+        row["fg"] = res["fg"]
+        if res.get("game_avg"):
+            row["game_avg"] = res["game_avg"]
     row["ts"] = int(time.time())
     rows.append(row)
     data[exe] = rows[-FPS_KEEP:]

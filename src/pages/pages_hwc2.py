@@ -635,9 +635,11 @@ def sync_overlay(page):
     for s in sess:
         st = s.get("stats") or {}
         when = time.strftime("%d.%m %H:%M", time.localtime(s.get("ts") or 0))
-        _row(page.ov_list, f"{when} · {s.get('game') or '?'}",
-             tr("ov.sess_line", fps=st.get("avg", "—"), low=st.get("low1", "—"), low01=st.get("low01", "—"),
-                st=st.get("stutters", 0), s=st.get("seconds", 0)),
+        line = tr("ov.sess_line", fps=st.get("avg", "—"), low=st.get("low1", "—"), low01=st.get("low01", "—"),
+                  st=st.get("stutters", 0), s=st.get("seconds", 0))
+        if st.get("fg") and st.get("game_avg"):  # 7.8: генерація кадрів — і FPS самої гри
+            line += " · " + tr("v78f.lib_fg", game=f"{st['game_avg']:.0f}")
+        _row(page.ov_list, f"{when} · {s.get('game') or '?'}", line,
              (button(tr("rep.open"), "ghost", lambda p=s.get("path"): open_file(p)),))
 
 

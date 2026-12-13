@@ -181,16 +181,20 @@ def memory_findings(nvml: list, render: dict, hw: dict, avail_mb: float = None) 
 
 # ───────────────────────── мікрофризи: кадри PresentMon проти показників системи ─────────────────────────
 def spike_times(frametimes: list) -> list:
-    """Секунди від початку запису, у які були фризи (кадр у 2.5+ рази довший за медіану й довший за 25 мс)."""
-    ft = [x for x in frametimes if 0.05 < x < 2000]
-    if len(ft) < 30:
+    """Секунди від початку запису, у які були фризи. 7.8: фризи — fpstest.stutter_index (та сама функція, що й у
+    статистиці FPS): кадр ≥ 2× ковзної медіани, +8 мс і ≥ 20 мс; серія — один фриз; рівний перехід на інший FPS —
+    не фриз. Час — наростаючим підсумком усіх кадрів (і пауз теж: вони — реальний час між секундними замірами)."""
+    import fpstest as FT
+    idx = FT.stutter_index(frametimes)
+    if not idx:
         return []
-    med = sorted(ft)[len(ft) // 2]
-    out, t = [], 0.0
-    for x in ft:
-        t += x
-        if x > 2.5 * med and x > 25:
+    out, t, j = [], 0.0, 0
+    for i, x in enumerate(frametimes):
+        if isinstance(x, (int, float)) and x > 0:
+            t += x
+        if j < len(idx) and i == idx[j]:
             out.append(t / 1000)
+            j += 1
     return out
 
 

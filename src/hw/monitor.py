@@ -629,8 +629,8 @@ def summarize(samples: list, hw: dict, game_exe: str, bg: dict, extra: dict = No
     nv_last = nvs[-1] if nvs else {}
     stats.update(gpu_power=nv_last.get("power"), gpu_clock=nv_last.get("clock"),
                  nv_vram=nv_last.get("vram_used"), nv_vram_total=nv_last.get("vram_total"))
-    frames = {k: fstats.get(k) for k in ("avg", "low1", "low01", "stutters", "stutters_pm", "smooth", "series")} \
-        if fstats else {}
+    frames = {k: fstats.get(k) for k in ("avg", "low1", "low01", "stutters", "stutters_pm", "smooth", "series",
+                                         "fg", "game_avg", "fg_ratio")} if fstats else {}  # 7.8: + генерація
     if frames:
         frames["causes"] = causes
     return {"findings": f, "stats": stats, "game": game_exe, "n": len(samples), "ts": int(time.time()),

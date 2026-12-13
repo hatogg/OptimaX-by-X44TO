@@ -69,12 +69,20 @@ STALE_S = 1.5  # стільки без жодного нового кадру �
 
 
 def window_stats(frames, now: float = None) -> dict:
-    """frames — [(час, мс)] за останні WINDOW_S секунд -> {fps (за ~1 с), avg, low1, low01, ft (останній кадр)}."""
+    """frames — [(час, мс)] або (7.8) [(час, мс між Present, мс між змінами на екрані, вид кадру)] за останні
+    WINDOW_S секунд -> {fps (за ~1 с), avg, low1, low01, ft (останній кадр), fg}. При генерації кадрів (fg) усе —
+    з проміжків на екрані (між Present згенеровані кадри йдуть пачками), а game_fps — FPS самої гри."""
+    import fpstest as FT
     fr = list(frames)
     if not fr:
         return {}
     now = now or fr[-1][0]
-    ms_all = [ms for _t, ms in fr if 0.05 < ms < 1000]
+    fg, _game = FT.fg_state(x[3] if len(x) > 3 else None for x in fr)
+    k = 2 if fg and any(len(x) > 2 and x[2] for x in fr) else 1
+
+    def ok(v):
+        return v is not None and 0.05 < v < 1000
+    ms_all = [x[k] for x in fr if ok(x[k])]
     if not ms_all:
         return {}
     s = sorted(ms_all, reverse=True)
@@ -83,17 +91,24 @@ def window_stats(frames, now: float = None) -> dict:
     span = sum(ms_all) / 1000
     # 7.6: FPS — з часу кадрів самої гри (останні ~1000 мс кадрів), а не скільки рядків PresentMon прочитано за
     # останню секунду: його вивід приходить пачками, і лічильник стрибав (0 → 300 → 40) чи показував «0»
-    acc, n = 0.0, 0
-    for ms in reversed(ms_all):
-        acc += ms
+    acc, n, n_game = 0.0, 0, 0
+    for x in reversed(fr):
+        n_game += len(x) > 3 and x[3] != "gen"
+        if not ok(x[k]):
+            continue
+        acc += x[k]
         n += 1
         if acc >= 1000:
             break
     # 7.4: кадрів давно немає (гра зависла, екран завантаження, PresentMon зупинився) — 0, а не «застигле» число
-    fps = 0.0 if now - fr[-1][0] > STALE_S else round(n * 1000 / acc, 1)
-    return dict(fps=fps, avg=round(len(ms_all) / span, 1) if span else 0.0,
-                low1=round(1000 / (sum(w1) / len(w1)), 1), low01=round(1000 / (sum(w01) / len(w01)), 1),
-                ft=round(ms_all[-1], 2))
+    stale = now - fr[-1][0] > STALE_S
+    fps = 0.0 if stale else round(n * 1000 / acc, 1)
+    out = dict(fps=fps, avg=round(len(ms_all) / span, 1) if span else 0.0,
+               low1=round(1000 / (sum(w1) / len(w1)), 1), low01=round(1000 / (sum(w01) / len(w01)), 1),
+               ft=round(ms_all[-1], 2), fg=fg)
+    if fg:
+        out["game_fps"] = 0.0 if stale else round(n_game * 1000 / acc, 1)
+    return out
 
 
 def is_exclusive(mode: str) -> bool:
@@ -121,29 +136,43 @@ class CsvRows:
 
     def __init__(self):
         self.cols = None
+        self.idx = {}
 
     def feed(self, line: str):
         """-> (мс, режим показу, PID, ім'я процесу, ланцюжок показу) або None."""
+        got = self.feed_frame(line)
+        return got[:5] if got and got[0] is not None else None
+
+    def feed_frame(self, line: str):
+        """7.8: -> (мс між Present або None, режим показу, PID, ім'я процесу, ланцюжок показу, мс між змінами на
+        екрані або None, FrameType (None — стовпця немає), MsBetweenSimulationStart (None — стовпця немає)) або None."""
+        import fpstest as FT
         line = line.strip()
         if not line:
             return None
         row = next(csv.reader(io.StringIO(line)))
         if self.cols is None or (row and row[0] == "Application"):
             self.cols = {h.strip(): i for i, h in enumerate(row)}
+            head = [h.strip() for h in row]
+            self.idx = dict(p=FT.col_index(head, FT.PRESENT_COLS), d=FT.col_index(head, FT.DISPLAY_COLS),
+                            t=FT.col_index(head, FT.FRAMETYPE_COLS), s=FT.col_index(head, FT.SIM_COLS))
             return None
-        c = self.cols
-        idx = next((c[k] for k in ("MsBetweenPresents", "FrameTime", "msBetweenPresents") if k in c), None)
-        if idx is None or idx >= len(row):
+        c, ix = self.cols, self.idx
+
+        def get(i):
+            return row[i] if i is not None and i < len(row) else None
+        if ix.get("p") is None or ix["p"] >= len(row):
             return None
-        try:
-            ms = float(row[idx])
-        except ValueError:
+        ms, disp = FT._num(get(ix["p"])), FT._num(get(ix.get("d")))
+        if ms is None and not disp:
             return None
+        ftype = (get(ix["t"]) or "") if ix.get("t") is not None else None
+        sim = (get(ix["s"]) or "") if ix.get("s") is not None else None
         mode = row[c["PresentMode"]] if "PresentMode" in c and c["PresentMode"] < len(row) else ""
         pid = row[c["ProcessID"]] if "ProcessID" in c and c["ProcessID"] < len(row) else ""
         app = row[c["Application"]] if "Application" in c and c["Application"] < len(row) else ""
         sc = row[c["SwapChainAddress"]] if "SwapChainAddress" in c and c["SwapChainAddress"] < len(row) else ""
-        return ms, mode, pid, app, sc
+        return ms, mode, pid, app, sc, disp, ftype, sim
 
 
 IGNORE_SOURCES = NEVER | {"dwm.exe", "presentmon.exe", "nvcontainer.exe", "gamebar.exe", "gamebarftserver.exe"}
@@ -158,7 +187,7 @@ def pick_source(groups: dict, pid: int, exe: str, now: float, related=None) -> t
     NEVER (лаунчер тримає вікно, а малює дочірній процес). Нікого — None."""
     def live(key):
         q = groups[key]
-        return sum(1 for t, _ms in q if now - t <= 2.0)
+        return sum(1 for x in q if now - x[0] <= 2.0)
     for test in (lambda k: k[0] == pid, lambda k: exe and k[1] == exe):
         keys = [k for k in groups if test(k) and live(k)]
         if keys:
@@ -186,6 +215,7 @@ class Stream:
             self.game_dir = os.path.dirname(path).lower() if path else ""
         self._paths: dict = {}
         self.groups: dict = {}
+        self.sim_seen: set = set()  # 7.8: ланцюжки показу, де вже були кадри з MsBetweenSimulationStart
         self.key = None
         self.frames = collections.deque()
         self.mode = ""
@@ -212,17 +242,22 @@ class Stream:
                 self.err_lines.append(line[:200])
 
     def _read(self) -> None:
+        import fpstest as FT
         rows = CsvRows()
         next_pick = 0.0
         for raw in iter(self.proc.stdout.readline, b""):
-            got = rows.feed(raw.decode("utf-8", "replace"))
+            got = rows.feed_frame(raw.decode("utf-8", "replace"))
             if not got:
                 continue
-            ms, mode, pid, app, sc = got
+            ms, mode, pid, app, sc, disp, ftype, sim = got
             try:
                 key = (int(pid), (app or "").strip().lower(), sc)
             except ValueError:
                 continue
+            # 7.8: кадр гри чи згенерований — одразу, з цього ж рядка (FrameType або MsBetweenSimulationStart)
+            if sim is not None and key not in self.sim_seen and (FT._num(sim) or 0) > 0:
+                self.sim_seen.add(key)
+            kind = FT.frame_kind(ftype, sim, key in self.sim_seen)
             now = time.time()
             with self.lock:
                 q = self.groups.get(key)
@@ -231,7 +266,7 @@ class Stream:
                         for k in [k for k, v in self.groups.items() if not v or now - v[-1][0] > WINDOW_S]:
                             del self.groups[k]
                     q = self.groups[key] = collections.deque()
-                q.append((now, ms))
+                q.append((now, ms, disp, kind))
                 while q and now - q[0][0] > WINDOW_S:
                     q.popleft()
                 if now >= next_pick:
@@ -244,7 +279,7 @@ class Stream:
                     self.modes[mode] += 1
                 rec = self.recording  # 6.17: один раз — інтерфейс може вимкнути запис між перевіркою й записом
                 if rec is not None and len(rec) < 2_000_000:
-                    rec.append((round(now, 4), ms))
+                    rec.append((round(now, 4), ms, disp, kind))
 
     def _choose(self, now: float) -> None:
         own = any(k[0] == self.pid and v and now - v[-1][0] <= 2.0 for k, v in self.groups.items())
@@ -308,7 +343,7 @@ class Stream:
     def series(self, n: int = 240) -> list:
         with self.lock:
             self._trim(time.time())
-            return [ms for _t, ms in list(self.frames)[-n:]]
+            return frame_series(list(self.frames)[-n * 2:])[-n:]
 
     @property
     def alive(self) -> bool:
@@ -365,7 +400,7 @@ class DemoStream:
 
     def series(self, n: int = 240) -> list:
         self._fill()
-        return [ms for _t, ms in list(self.frames)[-n:]]
+        return frame_series(list(self.frames)[-n:])
 
     alive = True
 
@@ -484,7 +519,9 @@ def overlay_lines(mode: str, st: dict, s: dict, extra: dict) -> list:
     def n(v, fmt="{:.0f}"):
         return "—" if v is None else fmt.format(v)
     fps = st.get("fps")
-    out = [(f"{n(fps)} FPS", "main")]
+    # 7.8: генерація кадрів — «150 FPS · 75 гра (FG)»; без неї — як і раніше, без жодного «FG»
+    out = [(tr("v78f.ov_fps_fg", fps=n(fps), game=n(st.get("game_fps"))) if st.get("fg") and
+            st.get("game_fps") is not None else f"{n(fps)} FPS", "main")]
     if extra.get("pm_err"):  # 7.4: чому FPS немає (чи чому він більше не оновлюється) — замість мовчазного «—»
         err = extra["pm_err"]
         out.append((tr("ov.err_admin") if err == "admin" else tr("ov.no_pm_short") if err == "nopm"
@@ -521,22 +558,35 @@ def overlay_lines(mode: str, st: dict, s: dict, extra: dict) -> list:
 
 
 # ───────────────────────── запис сесії ─────────────────────────
-def session_report(frames: list, samples: list, game: str, start: float, procs: dict = None) -> dict:
-    """Кадри й датчики сесії -> звіт (fpstest.stats, фризи, «Чому лагає?» з perfdiag)."""
+def frame_series(frames: list) -> list:
+    """7.8: кадри потоку [(час, мс[, на екрані, вид])] -> час кадру для графіка: при генерації — на екрані."""
     import fpstest as FT
-    ms = [x for _t, x in frames]
-    st = FT.stats(ms) or {}
+    return list(_frames(frames, FT))
+
+
+def _frames(frames: list, FT):
+    """Кадри потоку/запису оверлея -> fpstest.Frames (з генерацією кадрів, якщо вона є)."""
+    return FT.build_frames([(x[1], x[2] if len(x) > 2 else None, x[3] if len(x) > 3 else None) for x in frames])
+
+
+def session_report(frames: list, samples: list, game: str, start: float, procs: dict = None) -> dict:
+    """Кадри й датчики сесії -> звіт (fpstest.stats, фризи, «Чому лагає?» з perfdiag). frames — [(час, мс)] або
+    (7.8) [(час, мс між Present, мс на екрані, вид кадру)]."""
+    import fpstest as FT
+    fr = _frames(frames, FT)
+    st = FT.stats(fr) or {}
     per_sec = []
     if frames:
         t0 = frames[0][0]
         buckets = collections.defaultdict(int)
-        for t, _x in frames:
-            buckets[int(t - t0)] += 1
+        for x in frames:
+            buckets[int(x[0] - t0)] += 1
         per_sec = [buckets.get(i, 0) for i in range(int(frames[-1][0] - t0) + 1)]
     spikes = []
-    if ms:
-        med = sorted(ms)[len(ms) // 2]
-        spikes = [round(t - frames[0][0], 2) for t, x in frames if x > 2.5 * med][:200]
+    if fr:
+        # 7.8: фризи — та сама fpstest.stutter_index, що й у статистиці (раніше тут була своя «2.5 × медіана»)
+        pos = fr.pos
+        spikes = [round(frames[pos[i] if pos else i][0] - frames[0][0], 2) for i in FT.stutter_index(fr)][:200]
     import perfdiag as PD
     diag = PD.diagnose(samples, st, {}, procs or {})
     return dict(game=game, start=int(start), seconds=st.get("seconds", 0), stats={k: v for k, v in st.items()
@@ -552,10 +602,15 @@ def save_session(rep: dict, frames: list) -> str:
                         "-" + (rep.get("game") or "game").replace(".exe", ""))
     with open(stem + ".csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
-        w.writerow(["time_s", "frametime_ms"])
+        # 7.8: + проміжок на екрані й вид кадру (app / gen) — порожньо, якщо PresentMon їх не дає
+        w.writerow(["time_s", "frametime_ms", "display_ms", "frame"])
+
+        def r3(v):
+            return "" if v is None else round(v, 3)
         t0 = frames[0][0] if frames else 0
-        for t, ms in frames:
-            w.writerow([round(t - t0, 4), round(ms, 3)])
+        for x in frames:
+            w.writerow([round(x[0] - t0, 4), r3(x[1]), r3(x[2] if len(x) > 2 else None), (x[3] if len(x) > 3 else
+                                                                                         None) or ""])
     with open(stem + ".json", "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False)
     return stem + ".json"

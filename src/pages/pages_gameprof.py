@@ -37,6 +37,8 @@ def fps_lines(info: dict) -> list:
     if cmp_.get("verdict") in ("better", "same", "worse"):
         col = {"better": T["ok"], "same": T["sub"], "worse": T["bad"]}[cmp_["verdict"]]
         out.append((tr(f"gprof.fps_v.{cmp_['verdict']}", d=f"{cmp_.get('d_avg') or 0:+.1f}"), "desc", col))
+    elif cmp_.get("incompatible"):  # 7.8: генерація кадрів лише в одному із замірів — приріст не рахуємо
+        out.append((tr("v78f.mismatch_short"), "desc", T["warn"]))
     rows = info.get("rows") or []
     if rows:
         out.append((tr("gprof.fps_bg"), "muted", None))

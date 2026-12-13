@@ -463,7 +463,15 @@ class SmartDialog(QDialog):
 
     def _game_done(self, res):
         if isinstance(res, dict) and res.get("avg"):
-            self._fed({"avg": res["avg"], "low1": res.get("low1") or res["avg"], "low01": res.get("low01")})
+            import fpstest as FT
+            m = {"avg": res["avg"], "low1": res.get("low1") or res["avg"], "low01": res.get("low01"),
+                 "fg": res.get("fg")}
+            first = next((x for x in self.s.base if isinstance(x, dict)), None)
+            if first is not None and FT.fg_mismatch(first, m):
+                # 7.8: генерацію кадрів увімкнули чи вимкнули посеред оптимізації — заміри вже не порівняти
+                self._fail(tr("v78f.mismatch_smart"))
+                return
+            self._fed(m)
         elif self.stopping:
             self._stopped()
         else:

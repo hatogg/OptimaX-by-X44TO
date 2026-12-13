@@ -261,10 +261,252 @@ def _percentile(sorted_vals, p):
 MAX_FRAME_MS = 10_000.0  # 7.1.1: довший «кадр» — не фриз, а пауза (гру згорнули, alt-tab)
 
 
-def stats(frametimes: list) -> dict:
-    """Середній FPS, 1% і 0.1% low, кількість фризів (кадр удвічі з половиною довший за медіану) і плавність:
+# ───────────────────────── 7.8: чесні фризи ─────────────────────────
+# До 7.8 фриз — «кадр у 2.5 раза довший за медіану всього запису», без нижньої межі: при 300 FPS кадр 8 мс ставав
+# фризом, а зміна сцени (меню з лімітом, важка локація) зсувала медіану й «фризами» ставала половина запису.
+# Тепер кадр порівнюємо з ковзною медіаною звичайних кадрів перед ним, а рівний перехід на інший FPS фризом не є.
+STUTTER_X = 2.0  # фриз — щонайменше вдвічі довший за звичайний кадр…
+STUTTER_ADD_MS = 8.0  # …довший за нього щонайменше на 8 мс (при 300 FPS «удвічі» — це ще не відчутно)…
+STUTTER_MIN_MS = 20.0  # …і не коротший за 20 мс
+WIN_MS = 1000.0  # ковзне вікно звичайних кадрів: остання секунда,
+WIN_FRAMES = 30  # але не менше 30 кадрів (на 20 FPS секунда — це лише 20 кадрів, медіана б стрибала)
+LEVEL_MS = 500.0  # довгі кадри, однакові понад пів секунди, — новий рівень FPS, а не фриз
+LEVEL_FRAMES = 8  # і їх щонайменше стільки: один кадр на 1.5 с — це фриз, а не «рівний перехід»
+LEVEL_TOL = 0.25  # «однакові» — у межах ±25% від їхньої медіани
+LEVEL_SHARE = 0.8  # (так мають виглядати щонайменше 80% кадрів: реальна гра без поодиноких відхилень не буває)
+RUN_FORCE_MS = 2000.0  # нерівна серія довгих кадрів понад 2 с — один фриз, далі звіряємося з новим рівнем
+
+
+def _is_long(x: float, med: float) -> bool:
+    return x >= STUTTER_X * med and x - med >= STUTTER_ADD_MS and x >= STUTTER_MIN_MS
+
+
+def _med(sorted_vals: list) -> float:
+    n = len(sorted_vals)
+    return sorted_vals[n // 2] if n % 2 else (sorted_vals[n // 2 - 1] + sorted_vals[n // 2]) / 2
+
+
+def stutter_index(frametimes: list) -> list:
+    """Фризи запису -> індекси (у frametimes) найдовшого кадру кожного фризу. Одна функція для всіх, хто рахує фризи
+    (stats, «Чому лагає?», сесії оверлея).
+
+    Фриз — кадр, що ≥ STUTTER_X × ковзної медіани звичайних кадрів (остання ≥ 1 с, але ≥ 30 кадрів), довший за неї
+    ≥ STUTTER_ADD_MS і не коротший за STUTTER_MIN_MS. Кілька довгих кадрів підряд — один фриз. Якщо ж довгі кадри
+    лишаються однаковими понад LEVEL_MS — це гра перейшла на інший FPS: вікно звичайних кадрів починається з них,
+    а фризом рахується лише кадр серії, помітно довший за решту. Кадри > MAX_FRAME_MS (пауза, alt-tab) і нечислові
+    значення пропускаються. Медіана — відсортоване вікно + bisect (вікно ~1 с), без квадратичності за записом."""
+    import bisect
+    import collections
+    valid = [i for i, x in enumerate(frametimes) if isinstance(x, (int, float)) and 0.05 < x <= MAX_FRAME_MS]
+    if len(valid) < WIN_FRAMES:
+        return []
+    # перші кадри ще не мають «історії»: звіряємо їх із медіаною перших WIN_FRAMES (один фриз її не зсуне)
+    init = _med(sorted(frametimes[i] for i in valid[:WIN_FRAMES]))
+    win, srt = collections.deque(), []
+    total, primed = 0.0, False
+    out, run = [], []  # run — поточна серія довгих кадрів [(індекс, мс)]
+
+    def push(x):
+        nonlocal total, primed
+        win.append(x)
+        bisect.insort(srt, x)
+        total += x
+        while len(win) > WIN_FRAMES and total - win[0] >= WIN_MS:
+            y = win.popleft()
+            del srt[bisect.bisect_left(srt, y)]
+            total -= y
+        primed = primed or len(win) >= WIN_FRAMES
+
+    def reset(xs):
+        nonlocal total, primed
+        win.clear()
+        srt.clear()
+        total = 0.0
+        primed = True  # новий рівень FPS: медіана — з його кадрів, навіть якщо їх ще менше 30
+        for x in xs:
+            push(x)
+
+    def odd_groups(items, ref):
+        """Кадри серії, помітно довші за її рівень: підряд — один фриз (індекс найдовшого)."""
+        grp = []
+        for i, x in items:
+            if _is_long(x, ref):
+                grp.append((i, x))
+            elif grp:
+                out.append(max(grp, key=lambda p: p[1])[0])
+                grp = []
+        if grp:
+            out.append(max(grp, key=lambda p: p[1])[0])
+
+    def level_tail():
+        """Хвіст серії (останні ≥ LEVEL_MS і ≥ LEVEL_FRAMES кадрів), якщо він рівний, інакше None."""
+        acc, k = 0.0, 0
+        for _i, x in reversed(run):
+            acc += x
+            k += 1
+            if acc > LEVEL_MS and k >= LEVEL_FRAMES:
+                break
+        if not (acc > LEVEL_MS and k >= LEVEL_FRAMES):
+            return None
+        tail = run[-k:]
+        rm = _med(sorted(x for _i, x in tail))
+        rest = [x for _i, x in tail if not _is_long(x, rm)]
+        near = sum(1 for x in rest if abs(x - rm) <= LEVEL_TOL * rm)
+        return (tail, rm) if rest and near >= LEVEL_SHARE * len(rest) else None
+
+    for i in valid:
+        x = frametimes[i]
+        ref = _med(srt) if primed else init
+        if not _is_long(x, ref):
+            if run:  # серія скінчилася, не ставши новим рівнем, — один фриз
+                out.append(max(run, key=lambda p: p[1])[0])
+                run = []
+            push(x)
+            continue
+        run.append((i, x))
+        lv = level_tail()
+        if lv:
+            tail, rm = lv
+            odd_groups(run, rm)  # перехід на інший FPS: фризи — лише кадри, помітно довші за новий рівень
+            reset([x for _i, x in tail if not _is_long(x, rm)])
+            run = []
+        elif sum(x for _i, x in run) > RUN_FORCE_MS and len(run) >= LEVEL_FRAMES:
+            out.append(max(run, key=lambda p: p[1])[0])  # довгий нерівний провал — один фриз, а не весь запис
+            reset([x for _i, x in run[-WIN_FRAMES:]])
+            run = []
+    if run:
+        out.append(max(run, key=lambda p: p[1])[0])
+    return sorted(out)
+
+
+# ───────────────────────── 7.8: генерація кадрів (DLSS FG, FSR FG, AFMF, XeSS-FG) ─────────────────────────
+# PresentMon 2.3+ пише FrameType (Application — кадр гри; AMD_AFMF, Intel_XEFG, Repeated… — не гри) і
+# MsBetweenDisplayChange (проміжок між змінами картинки на екрані). DLSS FG у FrameType не видно, але з NVIDIA Reflex
+# MsBetweenSimulationStart є лише в кадрів самої гри. Згенеровані кадри Present-иться пачками, тож проміжки між
+# Present при генерації — це фальшиві фризи; на екрані ж кадри рівні. Тому при генерації FPS, час кадру, 1%/0.1% і
+# фризи — з MsBetweenDisplayChange, а окремо — «FPS самої гри».
+PRESENT_COLS = ("msbetweenpresents", "frametime")
+DISPLAY_COLS = ("msbetweendisplaychange", "displayedtime")
+FRAMETYPE_COLS = ("frametype",)
+SIM_COLS = ("msbetweensimulationstart",)
+UNKNOWN_TYPES = {"", "na", "n/a", "notset", "unspecified", "unknown", "none"}
+FG_SHARE = 0.25  # генерація — коли не-ігрових кадрів ≥ 25% (найменше 2×: 50%); поодинокі — збої маркерів
+
+
+def _num(v):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return None
+    return x if math.isfinite(x) else None
+
+
+def col_index(head: list, names: tuple):
+    """Індекс першого зі стовпців names (без урахування регістру: у PresentMon 1.x — msBetweenPresents)."""
+    low = [h.strip().lower() for h in head]
+    return next((low.index(c) for c in names if c in low), None)
+
+
+def frame_kind(ftype, sim, seen_sim: bool):
+    """Кадр гри чи згенерований -> "app" / "gen" / None (не визначити). ftype — значення FrameType (None — стовпця
+    немає), sim — MsBetweenSimulationStart (None — стовпця немає), seen_sim — у цьому ланцюжку показу вже були кадри
+    з MsBetweenSimulationStart (тоді кадр без нього — згенерований). Обережно: невідоме значення FrameType, якого
+    немає в UNKNOWN_TYPES і яке не Application, вважаємо згенерованим (так PresentMon позначає AFMF, XeSS-FG)."""
+    t = (ftype or "").strip().lower()
+    if ftype is not None and t != "application" and t not in UNKNOWN_TYPES:
+        return "gen"
+    if sim is not None and seen_sim:
+        v = _num(sim)
+        return "app" if v is not None and v > 0 else "gen"
+    if t == "application":
+        return "app"
+    return None
+
+
+def fg_state(kinds) -> tuple:
+    """Види кадрів -> (fg: True / False / None — не визначити, кадрів гри). None-кадри рахуються кадрами гри."""
+    n = gen = known = 0
+    for k in kinds:
+        n += 1
+        gen += k == "gen"
+        known += k is not None
+    if not known:
+        return None, n
+    fg = gen >= FG_SHARE * n
+    return fg, (n - gen if fg else n)
+
+
+class Frames(list):
+    """7.8: час кадру, мс — як і раніше просто список чисел (усі, хто його читає, працюють як були), плюс що відомо
+    про генерацію кадрів: fg (True / False / None — не визначити), game — кадрів самої гри, display — числа взято
+    з MsBetweenDisplayChange, pos — індекси рядків, з яких узято кожне число (None — усі рядки по порядку)."""
+    fg = None
+    game = None
+    display = False
+    pos = None
+
+
+def build_frames(rows: list) -> Frames:
+    """rows — [(мс між Present або None, мс між змінами на екрані або None, вид кадру)] одного ланцюжка показу ->
+    Frames. Без генерації — як до 7.8: MsBetweenPresents. З генерацією — проміжки на екрані (якщо вони є)."""
+    fg, game = fg_state(r[2] for r in rows)
+    out = Frames()
+    use_disp = bool(fg) and any(r[1] for r in rows)
+    k = 1 if use_disp else 0
+    pos = []
+    for i, r in enumerate(rows):
+        v = r[k]
+        if v is None or (use_disp and v <= 0):  # 0 / NA — кадр не потрапив на екран
+            continue
+        out.append(v)
+        pos.append(i)
+    out.fg, out.display = fg, use_disp
+    out.game = game if fg else None
+    out.pos = None if len(pos) == len(rows) else pos
+    return out
+
+
+def _group_rows(path: str, key_cols: tuple, need_keys: bool = False) -> dict:
+    """Рядки CSV, згруповані за стовпцями key_cols -> {ключ: [(present, display, ftype, sim)]}. Немає стовпця часу
+    кадру (чи потрібного стовпця ключа, need_keys) — {}. 7.8: рядок без числа між Present (у PresentMon 2.x там
+    буває NA) лишається, якщо є проміжок на екрані."""
+    with open(path, newline="", encoding="utf-8", errors="replace") as f:
+        rd = csv.reader(f)
+        head = [h.strip() for h in next(rd, [])]
+        pc, dc = col_index(head, PRESENT_COLS), col_index(head, DISPLAY_COLS)
+        tc, sc = col_index(head, FRAMETYPE_COLS), col_index(head, SIM_COLS)
+        keys = [head.index(c) for c in key_cols if c in head]
+        if pc is None or (need_keys and len(keys) != len(key_cols)):
+            return {}
+        groups: dict = {}
+        for r in rd:
+            try:
+                k = tuple(r[i].strip() for i in keys)
+            except IndexError:
+                continue
+            p = _num(r[pc]) if pc < len(r) else None
+            d = _num(r[dc]) if dc is not None and dc < len(r) else None
+            if p is None and not d:
+                continue
+            ft = (r[tc] if tc < len(r) else "") if tc is not None else None
+            sm = (r[sc] if sc < len(r) else "") if sc is not None else None
+            groups.setdefault(k, []).append((p, d, ft, sm))
+    return groups
+
+
+def _frames_of(rows: list) -> Frames:
+    """Рядки одного ланцюжка показу -> Frames. Файл уже записано, тож «чи були кадри з MsBetweenSimulationStart»
+    відомо наперед — кожен кадр класифікується одразу, з першого рядка."""
+    seen = any((_num(r[3]) or 0) > 0 for r in rows if r[3] is not None)
+    return build_frames([(p, d, frame_kind(ft, sm, seen)) for p, d, ft, sm in rows])
+
+
+def stats(frametimes: list, fg=None, game_frames=None) -> dict:
+    """Середній FPS, 1% і 0.1% low, кількість фризів (stutter_index) і плавність:
     100 × медіанний час кадру / 99-й перцентиль — 100 означає ідеально рівні кадри, 50 — кожен сотий кадр
-    удвічі довший за звичайний."""
+    удвічі довший за звичайний.
+    7.8: fg — генерація кадрів (True / False / None — не визначити; за замовчуванням — з Frames.fg), game_frames —
+    кадрів самої гри. При генерації ще game_avg (FPS самої гри) і fg_ratio (у скільки разів кадрів на екрані більше)."""
     # 7.1.1: раніше відкидалися всі кадри ≥ 1 с — і саме фризи (1.5 с, 2.5 с) зникали з середнього, 1%/0.1% low і
     # лічильника фризів. Тепер лишаємо кадри до MAX_FRAME_MS; довші — це пауза, згорнута гра чи alt-tab, а не
     # гра; їх відкидаємо, але рахуємо (gaps), щоб було видно, що замір переривався.
@@ -272,6 +514,8 @@ def stats(frametimes: list) -> dict:
     gaps = sum(1 for x in frametimes if isinstance(x, (int, float)) and x > MAX_FRAME_MS)
     if len(ft) < 30:
         return {}
+    fg = getattr(frametimes, "fg", None) if fg is None else fg
+    game_frames = getattr(frametimes, "game", None) if game_frames is None else game_frames
     s = sorted(ft)
     n = len(s)
     worst1 = s[int(n * 0.99):] or s[-1:]
@@ -280,12 +524,29 @@ def stats(frametimes: list) -> dict:
     p99 = _percentile(s, 0.99)
     step = max(1, n // 240)
     secs = sum(ft) / 1000
-    stutters = sum(1 for x in ft if x > 2.5 * med)
-    return dict(frames=n, seconds=round(secs, 1), avg=round(1000 * n / sum(ft), 1),
-                low1=round(1000 / (sum(worst1) / len(worst1)), 1), low01=round(1000 / (sum(worst01) / len(worst01)), 1),
-                p99=round(p99, 2), stutters=stutters, stutters_pm=round(stutters * 60 / secs, 1) if secs else 0.0,
-                smooth=round(100 * med / p99, 1) if p99 else 0.0, gaps=gaps,
-                series=[round(sum(ft[i:i + step]) / len(ft[i:i + step]), 2) for i in range(0, n, step)][:240])
+    stutters = len(stutter_index(ft))
+    out = dict(frames=n, seconds=round(secs, 1), avg=round(1000 * n / sum(ft), 1),
+               low1=round(1000 / (sum(worst1) / len(worst1)), 1), low01=round(1000 / (sum(worst01) / len(worst01)), 1),
+               p99=round(p99, 2), stutters=stutters, stutters_pm=round(stutters * 60 / secs, 1) if secs else 0.0,
+               smooth=round(100 * med / p99, 1) if p99 else 0.0, gaps=gaps,
+               series=[round(sum(ft[i:i + step]) / len(ft[i:i + step]), 2) for i in range(0, n, step)][:240], fg=fg)
+    if fg and game_frames and secs:
+        out["game_avg"] = round(game_frames / secs, 1)
+        out["fg_ratio"] = round(out["avg"] / out["game_avg"], 2) if out["game_avg"] else None
+    return out
+
+
+def fg_mismatch(a, b) -> bool:
+    """7.8: в одному замірі генерація кадрів була, в іншому — ні (обидва відомі), або серія прогонів змішана.
+    Такі заміри не порівнюють: «приріст» був би просто ввімкненою генерацією."""
+    def side(m):
+        if not isinstance(m, dict):
+            return None
+        return "mixed" if m.get("fg_mixed") else m.get("fg")
+    x, y = side(a), side(b)
+    if "mixed" in (x, y):
+        return True
+    return isinstance(x, bool) and isinstance(y, bool) and x != y
 
 
 # ───────────────────────── кілька прогонів: медіана, розкид, похибка ─────────────────────────
@@ -349,6 +610,16 @@ def summarize_runs(runs: list) -> dict:
                else None,
                seconds=mid.get("seconds"), frames=mid.get("frames"), series=mid.get("series", []),
                exe=mid.get("exe"), ts=max(r.get("ts", 0) for r in runs))
+    # 7.8: генерація кадрів — однакова в усіх прогонах (інакше серія змішана й порівнювати її не можна)
+    fgs = {r.get("fg") for r in keep}
+    out["fg"] = next(iter(fgs)) if len(fgs) == 1 else None
+    if len(fgs - {None}) > 1:
+        out["fg_mixed"] = True
+    if out["fg"]:
+        game = [r["game_avg"] for r in keep if r.get("game_avg")]
+        if game:
+            out["game_avg"] = round(_median(game), 1)
+            out["fg_ratio"] = round(out["avg"] / out["game_avg"], 2)
     return out
 
 
@@ -382,6 +653,11 @@ def compare_runs(before: dict, after: dict) -> dict:
     b, a = as_summary(before), as_summary(after)
     if not (b.get("avg") and a.get("avg")):
         return {}
+    if fg_mismatch(b, a):
+        # 7.8: генерація кадрів в одному замірі була, а в іншому ні — FPS на екрані різний за природою, а не від
+        # оптимізації. Приріст не рахуємо: ознака несумісних замірів (verdict «mismatch»), без metrics і d_*
+        return dict(incompatible=True, verdict="mismatch", fg=(b.get("fg"), a.get("fg")), metrics={},
+                    runs=(b.get("runs", 1), a.get("runs", 1)), confidence="low")
     res = {}
     for k in METRICS:
         if not (b.get(k) and a.get(k)):
@@ -407,45 +683,20 @@ def compare_runs(before: dict, after: dict) -> dict:
 
 
 def parse_csv(path: str) -> list:
-    with open(path, newline="", encoding="utf-8", errors="replace") as f:
-        rows = list(csv.reader(f))
-    if not rows:
-        return []
-    head = [h.strip() for h in rows[0]]
-    col = next((head.index(c) for c in ("MsBetweenPresents", "FrameTime", "msBetweenPresents") if c in head), None)
-    if col is None:
-        return []
+    """CSV PresentMon одного заміру -> Frames (список часу кадру, мс, + генерація кадрів, 7.8)."""
     # 7.1.1: --process_name ловить усі процеси з цим ім'ям і всі їхні ланцюжки показу (лаунчер, другий екран,
     # оверлей): змішані в один ряд 144 і 30 FPS давали «середні» 87. Групуємо за (ProcessID, SwapChainAddress) і
     # беремо групу з найбільшою кількістю кадрів — це і є гра.
-    keys = [head.index(c) for c in ("ProcessID", "SwapChainAddress") if c in head]
-    groups: dict = {}
-    for r in rows[1:]:
-        try:
-            v = float(r[col])
-            k = tuple(r[i].strip() for i in keys)
-        except (ValueError, IndexError):
-            continue
-        groups.setdefault(k, []).append(v)
-    return max(groups.values(), key=len) if groups else []
+    groups = _group_rows(path, ("ProcessID", "SwapChainAddress"))
+    return _frames_of(max(groups.values(), key=len)) if groups else Frames()
 
 
 def parse_csv_by_app(path: str) -> dict:
-    """Запис усіх процесів -> {exe (нижній регістр): [час кадру, мс]}."""
-    with open(path, newline="", encoding="utf-8", errors="replace") as f:
-        rows = csv.reader(f)
-        head = [h.strip() for h in next(rows, [])]
-        col = next((head.index(c) for c in ("MsBetweenPresents", "FrameTime", "msBetweenPresents") if c in head), None)
-        app = head.index("Application") if "Application" in head else None
-        if col is None or app is None:
-            return {}
-        out: dict = {}
-        for r in rows:
-            try:
-                out.setdefault(r[app].strip().lower(), []).append(float(r[col]))
-            except (ValueError, IndexError):
-                pass
-    return out
+    """Запис усіх процесів -> {exe (нижній регістр): Frames (час кадру, мс)}."""
+    merged: dict = {}
+    for (app,), rows in _group_rows(path, ("Application",), need_keys=True).items():
+        merged.setdefault(app.lower(), []).extend(rows)
+    return {app: _frames_of(rows) for app, rows in merged.items()}
 
 
 DIAG_SESSION = "OptimaXDiag"
@@ -588,6 +839,8 @@ def _capture(exe: str, seconds: int, log, progress) -> dict:
         raise RuntimeError(tr("fps.no_frames", exe=exe))
     res.update(exe=exe, ts=int(time.time()))
     log(tr("fps.result_log", avg=res["avg"], low=res["low1"]))
+    if res.get("game_avg"):  # 7.8: генерація кадрів — видно одразу, що FPS на екрані не дорівнює FPS гри
+        log(tr("v78f.log_fg", game=res["game_avg"], x=res.get("fg_ratio") or "?"))
     return res
 
 
