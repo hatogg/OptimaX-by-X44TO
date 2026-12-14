@@ -8,7 +8,7 @@
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/hatogg/OptimaX-by-X44TO/total?style=flat-square&label=downloads&color=9B6BFF"></a>
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <a href="LICENSE"><img alt="AGPL-3.0 license" src="https://img.shields.io/badge/license-AGPL--3.0-3DD68C?style=flat-square"></a>
-  <a href="https://x44to.xyz/vt.html"><img alt="VirusTotal scan" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhatogg%2FOptimaX-by-X44TO%2Fbadges%2Fvt-en.json"></a>
+  <a href="https://optimax.x44to.xyz/vt.html"><img alt="VirusTotal scan" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhatogg%2FOptimaX-by-X44TO%2Fbadges%2Fvt-en.json"></a>
 </p>
 
 <p align="center"><a href="README.md">Українська</a> &nbsp;|&nbsp; <b>English</b></p>
@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest"><img alt="Download the installer" src="https://img.shields.io/badge/Download-installer-5B8CFF?style=for-the-badge&logo=windows&logoColor=white"></a>
   &nbsp;
-  <a href="https://x44to.xyz/"><img alt="Website" src="https://img.shields.io/badge/Website-OptimaX-181D27?style=for-the-badge"></a>
+  <a href="https://optimax.x44to.xyz/"><img alt="Website" src="https://img.shields.io/badge/Website-OptimaX-181D27?style=for-the-badge"></a>
 </p>
 
 <p align="center">

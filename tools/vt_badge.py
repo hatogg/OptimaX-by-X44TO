@@ -4,7 +4,7 @@ OptimaX — жива плашка VirusTotal для README (.github/workflows/vi
 Чому так. Стара плашка була картинкою з вписаним текстом «0 загроз · 7.5.3» і посиланням на звіт старого
 інсталятора: після кожного релізу вона брехала про версію. Тут береться інсталятор з releases/latest, його
 SHA256 шукається у VirusTotal (якщо файлу там ще немає — завантажується на перевірку), і з результату
-пишуться JSON для shields.io (endpoint-плашка) та vt.json з адресою звіту для x44to.xyz/vt.html.
+пишуться JSON для shields.io (endpoint-плашка) та vt.json з адресою звіту для optimax.x44to.xyz/vt.html.
 
 Запуск: VT_API_KEY=... python3 tools/vt_badge.py <owner/repo> <тека-виводу>
 """

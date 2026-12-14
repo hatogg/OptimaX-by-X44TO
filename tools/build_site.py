@@ -25,7 +25,8 @@ import re
 import sys
 
 # 7.7: сайт переїхав на власний домен (Settings → Pages → Custom domain); старі адреси github.io GitHub перенаправляє сам
-BASE = "https://x44to.xyz/"
+# 7.8: піддомен optimax.x44to.xyz (DNS у Cloudflare); x44to.xyz і www редіректом 301 ведуть сюди
+BASE = "https://optimax.x44to.xyz/"
 REPO = "https://github.com/hatogg/OptimaX-by-X44TO"
 
 LANGS = {

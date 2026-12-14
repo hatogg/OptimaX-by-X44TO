@@ -8,7 +8,7 @@
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases"><img alt="Завантаження" src="https://img.shields.io/github/downloads/hatogg/OptimaX-by-X44TO/total?style=flat-square&label=%D0%B7%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B5%D0%BD%D1%8C&color=9B6BFF"></a>
   <img alt="Windows 10 і 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square&logo=windows&logoColor=white">
   <a href="LICENSE"><img alt="Ліцензія AGPL-3.0" src="https://img.shields.io/badge/%D0%BB%D1%96%D1%86%D0%B5%D0%BD%D0%B7%D1%96%D1%8F-AGPL--3.0-3DD68C?style=flat-square"></a>
-  <a href="https://x44to.xyz/vt.html"><img alt="Перевірка VirusTotal" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhatogg%2FOptimaX-by-X44TO%2Fbadges%2Fvt-uk.json"></a>
+  <a href="https://optimax.x44to.xyz/vt.html"><img alt="Перевірка VirusTotal" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhatogg%2FOptimaX-by-X44TO%2Fbadges%2Fvt-uk.json"></a>
 </p>
 
 <p align="center"><b>Українська</b> &nbsp;|&nbsp; <a href="README.en.md">English</a></p>
@@ -18,7 +18,7 @@
 <p align="center">
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest"><img alt="Завантажити інсталятор" src="https://img.shields.io/badge/%D0%97%D0%B0%D0%B2%D0%B0%D0%BD%D1%82%D0%B0%D0%B6%D0%B8%D1%82%D0%B8-%D1%96%D0%BD%D1%81%D1%82%D0%B0%D0%BB%D1%8F%D1%82%D0%BE%D1%80-5B8CFF?style=for-the-badge&logo=windows&logoColor=white"></a>
   &nbsp;
-  <a href="https://x44to.xyz/"><img alt="Сайт програми" src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%B8-181D27?style=for-the-badge"></a>
+  <a href="https://optimax.x44to.xyz/"><img alt="Сайт програми" src="https://img.shields.io/badge/%D0%A1%D0%B0%D0%B9%D1%82-%D0%BF%D1%80%D0%BE%D0%B3%D1%80%D0%B0%D0%BC%D0%B8-181D27?style=for-the-badge"></a>
 </p>
 
 <p align="center">
