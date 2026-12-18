@@ -170,7 +170,14 @@ def gpu_resets(events: list) -> dict:
         return {}
     last = max(tdr, key=lambda e: int(e.get("ts") or 0))
     drv = next((str((e.get("props") or [""])[0]) for e in tdr if e.get("id") == 4101 and e.get("props")), "")
-    return dict(n=len(tdr), last=int(last.get("ts") or 0), driver=drv)
+    # 7.8 (аудит): одне зависання пише 4101 і кілька подій nvlddmkm в ту саму мить — рахуємо випадки (події в межах
+    # 10 с — один), а не події
+    n, prev = 0, None
+    for t in sorted(int(e.get("ts") or 0) for e in tdr):
+        if prev is None or t - prev > 10:
+            n += 1
+        prev = t
+    return dict(n=n, last=int(last.get("ts") or 0), driver=drv)
 
 
 def hardware_errors(events: list) -> dict:

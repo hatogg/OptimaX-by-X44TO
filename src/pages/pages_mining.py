@@ -346,8 +346,10 @@ class MiningCard(QFrame):
     def revert_fso(self):
         if not Ask.ask(self, tr("gr.fso_t"), tr("gr.fso_q"), tr("gr.fso_btn")):
             return
-        self.main.run_quick(tr("gr.fso_t"), lambda log, p: E.undo_ids(["fso_global"], log), silent=True,
-                            on_done=lambda _r: (self.sync_fso(), self.main.toast(tr("gr.fso_done"))))
+        def done(r):
+            self.sync_fso()
+            self._toast_ok(r, tr("gr.fso_done"), tr("gr.fso_t"))
+        self.main.run_quick(tr("gr.fso_t"), lambda log, p: E.undo_ids(["fso_global"], log), silent=True, on_done=done)
 
     def _gl_driver(self, i: int):
         drv = "zink" if i == 1 else "d3d12"
@@ -411,6 +413,8 @@ class MiningCard(QFrame):
             self._listed(res)
             if isinstance(res, dict) and res.get("nvpair"):  # призначено, але поки монітор на NVIDIA — не діє
                 self.main.toast(tr("mg.nvpair_toast", gpu=self.gpu), "warn")
+            elif isinstance(res, dict) and res.get("failed"):  # 7.8 (аудит): частину не призначено — так і кажемо
+                self.main.toast(tr("toast.failed", what=tr("mg.scan")), "warn")
             elif isinstance(res, dict) and not res.get("error"):
                 self.main.toast(tr("mg.done", gpu=self.gpu, n=res.get("assigned", 0) + res.get("already", 0)))
         self.main.run_quick(tr("mg.scan"), job, busy=self.btn_scan, on_done=done, silent=True)
@@ -418,8 +422,21 @@ class MiningCard(QFrame):
     def revert(self):
         if not Ask.ask(self, tr("mg.revert"), tr("mg.revert_q"), tr("mg.revert"), "danger"):
             return
+        def done(r):
+            if self._busy(r):
+                return
+            self.refresh_rows()
+            self._toast_ok(r, tr("mg.reverted"), tr("mg.revert"))
         self.main.run_quick(tr("mg.revert"), lambda log, p: MG.revert(log), busy=self.btn_revert, silent=True,
-                            on_done=lambda r: self._busy(r) or (self.refresh_rows(), self.main.toast(tr("mg.reverted"))))
+                            on_done=done)
+
+    def _toast_ok(self, r, ok_text: str, what: str) -> None:
+        """7.8 (аудит): «відкочено» — лише коли відкат справді вдався."""
+        import ui_kit as UK
+        if UK.outcome(r)[0] == "ok":
+            self.main.toast(ok_text)
+        else:
+            self.main.toast(tr("toast.failed", what=what), "bad")
 
     def get_layer(self, kind: str):
         what = MG.LAYER_NAMES[kind]

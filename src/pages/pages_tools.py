@@ -26,6 +26,7 @@ import ui_motion as UM
 import updater as U
 from i18n import tr
 from pages_optimize import TweakRow
+import ui_kit as UK
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, bottom_bar,
                     clear_layout, section_card, Switch, Check, Ring, OptionCard, Segmented, chip, Ask, RunDialog,
                     LogView, png_icon, APP_DIR, LOG)
@@ -393,8 +394,13 @@ class GamesPage(QWidget):
             self.main.toast(tr("games.exists"), "warn")
 
     def remove(self, path: str):
-        self.main.run_quick(F.game_name(path), lambda log, p: F.remove_game(path, log), silent=True,
-                            on_done=lambda _r: (self.reload(), self.main.toast(tr("games.removed"))))
+        def done(r):
+            self.reload()
+            if UK.outcome(r)[0] == "ok":  # 7.8 (аудит): «вилучено» — лише якщо зміни гри справді відкочено
+                self.main.toast(tr("games.removed"))
+            else:
+                self.main.toast(tr("toast.failed", what=F.game_name(path)), "bad")
+        self.main.run_quick(F.game_name(path), lambda log, p: F.remove_game(path, log), silent=True, on_done=done)
 
     def set_option(self, row: GameRow, opt: str, on: bool):
         path = row.g["path"]
@@ -405,8 +411,9 @@ class GamesPage(QWidget):
                 row.chips[opt].setChecked(False)
                 self.main.toast(tr("v78ac.prio_off", ac=AC.label(ac)), "warn")
                 return
-        F.update_game(path, **{opt: on})
-        row.g[opt] = on
+        if opt in ("boost", "cores"):  # лише позначки — без зміни системи
+            F.update_game(path, **{opt: on})
+            row.g[opt] = on
         if opt == "boost":
             return
         if opt == "cores":
@@ -416,9 +423,16 @@ class GamesPage(QWidget):
             return
         row.chips[opt].setEnabled(False)
 
-        def done(_r):
+        def done(r):
+            # 7.8 (аудит): опцію зберігаємо лише після успіху; збій — перемикач назад, а не «увімкнено» в налаштуваннях
+            ok = UK.outcome(r)[0] == "ok"
+            if ok:
+                F.update_game(path, **{opt: on})
+                row.g[opt] = on
             try:
                 row.chips[opt].setEnabled(True)
+                if not ok:
+                    row.chips[opt].setChecked(not on)
             except RuntimeError:
                 pass
         self.main.run_quick(f"{F.game_name(path)}: {tr('games.opt.' + opt)}",

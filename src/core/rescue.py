@@ -417,12 +417,16 @@ def undo_lines(rec: dict) -> list:
         return [_ps_line(_kv_undo_ps(rec))]
     if t == "reg":
         return _reg_lines(rec)
-    if t == "svc":
-        return [f'sc config "{_q(rec["n"])}" start= {rec["old"]}']
+    if t == "svc":  # 7.8 (аудит): служби вже немає (оновлення драйвера прибрало) — нічого повертати, як і в програмі
+        return [_When(f'sc config "{_q(rec["n"])}" start= {rec["old"]}', f'sc query "{_q(rec["n"])}" >nul 2>&1')]
     if t == "task":
         if _ctl(rec["n"]) != rec["n"]:  # ім'я з керівним символом розірвало б рядок скрипта
             return [f"rem {_echo(tr('e.undo_bad', what=rec['n'][:60]))}"]
-        return [f'schtasks /Change /Enable /TN "{_qa(rec["n"])}"']
+        tn = _qa(rec["n"])
+        return [_When(f'schtasks /Change /Enable /TN "{tn}"', f'schtasks /Query /TN "{tn}" >nul 2>&1')]
+    if t == "cmd" and E.onedrive_legacy(rec):  # 7.8 (аудит): справжнім winget, як у f_onedrive
+        rec = {"t": "ps", "c": E.ONEDRIVE_UNDO_PS}
+        t = "ps"
     if t == "cmd":
         c = str(rec["c"])
         if _ctl(c.replace("\t", " ")) != c.replace("\t", " "):  # CR/LF почали б новий рядок скрипта поза обліком кроку

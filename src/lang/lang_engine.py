@@ -314,8 +314,11 @@ STRINGS = {
     # ── перевірка збірки ──
     "bc.xmp.warn.t": ("Пам'ять працює на {cur} МГц замість {max}",
                       "Memory runs at {cur} MHz instead of {max}"),
-    "bc.xmp.warn.d": ("Увімкніть XMP (Intel) або EXPO/DOCP (AMD) у BIOS — це безкоштовні +5–15% FPS.",
-                      "Turn on XMP (Intel) or EXPO/DOCP (AMD) in BIOS — a free 5–15% FPS."),
+    # 7.8 (аудит): без обіцяного відсотка — частоту може обмежувати процесор чи чипсет (B460/H410 тощо), а не XMP
+    "bc.xmp.warn.d": ("Перевірте XMP (Intel) або EXPO/DOCP (AMD) у BIOS. Частоту також може обмежувати процесор чи "
+                      "чипсет — тоді XMP не допоможе.",
+                      "Check XMP (Intel) or EXPO/DOCP (AMD) in BIOS. The CPU or chipset may also cap the speed — then "
+                      "XMP won't help."),
     "bc.xmp.info.t": ("Пам'ять {type} працює на {cur} МГц — можливо, XMP/EXPO вимкнено",
                       "{type} memory runs at {cur} MHz — XMP/EXPO may be off"),
     "bc.xmp.info.d": ("Більшість ігрових комплектів розраховані на вищу частоту. Перевірте профіль XMP/EXPO у BIOS.",

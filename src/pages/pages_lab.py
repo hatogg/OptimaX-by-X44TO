@@ -1162,16 +1162,27 @@ class AdblockPage(QWidget):
         m.exec(self.btn_pause.mapToGlobal(self.btn_pause.rect().bottomLeft()))
         self.menu = m
 
+    def _ok(self, r) -> bool:
+        """7.8 (аудит): повідомлення — після результату, а не до запуску; збій (виняток, ok: False) — «не вдалося»."""
+        bad = isinstance(r, dict) and (r.get("error") or r.get("ok") is False or r.get("fail"))
+        if bad:
+            self.main.toast(tr("toast.failed", what=tr("nav.adblock")), "bad")
+        return not bad
+
     def _pause(self, sec: int):
-        self.main.run_quick("pause", lambda log, p: self.ab.pause(sec), silent=True, on_done=lambda _r: self.refresh())
-        self.main.toast(tr("ab.paused", m=sec // 60) if sec else tr("ab.resumed"), "warn" if sec else "ok")
+        def done(r):
+            self.refresh()
+            if self._ok(r):
+                self.main.toast(tr("ab.paused", m=sec // 60) if sec else tr("ab.resumed"), "warn" if sec else "ok")
+        self.main.run_quick("pause", lambda log, p: self.ab.pause(sec), silent=True, on_done=done)
 
     def rule(self, domain: str, kind: str):
-        def done(_r):
+        def done(r):
             self.fill_cfg()
             self.refresh()
+            if self._ok(r):
+                self.main.toast(tr("ab.allowed", d=domain) if kind == "allow" else tr("ab.blocked_d", d=domain))
         self.main.run_quick(tr("ab.rules_t"), lambda log, p: self.ab.rule(domain, kind), silent=True, on_done=done)
-        self.main.toast(tr("ab.allowed", d=domain) if kind == "allow" else tr("ab.blocked_d", d=domain))
 
     def save_rules(self):
         get = lambda k: [x.strip() for x in self.rule_edit[k].toPlainText().splitlines() if x.strip()]  # noqa: E731
@@ -1186,9 +1197,15 @@ class AdblockPage(QWidget):
         if kw.get("lan") and not Ask.ask(self, tr("ab.s.lan"), tr("ab.lan_q"), tr("btn.apply")):
             self.sw["lan"].set_quiet(False)
             return
-        self.main.run_quick(tr("ab.set_t"), lambda log, p: self.ab.save(**kw), silent=True,
-                            on_done=lambda _r: self.refresh())
-        self.main.toast(tr("ab.saved"))
+        def done(r):
+            if self._ok(r):
+                self.main.toast(tr("ab.saved"))
+            else:  # перемикачі — назад, як було
+                for k in kw:
+                    if k in self.sw:
+                        self.sw[k].set_quiet(bool(cfg.get(k)))
+            self.refresh()
+        self.main.run_quick(tr("ab.set_t"), lambda log, p: self.ab.save(**kw), silent=True, on_done=done)
 
     def _lists_changed(self):
         cfg = self.ab.cfg()

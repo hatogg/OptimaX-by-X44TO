@@ -58,4 +58,12 @@ STRINGS = {
                              "«Запустити нове завдання» → explorer.exe",
                              "  [!] Explorer didn't start as the user. Press Ctrl+Shift+Esc → \"Run new task\" → "
                              "explorer.exe"),
+    "e.cmd_already": ("  [=] уже так, змінювати нічого: {cmd}", "  [=] already set, nothing to change: {cmd}"),
+    "e.cmd_absent": ("  [=] у цій Windows цього компонента немає: {cmd}",
+                     "  [=] this Windows has no such component: {cmd}"),
+    "e.rp_off": ("  [i] Захист системи (точки відновлення) вимкнено — точку не створено, "
+                 "вмикати його без вас не будемо. "
+                 "Зміни все одно можна відкотити з «Резервних копій».",
+                 "  [i] System Protection (restore points) is off — no point created; we won't turn it on for you. "
+                 "Changes can still be rolled back from Backups."),
 }

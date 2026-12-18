@@ -315,6 +315,11 @@ class Main(QWidget):
         # минулого разу OptimaX закрилася аварійно посеред змін: повертаємо «напівзастосоване» й питаємо про пакет
         self.run_quick(tr("rec.title"), lambda log, p: RS.recover_on_start(log), silent=True,
                        on_done=self._recovered)
+        # 7.8 (аудит): частоту монітора піднято «на пробу», а OptimaX упала, поки питала «Залишити?» — повертаємо
+        # попередню (обіцянка display.py; раніше позначку ніхто не читав, і непридатна частота лишалася до перезапуску)
+        import display as DISP
+        if DISP.pending():
+            self.run_quick("display", lambda log, p: DISP.revert_pending(log), silent=True)
         # кулери й андервольт відеокарти: збій після зміни частоти чи напруги — заводські значення й без
         # автозастосування; інакше — перевірений профіль, якщо його просили застосовувати під час запуску
         gst = F.CFG["gpu_tune"] or {}
@@ -459,6 +464,13 @@ class Main(QWidget):
             fb = self._flipper = OU.FlipBreaker()
         # 7.7 (аудит): щотакту — і знову нагору: гра з WS_EX_TOPMOST, активована пізніше, стала б над вікном
         fb.place(mon)
+
+    def _boost_toast(self, r, key: str) -> None:
+        """7.8 (аудит): автоматичний режим гри — зелене повідомлення лише після успіху, збій — так і кажемо."""
+        if UK.outcome(r)[0] == "ok":
+            self.toast(tr(key))
+        else:
+            self.toast(tr("toast.failed", what=tr("g.title")), "warn")
 
     def _flip_learn(self, fg: dict, exe: str, render: str) -> None:
         """7.8: невідома програма на весь екран, яку малює відеокарта, з папки, схожої на гру, — запам'ятовуємо як гру
@@ -646,7 +658,7 @@ class Main(QWidget):
                 if F.BOOSTER.active and self.auto_boost:
                     self.auto_boost = False
                     self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
-                                   on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_off"))))
+                                   on_done=lambda r: (self.update_booster_ui(), self._boost_toast(r, "g.auto_off")))
         if not LB.setting("fps", True) or self._workers:
             return
         import fpstest as FT
@@ -1166,7 +1178,9 @@ class Main(QWidget):
         self.refresh_live()
         self._guard_tick()
         self.safety_check(prompt=self.crash_prompt)
-        QTimer.singleShot(6000, self.crash_scan)
+        if not getattr(self, "_crash_scanned", False):  # 7.8 (аудит): раз на запуск, а не після кожного аналізу
+            self._crash_scanned = True
+            QTimer.singleShot(6000, self.crash_scan)
         try:  # 7.4.1: прив'язка переривань до процесора, якого вже немає (у BIOS вимкнули ядра чи SMT)
             stale = H.irq_stale()
         except Exception as e:  # noqa: BLE001 — перевірка необов'язкова, але помилку видно в журналі
@@ -1300,12 +1314,12 @@ class Main(QWidget):
                 self.auto_boost = True
                 game = wanted[running[0]] if running[0] in mine else None
                 self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=game, auto=True), silent=True,
-                               on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_on"))))
+                               on_done=lambda r: (self.update_booster_ui(), self._boost_toast(r, "g.auto_on")))
             elif (not game_on and F.BOOSTER.active and self.auto_boost and not self.lib_boost
                   and not GP.MANAGER.holds_booster()):
                 self.auto_boost = False
                 self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
-                               on_done=lambda _r: (self.update_booster_ui(), self.toast(tr("g.auto_off"))))
+                               on_done=lambda r: (self.update_booster_ui(), self._boost_toast(r, "g.auto_off")))
         # 7.4: нові ігри в бібліотеці — раз на ~5 хв; і вимкненому, поки в журналі ще є його записи (вимкнули
         # посеред першої синхронізації, налаштування скинулися) — щоб їх прибрати
         if (F.CFG["games_prio_all"] or F.prio_all_applied()) and self._ticks % 75 == 10:
@@ -1803,7 +1817,12 @@ class Main(QWidget):
     def interrupted_revert(self):
         ids = self._interrupted_ids()
         if ids:
-            RunDialog(self, tr("rs.title"), lambda log, prog: E.undo_ids(ids, log, prog)).exec()
+            dlg = RunDialog(self, tr("rs.title"), lambda log, prog: E.undo_ids(ids, log, prog))
+            dlg.exec()
+            # 7.8 (аудит): зупинено чи частина не відкотилась — банер лишається, щоб повторити, а не зникав мовчки
+            if getattr(dlg, "outcome", "ok") != "ok":
+                self.refresh_all()
+                return
         E.JOURNAL.end_op()
         self.interrupted = None
         self.refresh_all()
@@ -1824,8 +1843,10 @@ class Main(QWidget):
             self.rescue_revert()
 
     def rescue_revert(self):
-        RunDialog(self, tr("rs.title"), lambda log, prog: RS.revert(log, prog)).exec()
-        self.crash = None
+        dlg = RunDialog(self, tr("rs.title"), lambda log, prog: RS.revert(log, prog))
+        dlg.exec()
+        if getattr(dlg, "outcome", "ok") == "ok":  # 7.8 (аудит): див. interrupted_revert
+            self.crash = None
         self.refresh_all()
 
     def rescue_dismiss(self):

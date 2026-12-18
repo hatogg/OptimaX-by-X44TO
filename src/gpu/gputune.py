@@ -1547,7 +1547,7 @@ class AutoTune:
             raise RuntimeError(tr("gt.tune.unsupported"))
         orig = remember_original(self.cfg, self.t) or {}
         v = self.t.caps.get("voltage") or {}
-        self.base_mv = int(orig.get("voltage") or v.get("cur") or v.get("max") or 0)
+        self.base_mv = int(_num(orig.get("voltage"), 0) or v.get("cur") or v.get("max") or 0)
         st = state(self.cfg)
         st["tuning"] = dict(key=self.t.key, ts=int(time.time()))
         save_state(self.cfg, st)
@@ -1556,7 +1556,13 @@ class AutoTune:
             self._finish("failed", why="gt.tune.apply_bad")
             return
         self.phase = "baseline"
-        self._launch(self.step_s)
+        try:
+            self._launch(self.step_s)
+        except Exception:
+            # 7.8 (аудит): тест не запустився (exe переміщено, антивірус) — не лишаємо карту з обмеженою частотою й
+            # позначкою «перевіряється» до наступного запуску
+            self._finish("failed", why="gt.tune.apply_bad")
+            raise
 
     def _launch(self, seconds: int) -> None:
         self.samples = []

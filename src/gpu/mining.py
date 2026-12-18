@@ -938,8 +938,15 @@ def game_status(g: dict) -> dict:
     return st
 
 
-@_exclusive
 def assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
+    """7.8 (аудит): пошук ігор (довгий, по дисках) — поза замком змін; саме призначення — під CHANGE_LOCK, щоб
+    «Відкотити все» не встигло пройти між читанням стану й записом (і призначення не повернулося одразу після нього)."""
+    return _assign(log, hw, discover() if games is None else games, pr)
+
+
+@_exclusive
+@E._serial
+def _assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
     """Призначає всі ще не призначені exe ігор на майнінгову карту. DirectX 9 і Adobe AIR пропускаємо: Windows їх на
     карту без виходів не перенесе (DirectX 9 бачить лише карту з монітором) — для DirectX 9 є DXVK.
     Монітор на другій NVIDIA (nv_pair_state): призначення однаково робимо — запрацюють, щойно монітор перейде на
@@ -1009,7 +1016,8 @@ def our_ids() -> list:
     return [tid for tid in E.JOURNAL.newest_first() if tid.startswith(prefixes)]
 
 
-@_exclusive
+@_exclusive  # 7.8 (аудит): зайнято — одразу «busy»; далі кілька кроків — одна зміна системи за раз
+@E._serial
 def revert(log) -> dict:
     ids = our_ids()
     if not ids:
@@ -1254,7 +1262,8 @@ def layer_tweak(kind: str, game: str, folder: str, files: dict) -> E.Tweak:
     return t
 
 
-@_exclusive
+@_exclusive  # 7.8 (аудит): зайнято — одразу «busy»; далі кілька кроків — одна зміна системи за раз
+@E._serial
 def enable_layer(kind: str, g: dict, log, hw: dict) -> dict:
     """Гру — на майнінгову карту через шар: бібліотеки потрібної розрядності в папку гри (для Mesa — ще й змінна з
     назвою карти), і самі exe — на «Високу продуктивність» (за цим Windows ставить карту першою для DirectX 12 і
@@ -1274,7 +1283,8 @@ def enable_layer(kind: str, g: dict, log, hw: dict) -> dict:
     return res
 
 
-@_exclusive
+@_exclusive  # 7.8 (аудит): зайнято — одразу «busy»; далі кілька кроків — одна зміна системи за раз
+@E._serial
 def disable_layer(kind: str, g: dict, log) -> dict:
     ids = [layer_id(kind, d) for d in layer_folders_on(g, kind)]
     # і призначення exe цієї гри, які зробив шар: без нього DirectX 9 / OpenGL на «Високу продуктивність» не зважає
@@ -1409,11 +1419,13 @@ def game_key(g: dict) -> str:
 
 def profiles() -> dict:
     import features as F
-    return dict((F.CFG["mining"] or {}).get("profiles") or {})
+    p = (F.CFG["mining"] or {}).get("profiles")
+    return dict(p) if isinstance(p, dict) else {}
 
 
 def profile(g: dict) -> dict:
-    return dict(profiles().get(game_key(g)) or {})
+    p = profiles().get(game_key(g))
+    return dict(p) if isinstance(p, dict) else {}  # 7.8 (аудит): settings.json — дані
 
 
 def set_profile(g: dict, **kw) -> dict:
@@ -1584,7 +1596,8 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
     return res
 
 
-@_exclusive
+@_exclusive  # 7.8 (аудит): зайнято — одразу «busy»; далі кілька кроків — одна зміна системи за раз
+@E._serial
 def apply_mode(g: dict, mode: str, log, hw: dict) -> dict:
     """Приводить гру до режиму: прибирає зайве (лише те, що зробила OptimaX) і додає потрібне — через журнал відкату
     (оригінальні файли гри зберігаються поруч як *.optimax-bak і повертаються під час відкату, також з
@@ -1615,7 +1628,8 @@ def apply_mode(g: dict, mode: str, log, hw: dict) -> dict:
     return res
 
 
-@_exclusive
+@_exclusive  # 7.8 (аудит): зайнято — одразу «busy»; далі кілька кроків — одна зміна системи за раз
+@E._serial
 def reset_game(g: dict, log) -> dict:
     """Видалити профіль: усе, що OptimaX зробила для гри (шари, призначення exe), повертається, профіль стирається."""
     ids = [gpu_id(x["path"]) for x in g["exes"] if E.JOURNAL.has(gpu_id(x["path"]))]
@@ -1629,7 +1643,8 @@ def reset_game(g: dict, log) -> dict:
     return res
 
 
-@_exclusive
+@_exclusive  # 7.8 (аудит): зайнято — одразу «busy»; далі кілька кроків — одна зміна системи за раз
+@E._serial
 def set_gl_driver(driver: str, log) -> dict:
     """OpenGL через Mesa: d3d12 (за замовчуванням) чи zink. Змінна середовища перезаписується, лише якщо Mesa вже десь
     увімкнена."""
@@ -1783,7 +1798,11 @@ def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
             continue
         # 7.7 (аудит): збій, старший за останній вибір режиму, — не через цей режим (гра впала в «Оригіналі»,
         # користувач потім увімкнув DXVK — і захист прибрав би щойно вибране)
-        if ts <= int(profile(g).get("applied") or 0):
+        try:  # 7.8 (аудит): settings.json — дані; рядок тут валив захист від вильотів
+            applied = int(profile(g).get("applied") or 0)
+        except (TypeError, ValueError):
+            applied = 0
+        if ts <= applied:
             continue
         # 7.7 (аудит): той самий збій уже дав крок назад (дві перевірки одночасно — дві гри закрились поруч)
         if ts <= int((profile(g).get("guard") or {}).get("ts") or 0):

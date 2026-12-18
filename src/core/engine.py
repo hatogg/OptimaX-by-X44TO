@@ -1224,8 +1224,32 @@ def S(name, start="disabled"):
     return ("svc", name, start)
 
 
-def C(cmd, undo=None, timeout=30):
-    return ("cmd", cmd, undo, timeout)
+def C(cmd, undo=None, timeout=30, pre=None):
+    """pre (7.8, аудит) — перевірка стану до команди: ("rc0", запит) — уже так, якщо запит повернув 0;
+    ("re", запит, regex) — уже так, якщо regex є у виводі; ("ps", код, «уже», «немає») — вивід PowerShell (значення
+    переліку, не перекладається) дорівнює «уже» → нічого не робимо, порожній чи «немає» → функції в цій Windows немає.
+    Без цього відкат записував фіксовану команду: компонент, вимкнений ще до OptimaX, відкат УВІМКНУВ би."""
+    return ("cmd", cmd, undo, timeout, pre)
+
+
+def _cmd_pre(pre) -> str:
+    """'already' | 'absent' | '' (невідомо або треба виконати)."""
+    if not pre or not IS_WIN or DRY_RUN:
+        return ""
+    kind = pre[0]
+    if kind == "rc0":
+        rc, _ = run(pre[1], 20, ro=True)
+        return "already" if rc == 0 else ""
+    if kind == "re":
+        rc, out = run(pre[1], 20, ro=True)
+        return "already" if rc == 0 and re.search(pre[2], out or "", re.I) else ""
+    if kind == "ps":
+        rc, out = ps(pre[1], 60, ro=True)
+        val = (out or "").strip().splitlines()[-1].strip() if rc == 0 and (out or "").strip() else ""
+        if rc == 0 and (not val or val.lower() == str(pre[3]).lower()):
+            return "absent"
+        return "already" if val.lower() == str(pre[2]).lower() else ""
+    return ""
 
 
 def TK(*tasks):
@@ -1409,7 +1433,11 @@ def exec_op(op, ctx: Ctx) -> None:
                     ctx.fail(f"task {tn}")
         log(tr("e.tasks_disabled", n=n))
     elif k == "cmd":
-        _, cmd, undo, to = op
+        _, cmd, undo, to = op[:4]
+        state = _cmd_pre(op[4] if len(op) > 4 else None)
+        if state:  # 7.8 (аудит): уже так (чи компонента немає) — без команди й без запису відкату
+            log(tr("e.cmd_already" if state == "already" else "e.cmd_absent", cmd=cmd[:60]))
+            return
         # 6.17: запис відкату — до зміни: тайм-аут чи аварія посеред команди (DISM, bcdedit) інакше лишали зміну
         # без запису. Команду, що змінює систему, «Зупинити» не обриває на півдорозі — лише тайм-аут.
         rec = {"t": "cmd", "c": undo} if undo else None
@@ -1560,6 +1588,10 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
             gone, _ = run(["schtasks", "/Query", "/TN", rec["n"]], 15, ro=True)
             if gone != 1:  # задача є (0) чи запит не вдався (тайм-аут) — не вважаємо, що повертати нічого
                 raise RuntimeError(f"schtasks /Enable {rec['n']}: {first_line(out, 70) or rc}")
+    elif t == "cmd" and onedrive_legacy(rec):
+        rc, out = ps(ONEDRIVE_UNDO_PS, 1800, log)  # 7.8 (аудит): старий запис «winget install» — справжнім winget
+        if rc != 0:
+            raise RuntimeError(f"OneDrive: {first_line(out, 70) or rc}")
     elif t == "cmd":
         m = _PWR_UNDO.fullmatch(rec["c"].strip())
         if m and IS_WIN and not DRY_RUN:  # 7.6: схеми живлення — з перевіркою, а не «як записано»
@@ -2346,6 +2378,23 @@ def f_defender_limit(ctx: Ctx) -> None:
             ctx.undo.discard(rec)
 
 
+# 7.8 (аудит): winget — справжній exe з пакета «Інсталятор програм» (Program Files\WindowsApps), шуканий у мить запуску.
+# Голе «winget» не знаходилося (PATH OptimaX закріплено на системні папки, а псевдонім лежить у папці користувача) —
+# видалення йшло лише запасним шляхом, а відкат («winget install») не спрацьовував ніколи, ні в OptimaX, ні в Rescue.
+ONEDRIVE_UNDO_PS = (
+    "$w=@(Get-AppxPackage -AllUsers -Name Microsoft.DesktopAppInstaller -ErrorAction SilentlyContinue | "
+    "Sort-Object {[version]$_.Version} -Descending | ForEach-Object { Join-Path $_.InstallLocation 'winget.exe' } | "
+    "Where-Object { Test-Path -LiteralPath $_ })[0]; if(-not $w){exit 9009}; "
+    "& $w install -e --id Microsoft.OneDrive --silent --accept-package-agreements --accept-source-agreements; "
+    "exit $LASTEXITCODE")
+
+
+def onedrive_legacy(rec: dict) -> bool:
+    """Запис відкату OneDrive до 7.8: «winget install … Microsoft.OneDrive» — голе winget не знаходилося ніколи."""
+    c = str(rec.get("c") or "").strip().lower()
+    return rec.get("t") == "cmd" and c.startswith("winget install") and "microsoft.onedrive" in c
+
+
 @cmd_doc("winget uninstall Microsoft.OneDrive / OneDriveSetup.exe /uninstall")
 def f_onedrive(ctx: Ctx) -> None:
     log = ctx.log
@@ -2354,11 +2403,14 @@ def f_onedrive(ctx: Ctx) -> None:
         time.sleep(1)
     # 7.1.1: запис відкату — до видалення (тайм-аут чи аварія посередині інакше лишали OneDrive без запису); прибираємо
     # його, лише якщо жоден спосіб видалення точно не спрацював — і тоді результат «частково», а не «готово»
-    rec = {"t": "cmd", "c": "winget install -e --id Microsoft.OneDrive --silent "
-                            "--accept-package-agreements --accept-source-agreements"}
+    rec = {"t": "ps", "c": ONEDRIVE_UNDO_PS}
     ctx.undo.append(rec)
-    rc, _ = run("winget uninstall --id Microsoft.OneDrive --silent --accept-source-agreements", 120, log,
-                stoppable=False)
+    import apps as AP
+    wg = AP.winget_path() if IS_WIN and not DRY_RUN else "winget"
+    rc = 9009
+    if wg:
+        rc, _ = run([wg, "uninstall", "--id", "Microsoft.OneDrive", "--silent", "--accept-source-agreements"], 120,
+                    log, stoppable=False)
     codes = [rc]
     if rc == 0:
         log(tr("e.od_winget"))
@@ -3226,7 +3278,8 @@ tw("windowed_opt", "gaming", [KV(DX_PREF, DX_GLOBAL, "SwapEffectUpgradeEnable", 
 tw("timer_resolution", "gaming", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\kernel",
                                     "GlobalTimerResolutionRequests", 1), F(f_hold_timer)], p="FMX", reboot=True,
    win11=True)  # 6.17: GlobalTimerResolutionRequests є лише з Windows 11 / Server 2022
-tw("dynamic_tick", "gaming", [C("bcdedit /set disabledynamictick yes", "bcdedit /deletevalue disabledynamictick")],
+tw("dynamic_tick", "gaming", [C("bcdedit /set disabledynamictick yes", "bcdedit /deletevalue disabledynamictick",
+                                pre=("re", "bcdedit /enum {current}", r"disabledynamictick\s+(yes|так|да)"))],
    reboot=True, impact="medium")  # 6.17: лише вручну — Microsoft: «only for debugging», замірів користі немає
 tw("hpet_tsc", "gaming", [C("bcdedit /set useplatformclock true", "bcdedit /deletevalue useplatformclock"),
                           C("bcdedit /set tscsyncpolicy Enhanced", "bcdedit /deletevalue tscsyncpolicy")],
@@ -3364,7 +3417,9 @@ tw("ai_copilot", "ai", [R(HPOL + r"\WindowsCopilot", "TurnOffWindowsCopilot", 1)
 tw("ai_recall", "ai", [R(WAI, "AllowRecallEnablement", 0), R(WAI, "DisableAIDataAnalysis", 1),
                        R(HPOL + r"\WindowsAI", "DisableAIDataAnalysis", 1),
                        C("DISM /Online /Disable-Feature /FeatureName:Recall /NoRestart",
-                         "DISM /Online /Enable-Feature /FeatureName:Recall /NoRestart", 240)],
+                         "DISM /Online /Enable-Feature /FeatureName:Recall /NoRestart", 240,
+                         pre=("ps", "(Get-WindowsOptionalFeature -Online -FeatureName Recall -ErrorAction "
+                                    "SilentlyContinue).State", "Disabled", "absent"))],
    p="FMLTOX", win11=True, reboot=True, impact="medium")
 tw("ai_click_to_do", "ai", [R(WAI, "DisableClickToDo", 1), R(HPOL + r"\WindowsAI", "DisableClickToDo", 1)],
    p="FMLTOX", win11=True, impact="medium")
@@ -3443,7 +3498,8 @@ CTX_JUNK = ["{e2bf9676-5f8f-435c-97eb-11607a5bedf7}",  # Поділитися
             "{596AB062-B4D2-4215-9F74-E9109B0A8153}",  # Відновити попередню версію
             "{7AD84985-87B4-4a16-BE58-8B72A5B390F7}",  # Передати на пристрій
             "{CB3B0003-8088-4EDE-8769-8B354AB2FF8C}"]  # Запитати Copilot
-tw("classic_context", "explorer", [C(f'reg add "{CLS86}\\InprocServer32" /f /ve', f'reg delete "{CLS86}" /f'),
+tw("classic_context", "explorer", [C(f'reg add "{CLS86}\\InprocServer32" /f /ve', f'reg delete "{CLS86}" /f',
+                                     pre=("rc0", f'reg query "{CLS86}\\InprocServer32" /ve')),
                                    X("explorer")], off=[C(f'reg delete "{CLS86}" /f'), X("explorer")], win11=True,
    impact="medium")
 tw("taskbar_end_task", "explorer", [R(ADV + r"\TaskbarDeveloperSettings", "TaskbarEndTask", 1)], win11=True)
@@ -3510,7 +3566,9 @@ tw("disable_search_index", "svc", [S("WSearch")], p="O", impact="habits")  # 6.9
 tw("compact_os", "space", [C("compact /compactos:always", "compact /compactos:never", 3600)], p="O", long=True)
 tw("hibernation_off", "space", [F(f_hibernation_off)], p="O", warn_on=LAP, impact="habits")
 tw("reserved_storage_off", "space", [C("DISM /Online /Set-ReservedStorageState /State:Disabled",
-                                       "DISM /Online /Set-ReservedStorageState /State:Enabled", 180)], p="O",
+                                       "DISM /Online /Set-ReservedStorageState /State:Enabled", 180,
+                                       pre=("ps", "(Get-WindowsReservedStorageState -ErrorAction SilentlyContinue)."
+                                                  "ReservedStorageState", "Disabled", "absent"))], p="O",
    min_build=19041)
 
 # ── Обслуговування (разові дії) ──
@@ -4208,11 +4266,16 @@ def create_restore_point(log: Callable) -> dict:
     # 6.14: точка створена лише тоді, коли з'явилася НОВА — з більшим номером, ніж найновіша до спроби. Раніше
     # успіхом вважалося «в описі останньої точки є OptimaX», і стара точка OptimaX давала хибне «створено».
     before = None if DRY_RUN else last_restore_point()
+    # 7.8 (аудит): захист системи вимкнено — не вмикаємо його мовчки (Enable-ComputerRestore лишався б увімкненим і
+    # займав місце після будь-якого відкату OptimaX). Вимкнути назад не можна: це видаляє всі точки, і нашу теж.
+    sr = reg_get(key, "RPSessionInterval")
+    if not DRY_RUN and IS_WIN and sr is not None and sr[1] == 0:
+        log(tr("e.rp_off"))
+        return {"ok": False, "off": True}
     try:
         if not DRY_RUN:  # без цього Windows пропускає точку, якщо за 24 години вже була інша
             reg_set(key, name, 0, "dword")
-        rc, out = ps('Enable-ComputerRestore -Drive ($env:SystemDrive + "\\"); '
-                     f"Checkpoint-Computer -Description '{RESTORE_POINT_NAME}' "
+        rc, out = ps(f"Checkpoint-Computer -Description '{RESTORE_POINT_NAME}' "
                      "-RestorePointType MODIFY_SETTINGS", 120, log)
         if DRY_RUN:
             ok = True

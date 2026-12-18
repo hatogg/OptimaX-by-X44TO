@@ -248,10 +248,11 @@ def old_drivers(log) -> list:
 
 @E._serial  # 7.5.1: одна зміна системи за раз
 def delete_drivers(items, log, progress=None) -> dict:
-    ok = 0
+    ok = done = 0
     for i, r in enumerate(items):
         if E.CANCEL.is_set():
             break
+        done += 1
         if progress:
             progress(i, len(items), f"{r['prov']} {r['ver']}")
         # 7.5.1: видалення пакета драйвера не переривати посередині («Зупинити» чекає кінця цього пакета)
@@ -264,7 +265,8 @@ def delete_drivers(items, log, progress=None) -> dict:
     if progress:
         progress(len(items), len(items), tr("e.finished"))
     log(tr("drv.summary", n=ok))
-    return {"ok": ok}
+    # 7.8 (аудит): невдачі рахуємо — інакше «Готово», навіть коли жоден пакет не видалився
+    return {"ok": ok, "fail": done - ok}
 
 
 # ───────────────────────── аналізатор місця ─────────────────────────

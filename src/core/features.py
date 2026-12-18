@@ -121,7 +121,32 @@ _ENTRY = {"fps_tests": dict, "tweak_evidence": dict, "hwc_last": dict, "game_pro
 _ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_sessions", "diag_hist")
 
 
+# 7.8 (аудит): значення з типовим None, які читачі вживають як словник. Будь-що інше (список, рядок, число) з
+# підкинутого чи зіпсованого settings.json валило фоновий такт, головну сторінку, банер оновлення.
+DICT_OR_NONE = {"booster_state", "snapshot", "guard_state", "trial", "maint_last", "charge_limit", "diag_last",
+                "safety", "smart", "smart_last", "game_exes", "crash_last", "health_last", "ac_last", "gameready_last",
+                "bottleneck_last", "gpu_probe", "inspect", "eco_state"}
+
+
 def _shape(k: str, v):
+    if k in DICT_OR_NONE and v is not None and not isinstance(v, dict):
+        return None
+    if k in DICT_OR_NONE and isinstance(v, dict) and "ts" in v and \
+            (not isinstance(v["ts"], (int, float)) or isinstance(v["ts"], bool)):
+        return None  # час — лише числом (datetime.fromtimestamp на рядку валив сторінку)
+    if k == "snapshot" and isinstance(v, dict):  # метрики (час завантаження, процеси…) — лише числа
+        v = {mk: mv for mk, mv in v.items()
+             if mv is None or (isinstance(mv, (int, float)) and not isinstance(mv, bool)) or mk == "ts"}
+    if k == "game_exes" and isinstance(v, dict):
+        names = v.get("names")
+        v = dict(v, names=[n for n in names if isinstance(n, str)] if isinstance(names, list) else [])
+        if not isinstance(v.get("ts"), (int, float)) or isinstance(v.get("ts"), bool):
+            v["ts"] = 0
+    if k == "updates" and isinstance(v, dict) and not isinstance(v.get("snooze") or {}, dict):
+        v = dict(v, snooze={})
+    if k == "tweak_evidence" and isinstance(v, dict):  # {id: {лічильник: число}}
+        v = {ek: {ck: cv for ck, cv in ev.items() if isinstance(cv, int) and not isinstance(cv, bool)}
+             for ek, ev in v.items() if isinstance(ek, str) and isinstance(ev, dict)}
     if k in _ENTRY and isinstance(v, dict):
         v = {ek: ev for ek, ev in v.items() if isinstance(ev, _ENTRY[k])}
         if k == "fps_tests":  # {exe: {before, after}} — заміри лише словниками
@@ -924,6 +949,9 @@ def remove_game(path: str, log) -> dict:
     ids = [f"game:{path.lower()}:{o}" for o in GAME_OPTS if E.JOURNAL.has(f"game:{path.lower()}:{o}")]
     if ids:
         E.undo_ids(ids, log)
+    left = [i for i in ids if E.JOURNAL.has(i)]
+    if left:  # 7.8 (аудит): відкат не вдався — гру лишаємо в списку, щоб її зміни було видно й можна повторити
+        return {"ok": 0, "partial": 1}
     CFG["games"] = [g for g in CFG["games"] if g["path"].lower() != path.lower()]
     return {"ok": 1}
 

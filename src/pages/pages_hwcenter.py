@@ -1399,8 +1399,11 @@ class HwCenterPage(QWidget):
         dcv.addLayout(db)
         rc, rcv = self.section(v, tr("hwc.wd.repair"), tr("hwc.wd.repair_sub"))
         rb = hbox(margins=(14, 4, 14, 8), spacing=8)
+        self.repair_btns = []
         for key in ("sfc", "dism_check", "dism_restore"):
-            rb.addWidget(button(tr(f"hwc.wd.{key}"), None, lambda k=key: self.repair(k)))
+            b = button(tr(f"hwc.wd.{key}"), None, lambda k=key: self.repair(k))
+            self.repair_btns.append(b)
+            rb.addWidget(b)
         rb.addStretch()
         rcv.addLayout(rb)
 
@@ -1458,7 +1461,18 @@ class HwCenterPage(QWidget):
         import dumpanalyzer as DA
         if not Ask.ask(self, tr(f"hwc.wd.{key}"), tr(f"hwc.wd.{key}_q"), tr("btn.continue")):
             return
-        self.main.run_quick(tr(f"hwc.wd.{key}"), lambda log, p: DA.repair(key, log))
+        # 7.8 (аудит): кнопки вимкнено до кінця — подвійний клік ставив у чергу ще одне годинне SFC / DISM
+        btns = getattr(self, "repair_btns", [])
+        for b in btns:
+            b.setEnabled(False)
+
+        def done(_r):
+            for b in btns:
+                try:
+                    b.setEnabled(True)
+                except RuntimeError:
+                    pass
+        self.main.run_quick(tr(f"hwc.wd.{key}"), lambda log, p: DA.repair(key, log), on_done=done)
 
     # ── розділи наступних етапів (процеси, перевірка перед покупкою, звіти, оверлей) підключаються нижче ──
     def _build_procs(self, v):

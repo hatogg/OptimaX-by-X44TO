@@ -19,11 +19,19 @@ function limited(ip, now) {
   mine.push(now);
   total.push(now);
   hits.set(ip, mine);
-  if (hits.size > 5000) hits.clear();
+  // 7.8 (аудит): не clear() усіх — інакше 5000 різних адрес обнуляли ліміт кожному; прибираємо найстаріші записи
+  if (hits.size > 5000) {
+    let drop = hits.size - 4000;
+    for (const k of hits.keys()) { if (drop-- <= 0) break; hits.delete(k); }
+  }
   return false;
 }
 
 const str = (v, n) => (typeof v === "string" && v.length <= n ? v : null);
+// 7.8 (аудит): IPv6 — за мережею /64 (у кожного клієнта їх мільйони адрес /128)
+const ipKey = (ip) => (ip.includes(":") ? ip.split(":").slice(0, 4).join(":") + "::/64" : ip);
+// назви процесора й відеокарти — лише ті символи, які лишає telemetry._NAME_RE, без «:» і «/» (посилання)
+const NAME_OK = /^[\p{L}\p{N}_ .,()+\-@®™]*$/u;
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e7 ? v : null);
 
 function metric(m) {
@@ -40,9 +48,12 @@ function metric(m) {
 
 // Лише відомі поля відомих типів — усе інше відкидаємо цілим записом
 function validate(p) {
-  if (!p || typeof p !== "object" || p.v !== 1 || !(p.kind in KINDS)) return null;
+  // 7.8 (аудит): Object.hasOwn — «toString» / «__proto__» проходили перевірку «in» через прототип
+  if (!p || typeof p !== "object" || p.v !== 1 || typeof p.kind !== "string" || !Object.hasOwn(KINDS, p.kind)) {
+    return null;
+  }
   const app = str(p.app, 16), cpu = str(p.cpu, 64), gpu = str(p.gpu, 64);
-  if (app === null || cpu === null || gpu === null) return null;
+  if (app === null || cpu === null || gpu === null || !NAME_OK.test(cpu) || !NAME_OK.test(gpu)) return null;
   if (!/^[0-9][0-9a-z.\-]*$/i.test(app)) return null;
   const os = Number.isInteger(p.os) && p.os >= 0 && p.os < 1e6 ? p.os : null;
   const ram = Number.isInteger(p.ram) && p.ram >= 0 && p.ram < 4096 ? p.ram : null;
@@ -55,7 +66,7 @@ function validate(p) {
   const removed = Array.isArray(p.removed) ? p.removed.filter((i) => /^[a-z0-9_:.\-]{1,48}$/.test(i)).slice(0, 20) : [];
   return {
     kind: p.kind, app, cpu, gpu, os, ram, game, before, after,
-    mode: str(p.mode, 16) || "", pct: num(p.pct), margin: num(p.margin),
+    mode: /^[a-z_]{0,16}$/.test(str(p.mode, 16) || "") ? p.mode || "" : "", pct: num(p.pct), margin: num(p.margin),
     sig: typeof p.sig === "boolean" ? p.sig : null,
     measures: Number.isInteger(p.measures) && p.measures >= 0 && p.measures < 1000 ? p.measures : 0,
     kept: Number.isInteger(p.kept) && p.kept >= 0 && p.kept < 1000 ? p.kept : 0, removed,
@@ -67,7 +78,9 @@ const f1 = (x) => (x === null || x === undefined ? "—" : (Math.round(x * 10) /
 
 function message(r) {
   const lines = [`📊 <b>OptimaX ${esc(r.app)}</b> · ${KINDS[r.kind]}${r.mode ? ` (${esc(r.mode)})` : ""}`];
-  lines.push(`🖥 ${esc(r.cpu || "?")} · ${esc(r.gpu || "?")} · ${r.ram} ГБ · Windows ${r.os || "?"}`);
+  // у <code> Telegram не робить посилань із тексту на кшталт «site.example»
+  lines.push(`🖥 <code>${esc(r.cpu || "?")}</code> · <code>${esc(r.gpu || "?")}</code> · ` +
+    `${r.ram} ГБ · Windows ${r.os || "?"}`);
   if (r.game) lines.push(`🎮 ${esc(r.game)}`);
   const key = "score" in r.after ? "score" : "avg";
   const unit = key === "score" ? "балів" : "FPS";
@@ -95,7 +108,7 @@ export default {
     const len = Number(request.headers.get("content-length") || 0);
     if (!len || len > MAX_BYTES) return new Response(null, { status: 413 });
     const ip = request.headers.get("cf-connecting-ip") || "?";
-    if (limited(ip, Date.now())) return new Response(null, { status: 429 });
+    if (limited(ipKey(ip), Date.now())) return new Response(null, { status: 429 });
     let p;
     try {
       const raw = await request.text();

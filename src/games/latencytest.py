@@ -354,7 +354,7 @@ class ExecStats:
     def drivers(self, dmap: DriverMap, top: int = TOP_DRIVERS) -> list:
         """Найгірші драйвери: назва, вид, ISR (кількість, макс., сума мкс), DPC (те саме)."""
         agg = {}
-        for addr, r in self.routines.items():
+        for addr, r in list(self.routines.items()):  # 7.8 (аудит): потік ETW додає ключі паралельно
             name = dmap.lookup(addr) or "?"
             a = agg.setdefault(name, [0, 0.0, 0.0, 0, 0.0, 0.0])
             for j in (0, 3):

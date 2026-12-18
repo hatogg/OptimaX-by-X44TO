@@ -138,7 +138,8 @@ class CrashCard:
     def memtest(self):
         if not Ask.ask(self.card, tr("crash.memtest"), tr("crash.memtest_q"), tr("crash.memtest")):
             return
-        self.main.run_quick(tr("crash.memtest"), lambda log, p: CL.start_memtest(log), silent=True)
+        # 7.8 (аудит): без silent — якщо mdsched.exe немає чи запуск не вдався, людина це побачить
+        self.main.run_quick(tr("crash.memtest"), lambda log, p: CL.start_memtest(log))
 
     def open_dumps(self):
         if E.IS_WIN and not E.DRY_RUN and os.path.isdir(CL.DUMP_DIR):

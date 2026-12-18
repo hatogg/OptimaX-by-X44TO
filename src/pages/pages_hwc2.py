@@ -160,12 +160,26 @@ def advice_rows(page, sess: dict):
         _row(box, f"{p['name']} · {tr('pm.k.' + p['kind'])}", f"{sub}\n{tr('pm.can')}: {acts}")
 
 
+def _own_file(p, folder: str) -> bool:
+    """7.8 (аудит): шлях із settings.json (дані) — лише файл у своїй папці OptimaX, без посилань і мережевих шляхів.
+    Інакше OptimaX з правами адміністратора читала б що завгодно (і в потоці вікна чекала б на мережевий диск)."""
+    import secfs as SF
+    if not isinstance(p, str) or not p or p.startswith(("\\\\", "//")) or not folder:
+        return False
+    try:
+        return SF.is_under(os.path.realpath(p), os.path.realpath(folder)) and not SF.is_reparse(p) and \
+            os.path.isfile(p)
+    except (OSError, ValueError):
+        return False
+
+
 def fill_diag(page):
     import perfdiag as PD
     clear_layout(page.pd_box)
     sessions = F.CFG["overlay_sessions"] or []
     items = []
-    if sessions:
+    import overlay as OV
+    if sessions and _own_file(sessions[-1].get("path"), OV.SESSIONS_DIR):
         try:
             import json
             with open(sessions[-1]["path"], encoding="utf-8") as f:
@@ -482,6 +496,9 @@ def compare_reports(page):
     import hwreport as HR
     if len(page.rep_pick) != 2:
         Ask.info(page, tr("rep.compare"), tr("rep.pick_two"))
+        return
+    if not all(_own_file(p, HR.reports_dir()) for p in page.rep_pick):
+        Ask.info(page, tr("rep.compare"), tr("e.err", err="?"))
         return
     try:
         a, b = (HR.load(p) for p in page.rep_pick)

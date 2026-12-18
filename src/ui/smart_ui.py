@@ -743,6 +743,12 @@ class SmartDialog(QDialog):
                                                          header=False, hw=hw, by="smart"), lambda _r: then())
 
     def _stopped(self):
+        # 7.8 (аудит): «Зупинити» між кроками викликало _stopped двічі (stop() і відкладений step()) — двічі
+        # поверталися ті самі зміни й двічі видалялась задача продовження
+        if getattr(self, "_stop_done", False):
+            return
+        self._stop_done = True
+
         def then():
             self.finished_ok = True
             self.bar.setRange(0, 1)

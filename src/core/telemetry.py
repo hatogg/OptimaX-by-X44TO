@@ -31,7 +31,7 @@ KINDS = ("smart", "fps", "bench")
 MAX_BYTES = 2048
 TIMEOUT = 10
 _NAME_RE = re.compile(r"[^\w .,()+\-@®™]", re.UNICODE)
-_GAME_RE = re.compile(r"^[\w.\- ()]{1,40}\.exe$", re.I)
+_GAME_RE = re.compile(r"^[\w.\- ()]{1,36}\.exe$", re.I | re.ASCII)  # 7.8 (аудит): як у worker.js (40 символів, ASCII)
 _ID_RE = re.compile(r"^[a-z0-9_:.\-]{1,48}$")
 
 

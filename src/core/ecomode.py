@@ -161,6 +161,8 @@ def f_eco_services(ctx) -> None:
         ctx.undo.append({"t": "ps", "c": f"Start-Service -Name '{name}' -ErrorAction SilentlyContinue; exit 0"})
         rc, _out = E.run(["net", "stop", name, "/y"], 30, ctx.log, stoppable=False)
         stopped += int(rc == 0)
+        if rc != 0:  # 7.8 (аудит): служба не зупинилась — Eco не «повністю ввімкнено»
+            ctx.fail(f"net stop {name}")
     ctx.log(tr("eco.services", n=stopped))
 
 

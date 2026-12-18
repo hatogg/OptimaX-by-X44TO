@@ -980,7 +980,8 @@ def build_check(hw: dict, games=None) -> list:
 
     cur, mx = hw.get("ram_speed", 0), hw.get("ram_max_speed", 0)
     rtype = hw.get("ram_type", "")
-    if mx and cur and mx > cur + 100:
+    # 7.8 (аудит): у ноутбуках XMP у BIOS зазвичай немає, а частоту обмежує процесор — без «увімкніть XMP»
+    if mx and cur and mx > cur + 100 and not hw.get("laptop"):
         add("xmp", "warn", ("hint", "bios"), cur=cur, max=mx)
     elif not hw.get("laptop") and ((rtype == "DDR4" and 0 < cur <= 2666) or (rtype == "DDR5" and 0 < cur <= 4800)):
         add("xmp", "info", ("hint", "bios"), cur=cur, type=rtype)

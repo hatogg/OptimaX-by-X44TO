@@ -79,6 +79,16 @@
   двійників гри й шукає античит у корені гри. Клавіша Win у грі не «залипає». Фільтр реклами не запускає
   PowerShell і не чистить кеш DNS щохвилини. Захист від античиту впізнає codNN-cod.exe. Оновлення беруть лише
   теги й сторінки свого репозиторію. Швидке очищення не чіпає Prefetch.
+- **Аудит коду 7.8 (другий прохід).** Відкат OneDrive знову встановлює її справжнім winget (і для старих записів
+  журналу). Rescue-файл не рахує збоєм службу чи задачу, яку Windows уже прибрала. Команди, які вже в потрібному
+  стані (Recall, класичне меню, зарезервоване сховище, динамічний таймер), не перезаписуються й не дають «невдачу».
+  Точка відновлення не вмикає захист системи сама — каже, що він вимкнений. Пошкоджений settings.json більше не
+  валить фоновий такт, головну сторінку й рекомендації ігор. Фільтр реклами, «Мої ігри», видалення драйверів,
+  перевірка пам'яті, режими майнінгової карти, режим гри й банер відкату чесно показують збій. Майнінгова карта:
+  одночасні кроки не перетинаються. SFC / DISM не запускаються двічі подвійним кліком; «Зупинити» в розумній
+  оптимізації не відкочує двічі. Зависання відеодрайвера рахуються випадками, а не подіями; гарячий диск — «увага»,
+  а не «поріг відмови». Аварійна зупинка CPU-тесту — вище 96 °C (Ryzen штатно тримає 95). Попередження про XMP не
+  показується на ноутбуках. Сторінка «Еко» й аналіз збоїв не гальмують вікно.
 - **Журнал і картка пояснюють, що GPU-тест майже не бачить змін Windows** (вони діють на процесор і фон), і радять
   міряти у своїй грі. Для майнінгової карти без виходів «Чому приросту майже немає» називає стелю: кадри копіюються у
   вбудовану графіку, і приріст тут дають DXVK та налаштування гри, а не зміни Windows.
@@ -118,6 +128,12 @@
   report "done" on failure; closing no longer re-enables game mode; auto game discovery ignores Chromium/Electron
   apps and duplicate entries; the Win key no longer sticks; ad-block DNS checks are lighter; codNN-cod.exe is
   recognized as anti-cheat protected; updater accepts only our repo's tags and pages.
+- Code audit (second pass): OneDrive rollback reinstalls it with the real winget (old journal records too); the
+  Rescue file no longer counts a service/task Windows already removed as a failure; commands already in the target
+  state are skipped instead of failing; restore points no longer turn System Protection on by themselves; a damaged
+  settings.json no longer breaks the background tick, home page or game advice; several pages show failures
+  honestly; mining-card steps can't overlap; SFC/DISM can't be queued twice; driver resets are counted per incident;
+  a hot disk is "caution", not "failing"; CPU test emergency stop above 96 °C; no XMP warning on laptops.
 - Mining card: fullscreen games outside the library were capped at 60 FPS again — the unlock window now covers any
   fullscreen app the mining card renders (not browsers, players or launchers). Games are now found automatically
   beyond Steam/Epic/GOG/Ubisoft: Windows "Apps & features" entries, game folders on drive roots and in Games

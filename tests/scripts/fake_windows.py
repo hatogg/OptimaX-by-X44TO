@@ -427,7 +427,13 @@ def fake_run(cmd, timeout=30, log=None, input_text=None, enc=None, ro=False, **_
 
 # ───────────── виконання згенерованого OptimaX-Rescue.cmd /all ─────────────
 def _cond_ok(cond: str) -> bool:
-    """Умови кроків rescue._When для схем живлення: активна схема — та сама; схема існує."""
+    """Умови кроків rescue._When: схеми живлення (активна — та сама; схема існує); 7.8 — служба / задача ще є."""
+    if cond.lower().startswith(("sc query ", "schtasks /query ")):
+        c = cond.split(" >nul", 1)[0]
+        a = argv_split(c)
+        if a[0].lower() == "sc":
+            return svc_start(a[2])[0] is not None
+        return a[a.index("/TN") + 1].lower() in TASKS
     g = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", cond)
     g = g.group(0).lower() if g else ""
     if "/getactivescheme" in cond:
@@ -449,7 +455,7 @@ def run_rescue(path, mode):
             j = labels[m.group(1)] + 1
             while lines[j] != "exit /b 0":
                 ln = lines[j]
-                m_when = re.match(r"(powercfg .*?) && \((.*)\)$", ln)
+                m_when = re.match(r"((?:powercfg|sc query|schtasks /Query) .*?) && \((.*)\)$", ln)
                 if m_when:  # 7.5.1: умовний крок rescue._When — виконується лише за виконаної умови
                     if not _cond_ok(m_when.group(1)):
                         j += 1

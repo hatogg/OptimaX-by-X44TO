@@ -93,7 +93,8 @@ def lookup(g: dict) -> dict:
             rec, src = dict(engine=eng, notes=list(ENGINE_NOTES.get(eng, []))), "engine"
     rec = dict(rec)
     rec.setdefault("notes", [])
-    rating = (MG.profile(g).get("rating") or {})
+    rating = MG.profile(g).get("rating")
+    rating = rating if isinstance(rating, dict) else {}  # 7.8 (аудит): settings.json — дані, не завжди словник
     good = [m for m, v in rating.items() if v == "ok" and m in MG.MODES]
     if good:
         rec["mode"], src = good[-1], "user"
@@ -109,7 +110,8 @@ def rate(g: dict, mode: str, result: str) -> dict:
     import mining as MG
     if mode not in MG.MODES or result not in RESULTS + ("",):
         return MG.profile(g)
-    rating = dict(MG.profile(g).get("rating") or {})
+    r0 = MG.profile(g).get("rating")
+    rating = dict(r0) if isinstance(r0, dict) else {}
     if result:
         rating[mode] = result
     else:
@@ -155,7 +157,8 @@ def import_profiles(path: str) -> int:
         clean = {}
         if p.get("mode") in MG.MODES:
             clean["imported_mode"] = p["mode"]  # не «mode»: у папці гри ще нічого не зроблено
-        rating = {k: v for k, v in (p.get("rating") or {}).items() if k in MG.MODES and v in RESULTS}
+        r0 = p.get("rating")
+        rating = {k: v for k, v in (r0 if isinstance(r0, dict) else {}).items() if k in MG.MODES and v in RESULTS}
         if rating:
             clean["rating"] = rating
         if isinstance(p.get("name"), str):

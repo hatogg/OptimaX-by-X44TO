@@ -536,6 +536,8 @@ class Session:
                     skipped=list(self.skipped),
                     kept=[i for i in self.live + self.boot + self.other if i not in self.removed],
                     measured=[i for i in self.live + self.boot if i not in self.removed],
+                    # 7.8 (аудит): «доведено окремо» можна сказати лише про зміну, заміряну БЕЗ інших змін поруч
+                    solo_ok=bool(self.mode == "audit" or not self.other) and not self.boot and not self.removed,
                     measures=len(self.base) + len(self.after) + len(self.probes), ts=self.ts)
 
 
@@ -567,7 +569,9 @@ def update_evidence(ev: dict, sm: dict, now: int = None) -> dict:
     measured = list(sm.get("measured") or [])
     outcome = None
     if sm.get("result") in ("better", "fixed") and sm.get("significant") and d > 0:
-        outcome = "solo" if len(measured) == 1 else "pack"
+        # 7.8 (аудит): разом із ним застосовано мережеві / приватні зміни, чи «після» — після перезавантаження, чи
+        # прибрано винну (медіана двох перевірок — оптимістична) — приріст не можна приписати одній зміні
+        outcome = "solo" if len(measured) == 1 and sm.get("solo_ok", True) else "pack"
     elif sm.get("result") == "same" and (sm.get("margin") or 0) <= BLIND_MARGIN * 100:
         # 7.8: «без ефекту» — лише коли тест міг би ефект побачити; «blind» (похибка завелика) нічого не доводить
         outcome = "none"

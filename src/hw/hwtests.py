@@ -42,7 +42,7 @@ PASS, WARN, FAIL, SKIPPED, NA = "pass", "warn", "fail", "skipped", "na"
 STATUSES = (PASS, WARN, FAIL, SKIPPED, NA)
 _RANK = {NA: 0, SKIPPED: 0, PASS: 1, WARN: 2, FAIL: 3}
 
-CPU_TEMP_STOP = 95.0   # °C теплової зони ACPI: вище — аварійна зупинка
+CPU_TEMP_STOP = 96.0   # °C: вище — аварійна зупинка (7.8: Ryzen 7000/9000 штатно тримає 95, Intel тротлить на 100)
 CPU_TEMP_WARN = 90.0
 GPU_TEMP_STOP = 92.0   # °C ядра (NVML)
 GPU_TEMP_WARN = 87.0
@@ -455,7 +455,9 @@ def danger(samples: list) -> str:
         return ""
     # 7.1.1: Core Temp (не Global-ім'я спільної пам'яті) і вебсервер 127.0.0.1:8085 може підробити будь-яка програма
     # користувача — і занизити температуру. Для аварійної зупинки — більше з двох: джерело чи теплова зона ACPI.
-    if all(max(s.get("temp") or 0, s.get("zone") or 0) >= CPU_TEMP_STOP for s in tail):
+    # 7.8 (аудит): «>», не «>=» — Ryzen 7000/9000 під навантаженням штатно тримає 95 °C (так спроєктовано), і рівно
+    # 95 не аварія; вище — так (як sensors.Alerts)
+    if all(max(s.get("temp") or 0, s.get("zone") or 0) > CPU_TEMP_STOP for s in tail):
         return "cpu"
     if all((s.get("gpu_temp") or 0) >= GPU_TEMP_STOP for s in tail):
         return "gpu"

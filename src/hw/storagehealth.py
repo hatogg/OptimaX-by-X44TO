@@ -339,6 +339,10 @@ def attr_name(aid: int, model: str = "", ssd: bool = False) -> str:
 def attr_level(aid: int, a: dict) -> str:
     """Крапка рядка, як у CrystalDiskInfo: поріг — погано; перепризначені / нестабільні / невиправні > 0 — увага."""
     thr, cur = a.get("threshold"), a.get("current")
+    # 7.8 (аудит): температура (0xBE / 0xC2, нормалізовано як 100 − °C) — гарячий диск, а не «поріг відмови»,
+    # як і в hardware.smart_summary; про спеку диска — окрема знахідка
+    if aid in (0xBE, 0xC2) and thr and cur and cur <= thr:
+        return CAUTION
     if thr and cur and 0 < thr < 0xFE and cur <= thr:  # 7.1: 0 — немає нормалізованого значення
         return BAD
     if aid in (0x05, 0xC5, 0xC6) and (a.get("raw") or 0) & 0xFFFFFFFF:

@@ -184,7 +184,13 @@ class EcoPage(QWidget):
         self.sp_gpu.setEnabled(self.sw_gpu.isChecked())
         self.hk_note.setText(tr("eco.hk") if F.CFG["hotkeys"] else tr("eco.hk_off"))
         if self._links is None:  # schtasks /Query — один раз, а не при кожному показі сторінки
-            self._links = bool(ECO.shortcuts_exist())
+            # 7.8 (аудит): у фоні — до 10 с у потоці вікна на слабкому ПК; поки що «ярликів немає»
+            self._links = False
+
+            def got(r):
+                self._links = bool(r) if not isinstance(r, dict) else False
+                self.sync()
+            self.main.run_quick("eco", lambda log, p: bool(ECO.shortcuts_exist()), silent=True, on_done=got)
         exists = self._links
         self.btn_unlnk.setVisible(bool(exists))
         self.btn_lnk.setText(tr("eco.lnk_again") if exists else tr("eco.lnk_make"))
