@@ -386,6 +386,153 @@ def my_games() -> list:
     return out
 
 
+# ───────────────────────── 7.8: ігри поза лаунчерами ─────────────────────────
+# Steam / Epic / GOG / Ubisoft знаходили не все: ігри з власним інсталятором (Riot, EA, Battle.net, Rockstar, окремі
+# ігри на кшталт Standoff 2), розпаковані в D:\Games, перенесені з іншого диска. Без них не працювали ні призначення
+# на майнінгову карту, ні «без ліміту 60 FPS», ні автоматичний режим гри. Тепер — ще три джерела: записи «Програми та
+# засоби» Windows, папки на корені дисків і в D:\Games-подібних папках, і ігри, які OptimaX побачила запущеними на
+# весь екран. Папку вважаємо грою лише за ознаками рушія чи ігрових даних, а не за самим exe з DirectX: його мають і
+# браузери, і OBS.
+GAME_DLLS = {"unityplayer.dll", "gameassembly.dll", "steam_api.dll", "steam_api64.dll", "eossdk-win64-shipping.dll",
+             "eossdk-win32-shipping.dll", "galaxy.dll", "galaxy64.dll", "binkw32.dll", "binkw64.dll", "bink2w32.dll",
+             "bink2w64.dll", "fmod.dll", "fmod64.dll", "fmodex.dll", "fmodex64.dll", "fmodstudio.dll",
+             "fmodstudio64.dll"}
+GAME_DATA_EXT = (".pak", ".vpk", ".ucas", ".utoc", ".bundle", ".assets", ".rpf", ".forge", ".bsa", ".ba2", ".wad",
+                 ".pck", ".unity3d", ".resource")
+GAMES_PARENT = re.compile(r"^(games?|игры|ігри|igry|ihry|my games|portable games)$", re.I)
+ROOT_SKIP = {"windows", "windows.old", "program files", "program files (x86)", "programdata", "users", "documents and "
+             "settings", "$recycle.bin", "system volume information", "recovery", "perflogs", "msocache", "intel",
+             "amd", "nvidia", "drivers", "boot", "efi", "config.msi", "onedrivetemp", "$windows.~bt", "$windows.~ws",
+             "$winreagent", "$sysreset", "inetpub", "xboxgames", "optimax", "steamlibrary", "steam",
+             "epic games", "gog games", "gog galaxy"}  # бібліотеки лаунчерів — їхні джерела вище
+UNINSTALL_KEYS = (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                  r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+                  r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall")
+MAX_UNINSTALL = 800
+MAX_CHILDREN = 80   # папок на один корінь диска чи папку ігор
+AUTO_KEEP = 200     # ігор, побачених запущеними
+
+
+def looks_like_game(folder: str) -> bool:
+    """Ознаки гри в папці або на рівень нижче: бібліотеки рушія (Unity, Steam, EOS, GOG, Bink, FMOD), папка
+    Engine\\ від Unreal поруч з exe чи великі архіви ігрових даних. Лише імена файлів — без читання вмісту."""
+    try:
+        top = os.listdir(folder)
+    except OSError:
+        return False
+    if len(top) > 3000:
+        return False
+    low = [n.lower() for n in top]
+    if any(n in GAME_DLLS or n.endswith(GAME_DATA_EXT) for n in low):
+        return True
+    if "engine" in low and any(n.endswith(".exe") for n in low):
+        return True  # Unreal: Game.exe + Engine\ + Game\Binaries\Win64\Game-Win64-Shipping.exe
+    for n in top[:40]:
+        sub = os.path.join(folder, n)
+        if not os.path.isdir(sub):
+            continue
+        if n.lower().endswith("_data") and os.path.isfile(os.path.join(sub, "globalgamemanagers")):
+            return True  # Unity: Game_Data\globalgamemanagers
+        try:
+            inner = [x.lower() for x in os.listdir(sub)[:500]]
+        except OSError:
+            continue
+        if any(x in GAME_DLLS or x.endswith(GAME_DATA_EXT) for x in inner):
+            return True
+    return False
+
+
+def uninstall_games() -> list:
+    """Ігри з «Програм та засобів» Windows: власні інсталятори (Riot, EA, Battle.net, Rockstar, окремі ігри)."""
+    out, n = [], 0
+    for base in UNINSTALL_KEYS:
+        for sub in E.reg_subkeys(base):
+            n += 1
+            if n > MAX_UNINSTALL:
+                return out
+            key = f"{base}\\{sub}"
+            sysc = E.reg_get(key, "SystemComponent")
+            if sysc and sysc[1] == 1:
+                continue
+            d = E.reg_get(key, "InstallLocation")
+            path = os.path.normpath(str(d[1]).strip().strip('"')) if d and str(d[1]).strip() else ""
+            if not path or len(path) <= 3 or not os.path.isdir(path):
+                continue
+            if os.path.basename(path).lower() in ROOT_SKIP or not looks_like_game(path):
+                continue
+            name = E.reg_get(key, "DisplayName")
+            out.append(dict(name=str(name[1]).strip() if name and str(name[1]).strip() else os.path.basename(path),
+                            store="other", dir=path))
+    return out
+
+
+def _fixed_drives() -> list:
+    if not E.IS_WIN:
+        return []
+    import ctypes
+    import string
+    k = ctypes.windll.kernel32
+    mask = k.GetLogicalDrives()
+    return [f"{ch}:\\" for i, ch in enumerate(string.ascii_uppercase)
+            if mask & (1 << i) and k.GetDriveTypeW(f"{ch}:\\") == 3]  # DRIVE_FIXED
+
+
+def _children(folder: str) -> list:
+    try:
+        names = sorted(os.listdir(folder), key=str.lower)
+    except OSError:
+        return []
+    out = []
+    for n in names:
+        p = os.path.join(folder, n)
+        if n.startswith((".", "$")) or n.lower() in ROOT_SKIP or not os.path.isdir(p):
+            continue
+        out.append(p)
+        if len(out) >= MAX_CHILDREN:
+            break
+    return out
+
+
+def folder_games(roots: list = None) -> list:
+    """Ігри в папках на корені дисків (D:\\Standoff 2) і в папках ігор (D:\\Games\\…, «Игры», «Ігри»)."""
+    out = []
+    for root in (_fixed_drives() if roots is None else roots):
+        for p in _children(root):
+            if GAMES_PARENT.match(os.path.basename(p)):
+                out += [dict(name=os.path.basename(c), store="other", dir=c) for c in _children(p)
+                        if looks_like_game(c)]
+            elif looks_like_game(p):
+                out.append(dict(name=os.path.basename(p), store="other", dir=p))
+    return out
+
+
+def seen_games() -> list:
+    """Ігри, які OptimaX бачила запущеними на весь екран (remember_seen) — exe відомий, папку не скануємо."""
+    import features as F
+    out = []
+    for exe, p in sorted(((F.CFG["mining"] or {}).get("auto_exes") or {}).items()):
+        if isinstance(p, str) and p.lower().endswith(".exe") and os.path.isfile(p):
+            out.append(dict(name=F.game_name(p), store="auto", dir=os.path.dirname(p), exes=[p]))
+    return out
+
+
+def remember_seen(path: str) -> bool:
+    """Повноекранну програму малює майнінгова карта (чи вона з папки ігор) — запам'ятовуємо як гру. -> нова?"""
+    import features as F
+    exe = ntpath.basename(path or "").lower()
+    if not exe.endswith(".exe"):
+        return False
+    m = dict(F.CFG["mining"] or {})
+    seen = {k: v for k, v in (m.get("auto_exes") or {}).items() if isinstance(k, str) and isinstance(v, str)}
+    if exe in seen:
+        return False
+    seen[exe] = path
+    m["auto_exes"] = dict(list(seen.items())[-AUTO_KEEP:])
+    m["last_scan"] = 0  # пошук і призначення ігор (якщо ввімкнено) — на найближчому фоновому такті
+    F.CFG["mining"] = m
+    return True
+
+
 SKIP_DIRS = {"_commonredist", "commonredist", "redist", "_redist", "redistributables", "redistributable", "__installer",
              "installer", "installers", "directx", "dxsetup", "vcredist", "dotnet", "support", "prereq", "prereqs",
              "prerequisites", "easyanticheat", "battleye", "crashreporter", "crashpad", "uninstall", "__overlay",
@@ -438,7 +585,10 @@ def discover() -> list:
         services = system_services()  # 6.17: системні драйвери античитів — один раз на весь пошук
     except Exception:  # noqa: BLE001 — без реєстру лишається пошук по папці гри
         services = set()
-    for src in (my_games, steam_games, epic_games, gog_games, ubisoft_games):
+    # 7.8: і ігри поза лаунчерами — «Програми та засоби», папки на дисках, побачені запущеними (спершу лаунчери: у
+    # них точніші назва й запуск, а та сама папка вдруге не береться)
+    for src in (my_games, steam_games, epic_games, gog_games, ubisoft_games, seen_games, uninstall_games,
+                folder_games):
         try:
             items = src()
         except Exception:
@@ -1490,11 +1640,13 @@ def unlock_on() -> bool:
     return bool((F.CFG["mining"] or {}).get("unlock60", True))
 
 
-def flip_target(fg: dict, known: set, hw: dict, render: str = ""):
+def flip_target(fg: dict, known: set, hw: dict, render: str = "", never: set = None):
     """Монітор (l, t, r, b), над яким потрібне вікно-піксель, або None: майнінгова карта є, вікно на передньому
     плані — відома гра (бібліотека, «Мої ігри», знайдені ігри) на весь монітор. render — яка карта малює гру
     (overlay.render_gpu; "" — невідомо). 7.7 (аудит): гра, яку малює не майнінгова карта, прямий режим виводу
-    не гальмує — над нею вікно лише додало б кадр затримки компонування."""
+    не гальмує — над нею вікно лише додало б кадр затримки компонування.
+    7.8: never (не None) — автовиявлення: і невідома програма на весь монітор, яку малює саме майнінгова карта,
+    якщо її немає в never (браузери, плеєри, лаунчери). Раніше гра поза бібліотекою лишалася з 60 FPS."""
     if not unlock_on() or not active(hw) or not fg or not fg.get("full"):
         return None
     m = model(hw).lower()
@@ -1504,7 +1656,12 @@ def flip_target(fg: dict, known: set, hw: dict, render: str = ""):
     # монітор на другій карті NVIDIA (nv_pair): гру й так малює й показує NVIDIA — вікно лише додало б затримку
     if nv_pair_state().get("state") == "nvpair":
         return None
-    return tuple(fg["monitor"]) if (fg.get("exe") or "").lower() in known else None
+    exe = (fg.get("exe") or "").lower()
+    if exe in known:
+        return tuple(fg["monitor"])
+    if never is not None and exe and exe not in never and render and vendor in render.lower():
+        return tuple(fg["monitor"])
+    return None
 
 
 # ───────────────────────── 7.7: захист від падінь ─────────────────────────

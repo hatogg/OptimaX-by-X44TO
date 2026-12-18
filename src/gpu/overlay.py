@@ -494,6 +494,7 @@ def known_games() -> set:
         names = set(LB.known_exes())
         names |= {ntpath.basename(g["path"]).lower() for g in F.CFG["games"] or []}
         names |= set((F.CFG["game_exes"] or {}).get("names") or [])
+        names |= {k for k in ((F.CFG["mining"] or {}).get("auto_exes") or {}) if isinstance(k, str)}  # 7.8
         return {n.lower() for n in names}
     except Exception:
         return set()

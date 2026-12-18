@@ -432,13 +432,18 @@ class Main(QWidget):
         if fg.get("full"):
             if time.time() - getattr(self, "_known_ts", 0) > 60:  # список ігор — не частіше разу на хвилину
                 self._known_games, self._known_ts = OV.known_games(), time.time()
-            if fg.get("exe", "").lower() in self._known_games:
+            exe = fg.get("exe", "").lower()
+            # 7.8: і гра поза бібліотекою — якщо її малює майнінгова карта (автовиявлення); браузери, плеєри й
+            # лаунчери (overlay.NEVER) — ніколи
+            if exe and (exe in self._known_games or exe not in OV.NEVER):
                 # яка карта малює гру — раз на процес (бібліотеки процесу, overlay.render_gpu)
                 cache = self.__dict__.setdefault("_flip_render", {})
                 if fg["pid"] not in cache:
                     cache.clear()
                     cache[fg["pid"]] = OV.render_gpu(fg["pid"])
-                mon = MG.flip_target(fg, self._known_games, self.hw, cache[fg["pid"]])
+                    self._flip_note(fg, cache[fg["pid"]])
+                    self._flip_learn(fg, exe, cache[fg["pid"]])
+                mon = MG.flip_target(fg, self._known_games, self.hw, cache[fg["pid"]], never=OV.NEVER)
         fb = getattr(self, "_flipper", None)
         if mon is None:
             if fb is not None and fb.mon is not None:
@@ -449,6 +454,24 @@ class Main(QWidget):
             fb = self._flipper = OU.FlipBreaker()
         # 7.7 (аудит): щотакту — і знову нагору: гра з WS_EX_TOPMOST, активована пізніше, стала б над вікном
         fb.place(mon)
+
+    def _flip_learn(self, fg: dict, exe: str, render: str) -> None:
+        """7.8: невідома програма на весь екран, яку малює відеокарта, з папки, схожої на гру, — запам'ятовуємо як гру
+        (раз на процес). Наступний пошук ігор додасть її в бібліотеку й режим гри, а якщо її малювала вбудована
+        графіка — призначить на майнінгову карту. Відеоплеєри на весь екран теж малює карта, тому — лише за папкою."""
+        import overlay as OV
+        path = fg.get("path") or ""
+        if not render or exe in self._known_games or not path:
+            return
+        if (OV.in_game_dir(path) or MG.looks_like_game(ntpath.dirname(path))) and MG.remember_seen(path):
+            self._known_games.add(exe)
+            LOG.write(tr("v78s.auto_game", game=path))
+            F.CFG["game_exes"] = dict(F.CFG["game_exes"] or {}, ts=0)  # пошук ігор — на найближчому такті
+
+    def _flip_note(self, fg: dict, render: str) -> None:
+        """7.8: у журнал — раз на процес гри на весь екран: яка карта її малює. Так видно, чому 60 FPS лишилися
+        (гру малює вбудована графіка — тоді вікно-піксель не допоможе, потрібне призначення на майнінгову карту)."""
+        LOG.write(tr("v78s.flip_note", game=fg.get("exe") or "?", gpu=render or "?"))
 
     def _mguard_done(self, r):
         """7.7: захист від падінь зробив крок назад для гри на майнінговій карті — сказати, що й чому."""

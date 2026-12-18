@@ -36,4 +36,14 @@ STRINGS = {
                      "тест різниці не бачить — так і пише й відкочує зміни, якщо FPS скоріше впав.",
                      "Smart optimization is honest about its margin: it adds runs until the error is within ±4%, and "
                      "when the test can't see a difference it says so and rolls changes back if FPS leaned lower."),
+    # 7.8: автовиявлення ігор і «без ліміту 60 FPS» на майнінговій карті
+    "v78s.auto_game": ("  [i] Нова гра поза бібліотекою: {game} — запам'ятовано, додам у бібліотеку",
+                       "  [i] New game outside the library: {game} — remembered, adding it to the library"),
+    "v78s.flip_note": ("  [i] На весь екран: {game}, малює {gpu}", "  [i] Fullscreen: {game}, rendered by {gpu}"),
+    "mg.store.other": ("Знайдено на ПК", "Found on this PC"),
+    "mg.store.auto": ("Побачено в грі", "Seen running"),
+    "wn.780.autogames": ("Ігри знаходяться самі — і поза Steam / Epic / GOG / Ubisoft; на майнінговій карті будь-яка гра "
+                         "на весь екран більше не впирається в 60 FPS.",
+                         "Games are found automatically, beyond Steam / Epic / GOG / Ubisoft too; on a mining card any "
+                         "fullscreen game is no longer capped at 60 FPS."),
 }

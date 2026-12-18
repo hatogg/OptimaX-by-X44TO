@@ -51,6 +51,13 @@
   поки очікувана похибка не стане до ±4% (GPU-тест — до 8 замірів, у грі — до 5), а «після» — стільки ж. Якщо похибка
   все одно понад ±5%, результат — «тест не бачить різниці менше ±X%», без пошуку шкоди в шумі; якщо FPS при цьому
   скоріше впав, зміни продуктивності відкочуються самі. Такі сесії більше не позначають зміни як «без ефекту».
+- **Майнінгова карта: повноекранна гра поза бібліотекою знову впиралася в 60 FPS.** Вікно-піксель, що знімає ліміт,
+  ставилося лише над відомими іграми. Тепер — над будь-якою програмою на весь монітор, яку малює майнінгова карта
+  (крім браузерів, плеєрів і лаунчерів), а в журналі видно, яка карта малює гру на весь екран.
+- **Автоматичне виявлення ігор на ПК.** Окрім Steam, Epic, GOG і Ubisoft — ігри з «Програм та засобів» Windows
+  (Riot, EA, Battle.net, Rockstar, окремі інсталятори), з папок на корені дисків і в «Games» / «Игры» / «Ігри» (за
+  ознаками рушія: Unity, Unreal, Steam API, архіви даних), а також ігри, які OptimaX побачила запущеними на весь
+  екран. Вони потрапляють у бібліотеку, автоматичний режим гри й (якщо ввімкнено) призначення на майнінгову карту.
 - **Журнал і картка пояснюють, що GPU-тест майже не бачить змін Windows** (вони діють на процесор і фон), і радять
   міряти у своїй грі. Для майнінгової карти без виходів «Чому приросту майже немає» називає стелю: кадри копіюються у
   вбудовану графіку, і приріст тут дають DXVK та налаштування гри, а не зміни Windows.
@@ -80,6 +87,10 @@
   margin is within ±4% (GPU test up to 8, game up to 5); if it stays above ±5% the result says the test can't see a
   difference, skips the noise-driven search and rolls performance changes back when FPS leaned lower. The card warns
   that the GPU test barely sees Windows changes; mining cards get an honest FPS-ceiling explanation.
+- Mining card: fullscreen games outside the library were capped at 60 FPS again — the unlock window now covers any
+  fullscreen app the mining card renders (not browsers, players or launchers). Games are now found automatically
+  beyond Steam/Epic/GOG/Ubisoft: Windows "Apps & features" entries, game folders on drive roots and in Games
+  folders (by engine markers), and games seen running fullscreen.
 
 </details>
 

@@ -56,7 +56,8 @@ DEFAULTS = {
     "smart_pref": {"provider": "gpu", "game": None},
     "tweak_evidence": {},  # що розумна оптимізація довела на цьому ПК: {id: {harm, solo, pack, none, ts}}
     "opt_mode": None,  # останній вибраний режим оптимізації
-    "mining": {"auto": False, "last_scan": 0, "profiles": {}, "gl_driver": "d3d12", "seen": [], "check": True},
+    "mining": {"auto": False, "last_scan": 0, "profiles": {}, "gl_driver": "d3d12", "seen": [], "check": True,
+               "auto_exes": {}},  # 7.8: {exe: шлях} — ігри, побачені запущеними на весь екран (mining.remember_seen)
     "shader_state": {},  # Shader Cache Manager: драйвер, з яким кеш перевіряли востаннє
     "game_exes": None,  # {ts, names}: exe ігор зі Steam / Epic / GOG / Ubisoft — для автоматичного режиму гри
     "library": {"fps": True, "boost": True},  # бібліотека ігор: {ts, games, fps, boost}
