@@ -982,6 +982,8 @@ def _ps_idx(idx):
     return int(idx) if isinstance(idx, int) and not isinstance(idx, bool) or str(idx).isdigit() else None
 
 
+ENSURE_S = 300  # як часто служба перевіряє, що DNS адаптерів досі вказує на фільтр (DHCP міг повернути свій)
+
 def _ours(servers: list) -> bool:
     return bool(servers) and servers[0] in ("127.0.0.1", "::1")
 
@@ -990,7 +992,7 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
     """Ставить 127.0.0.1 першим DNS на всіх фізичних адаптерах; старі налаштування — у резервну копію."""
     info = adapters()
     backup = _read_json(_path("dns-backup.json"), {}) or {}
-    changed = False
+    changed = pointed = False
     for a in info["adapters"]:
         ns4 = _split(a.get("ns4"))
         if a["guid"] not in backup and not _ours(ns4):
@@ -1007,10 +1009,13 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
         if E.IS_WIN and not E.DRY_RUN and _ps_idx(a.get("idx")) is not None and _ps_servers(servers):
             E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {_ps_idx(a['idx'])} "
                  f"-ServerAddresses ({_ps_servers(servers)})", 30)
+        pointed = True
         slog(f"dns: {a.get('alias')} -> {', '.join(servers)}")
     if changed:
         _write_json(_path("dns-backup.json"), backup)
-    if E.IS_WIN and not E.DRY_RUN:
+    # 7.8 (аудит): кеш DNS чистимо лише після справжньої зміни — перевірка йде кожні кілька хвилин, і щоразу
+    # спорожнювати кеш усіх програм ПК не було причини
+    if pointed and E.IS_WIN and not E.DRY_RUN:
         E.run("ipconfig /flushdns", 15)
     return info
 
@@ -1277,7 +1282,8 @@ class Service:
                 self.stats.save()
                 if self._mtime() != self.cfg_mtime:
                     self.reload()
-            if self.system_dns and now - last_ensure >= 90:
+            # 7.8 (аудит): перевірка адаптерів — це новий powershell.exe; раз на 90 с — помітно на слабкому ПК у грі
+            if self.system_dns and now - last_ensure >= ENSURE_S:
                 last_ensure = now
                 try:
                     self.info = point_system_dns(self.slog, self.ipv6, self.cfg.get("strict", False))

@@ -22,6 +22,7 @@ import engine as E
 WH_KEYBOARD_LL = 13
 WM_QUIT = 0x0012
 LLKHF_INJECTED = 0x10
+LLKHF_UP = 0x80  # KBDLLHOOKSTRUCT.flags: клавішу відпущено
 WIN_KEYS = (0x5B, 0x5C)  # VK_LWIN, VK_RWIN
 PROBE_S = 0.5  # чи на передньому плані гра — перевіряє окремий потік, гачок лише читає готову відповідь
 SWITCH_S = 0.001  # поки гачок стоїть, Python частіше віддає GIL — натискання не чекає інших потоків OptimaX
@@ -109,13 +110,23 @@ class Blocker:
         k32.GetModuleHandleW.restype = ctypes.c_void_p
         hook = None
 
+        swallowed = set()  # 7.8 (аудит): Win, чиє натискання ми ковтнули, — лише їхнє відпускання ковтаємо теж
+
         def proc(code, wparam, lparam):
             try:
                 if code == 0 and lparam:
                     k = KBDLLHOOKSTRUCT.from_address(lparam)
-                    if k.vkCode in WIN_KEYS and should_block(k.vkCode, k.flags, self.front):
-                        self.blocked += 1
-                        return 1
+                    if k.vkCode in WIN_KEYS:
+                        if k.flags & LLKHF_UP:
+                            # відпускання, натискання якого пройшло (гра вийшла наперед, поки Win тримали), не
+                            # ковтаємо: інакше Windows вважала б Win затиснутою, і W/A/S/D у грі ставали Win+W/A/S/D
+                            if k.vkCode in swallowed:
+                                swallowed.discard(k.vkCode)
+                                return 1
+                        elif should_block(k.vkCode, k.flags, self.front):
+                            swallowed.add(k.vkCode)
+                            self.blocked += 1
+                            return 1
             # виняток у колбеку Windows не має ламати клавіатуру: записуємо й пропускаємо клавішу далі
             except Exception as e:  # noqa: BLE001
                 self.error = self.error or f"{type(e).__name__}: {e}"

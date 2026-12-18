@@ -172,13 +172,28 @@ MAINT_DIRS = [r"%TEMP%", r"%SystemRoot%\Temp", r"%LOCALAPPDATA%\CrashDumps",
               r"%ProgramData%\Microsoft\Windows\WER\ReportArchive", r"%ProgramData%\Microsoft\Windows\WER\ReportQueue"]
 
 
+def _maint_dir(d: str) -> str:
+    """7.8 (аудит): папки з Windows API, а не зі змінних середовища — їх (HKCU\\Environment) пише будь-яка програма
+    користувача, а обслуговування видаляє файли з правами адміністратора."""
+    import secfs as SF
+    if d == "%TEMP%":
+        return E._user_temp()
+    for var, real in (("%SystemRoot%", SF.windows_dir()), ("%LOCALAPPDATA%", SF.local_appdata()),
+                      ("%ProgramData%", SF.program_data())):
+        if d.startswith(var):
+            return real + d[len(var):] if real else ""
+    return ""
+
+
 def run_maintenance(log) -> dict:
     """Тихе обслуговування: тимчасові файли, звіти про збої, перевірка сторожем. Без перезапуску Провідника."""
     log(tr("maint.start"))
     freed = 0
     if not E.DRY_RUN:
         for d in MAINT_DIRS:
-            freed += E.clean_dir(E._user_temp() if d == "%TEMP%" else os.path.expandvars(d))
+            path = _maint_dir(d)
+            if path:
+                freed += E.clean_dir(path)
     else:
         log("  [dry-run] TEMP, Windows\\Temp, CrashDumps, WER")
     log(tr("e.freed_mb", mb=f"{freed / 2**20:.0f}"))
@@ -197,8 +212,8 @@ def run_maintenance(log) -> dict:
 
 
 def set_schedule(on: bool, day: int, hour: int, log=lambda *_: None) -> bool:
-    F.CFG["schedule"] = dict(enabled=on, day=day, hour=hour)
     if not E.IS_WIN or E.DRY_RUN:
+        F.CFG["schedule"] = dict(enabled=on, day=day, hour=hour)
         return True
     if on:
         if not F.elevated_tasks_ok(log):
@@ -207,4 +222,6 @@ def set_schedule(on: bool, day: int, hour: int, log=lambda *_: None) -> bool:
                        "/D", DAYS[day % 7], "/ST", f"{hour % 24:02d}:00", "/RL", "HIGHEST", "/IT", "/F"], 20, log)
     else:
         rc, _ = E.run(["schtasks", "/Delete", "/TN", MAINT_TASK, "/F"], 20, log)
+    if rc == 0:  # 7.8 (аудит): налаштування — лише після справжньої зміни задачі
+        F.CFG["schedule"] = dict(enabled=on, day=day, hour=hour)
     return rc == 0

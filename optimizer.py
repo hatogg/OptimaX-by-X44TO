@@ -438,10 +438,15 @@ class Main(QWidget):
             if exe and (exe in self._known_games or exe not in OV.NEVER):
                 # яка карта малює гру — раз на процес (бібліотеки процесу, overlay.render_gpu)
                 cache = self.__dict__.setdefault("_flip_render", {})
-                if fg["pid"] not in cache:
-                    cache.clear()
-                    cache[fg["pid"]] = OV.render_gpu(fg["pid"])
-                    self._flip_note(fg, cache[fg["pid"]])
+                # 7.8 (аудит): «невідомо» ("") — гра ще не завантажила драйвер відеокарти; перепитуємо раз на ~12 с,
+                # а не тримаємо порожню відповідь до кінця процесу (тоді автовиявлення так і не спрацювало б)
+                stale = cache.get(fg["pid"]) == "" and time.time() - cache.get("_ts", 0) > 12
+                if fg["pid"] not in cache or stale:
+                    if not stale:
+                        cache.clear()
+                    cache[fg["pid"]], cache["_ts"] = OV.render_gpu(fg["pid"]), time.time()
+                    if cache[fg["pid"]] or not stale:
+                        self._flip_note(fg, cache[fg["pid"]])
                     self._flip_learn(fg, exe, cache[fg["pid"]])
                 mon = MG.flip_target(fg, self._known_games, self.hw, cache[fg["pid"]], never=OV.NEVER)
         fb = getattr(self, "_flipper", None)
@@ -1237,6 +1242,8 @@ class Main(QWidget):
         self.tray_ab.setVisible(AB.Backend(F.CFG).mode == "filter")
 
     def _background_tick(self):
+        if self.quitting:  # 7.8 (аудит): програма закривається — нових дій не починаємо
+            return
         self._ticks += 1
         self._tray_watch()
         err = F.CFG.take_save_error()  # 6.14: налаштування не записуються (диск повний, немає доступу)
@@ -1420,6 +1427,8 @@ class Main(QWidget):
     def gameprof_tick(self, force: bool = False, procs=None):
         """Профілі ігор: дешева перевірка в потоці інтерфейсу, зміни — у фоні й лише тоді, коли щось змінилося.
         procs — знімок процесів цього такту (список або функція, що його дає)."""
+        if self.quitting:
+            return
         if self._gp_busy or not GP.MANAGER.ready or not (force or GP.MANAGER.needs_sync(procs)):
             return
         self._gp_busy = True
@@ -2080,6 +2089,14 @@ class Main(QWidget):
             self.quitting = False
             e.ignore()
             return
+        # 7.8 (аудит): далі — вкладені вікна (RunDialog), у яких таймери далі б'ють: фоновий такт міг знову ввімкнути
+        # режим гри (сповіщення, схема живлення) вже після того, як закриття його вимкнуло
+        self.quitting = True
+        for t in (self.bg_timer, self.guard_timer, self.upd_timer, self.pm_timer):
+            try:
+                t.stop()
+            except (AttributeError, RuntimeError):
+                pass
         E.stop_all()  # закриття програми — скасувати всі дії, а не лише одну
         for w in running:
             w.wait(3000)

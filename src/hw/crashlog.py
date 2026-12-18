@@ -9,7 +9,7 @@ OptimaX — «Чому впав комп?»: розбір аварійних п�
 • EventLog 6008 — попереднє вимкнення було неочікуваним.
 • Display 4101, nvlddmkm 13 / 14 / 153 — відеодрайвер завис і перезапустився (без перезавантаження).
 • WHEA-Logger — апаратні помилки (процесор, пам'ять, PCIe), зокрема виправлені.
-• MemoryDiagnostics-Results 1101 / 1201 — результат перевірки пам'яті Windows.
+• MemoryDiagnostics-Results 1101 / 1201 — пам'ять справна, 1102 / 1202 — знайдено помилки (перевірка Windows).
 • C:\\Windows\\Minidump\\*.dmp — коди з заголовків дампів (без символів, тож «винний драйвер» не вгадуємо).
 
 Що було запущено в момент збою, OptimaX знає зі свого журналу ігрових сесій (library.sessions): сесія, яка не
@@ -187,10 +187,13 @@ def memory_test(events: list) -> dict:
     res = [e for e in events if "MemoryDiagnostics" in str(e.get("prov") or "")]
     if not res:
         return {}
+    # 7.8 (аудит): прохід — 1101 і 1201, збій — 1102 і 1202 (обидві пари пишуться в ту саму секунду). Раніше 1201
+    # вважався збоєм, а 1102 / 1202 не впізнавалися: справна пам'ять — «помилки», зіпсована — нічого.
+    ts = max(int(e.get("ts") or 0) for e in res)
+    ids = {int(e.get("id") or 0) for e in res if int(e.get("ts") or 0) >= ts - 5}
     last = max(res, key=lambda e: int(e.get("ts") or 0))
-    eid = int(last.get("id") or 0)
-    return dict(ts=int(last.get("ts") or 0), ok=True if eid == 1101 else False if eid == 1201 else None,
-                msg=str(last.get("msg") or "")[:200])
+    ok = False if ids & {1102, 1202} else True if ids & {1101, 1201} else None
+    return dict(ts=ts, ok=ok, msg=str(last.get("msg") or "")[:200])
 
 
 # ───────────────────────── дампи ─────────────────────────

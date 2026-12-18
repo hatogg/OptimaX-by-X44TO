@@ -489,6 +489,9 @@ class MiningCard(QFrame):
             self.refresh_rows()
             if isinstance(res, dict) and res.get("rolled_back"):
                 self.main.toast(tr("gr.mode_rolled", game=g["name"]), "bad")
+            elif isinstance(res, dict) and (res.get("error") or res.get("fail")):
+                # 7.8 (аудит): збій (виняток, файли гри зайняті) — не «режим застосовано»
+                self.main.toast(tr("toast.failed", what=g["name"]), "bad")
             elif isinstance(res, dict):
                 self.main.toast(tr("gr.mode_done", game=g["name"], mode=tr(f"mg.mode.{mode}")))
         self.main.run_quick(g["name"], lambda log, p: MG.apply_mode(g, mode, log, hw), busy=row.btn_mode,

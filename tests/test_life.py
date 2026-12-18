@@ -52,7 +52,8 @@ def test_crash_incidents_from_the_event_log():
         ev(41, t - 4 * 86400, ["0"], prov="Something-Else"),                                    # чужа подія з id 41
         ev(4101, t - 100, ["nvlddmkm", ""]), ev(4101, t - 50, ["nvlddmkm", ""]),
         ev(19, t - 10, prov="Microsoft-Windows-WHEA-Logger"),
-        ev(1201, t - 20, prov="Microsoft-Windows-MemoryDiagnostics-Results"),
+        ev(1202, t - 20, prov="Microsoft-Windows-MemoryDiagnostics-Results"),  # 7.8: 1202/1102 — збій
+        ev(1102, t - 20, prov="Microsoft-Windows-MemoryDiagnostics-Results"),
     ]
     incs = CL.incidents(events)
     assert [(i["kind"], i["code"], i["category"]) for i in incs] == [
@@ -62,6 +63,9 @@ def test_crash_incidents_from_the_event_log():
     assert CL.gpu_resets(events) == {"n": 2, "last": t - 50, "driver": "nvlddmkm"}
     assert CL.hardware_errors(events)["n"] == 1
     assert CL.memory_test(events)["ok"] is False
+    mp = "Microsoft-Windows-MemoryDiagnostics-Results"
+    assert CL.memory_test([ev(1201, t, prov=mp), ev(1101, t, prov=mp)])["ok"] is True  # прохід — не «помилки»
+    assert CL.memory_test([ev(1101, t, prov=mp)])["ok"] is True
     assert CL.describe_code(0x124) == ("WHEA_UNCORRECTABLE_ERROR", "hardware")
     assert CL.describe_code(0xDEAD)[1] == "unknown"
 

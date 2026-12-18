@@ -42,6 +42,7 @@ MEDIAN_EFF = 1.57  # дисперсія медіани ≈ π/2 дисперсі
 TARGET_MARGIN = 0.04
 BLIND_MARGIN = 0.05
 BASE_RUNS_PRECISE = 8
+MEASURE_LABELS = ("base", "base_more", "base_prec", "after", "recheck", "probe", "confirm", "check")
 # Двосторонній 95% квантиль Стьюдента за ступенями свободи: розкид, оцінений лише з 3 прогонів, сам неточний,
 # тож множник більший за «2 сигми» (з 3+3 замірами — 2.78, з 5+5 — 2.31).
 _T95 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 12: 2.18,
@@ -52,10 +53,13 @@ def t95(df: int) -> float:
     """Множник похибки для df ступенів свободи; без оцінки розкиду (df ≤ 0) — 2, як для відомого розкиду."""
     if df <= 0:
         return 2.0
+    # 7.8 (аудит): df між рядками таблиці — квантиль найближчого МЕНШОГО df (він більший, тобто обережніший);
+    # раніше брався більший df, і похибка виходила до ~2% заниженою
+    best = None
     for k in sorted(_T95):
-        if df <= k:
-            return _T95[k]
-    return 1.96
+        if k <= df:
+            best = _T95[k]
+    return best if df <= 30 else 1.96
 
 
 def split_plan(ids, tweaks: dict) -> tuple:
@@ -179,8 +183,10 @@ class Session:
         a = s.pending
         if a is not None:
             ids = a.get("ids", [])
+            # 7.8 (аудит): замір — лише з відомою міткою (feed читає a["label"])
             if a.get("do") not in ("measure", "apply", "undo", "reboot") or not isinstance(ids, list) or \
-                    any(i not in own for i in ids) or (a.get("do") in ("apply", "undo") and not ids):
+                    any(i not in own for i in ids) or (a.get("do") in ("apply", "undo") and not ids) or \
+                    (a.get("do") == "measure" and a.get("label") not in MEASURE_LABELS):
                 s.pending = None
         return s
 

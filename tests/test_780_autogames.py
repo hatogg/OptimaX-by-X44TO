@@ -27,7 +27,8 @@ R["windowed"] = MG.flip_target(dict(FG, full=False), set(), HW, "NVIDIA P106-100
 games = MG.folder_games([root])
 R["folder"] = sorted(g["name"] for g in games)
 R["looks"] = {n: MG.looks_like_game(os.path.join(root, *n.split("/"))) for n in
-              ("Games/Unity", "Games/Unreal", "Games/Paks", "Tools/Obs", "Standoff 2")}
+              ("Games/Unity", "Games/Unreal", "Games/Paks", "Tools/Obs", "Standoff 2", "Chat")}
+R["root"] = MG._game_root(os.path.join(root, "Games", "Unreal", "Game", "Binaries", "Win64"))
 exe = os.path.join(root, "Standoff 2", "Standoff2.exe")
 R["new"] = MG.remember_seen(exe)
 R["again"] = MG.remember_seen(exe)
@@ -49,6 +50,7 @@ def _tree(root):
     _touch(root, "Games", "Unity", "UnityPlayer.dll")
     _touch(root, "Games", "Unreal", "Game.exe")
     os.makedirs(os.path.join(root, "Games", "Unreal", "Engine"))
+    os.makedirs(os.path.join(root, "Games", "Unreal", "Game", "Binaries", "Win64"))
     _touch(root, "Games", "Paks", "run.exe")
     _touch(root, "Games", "Paks", "data", "pak0.pak")
     _touch(root, "Tools", "Obs", "obs64.exe")
@@ -56,6 +58,11 @@ def _tree(root):
     _touch(root, "Standoff 2", "Standoff2.exe")
     _touch(root, "Standoff 2", "GameAssembly.dll")
     _touch(root, "Windows", "System32", "steam_api.dll")  # системні папки на корені не скануємо
+    # 7.8 (аудит): Chromium / Electron — resources.pak не робить їх грою
+    _touch(root, "Chat", "chat.exe")
+    _touch(root, "Chat", "resources.pak")
+    _touch(root, "Chat", "chrome_100_percent.pak")
+    _touch(root, "Chat", "resources", "app.asar")
 
 
 def test_auto_detected_games_and_60fps_unlock():
@@ -76,7 +83,9 @@ def test_auto_detected_games_and_60fps_unlock():
     # папки: ігри в «Games» і на корені за ознаками рушія; OBS (лише d3dcompiler) і «Windows» — не ігри
     assert r["folder"] == ["Paks", "Standoff 2", "Unity", "Unreal"], r["folder"]
     assert r["looks"] == {"Games/Unity": True, "Games/Unreal": True, "Games/Paks": True, "Tools/Obs": False,
-                          "Standoff 2": True}
+                          "Standoff 2": True, "Chat": False}
+    # exe з глибини Unreal — античит і ризик з кореня гри
+    assert r["root"] == os.path.join(root, "Games", "Unreal")
     # побачена гра запам'ятовується один раз, потрапляє в джерело пошуку, у відомі ігри й запускає пошук ігор
     assert r["new"] is True and r["again"] is False and r["known"] and r["scan_due"]
     assert r["seen"] == [[os.path.join(root, "Standoff 2", "Standoff2.exe")]]
@@ -84,7 +93,7 @@ def test_auto_detected_games_and_60fps_unlock():
 
 def test_discover_uses_new_sources_and_flip_tick_learns():
     src = open(os.path.join(ROOT, "src", "gpu", "mining.py"), encoding="utf-8").read()
-    assert "seen_games, uninstall_games,\n                folder_games):" in src
+    assert "uninstall_games, folder_games,\n                seen_games):" in src
     opt = open(os.path.join(ROOT, "optimizer.py"), encoding="utf-8").read()
     assert "never=OV.NEVER" in opt and "self._flip_learn(fg, exe" in opt and "self._flip_note(fg" in opt
 

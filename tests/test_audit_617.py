@@ -41,7 +41,8 @@ def test_only_catalog_commands_survive_migration():
         assert not E.migratable_undo({"t": "ps", "c": evil}), evil
     # файловий запис без контрольної суми видаляв би будь-який файл від імені адміністратора
     assert not E.migratable_undo({"t": "file", "p": r"C:\Games\x\dxgi.dll", "sha": ""})
-    assert E.migratable_undo({"t": "file", "p": r"C:\Games\x\dxgi.dll", "sha": "a" * 64})
+    # 7.8 (аудит): і з контрольною сумою — ні (відкат видаляв би підкинутий шлях від імені адміністратора)
+    assert not E.migratable_undo({"t": "file", "p": r"C:\Games\x\dxgi.dll", "sha": "a" * 64})
 
 
 def test_migration_drops_planted_records_and_marks_the_entry():

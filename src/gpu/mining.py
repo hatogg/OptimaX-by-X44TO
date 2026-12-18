@@ -399,7 +399,10 @@ GAME_DLLS = {"unityplayer.dll", "gameassembly.dll", "steam_api.dll", "steam_api6
              "fmodstudio64.dll"}
 GAME_DATA_EXT = (".pak", ".vpk", ".ucas", ".utoc", ".bundle", ".assets", ".rpf", ".forge", ".bsa", ".ba2", ".wad",
                  ".pck", ".unity3d", ".resource")
-GAMES_PARENT = re.compile(r"^(games?|игры|ігри|igry|ihry|my games|portable games)$", re.I)
+# Chromium / CEF / Electron: їхні resources.pak — не ігрові дані
+CHROMIUM = {"chrome_100_percent.pak", "libcef.dll", "chrome_elf.dll", "v8_context_snapshot.bin", "app.asar",
+            "electron.asar", "snapshot_blob.bin"}
+GAMES_PARENT = re.compile(r"^(games|игры|ігри|igry|ihry|my games|portable games)$", re.I)
 ROOT_SKIP = {"windows", "windows.old", "program files", "program files (x86)", "programdata", "users", "documents and "
              "settings", "$recycle.bin", "system volume information", "recovery", "perflogs", "msocache", "intel",
              "amd", "nvidia", "drivers", "boot", "efi", "config.msi", "onedrivetemp", "$windows.~bt", "$windows.~ws",
@@ -416,31 +419,41 @@ SEEN_V = 2          # версія джерел пошуку для «нових
 
 def looks_like_game(folder: str) -> bool:
     """Ознаки гри в папці або на рівень нижче: бібліотеки рушія (Unity, Steam, EOS, GOG, Bink, FMOD), папка
-    Engine\\ від Unreal поруч з exe чи великі архіви ігрових даних. Лише імена файлів — без читання вмісту."""
+    Engine\\ від Unreal поруч з exe чи великі архіви ігрових даних. Лише імена файлів — без читання вмісту.
+    7.8 (аудит): архіви даних (.pak тощо) — не ознака, якщо поруч Chromium / Electron (resources.pak є в Chrome, Edge,
+    Discord, VS Code, Spotify, лаунчерах): інакше браузери йшли б на майнінгову карту й у режим гри. Рушій гри
+    (UnityPlayer, steam_api, Engine\\) важить більше: гра з вбудованим браузером лишається грою."""
     try:
         top = os.listdir(folder)
     except OSError:
         return False
     if len(top) > 3000:
         return False
-    low = [n.lower() for n in top]
-    if any(n in GAME_DLLS or n.endswith(GAME_DATA_EXT) for n in low):
+    names = {n.lower() for n in top}
+    if names & GAME_DLLS:
         return True
-    if "engine" in low and any(n.endswith(".exe") for n in low):
+    if "engine" in names and any(n.endswith(".exe") for n in names):
         return True  # Unreal: Game.exe + Engine\ + Game\Binaries\Win64\Game-Win64-Shipping.exe
-    for n in top[:40]:
-        sub = os.path.join(folder, n)
-        if not os.path.isdir(sub):
-            continue
-        if n.lower().endswith("_data") and os.path.isfile(os.path.join(sub, "globalgamemanagers")):
+    deep = set()
+    try:
+        with os.scandir(folder) as it:
+            subs = [e for _, e in zip(range(200), it)]
+    except OSError:
+        return False
+    for e in [x for x in subs if x.is_dir(follow_symlinks=False)][:40]:
+        if e.name.lower().endswith("_data") and os.path.isfile(os.path.join(e.path, "globalgamemanagers")):
             return True  # Unity: Game_Data\globalgamemanagers
         try:
-            inner = [x.lower() for x in os.listdir(sub)[:500]]
+            with os.scandir(e.path) as it:
+                inner = {x.name.lower() for _, x in zip(range(500), it)}
         except OSError:
             continue
-        if any(x in GAME_DLLS or x.endswith(GAME_DATA_EXT) for x in inner):
+        if inner & GAME_DLLS:
             return True
-    return False
+        deep |= inner
+    if (names | deep) & CHROMIUM:
+        return False
+    return any(n.endswith(GAME_DATA_EXT) for n in names | deep)
 
 
 def uninstall_games() -> list:
@@ -505,6 +518,22 @@ def folder_games(roots: list = None) -> list:
             elif looks_like_game(p):
                 out.append(dict(name=os.path.basename(p), store="other", dir=p))
     return out
+
+
+def _game_root(d: str) -> str:
+    """7.8 (аудит): корінь гри для exe з глибини (…\\Game\\Binaries\\Win64): найближча з 4 батьківських папок,
+    що схожа на гру (не вище — там уже «D:\\Games» з іншими іграми); немає такої — сама папка exe."""
+    if looks_like_game(d):
+        return d
+    cur = d
+    for _ in range(4):
+        up = os.path.dirname(cur)
+        if not up or up == cur or len(up) <= 3 or GAMES_PARENT.match(os.path.basename(up)):
+            break
+        if looks_like_game(up):
+            return up
+        cur = up
+    return d
 
 
 def seen_games() -> list:
@@ -588,16 +617,28 @@ def discover() -> list:
         services = set()
     # 7.8: і ігри поза лаунчерами — «Програми та засоби», папки на дисках, побачені запущеними (спершу лаунчери: у
     # них точніші назва й запуск, а та сама папка вдруге не береться)
-    for src in (my_games, steam_games, epic_games, gog_games, ubisoft_games, seen_games, uninstall_games,
-                folder_games):
+    # 7.8 (аудит): побачені запущеними — останніми: exe з папки гри, яку знайшло інше джерело, — та сама гра (інакше
+    # двійник без профілю обходив би «Оригінал» і захист від вильотів)
+    import overlay as OV
+    never = OV.NEVER
+    for src in (my_games, steam_games, epic_games, gog_games, ubisoft_games, uninstall_games, folder_games,
+                seen_games):
         try:
             items = src()
         except Exception:
             items = []
         for g in items:
-            key = g["dir"].lower()
+            key = g["dir"].lower().rstrip("\\/")
             if key in seen:
                 continue
+            if src is seen_games:
+                exe = (g.get("exes") or [""])[0].lower()
+                if any(exe.startswith(d + "\\") for d in seen):
+                    continue
+                g["dir"] = _game_root(g["dir"])  # античит і ризик — з кореня гри, не з папки exe (Binaries\Win64)
+                key = g["dir"].lower().rstrip("\\/")
+                if key in seen:
+                    continue
             seen.add(key)
             if "exes" in g:
                 g["exes"] = [classify(p, engine_dlls(os.path.dirname(p)), engine_imports(os.path.dirname(p)))
@@ -608,6 +649,8 @@ def discover() -> list:
                 if main and os.path.isfile(main) and not any(x["path"].lower() == main.lower() for x in g["exes"]):
                     g["exes"].insert(0, classify(main, engine_dlls(os.path.dirname(main)),
                                                  engine_imports(os.path.dirname(main))))
+            # 7.8 (аудит): браузери, плеєри, лаунчери (overlay.NEVER) — не exe гри, навіть у її папці
+            g["exes"] = [x for x in g["exes"] if ntpath.basename(x["path"]).lower() not in never]
             g["risk"] = _risky_folder(g["dir"])
             g["anticheat"] = anticheat(g["dir"]) or system_anticheat(g, services)
             if g["exes"]:

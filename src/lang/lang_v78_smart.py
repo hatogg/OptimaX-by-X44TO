@@ -53,4 +53,9 @@ STRINGS = {
                    "Call of Duty: Warzone, MW4, BO7 and BO6 — a game settings preset with rollback: shadows, "
                    "particles, volumetrics, reflections, VSync, and textures plus VRAM target when video memory "
                    "is low."),
+    # 7.8 (аудит)
+    "v78a.explorer_manual": ("  [!] Провідник не запустився від імені користувача. Натисніть Ctrl+Shift+Esc → "
+                             "«Запустити нове завдання» → explorer.exe",
+                             "  [!] Explorer didn't start as the user. Press Ctrl+Shift+Esc → \"Run new task\" → "
+                             "explorer.exe"),
 }

@@ -555,12 +555,13 @@ class SmartDialog(QDialog):
         def job(log, prog):
             if a["do"] == "apply":
                 items = [E.BY_ID[i] for i in ids if i in E.BY_ID]
-                return E.apply_tweaks(items, log, prog, header=False, hw=hw, restore_point=rp, by="smart")
+                res = E.apply_tweaks(items, log, prog, header=False, hw=hw, restore_point=rp, by="smart")
+                if first:  # 7.8 (аудит): schtasks і запис Rescue — у фоні, а не в потоці вікна (зависало до 20 с)
+                    RS.record_batch(before, "smart", log)
+                return res
             return E.undo_ids(ids, log, prog, by="smart")
 
         def done(res):
-            if first:
-                RS.record_batch(before, "smart")
             # 7.5.1: відкат для заміру не вдався (частково, потрібні права) чи зміну не повернуто — замір порівнював би
             # той самий стан, а «винна» зміна лишилася б у системі. Зупиняємо пошук чесно, а не йдемо далі
             if a["why"] != "apply":
@@ -624,7 +625,9 @@ class SmartDialog(QDialog):
         QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele))
         F.CFG["tweak_evidence"] = AB.update_evidence(F.CFG["tweak_evidence"], sm)
         self._drop_resume_task()
-        self.finished_ok = True
+        # 7.8 (аудит): з автоматичним відкатом вікно закривається лише після нього — інакше підсумок і кнопка
+        # «відкотити решту» лишилися б на закритому вікні
+        self.finished_ok = not auto
         self.timer.stop()
         self.bar.setRange(0, 1)
         self.bar.setValue(1)
@@ -682,7 +685,8 @@ class SmartDialog(QDialog):
         no_effect = [i for i in sm.get("measured") or [] if E.JOURNAL.has(i)]
         self.btn_noeffect.setVisible(res == "same" and bool(no_effect))
         self.btn_noeffect.setText(tr("sm.no_effect_btn_n", n=len(no_effect)))
-        self._finish_buttons()
+        if not auto:
+            self._finish_buttons()
         self.main.refresh_all()
         if auto:
             self._auto_revert(auto)
@@ -702,7 +706,11 @@ class SmartDialog(QDialog):
             self.res_t.setText(tr(f"sm.r.{k}.auto_t", n=n))
             self.res_d.setText(tr(f"sm.r.{k}.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else ""))
             self.main.refresh_all()
-            if n:
+            self.finished_ok = True
+            self._finish_buttons()
+            if left:  # 7.8 (аудит): частковий відкат — не зелене «Відкочено»
+                self.main.toast(tr("sm.auto_revert_part", n=len(left)).strip(), "warn")
+            elif n:
                 self.main.toast(tr("sm.reverted", n=n))
         self._start_worker(lambda log, p: E.undo_ids(ids, log, p), done)
 

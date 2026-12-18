@@ -163,8 +163,11 @@ def release_page(url) -> str:
     """Сторінка релізу для браузера: лише github.com нашого репозиторію, інакше — сторінка останнього релізу.
     (webbrowser.open передає рядок у ShellExecute, тож шлях до програми замість адреси запустив би її.)"""
     base = f"https://github.com/{_trusted_repo()}/"
+    # 7.8 (аудит): лише сторінки релізів нашого репозиторію, без «..» / «%2e» (браузер звів би .../../інший/репо)
     if isinstance(url, str) and url[:len(base)].lower() == base.lower() and not re.search(r"[\s\\\"'<>]", url):
-        return url
+        rest = url[len(base):]
+        if re.fullmatch(r"releases(/latest|/tag/[A-Za-z0-9._+\-]{1,64})?/?", rest) and ".." not in rest:
+            return url
     return base + "releases/latest"
 
 
@@ -241,7 +244,8 @@ def _feed_releases() -> list:
     with _open(f"https://github.com/{UPDATE_REPO}/releases.atom", 15) as r:
         text = r.read(1 << 20).decode("utf-8", "replace")
     out, seen = [], set()
-    for raw in re.findall(r"/releases/tag/([^\"'<>\s/?#]+)", text):
+    # 7.8 (аудит): лише теги НАШОГО репозиторію — у тексті приміток бувають посилання на релізи інших проєктів
+    for raw in re.findall(re.escape(f"github.com/{UPDATE_REPO}/releases/tag/") + r"([^\"'<>\s/?#]+)", text, re.I):
         tag = urllib.parse.unquote(raw)
         if tag in seen or parse_version(tag) is None:
             continue

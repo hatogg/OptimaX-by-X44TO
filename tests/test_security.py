@@ -127,13 +127,40 @@ def test_journal_migration_moves_and_filters():
         json.dump({"tid": "c", "undo": [GOOD[3], BAD[4]]}, f)
     E._migrate_journal(old, new)
     j = E.Journal(new)
-    assert j.get("a")["undo"] == [GOOD[0], GOOD[2]]
+    # 7.8 (аудит): HKLM і служби поза статичним каталогом (GOOD[0], SysMain — його ставить функція) не переносяться
+    assert j.get("a")["undo"] == [] and j.get("a")["partial"] is True
     assert j.get("b")["undo"] == [GOOD[5]] and j.get("b")["partial"] is True
-    assert j.data.get("migrated_dropped") == ["b"]
-    assert j.interrupted()["undo"] == [GOOD[3]]
+    assert j.data.get("migrated_dropped") == ["a", "b"]
+    # незавершений запис зі старого місця не переноситься зовсім — лише перейменовується
+    assert j.interrupted() is None
+    assert not os.path.exists(old[:-5] + ".pending.json")
     assert not os.path.exists(old) and any(n.startswith("back.json.moved-") for n in os.listdir(os.path.dirname(old)))
     E._migrate_journal(old, new)  # повторний запуск нічого не ламає
     assert E.Journal(new).count() == 2
+
+
+def test_planted_legacy_wal_never_reaches_recovery():
+    """7.8 (аудит): підкинутий у %APPDATA% back.pending.json з HKLM-записом переносився при кожному запуску (новий WAL
+    після змін прибирається), а recover_interrupted відкочував його з правами адміністратора."""
+    import engine as E
+    d = tempfile.mkdtemp(prefix="oxwal_")
+    old, new = os.path.join(d, "old", "back.json"), os.path.join(d, "new", "back.json")
+    os.makedirs(os.path.dirname(old))
+    os.makedirs(os.path.dirname(new))
+    E.Journal(new).put("x", {"undo": [GOOD[5]]})  # журнал уже перенесено раніше
+    evil = {"t": "reg", "p": r"HKLM\SYSTEM\CurrentControlSet\Services\Spooler", "n": "ImagePath",
+            "old": [2, r"C:\Users\Public\a.exe"]}
+    for _ in range(2):  # і повторно, на наступному запуску
+        with open(old[:-5] + ".pending.json", "w", encoding="utf-8") as f:
+            json.dump({"tid": "x2", "fresh": True, "undo": [evil]}, f)
+        E._migrate_journal(old, new)
+        assert not os.path.exists(new[:-5] + ".pending.json")
+        assert E.Journal(new).interrupted() is None
+    assert not E.migratable_undo(evil)
+    reg, svc, _task = E._catalog_targets()
+    path, name = sorted(reg)[0]
+    assert E.migratable_undo({"t": "reg", "p": path, "n": name, "old": None})  # параметр каталогу — переноситься
+    assert E.migratable_undo({"t": "svc", "n": sorted(svc)[0], "old": "auto"})
 
 
 def test_write_never_follows_a_planted_tmp_link():

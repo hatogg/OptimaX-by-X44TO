@@ -84,6 +84,15 @@ def curve_speed(points, temp: float) -> float:
     return float(pts[-1][1])
 
 
+
+def _num(v, default):
+    """7.8 (аудит): скінченне число зі знімка / профілю (settings.json — дані) або default."""
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return default
+    return x if x == x and abs(x) < 1e7 else default
+
 class FanCurve:
     """Крива з гістерезисом і запобіжниками: від FAN_FORCE_TEMP — 100 %, не нижче FAN_MIN_SAFE і меж драйвера; вгору —
     одразу, вниз — лише коли охололо на FAN_HYST °C від температури, за якої швидкість востаннє підняли."""
@@ -427,10 +436,13 @@ class NvmlTuner(Tuner):
         ok = self.fan_auto()
         if "clock" in self.caps:
             ok = self.clock_cap(None) and ok
+        # 7.8 (аудит): знімок — із settings.json (дані): зсув частоти лише в межах, які дає сама OptimaX (OFFSET_LIMIT),
+        # а не весь діапазон драйвера; нечисло — заводське значення, а не виняток посеред відновлення
         if "offset" in self.caps:
-            ok = self.offset_set(int(snap.get("offset") or 0)) and ok
+            off = _num(snap.get("offset"), 0)
+            ok = self.offset_set(int(min(OFFSET_LIMIT, max(-OFFSET_LIMIT, off)))) and ok
         if "power" in self.caps:
-            ok = self.power_set(int(snap.get("power") or self.caps["power"]["default"])) and ok
+            ok = self.power_set(int(_num(snap.get("power"), self.caps["power"]["default"]))) and ok
         return ok
 
     def reset(self) -> bool:
@@ -838,12 +850,15 @@ class AdlxTuner(Tuner):
 
     def restore(self, snap: dict) -> bool:
         ok = True
+        # 7.8 (аудит): нечислові значення зі settings.json — заводське скидання замість винятку посеред відновлення
+        if any(snap.get(k) is not None and _num(snap.get(k), None) is None for k in ("voltage", "maxfreq", "power")):
+            return self.reset()
         if snap.get("voltage") is not None:
-            ok = self.voltage_set(snap["voltage"]) and ok
+            ok = self.voltage_set(int(_num(snap["voltage"], 0))) and ok
         if snap.get("maxfreq") is not None:
-            ok = self.clock_cap(snap["maxfreq"]) and ok
+            ok = self.clock_cap(int(_num(snap["maxfreq"], 0))) and ok
         if snap.get("power") is not None:
-            ok = self.power_set(snap["power"]) and ok
+            ok = self.power_set(int(_num(snap["power"], 0))) and ok
         fan = [p for p in snap.get("fan") or [] if p[0] is not None and p[1] is not None]
         if fan and self.caps.get("fan"):
             ok = self._fan_exact(fan) and ok

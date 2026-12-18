@@ -331,6 +331,21 @@ def _safe_cache_dir(path: str) -> bool:
     return any(SF.is_under(path, r) and SF.is_under(real, os.path.realpath(r)) for r in _cache_roots())
 
 
+def _mkdirs_safe(top: str, d: str) -> bool:
+    """Створює d під top по одному рівню; перед кожним кроком батьківська папка має бути безпечною (_safe_cache_dir)."""
+    rel = os.path.relpath(d, top)
+    if rel.startswith(".."):
+        return False
+    cur = top
+    for part in ([] if rel == "." else rel.split(os.sep)):
+        if not _safe_cache_dir(cur):
+            return False
+        cur = os.path.join(cur, part)
+        if not os.path.isdir(cur):
+            os.mkdir(cur)
+    return _safe_cache_dir(cur)
+
+
 def _walk_files(root: str):
     """Файли без переходу за посиланнями: підпапки-посилання відкидаємо, файли-посилання не переносимо."""
     import secfs as SF
@@ -418,6 +433,10 @@ def shader_backup_clear(log) -> dict:
         for s in _walk_files(src):
             d = os.path.join(dest, os.path.relpath(s, src))
             try:
+                # 7.8 (аудит): підпапку кешу могли підмінити посиланням уже після обходу — перевіряємо перед переносом
+                if not _safe_cache_dir(os.path.dirname(s)):
+                    skipped += 1
+                    continue
                 os.makedirs(os.path.dirname(d), exist_ok=True)
                 sz = os.path.getsize(s)
                 shutil.move(s, d)
@@ -458,9 +477,10 @@ def shader_restore(log) -> dict:
                 if os.path.lexists(d):
                     kept += 1
                     continue
-                os.makedirs(os.path.dirname(d), exist_ok=True)
+                # 7.8 (аудит): папки створюємо по одній, перевіряючи кожну ДО наступного кроку: os.makedirs крізь
+                # підкинуте посилання створив би папки де завгодно ще до перевірки
                 # підпапка цілі могла стати посиланням уже під час відновлення — тоді файл туди не кладемо
-                if not _safe_cache_dir(os.path.dirname(d)):
+                if not _mkdirs_safe(target, os.path.dirname(d)) or not _safe_cache_dir(os.path.dirname(d)):
                     kept += 1
                     failed += 1
                     continue

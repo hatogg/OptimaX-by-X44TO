@@ -1687,11 +1687,12 @@ class SettingsPage(QWidget):
     def save_schedule(self, on: bool):
         day, hour = self.day, self.hour.value()
 
-        def done(ok):
-            if not ok:
-                self.sw_sched.set_quiet(False)
+        def done(r):
+            # 7.8 (аудит): результат — {"ok": bool}: голий False run_quick вважав успіхом і показував «Увімкнено»
+            if not (isinstance(r, dict) and r.get("ok")):
+                self.sw_sched.set_quiet(bool(F.CFG["schedule"].get("enabled")))
             self.sync_sched()
-        self.main.run_quick(tr("sched.title"), lambda log, p: G.set_schedule(on, day, hour, log), on_done=done,
+        self.main.run_quick(tr("sched.title"), lambda log, p: {"ok": G.set_schedule(on, day, hour, log)}, on_done=done,
                             ok_msg=tr("sched.on", day=tr(f"day.{day}"), hour=hour) if on else tr("sched.off"),
                             silent=not on and not F.CFG["schedule"].get("enabled"))
 
@@ -1788,10 +1789,10 @@ class SettingsPage(QWidget):
         F.CFG["close_to_tray"] = on
 
     def set_autostart(self, on: bool):
-        def done(ok):
-            if not ok:
+        def done(r):
+            if not (isinstance(r, dict) and r.get("ok")):  # 7.8 (аудит): див. save_schedule
                 self.sw_autostart.set_quiet(not on)
-        self.main.run_quick(tr("set.autostart"), lambda log, p: F.set_autostart(on, log), on_done=done,
+        self.main.run_quick(tr("set.autostart"), lambda log, p: {"ok": F.set_autostart(on, log)}, on_done=done,
                             ok_msg=tr("set.autostart_on" if on else "set.autostart_off"))
 
     def open_data(self):

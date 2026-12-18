@@ -132,7 +132,8 @@ KNOWN = tuple((re.compile(rx), ac, kernel) for rx, ac, kernel in (
     # Riot: VALORANT і League of Legends — Vanguard (драйвер vgk стоїть у системі, не в папці гри)
     (r"\\riot games\\(valorant|league of legends)\\|\\(valorant(-win64-shipping)?|league of legends)\.exe$",
      "vanguard", True),
-    (r"\\call of duty( hq)?\\|\\(cod|cod2\d|modernwarfare|blackops\w*|boct)\.exe$", "ricochet", True),
+    # 7.8 (аудит): і codNN-cod.exe (BO6 / BO7 / MW4) — як у gamepresets
+    (r"\\call of duty( hq)?\\|\\(cod|cod2\d|cod2\d-cod|modernwarfare|blackops\w*|boct)\.exe$", "ricochet", True),
     (r"\\apex legends\\|\\r5apex(_dx12)?\.exe$", "eac", True),
     (r"\\fortnite\\|\\fortniteclient-win64-shipping(_eac(_eos)?)?\.exe$", "eac", True),
     (r"\\(eldenring|rustclient|deadbydaylight-win64-shipping|lostark)\.exe$", "eac", True),

@@ -66,6 +66,19 @@
   екран. Вони потрапляють у бібліотеку, автоматичний режим гри й (якщо ввімкнено) призначення на майнінгову карту.
   Пошук ігор не працює, поки йде гра (обхід дисків на HDD дав би фризи), — лише після її закриття; про ігри, які
   нові джерела знайшли вперше після оновлення, OptimaX не сповіщає.
+- **Аудит коду 7.8 (безпека).** Підкинутий у %APPDATA% файл незавершеної зміни більше не переноситься в захищений
+  журнал і не відкочується з правами адміністратора (міг записати будь-що в HKLM); зі старого журналу переносяться
+  лише параметри, які змінює сам каталог. Очищення папок і перенесення кешу шейдерів перевіряють посилання перед
+  кожним видаленням / переносом, а відновлення кешу створює папки по одній. Обслуговування за розкладом бере папки з
+  Windows API, а не зі змінних середовища. «Високий пріоритет» з «Моїх ігор» / імпорту — лише для імен ігор (не
+  svchost.exe тощо). Знімок налаштувань відеокарти з settings.json обмежено межами OptimaX.
+- **Аудит коду 7.8 (чесність і стабільність).** Перевірка пам'яті Windows читалася навпаки (справна пам'ять —
+  «помилки»). Автозапуск, розклад, режим майнінгової гри, «Без змін» розумної оптимізації, таймер, звільнення
+  пам'яті, дефрагментація й SFC/DISM більше не кажуть «готово» при збої. Під час закриття OptimaX фоновий такт уже
+  не вмикає режим гри знову. Автовиявлення ігор не бере браузери й Electron-програми (resources.pak), не створює
+  двійників гри й шукає античит у корені гри. Клавіша Win у грі не «залипає». Фільтр реклами не запускає
+  PowerShell і не чистить кеш DNS щохвилини. Захист від античиту впізнає codNN-cod.exe. Оновлення беруть лише
+  теги й сторінки свого репозиторію. Швидке очищення не чіпає Prefetch.
 - **Журнал і картка пояснюють, що GPU-тест майже не бачить змін Windows** (вони діють на процесор і фон), і радять
   міряти у своїй грі. Для майнінгової карти без виходів «Чому приросту майже немає» називає стелю: кадри копіюються у
   вбудовану графіку, і приріст тут дають DXVK та налаштування гри, а не зміни Windows.
@@ -98,6 +111,13 @@
   margin is within ±4% (GPU test up to 8, game up to 5); if it stays above ±5% the result says the test can't see a
   difference, skips the noise-driven search and rolls performance changes back when FPS leaned lower. The card warns
   that the GPU test barely sees Windows changes; mining cards get an honest FPS-ceiling explanation.
+- Code audit (security): a planted legacy pending-change file is no longer migrated/replayed as admin; legacy journal
+  migration accepts only catalog targets; cleanup and shader-cache moves re-check links; maintenance paths come from
+  the Windows API; game priority refuses system/generic exe names; GPU snapshot values are clamped.
+- Code audit (honesty/stability): Windows Memory Diagnostic result was read backwards; several actions no longer
+  report "done" on failure; closing no longer re-enables game mode; auto game discovery ignores Chromium/Electron
+  apps and duplicate entries; the Win key no longer sticks; ad-block DNS checks are lighter; codNN-cod.exe is
+  recognized as anti-cheat protected; updater accepts only our repo's tags and pages.
 - Mining card: fullscreen games outside the library were capped at 60 FPS again — the unlock window now covers any
   fullscreen app the mining card renders (not browsers, players or launchers). Games are now found automatically
   beyond Steam/Epic/GOG/Ubisoft: Windows "Apps & features" entries, game folders on drive roots and in Games

@@ -976,7 +976,6 @@ def _migrate_journal(old: str, new: str) -> None:
     """Переносить журнал (і незавершений запис оптимізації) зі старого місця; старі файли перейменовує, щоб їх
     більше ніхто не читав. Записи, що не проходять перевірку (valid_undo), не переносяться — їх і так не виконати."""
     old_wal = old[:-5] + ".pending.json"
-    new_wal = new[:-5] + ".pending.json"
     stamp = int(time.time())
     if os.path.exists(old) and not os.path.exists(new):
         data = Journal._read(old)
@@ -994,15 +993,11 @@ def _migrate_journal(old: str, new: str) -> None:
         for extra in (old + ".bak", old + ".tmp"):
             if os.path.exists(extra):
                 os.replace(extra, f"{extra}.moved-{stamp}")
-    if os.path.exists(old_wal) and not os.path.exists(new_wal):
-        try:
-            with open(old_wal, encoding="utf-8") as f:
-                wal = json.load(f)
-            if isinstance(wal, dict) and isinstance(wal.get("undo"), list):
-                wal["undo"] = [r for r in wal["undo"] if migratable_undo(r)]
-                _write_atomic(new_wal, wal, durable=True)
-        except (OSError, ValueError):
-            pass
+    if os.path.exists(old_wal):
+        # 7.8 (аудит): незавершений запис зі старого місця НЕ переносимо й не читаємо. Нового WAL майже завжди немає
+        # (його прибирають після кожної зміни), тож підкинутий у %APPDATA% back.pending.json переносився б під час
+        # кожного запуску, а recover_interrupted відкочував би його записи (HKLM) з правами адміністратора без питань.
+        # Справжній незавершений запис часів до 6.17 давно неактуальний.
         os.replace(old_wal, f"{old_wal}.moved-{stamp}")
 
 
@@ -1032,20 +1027,41 @@ def _catalog_undo() -> set:
     return known
 
 
+def _catalog_targets() -> tuple:
+    """7.8 (аудит): параметри реєстру (шлях, ім'я), служби й завдання, які змінює каталог оптимізацій."""
+    reg, svc, task = set(), set(), set()
+    for t in TWEAKS:
+        for op in list(t.ops) + list(t.off):
+            if not op:
+                continue
+            if op[0] in ("reg", "regdel") and isinstance(op[1], str) and isinstance(op[2], str):
+                reg.add((op[1].lower(), op[2].lower()))
+            elif op[0] == "svc" and isinstance(op[1], str):
+                svc.add(op[1].lower())
+            elif op[0] == "task":
+                task.update(n.lower() for n in op[1] if isinstance(n, str))
+    return reg, svc, task
+
+
 def migratable_undo(rec) -> bool:
-    """Запис зі старого (незахищеного) журналу можна переносити: форма правильна, команда — з каталогу OptimaX,
-    файловий запис має контрольну суму й не вказує в системну папку."""
+    """Запис зі старого (незахищеного) журналу можна переносити: форма правильна, команда — з каталогу OptimaX.
+    7.8 (аудит): і реєстр / служби / завдання — лише ті, які змінює сам каталог (HKCU — будь-який: туди користувач
+    і так пише сам, підвищення прав немає). Файлові записи не переносимо: відкат видаляв би підкинутий шлях від імені
+    адміністратора."""
     if not valid_undo(rec):
         return False
     t = rec["t"]
     if t in ("cmd", "ps"):
         c = rec["c"].strip()
         return c in _catalog_undo() or any(r.fullmatch(c) for r in _KNOWN_UNDO_RE)
-    if t == "file":
-        return bool(rec.get("sha")) and not SF.system_target(rec["p"])
-    if t in ("nvdrs", "hidpp", "atk", "razer", "asus"):
-        return False  # 7.5: з'явилися після переходу на захищений журнал — у старому журналі їх бути не може
-    return True
+    reg, svc, task = _catalog_targets()
+    if t == "reg":
+        return rec["p"].upper().startswith("HKCU\\") or (rec["p"].lower(), rec["n"].lower()) in reg
+    if t == "svc":
+        return rec["n"].lower() in svc
+    if t == "task":
+        return rec["n"].lower() in task
+    return t in ("pw", "live")  # file, gcfg, nvdrs, миша — у старому журналі їх бути не може або їм не довіряємо
 
 
 # ── перевірка записів відкату ──
@@ -1371,6 +1387,12 @@ def exec_op(op, ctx: Ctx) -> None:
             log(f"  [{start.upper()}] {name}")
     elif k == "task":
         en, n = ctx.enabled_tasks(), 0
+        if en is None and IS_WIN and not DRY_RUN:
+            # 7.8 (аудит): список задач не прочитався (тайм-аут, обмежений PowerShell) — не знаємо, які з них уже
+            # вимкнені. Записати всі «наосліп» означало б, що відкат УВІМКНЕ вимкнені ще до OptimaX задачі.
+            log(tr("e.tasks_disabled", n=0))
+            ctx.fail("tasks: list unavailable")
+            return
         for tn in op[1]:
             if en is not None and tn.lower() not in en:
                 continue
@@ -1670,8 +1692,10 @@ def explorer_start(log=None) -> None:
     # 7.1.1: за повним шляхом (за самим ім'ям Windows шукає й у папці OptimaX.exe та поточній) і зі звичайними
     # правами користувача — оболонка, запущена з правами адміністратора, передавала б їх усьому, що з неї відкрито
     exe = SF.explorer_exe()
-    if not start_as_user(exe, log=log):
-        subprocess.Popen([exe], creationflags=CREATE_NO_WINDOW, cwd=_child_cwd())
+    if not start_as_user(exe, log=log) and log:
+        # 7.8 (аудит): без запасного запуску з правами адміністратора — така оболонка передала б їх усьому, що з неї
+        # відкрито. Провідник зазвичай перезапускає сама Windows (AutoRestartShell); ні — кажемо, як запустити.
+        log(tr("v78a.explorer_manual"))
 
 
 def restart_explorer(log=None) -> None:
@@ -1920,8 +1944,14 @@ def clean_dir(path: str) -> int:
     # (is_symlink() для junction — False), і програма користувача могла так видалити будь-яку папку з правами
     # адміністратора: досить створити %TEMP%\x → C:\Program Files\…
     stack, dirs_seen = [path], []
+    def moved(d: str) -> bool:
+        # 7.8 (аудит): папку могли підмінити посиланням уже після того, як ми її записали в чергу (TOCTOU), — тоді
+        # видаляли б файли там, куди веде посилання. Перевіряємо безпосередньо перед читанням і перед кожним видаленням.
+        return d != path and (SF.is_reparse(d) or not SF.is_under(os.path.realpath(d), real))
     while stack:
         cur = stack.pop()
+        if moved(cur):
+            continue
         try:
             entries = list(os.scandir(cur))
         except OSError:
@@ -1942,6 +1972,8 @@ def clean_dir(path: str) -> int:
                 continue
             try:
                 sz = e.stat(follow_symlinks=False).st_size
+                if moved(cur):
+                    break
                 os.remove(fp)
                 freed += sz
             except OSError:
@@ -2227,7 +2259,10 @@ f_power_mode.check = lambda live: power_mode_state()
 
 @cmd_doc("NtSetTimerResolution(5000)")
 def f_hold_timer(ctx: Ctx) -> None:
-    ctx.log(tr("e.timer_ok") if set_timer_resolution(True) else tr("e.timer_fail"))
+    ok = set_timer_resolution(True)
+    ctx.log(tr("e.timer_ok") if ok else tr("e.timer_fail"))
+    if not ok:  # 7.8 (аудит): не «готово», коли таймер не взявся
+        ctx.fail("timer")
 
 
 PF_APPLY = r"""
@@ -2828,6 +2863,7 @@ def f_memory_clean(ctx: Ctx) -> None:
         log(tr("e.ram_freed", a=f"{before / 2**30:.1f}", b=f"{after / 2**30:.1f}"))
     else:
         log(tr("e.nt_fail", codes=codes))
+        ctx.fail("memory")  # 7.8 (аудит): пам'ять не звільнено — не «готово»
 
 
 @cmd_doc("chkdsk C: /f")
@@ -3862,10 +3898,10 @@ class Action:
 
 def a_clean_temp(ctx: Ctx) -> None:
     if DRY_RUN:
-        ctx.log("  [dry-run] TEMP, Windows\\Temp, Prefetch")
+        ctx.log("  [dry-run] TEMP, Windows\\Temp")
         return
-    freed = sum(clean_dir(p) for p in (_user_temp(), _env(r"%SystemRoot%\Temp"),
-                                       _env(r"%SystemRoot%\Prefetch")))
+    # 7.8 (аудит): без Prefetch — як і у f_clean_junk: після його видалення програми стартують повільніше
+    freed = sum(clean_dir(p) for p in (_user_temp(), _env(r"%SystemRoot%\Temp")))
     ctx.log(tr("e.freed_mb", mb=f"{freed / 2**20:.0f}"))
 
 
@@ -3952,10 +3988,13 @@ def _pct_parser(label: str):
 def a_optimize_disk(ctx: Ctx) -> None:
     ok = stream(["defrag", _system_drive(), "/O", "/U", "/V"], ctx.log, _pct_parser("defrag"), 7200)
     ctx.log(tr("e.done") if ok else tr("e.disk_warn"))
+    if not ok:
+        ctx.fail("defrag")  # 7.8 (аудит)
 
 
 def a_sfc_dism(ctx: Ctx) -> None:
-    integrity_check(ctx.log, None, 0, 2)
+    if not integrity_check(ctx.log, None, 0, 2):
+        ctx.fail("sfc/dism")  # 7.8 (аудит): SFC чи DISM не завершилися успішно — не «готово»
 
 
 def a_reset_wu(ctx: Ctx) -> None:
@@ -4121,7 +4160,7 @@ def run_tweak(t: Tweak, ctx: Ctx):
     return True
 
 
-def integrity_check(log: Callable, progress: Optional[Callable], done: int, total: int) -> None:
+def integrity_check(log: Callable, progress: Optional[Callable], done: int, total: int) -> bool:
     log("\n" + "═" * 58)
     log(" " + tr("e.integrity"))
     log("═" * 58)
@@ -4131,12 +4170,13 @@ def integrity_check(log: Callable, progress: Optional[Callable], done: int, tota
     ok = stream("sfc /scannow", log, _pct_parser("SFC"), 900, enc="utf-16-le")
     log(tr("e.sfc_ok") if ok else tr("e.sfc_warn"))
     if CANCEL.is_set():
-        return
+        return False
     if progress:
         progress(done + 1, total, "DISM RestoreHealth")
     log("\n[►] DISM /Online /Cleanup-Image /RestoreHealth")
-    ok = stream("DISM /Online /Cleanup-Image /RestoreHealth", log, _pct_parser("DISM"), 1800)
-    log(tr("e.dism_ok") if ok else tr("e.dism_warn"))
+    ok2 = stream("DISM /Online /Cleanup-Image /RestoreHealth", log, _pct_parser("DISM"), 1800)
+    log(tr("e.dism_ok") if ok2 else tr("e.dism_warn"))
+    return bool(ok and ok2)
 
 
 RESTORE_POINT_NAME = f"{APP_NAME} Restore Point"

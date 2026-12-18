@@ -775,8 +775,10 @@ def game_tweak(path: str, opt: str) -> E.Tweak:
         ops = [E.R(f"{IFEO}\\{exe}\\PerfOptions", "CpuPriorityClass", 3), E.R(f"{IFEO}\\{exe}\\PerfOptions", "IoPriority", 3)]
     elif opt == "dgpu":
         ops = [E.R(E.DX_PREF, path, "GpuPreference=2;", "sz")]
-    else:
+    elif opt == "fso":
         ops = [E.D(lambda ctx, p=path: [E.R(LAYERS, p, _fso_value(p), "sz")])]
+    else:  # 7.8 (аудит): невідома опція — не FSO «за замовчуванням»
+        raise ValueError(f"game option {opt!r}")
     t = E.Tweak(f"game:{path.lower()}:{opt}", "game", ops)
     t._title = f"{game_name(path)}: {tr('games.opt.' + opt)}"
     return t
@@ -785,6 +787,11 @@ def game_tweak(path: str, opt: str) -> E.Tweak:
 @E._serial
 def set_game_option(path: str, opt: str, on: bool, log) -> dict:
     t = game_tweak(path, opt)
+    if on and opt == "prio" and not prio_exe_ok(ntpath.basename(path)):
+        # 7.8 (аудит): IFEO діє на всі процеси з цим ім'ям, а шлях гри — з settings.json чи імпортованого файлу:
+        # svchost.exe, dwm.exe, launcher.exe тощо отримали б високий пріоритет по всій системі
+        log(tr("toast.failed", what=game_name(path)))
+        return {"ok": 0, "fail": 1}
     if on and opt == "prio":
         import anticheat as AC
         ac = AC.for_exe(path)
@@ -805,7 +812,10 @@ def set_game_option(path: str, opt: str, on: bool, log) -> dict:
             # передача, а не відкат користувача: коли «Мої ігри» знімуть свій пріоритет, синхронізація поверне свій
             CFG["games_prio_done"] = sorted(_prio_done() - {prio[len(PRIO_ALL):]})
         return E.apply_tweaks([t], log, header=False)
-    E.undo_ids([t.id], log)
+    u = E.undo_ids([t.id], log) or {}
+    # 7.8 (аудит): відкат не вдався — так і кажемо (раніше «готово» й опція знята, а зміна лишалась)
+    if u.get("partial") or u.get("error") or E.JOURNAL.has(t.id):
+        return {"ok": 0, "partial": 1}
     return {"ok": 1}
 
 

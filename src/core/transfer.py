@@ -147,5 +147,7 @@ def game_options(data: dict) -> list:
     for g in data.get("games") or []:
         p = str((g or {}).get("path") or "")
         if _local_exe(p):
-            out += [(p, k) for k in ("prio", "dgpu", "fso", "cores") if g.get(k)]
+            # 7.8 (аудит): «cores» — лише позначка (ядра ставить профіль гри), не зміна системи: раніше вона падала в
+            # гілку FSO game_tweak і тихо вимикала оптимізацію повноекранного режиму
+            out += [(p, k) for k in ("prio", "dgpu", "fso") if g.get(k)]
     return out
