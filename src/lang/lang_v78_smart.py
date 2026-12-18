@@ -46,4 +46,11 @@ STRINGS = {
                          "на весь екран більше не впирається в 60 FPS.",
                          "Games are found automatically, beyond Steam / Epic / GOG / Ubisoft too; on a mining card any "
                          "fullscreen game is no longer capped at 60 FPS."),
+    # 7.8: пресет налаштувань Call of Duty (gamepresets)
+    "v78c.g.cod": ("Call of Duty: Warzone / MW4 / BO7", "Call of Duty: Warzone / MW4 / BO7"),
+    "wn.780.cod": ("Call of Duty: Warzone, MW4, BO7 і BO6 — пресет налаштувань гри з відкатом: тіні, частинки, "
+                   "об'ємне освітлення, відображення, VSync, а за нестачі відеопам'яті — текстури й ціль VRAM.",
+                   "Call of Duty: Warzone, MW4, BO7 and BO6 — a game settings preset with rollback: shadows, "
+                   "particles, volumetrics, reflections, VSync, and textures plus VRAM target when video memory "
+                   "is low."),
 }

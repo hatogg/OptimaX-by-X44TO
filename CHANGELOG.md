@@ -31,6 +31,12 @@
   графік за хвилину, внесок у затримку, джитер і втрати; найгірший відрізок підсвічено, а над картою — де саме
   затримка (Wi-Fi, роутер, провайдер чи далі) і що з цим зробити. Вузли, що не відповідають на ping, так і
   позначені — без вигаданих цифр. Заміри йдуть лише поки сторінку видно.
+- **Налаштування гри для Call of Duty: Warzone, Modern Warfare 4, Black Ops 7 і Black Ops 6** (усі через cod.exe):
+  файл s.1.0.codNN.txt у %LOCALAPPDATA%\Activision\Call of Duty\players. «Більше FPS»: тіні Low (не Very_Low —
+  тіні гравців за рогом лишаються), фільтрація тіней Low, частинки «very low», ambient occlusion, об'ємне освітлення
+  й відображення — мінімум, VSync вимкнено; за нестачі відеопам'яті — нижчі текстури й ціль VRAM 70%. Значення лише
+  знижуються і пишуться, лише якщо гра сама перелічує їх у коментарі рядка; ліміт FPS (частота − 3) — окремо.
+  Відкат повертає тільки змінені параметри.
 - **Налаштування графіки для будь-якої гри на Unreal Engine 4/5 і для Deadlock**, упор для кожної гри («Більше FPS»,
   «Баланс», «Якість») і окремий ліміт FPS трохи нижче частоти монітора (типово вимкнений).
 
@@ -78,6 +84,9 @@
   keep-or-revert dialog. Game profile scenarios: main screen only, keep the screen on, raise refresh rate.
 - Graphics settings for any Unreal Engine 4/5 game and Deadlock, per-game focus (More FPS / Balance / Quality) and an
   optional FPS cap just below the refresh rate.
+- Call of Duty (Warzone, MW4, BO7, BO6) game settings preset in s.1.0.codNN.txt: lower shadows (Low, player shadows
+  kept), particles, AO, volumetrics, reflections, VSync off; textures and VRAM target on low-VRAM cards; values are
+  only lowered and only written when the line's own comment lists them; optional FPS cap; per-key rollback.
 - Network: a route map from the PC to the game server — ping, a one-minute graph, contribution, jitter and loss
   for every hop, and where the delay comes from (Wi-Fi, router, provider or further).
 - Tools: 21 tiles instead of 32 (similar pages became tabs); Network is its own menu item with Ad block as a tab.

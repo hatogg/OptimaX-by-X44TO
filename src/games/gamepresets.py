@@ -28,6 +28,11 @@ OptimaX-Rescue.cmd ці записи не повертає (без Python фор
   постобробка, освітлення й відображення; текстури — лише коли відеопам'яті мало), «Якість» (нічого не змінює).
 • Ліміт FPS трохи нижче частоти монітора (частота − 3, не менше 30) — окремо, за замовчуванням вимкнено; лише якщо
   в грі є такий параметр (Unreal: FrameRateLimit).
+• Call of Duty: Warzone / Modern Warfare 4 / Black Ops 7 / Black Ops 6 (усі через cod.exe): s.1.0.codNN.txt
+  (txt0, txt1) у %LOCALAPPDATA%\Activision\Call of Duty\players (і playersBeta), у BO6 — ще Documents\Call of
+  Duty\players. Рядки «Ключ@0;…;… = Значення // дозволені значення»; ключ — ім'я з номером копії (VolumetricQuality@0
+  і @1). Значення переліків (Very_Low, very low, QUALITY_LOW, Off) лише знижуємо за їхнім порядком і пишемо, лише
+  якщо воно є в коментарі самого рядка: інша версія гри могла перейменувати значення.
 Unity свідомо не підтримується: її ігри зберігають налаштування в реєстрі під своїми назвами (PlayerPrefs) — білого
 списку, однакового для всіх ігор, немає.
 """
@@ -43,7 +48,7 @@ import secfs as SF
 from i18n import tr
 
 PREFIX = "gpreset:"
-FORMATS = ("vkv", "ini", "opt")
+FORMATS = ("vkv", "ini", "opt", "cod")
 KEY_RE = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
 VAL_RE = re.compile(r"^[A-Za-z0-9_.\-]{0,32}$")
 SECTION_RE = re.compile(r"^[A-Za-z0-9_./ ]{0,64}$")
@@ -125,7 +130,48 @@ PRESETS = {
                      tex={"sg.TextureQuality": "<=1"}, range=(0, 4),
                      fpslimit=("/Script/FortniteGame.FortGameUserSettings", "FrameRateLimit")),
 }
-ORDER = ("cs2", "deadlock", "fortnite", "minecraft")
+# 7.8: Call of Duty (Warzone, MW4, BO7, BO6). Тіні — не нижче Low: на Very_Low зникають тіні гравців за рогом (це
+# інформація в грі); RendererWorkerCount, Reflex і роздільність не чіпаємо — доказу приросту немає / вибір гравця
+COD_ORDER = {
+    "ShadowQuality": ("Very_Low", "Low", "Medium", "High", "Very_High"),
+    "ShadowFilteringQuality": ("Low", "Medium", "High"),
+    "ParticleQuality": ("very low", "low", "medium", "high"),
+    "AmbientLightingQuality": ("Off", "Low", "Medium", "High", "Ultra"),
+    "VolumetricQuality": ("QUALITY_LOW", "QUALITY_MEDIUM", "QUALITY_HIGH", "QUALITY_VERYHIGH"),
+    "SSRQuality": ("Off", "Low", "Medium", "High"),
+}
+PRESETS["cod"] = dict(
+    fmt="cod", section="", file="s.1.0.cod26.txt",
+    file_re=re.compile(r"^s\.1\.[01]\.(bt\.)?cod2[4-9]\.txt[01]?$", re.I),
+    exes=("cod.exe",) + tuple(f"cod2{i}-cod.exe" for i in range(4, 10)),
+    keys={
+        "ShadowQuality@0": "<=Low",
+        "ShadowFilteringQuality@0": "<=Low",
+        "ParticleQuality@0": "<=very low",
+        "AmbientLightingQuality@0": "<=Off",
+        "VolumetricQuality@0": "<=QUALITY_LOW",
+        "VolumetricQuality@1": "<=QUALITY_LOW",
+        "SSRQuality@0": "<=Off",
+        "SSRQuality@1": "<=Off",
+        "VSync@0": "disabled",
+    },
+    balance={
+        "ShadowQuality@0": "<=Medium",
+        "ParticleQuality@0": "<=low",
+        "AmbientLightingQuality@0": "<=Off",
+        "VolumetricQuality@0": "<=QUALITY_LOW",
+        "VolumetricQuality@1": "<=QUALITY_LOW",
+        "SSRQuality@0": "<=Off",
+        "SSRQuality@1": "<=Off",
+    },
+    # мало відеопам'яті: нижчі текстури (тут більше число = нижча роздільність) і нижча ціль VRAM — менше фризів від
+    # підвантаження з пам'яті ПК; у «Більше FPS» — теж
+    tex={"TextureQuality@0": ">=2", "VideoMemoryScaleMP@0": "<=0.70"}, tex_modes=("fps", "balance"),
+    order=COD_ORDER, range=(0, 3), num_range=(0.0, 2.0),
+    fpslimit=("", "MaxFpsInGame@0"), cap_on=("CapFps@0", "true"), cap_int=True, cap_range=(30, 300),
+    val=re.compile(r"^[A-Za-z0-9_.\-%+]{1,32}( [A-Za-z0-9_.\-%+]{1,16}){0,3}$"),
+)
+ORDER = ("cs2", "deadlock", "fortnite", "minecraft", "cod")
 # 7.8: загальний пресет для ігор на Unreal Engine 4/5 (gid «ue.<Проєкт>»). «Більше FPS» — як у Fortnite, але лише
 # знижуючи; дальність — не нижче 1: на 0 об'єкти зникають просто перед гравцем
 UNREAL = dict(fmt="ini", section="ScalabilityGroups", file="GameUserSettings.ini", exes=(), keys={
@@ -158,6 +204,8 @@ _VKV = re.compile(r'^(\s*"([^"\r\n]+)"\s+")([^"\r\n]*)(".*)$')
 _INI = re.compile(r"^(\s*([^=;#\[\]\s][^=\r\n]*?)\s*=\s*)([^\r\n]*?)(\s*)$")
 _OPT = re.compile(r"^(([A-Za-z0-9_.]+):)([^\r\n]*?)(\s*)$")
 _SECT = re.compile(r"^\s*\[([^\]\r\n]*)\]\s*$")
+# 7.8: Call of Duty — «Ключ@0;123;456 = Значення // коментар»; ключ для пресета — «Ключ@0» (номер копії)
+_COD = re.compile(r"^(\s*([A-Za-z0-9_]{1,64})@(\d{1,3})((?:;\d{1,12}){0,4})\s*=\s*)([^\r\n]*?)(\s*(?://[^\r\n]*)?)$")
 
 
 # ───────────────────────── розбір файлів (лише ключі, решта рядків — як були) ─────────────────────────
@@ -173,9 +221,30 @@ def _walk(text: str, fmt: str, section: str):
                 continue
             if cur.lower() != section.lower():
                 continue
+        if fmt == "cod":
+            m = _COD.match(body)
+            if m and not body.lstrip().startswith("//"):
+                yield i, f"{m.group(2)}@{m.group(3)}", m.group(1), m.group(5), m.group(6)
+            continue
         m = {"vkv": _VKV, "ini": _INI, "opt": _OPT}[fmt].match(body)
         if m:
             yield i, m.group(2).strip(), m.group(1), m.group(3), m.group(4)
+
+
+def cod_comments(text: str) -> dict:
+    """7.8: Call of Duty — {ключ: коментар рядка} (там гра перелічує дозволені значення)."""
+    return {key: end.strip()[2:].strip() for _i, key, _p, _v, end in _walk(text, "cod", "") if end.strip()}
+
+
+def _listed(value: str, comment: str) -> bool:
+    """Значення є серед дозволених у коментарі рядка (окремим словом чи фразою, з урахуванням регістру)."""
+    if not comment:
+        return False
+    return re.search(r"(?<![A-Za-z0-9_])" + re.escape(value) + r"(?![A-Za-z0-9_])", comment) is not None
+
+
+def val_re(p: dict):
+    return p.get("val") or VAL_RE
 
 
 def get_values(text: str, fmt: str, section: str = "") -> dict:
@@ -219,6 +288,8 @@ def allowed_keys(p: dict) -> set:
     keys = set(p["keys"]) | set(p.get("balance") or ()) | set(p.get("tex") or ())
     if p.get("fpslimit"):
         keys.add(p["fpslimit"][1])
+    if p.get("cap_on"):
+        keys.add(p["cap_on"][0])
     return keys
 
 
@@ -250,18 +321,23 @@ def plan(text: str, p: dict, mode: str = "fps", low_vram: bool = False, cap: int
     """-> {ключ: нове значення} лише для ключів, що є у файлі й справді зміняться. Старе значення, яке не пройшло б
     перевірку запису відкату (лапки, пробіли), не чіпаємо — його не було б як повернути."""
     specs = dict(p["keys"]) if mode == "fps" else dict(p.get("balance") or {}) if mode == "balance" else {}
-    if mode == "balance" and low_vram:  # текстури — лише коли відеопам'яті мало: інакше вони майже не важать для FPS
+    # текстури — лише коли відеопам'яті мало: інакше вони майже не важать для FPS (7.8: Call of Duty — і в «Більше FPS»)
+    if low_vram and mode in p.get("tex_modes", ("balance",)):
         specs.update(p.get("tex") or {})
     vals = {}
     for sec in {p["section"]} | ({p["fpslimit"][0]} if p.get("fpslimit") else set()):
         vals[sec] = get_values(text, p["fmt"], sec)
     out = {}
+    vre = val_re(p)
+    notes = cod_comments(text) if p["fmt"] == "cod" else {}
     for k, spec in specs.items():
         cur = vals[p["section"]].get(k)
-        if cur is None or not VAL_RE.match(cur):
+        if cur is None or not vre.match(cur):
             continue
-        new = target(spec, cur, p.get("range"))
+        new = cod_target(p, k, spec, cur) if p["fmt"] == "cod" else target(spec, cur, p.get("range"))
         if new is not None and new != cur:
+            if p["fmt"] == "cod" and not _number(new) and not _listed(new, notes.get(k, "")):
+                continue  # 7.8: значення, якого гра в цьому рядку не перелічує, не пишемо
             out[k] = new
     lim = p.get("fpslimit")
     if cap and lim:
@@ -271,9 +347,53 @@ def plan(text: str, p: dict, mode: str = "fps", low_vram: bool = False, cap: int
         except ValueError:
             f = -1.0
         # 0 — без ліміту; нижчий ліміт, який гравець поставив сам, лишаємо — він і так суворіший
-        if f == 0 or f > cap and f <= 1000:
+        if p.get("cap_int"):  # 7.8: Call of Duty — ціле в межах гри; і сам ліміт треба ввімкнути (CapFps)
+            lo, hi = p.get("cap_range") or (FPS_MIN, 1000)
+            c = min(max(cap, lo), hi)
+            on = p.get("cap_on")
+            off = bool(on) and vals[lim[0]].get(on[0]) not in (None, on[1])
+            # ліміт вимкнено — старе число гравець не вибирав як ліміт: ставимо наше й вмикаємо; увімкнено — лише
+            # знижуємо (свій суворіший ліміт гравець лишає)
+            if lo <= f <= 1000 and (off or f > c):
+                if f != c and (off or f > c):
+                    out[lim[1]] = str(c)
+                if off:
+                    out[on[0]] = on[1]
+        elif f == 0 or f > cap and f <= 1000:
             out[lim[1]] = f"{cap:.6f}"  # як пише сам Unreal
     return out
+
+
+def _number(v: str):
+    """Число з рядка Call of Duty (ціле чи дробове) або None."""
+    try:
+        return float(v) if re.fullmatch(r"-?\d{1,4}(\.\d{1,6})?", v or "") else None
+    except ValueError:
+        return None
+
+
+def cod_target(p: dict, key: str, spec: str, cur: str):
+    """7.8: нове значення ключа Call of Duty. Переліки — за порядком COD_ORDER (лише нижче, вище не піднімаємо;
+    невідоме поточне значення — не чіпаємо); числа — «<=N» / «>=N» у межах гри (дробові — як пише гра: 0.700000);
+    інше — саме це значення."""
+    name = key.split("@", 1)[0]
+    order = (p.get("order") or {}).get(name)
+    if spec[:2] in ("<=", ">=") and order:
+        want = spec[2:]
+        if cur not in order or want not in order:
+            return None
+        return order[min(order.index(cur), order.index(want))]
+    if spec[:2] in ("<=", ">="):
+        n, c = _number(spec[2:]), _number(cur)
+        if n is None or c is None:
+            return None
+        integer = "." not in spec and "." not in cur
+        lo, hi = p.get("range") if integer else p.get("num_range") or (0.0, 2.0)
+        if not lo <= c <= hi:
+            return None
+        v = min(c, n) if spec[:2] == "<=" else max(c, n)
+        return str(int(v)) if integer else f"{v:.6f}"
+    return spec
 
 
 def apply_kv(text: str, p: dict, kv: dict) -> tuple:
@@ -352,6 +472,8 @@ def set_choice(gid: str, mode: str = None, cap: bool = None) -> None:
 def game_name(gid: str) -> str:
     if gid == "deadlock":
         return tr("v78p.g.deadlock")
+    if gid == "cod":
+        return tr("v78c.g.cod")
     if gid in PRESETS:
         return tr(f"gp.g.{gid}")
     return str((_UE.get(gid) or {}).get("name") or gid[3:])
@@ -407,12 +529,38 @@ def ue_location_ok(path: str, local: str = None) -> bool:
     return UE_ACCT.match(pp[3]) is not None and low[4] == "windows"
 
 
+def file_ok(p: dict, path: str) -> bool:
+    """Точна назва файлу пресета (Call of Duty — s.1.0.codNN.txt з варіантами txt0 / txt1 і бетою)."""
+    name = ntpath.basename(path.replace("/", "\\"))
+    return bool(p["file_re"].match(name)) if p.get("file_re") else name.lower() == p["file"].lower()
+
+
+def cod_roots() -> list:
+    """Папки налаштувань Call of Duty цього користувача (змінні середовища — дані, тож шлях потім перевіряється)."""
+    out = []
+    local, home = os.environ.get("LOCALAPPDATA") or "", os.environ.get("USERPROFILE") or ""
+    if local and os.path.isabs(local):
+        out += [os.path.join(local, "Activision", "Call of Duty", d) for d in ("players", "playersBeta")]
+    if home and os.path.isabs(home):
+        out += [os.path.join(home, *docs, "Call of Duty", "players") for docs in (("Documents",),
+                                                                                  ("OneDrive", "Documents"))]
+    return out
+
+
+def cod_location_ok(path: str) -> bool:
+    """Файл Call of Duty лежить прямо в одній із cod_roots (без вкладених папок і «..»)."""
+    d = os.path.normcase(os.path.abspath(os.path.dirname(path)))
+    return any(d == os.path.normcase(os.path.abspath(r)) for r in cod_roots()) and ".." not in _parts(path)
+
+
 def safe_path(path: str, gid: str) -> bool:
     """Файл саме цієї гри: точна назва, абсолютний шлях, не посилання й без посилань на шляху, не системна папка."""
     p = preset(gid)
     if not p or not isinstance(path, str) or not (ntpath.isabs(path) or os.path.isabs(path)):
         return False
-    if ntpath.basename(path.replace("/", "\\")).lower() != p["file"].lower():
+    if not file_ok(p, path):
+        return False
+    if gid == "cod" and not cod_location_ok(path):
         return False
     if gid == "deadlock" and not deadlock_tail(path):  # 7.8: «video.txt» — надто загальна назва
         return False
@@ -638,11 +786,43 @@ def files(gid: str) -> list:
     elif gid == "fortnite":
         found = [os.path.join(os.environ.get("LOCALAPPDATA") or "", "FortniteGame", "Saved", "Config",
                               "WindowsClient", "GameUserSettings.ini")]
+    elif gid == "cod":
+        return cod_files()
     elif UE_GID.match(gid) and gid in _UE:
         found = list(_UE[gid].get("files") or [])
     else:
         found = []
     return sorted(f for f in found if os.path.isfile(f) and safe_path(f, gid))[:8]
+
+
+def cod_files() -> list:
+    """7.8: s.1.0.codNN.txt* найновішої гри серії, що є на ПК (у BO6 / BO7 — дві однакові копії: txt0 і txt1 —
+    обидві, щоб гра не взяла неторкану). Лише файли з хоч одним ключем пресета."""
+    p = PRESETS["cod"]
+    found = []
+    for root in cod_roots():
+        if SF.is_reparse(root) or not os.path.isdir(root):
+            continue
+        for n in _listdir(root, 200):
+            f = os.path.join(root, n)
+            if p["file_re"].match(n) and os.path.isfile(f) and safe_path(f, "cod"):
+                found.append(f)
+    if not found:
+        return []
+
+    def num(f):
+        m = re.search(r"cod(\d\d)", ntpath.basename(f).lower())
+        return int(m.group(1)) if m else 0
+    top = max(num(f) for f in found)
+    good = []
+    for f in sorted(x for x in found if num(x) == top):
+        try:
+            vals = get_values(read(f)[0], "cod", "")
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        if any(k in vals for k in allowed_keys(p)):
+            good.append(f)
+    return good[:8]
 
 
 def exes_of(gid: str) -> tuple:
@@ -734,7 +914,7 @@ def valid_rec(rec: dict) -> bool:
     p = preset(gid)
     if not p or not isinstance(path, str) or not isinstance(kv, dict) or not kv:
         return False
-    if ntpath.basename(path.replace("/", "\\")).lower() != p["file"].lower():
+    if not file_ok(p, path):
         return False
     if gid == "deadlock" and not deadlock_tail(path):
         return False
@@ -743,7 +923,8 @@ def valid_rec(rec: dict) -> bool:
                                                                            for e in x)):
         return False
     keys = allowed_keys(p)
-    return all(isinstance(k, str) and k in keys and isinstance(v, str) and VAL_RE.match(v) for k, v in kv.items())
+    vre = val_re(p)
+    return all(isinstance(k, str) and k in keys and isinstance(v, str) and vre.match(v) for k, v in kv.items())
 
 
 def restore(rec: dict, log) -> None:
