@@ -89,9 +89,8 @@ STRINGS = {
                   "вашому залізу.",
                   "Optimization with proof: measurements before and after, and only changes that don't hurt your "
                   "hardware stay in the system."),
-    "sm.card_s1": ("Три заміри до змін — медіана й звичайний розкид результатів, тобто похибка вимірювання.",
-                   "Three measurements before — the median and the normal run-to-run spread, i.e. the measurement "
-                   "error."),
+    "sm.card_s1": ("Від трьох замірів до змін — і більше, поки похибка вимірювання не стане до ±4%.",
+                   "Three or more measurements before — more until the measurement error is within ±4%."),
     "sm.card_s2": ("Застосування й замір після — з перезавантаженням, якщо потрібно.",
                    "Apply and measure after — with a restart if needed."),
     "sm.card_s3": ("Стало гірше? Половину змін тимчасово відкочуємо й міряємо знову, поки не знайдемо винну.",
@@ -129,8 +128,8 @@ STRINGS = {
     "sm.step.search": ("Пошук шкоди", "Find harm"),
     "sm.step.done": ("Підсумок", "Result"),
     "sm.m.base": ("Замір до змін ({n} з 3)", "Measuring before changes ({n} of 3)"),
-    "sm.m.after": ("Замір після змін ({n} з 3)",
-                   "Measuring after changes ({n} of 3)"),
+    "sm.m.after": ("Замір після змін ({n} з {of})",
+                   "Measuring after changes ({n} of {of})"),
     "sm.m.probe": ("Перевірка: частину змін тимчасово відкочено (замір {n})",
                    "Check: some changes are temporarily rolled back (measurement {n})"),
     "sm.m.check": ("Підтвердження: без підозрюваної зміни (замір {n})",

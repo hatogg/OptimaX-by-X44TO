@@ -44,6 +44,17 @@
 - **Оптимізація повноекранного режиму** (`fso_global`) більше не входить в автоматичні плани й профілі: приросту на
   Windows 10 1903+/11 не доведено, а поверх такої гри не видно оверлей OptimaX. Вручну зміна доступна з чесним описом.
 
+### Виправлено
+
+- **Розумна оптимізація: −9,8% під написом «без змін».** Звіт i5-3570K + P106: 3 заміри до і 3 після з розкидом
+  ~3,5% давали похибку ±10%, тож −9,8% вважалося «в межах похибки», а 11 змін лишались. Тепер заміри «до» додаються,
+  поки очікувана похибка не стане до ±4% (GPU-тест — до 8 замірів, у грі — до 5), а «після» — стільки ж. Якщо похибка
+  все одно понад ±5%, результат — «тест не бачить різниці менше ±X%», без пошуку шкоди в шумі; якщо FPS при цьому
+  скоріше впав, зміни продуктивності відкочуються самі. Такі сесії більше не позначають зміни як «без ефекту».
+- **Журнал і картка пояснюють, що GPU-тест майже не бачить змін Windows** (вони діють на процесор і фон), і радять
+  міряти у своїй грі. Для майнінгової карти без виходів «Чому приросту майже немає» називає стелю: кадри копіюються у
+  вбудовану графіку, і приріст тут дають DXVK та налаштування гри, а не зміни Windows.
+
 <details>
 <summary>English</summary>
 
@@ -65,6 +76,10 @@
 - Tools: 21 tiles instead of 32 (similar pages became tabs); Network is its own menu item with Ad block as a tab.
 - Stutters are counted honestly (rolling median, 20 ms / +8 ms floors, a run is one stutter, an FPS level change isn't
   one). Disabling fullscreen optimizations is no longer part of automatic plans.
+- Smart optimization: −9.8% was shown as "no change" (3+3 runs, ±10% margin). It now adds runs until the expected
+  margin is within ±4% (GPU test up to 8, game up to 5); if it stays above ±5% the result says the test can't see a
+  difference, skips the noise-driven search and rolls performance changes back when FPS leaned lower. The card warns
+  that the GPU test barely sees Windows changes; mining cards get an honest FPS-ceiling explanation.
 
 </details>
 

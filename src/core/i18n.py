@@ -124,6 +124,7 @@ def _load() -> None:
     from lang_v78_presets import STRINGS as v78_presets
     from lang_v78_netpath import STRINGS as v78_netpath
     from lang_v78_tools import STRINGS as v78_tools
+    from lang_v78_smart import STRINGS as v78_smart
     from lang_tweaks import TEXTS
     STR.update(eng)
     STR.update(ui)
@@ -157,6 +158,7 @@ def _load() -> None:
     STR.update(v78_presets)
     STR.update(v78_netpath)
     STR.update(v78_tools)
+    STR.update(v78_smart)
     TWEAK_TEXT.update(TEXTS)
 
 

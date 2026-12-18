@@ -30,7 +30,7 @@ GAME_SECONDS = 45
 STEP_KEYS = ("base", "apply", "after", "search", "done")
 STAGE_STEP = {"init": 0, "base": 0, "apply": 1, "reboot": 1, "after": 2, "scan": 3, "search": 3, "probe": 3,
               "reapply": 3, "confirm": 3, "restore": 3, "recheck": 3, "done": 4}
-RESULT_KIND = {"better": "ok", "same": "acc", "fixed": "ok", "unexplained": "warn", "unstable": "warn"}
+RESULT_KIND = {"better": "ok", "same": "acc", "fixed": "ok", "unexplained": "warn", "unstable": "warn", "blind": "warn"}
 
 
 def perf_applied() -> list:
@@ -277,7 +277,7 @@ class SmartDialog(QDialog):
             self._done()
 
     def _measure(self, a: dict):
-        self.status.setText(tr(f"sm.m.{a['label']}", n=a.get("n", 1)))
+        self.status.setText(tr(f"sm.m.{a['label']}", n=a.get("n", 1), of=a.get("of", AB.AFTER_RUNS), m=a.get("m", 0)))
         self.log(f"[►] {self.status.text()}")
         if self.s.provider == "game":
             self._measure_game()
@@ -615,7 +615,10 @@ class SmartDialog(QDialog):
         res = sm["result"]
         # 7.7.1: доведено «гірше», а винну не знайдено — зміни продуктивності відкочуємо самі (звіт 7.7.0: −43% на
         # ноутбуці, а 34 зміни лишались, поки людина не натисне «Відкотити»)
-        auto = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)] if res == "unexplained" else []
+        # 7.8: тест не бачить різниці, а FPS скоріше впав — приросту не доведено, тож зміни продуктивності теж
+        # відкочуємо (звіт i5-3570K + P106: −9,8% з похибкою ±10% лишав 11 змін під написом «без змін»)
+        lean_down = res == "blind" and (sm.get("delta") or {}).get("avg", 0) < 0
+        auto = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)] if res == "unexplained" or lean_down else []
         tele = dict(sm, kept=[i for i in sm["kept"] if i not in auto]) if auto else sm
         import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
         QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele))
@@ -631,9 +634,10 @@ class SmartDialog(QDialog):
         self.res.show()
         self.res_big.setText(f"{d.get('avg', 0):+.1f}%" if d else "—")
         # 7.5.3: колір — за вердиктом, а не за знаком середнього FPS (зелений «+0,8%» поруч із «гірше» плутав)
-        col = T["ok"] if res in ("better", "fixed") else T["warn"] if res in ("unexplained", "unstable") else T["text"]
+        warn = ("unexplained", "unstable", "blind")
+        col = T["ok"] if res in ("better", "fixed") else T["warn"] if res in warn else T["text"]
         self.res_big.setStyleSheet(f"color:{col};")
-        self.res_t.setText(tr(f"sm.r.{res}.t", n=len(sm["removed"])))
+        self.res_t.setText(tr(f"sm.r.{res}.t", n=len(sm["removed"]), m=f"{sm.get('margin') or 0:.1f}"))
         if res == "unstable":  # 7.7.1: після замірів «до» нічого не змінено — порівнювати нема з чим
             self.res_d.setText(tr("sm.r.unstable.d", s=f"{(AB.cv(self.s.base) or 0) * 100:.0f}"))
         else:
@@ -667,9 +671,13 @@ class SmartDialog(QDialog):
         self.res_why.setVisible(bool(why))
         self.btn_why.setVisible(any(x["kind"] == "limit" for x in why))
         self.status.setText(tr("sm.done_status", kept=len(sm["kept"])))
-        self.log(tr("sm.done_log", res=tr(f"sm.r.{res}.badge"), d=f"{d.get('avg', 0):+.1f}"))
+        if sm.get("margin") is not None and res in ("same", "blind"):  # 7.8: «без змін» — завжди з похибкою
+            self.log(tr("sm.done_log_m", res=tr(f"sm.r.{res}.badge"), d=f"{d.get('avg', 0):+.1f}",
+                        m=f"{sm['margin']:.1f}"))
+        else:
+            self.log(tr("sm.done_log", res=tr(f"sm.r.{res}.badge"), d=f"{d.get('avg', 0):+.1f}"))
         self.btn_share.show()
-        self.btn_revert.setVisible(res == "unexplained" and not auto)
+        self.btn_revert.setVisible(res in ("unexplained", "blind") and not auto)
         # доведеного приросту немає — можна прибрати зміни продуктивності, які нічого не дали
         no_effect = [i for i in sm.get("measured") or [] if E.JOURNAL.has(i)]
         self.btn_noeffect.setVisible(res == "same" and bool(no_effect))
@@ -681,7 +689,7 @@ class SmartDialog(QDialog):
 
     def _auto_revert(self, ids: list):
         """7.7.1: відкат без запитання — після доведеного погіршення, як кнопка «Відкотити всі зміни продуктивності»."""
-        self.log(tr("sm.auto_revert_log", n=len(ids)))
+        self.log(tr("sm.auto_revert_log_blind" if self.s.result == "blind" else "sm.auto_revert_log", n=len(ids)))
         boot = any(getattr(E.BY_ID.get(i), "reboot", False) for i in ids)
 
         def done(_r):
@@ -690,8 +698,9 @@ class SmartDialog(QDialog):
                 self.log(tr("sm.auto_revert_part", n=len(left)))
                 self.btn_revert.show()
             n = len(ids) - len(left)
-            self.res_t.setText(tr("sm.r.unexplained.auto_t", n=n))
-            self.res_d.setText(tr("sm.r.unexplained.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else ""))
+            k = "blind" if self.s.result == "blind" else "unexplained"
+            self.res_t.setText(tr(f"sm.r.{k}.auto_t", n=n))
+            self.res_d.setText(tr(f"sm.r.{k}.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else ""))
             self.main.refresh_all()
             if n:
                 self.main.toast(tr("sm.reverted", n=n))
@@ -831,6 +840,9 @@ class SmartCard(QWidget):
         r.addWidget(self.btn_game)
         r.addStretch()
         v.addLayout(r)
+        # 7.8: GPU-тест майже не бачить змін Windows — кажемо це до заміру, а не лише в підсумку
+        self.gpu_hint = label(tr("sm.gpu_hint"), "desc", wrap=True)
+        v.addWidget(self.gpu_hint)
         b = hbox(spacing=10)
         self.last = label("", "desc", wrap=True)
         b.addWidget(self.last, 1)
@@ -875,6 +887,7 @@ class SmartCard(QWidget):
         game = pref.get("provider") == "game"
         self.seg.select(1 if game else 0)
         self.btn_game.setVisible(game)
+        self.gpu_hint.setVisible(not game)
         self.btn_game.setText(tr("fps.game", name=F.game_name(pref["game"])) if pref.get("game") else tr("fps.pick_game"))
         self.btn_audit.setEnabled(bool(perf_applied()))
         sm = F.CFG["smart_last"] or {}

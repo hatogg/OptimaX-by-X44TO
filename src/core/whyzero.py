@@ -18,6 +18,7 @@ from __future__ import annotations
 GAIN = {
     "laptop_gpu": "50–200",
     "display": "20–50",
+    "mining": None,  # 7.8: виправити нічим — стелю пояснюємо окремим текстом (wz.limit_mining)
     "laptop_power": "10–30",
     "arrow_win": "6–30",
     "x3d_driver": "5–20",
@@ -32,7 +33,7 @@ GAIN = {
     "refresh": None,
 }
 # рівні знахідок, що означають «є що виправити» (VBS, Resizable BAR і Windows 10 на Ryzen — як «info»)
-LEVELS = {"warn": None, "info": ("vbs", "rebar", "zen_bp")}
+LEVELS = {"warn": None, "info": ("vbs", "rebar", "zen_bp", "mining")}
 MAX_ITEMS = 3
 SMALL_GAIN = 3.0  # приріст, менший за це (%), теж пояснюємо: «+1,5%» сприймається як нуль
 CPU_SIDE = ("perf", "svc", "lite", "visual")  # групи змін, що діють на процесор і Windows, а не на відеокарту
@@ -42,7 +43,7 @@ def needed(sm: dict) -> bool:
     """Чи пояснювати результат: «без змін» або доведений, але малий приріст."""
     if not isinstance(sm, dict):
         return False
-    if sm.get("result") == "same":
+    if sm.get("result") in ("same", "blind"):  # 7.8: blind — тест не бачить різниці, тим паче пояснити
         return True
     d = (sm.get("delta") or {}).get("avg")
     return sm.get("result") == "better" and isinstance(d, (int, float)) and 0 <= d < SMALL_GAIN
@@ -98,7 +99,7 @@ def text(items: list, tr) -> str:
     lines = [tr("wz.head")]
     for x in items:
         if x["kind"] == "limit":
-            key = "wz.limit" if x["gain"] else "wz.limit_smooth"
+            key = "wz.limit_mining" if x["id"] == "mining" else "wz.limit" if x["gain"] else "wz.limit_smooth"
             lines.append("• " + tr(key, what=x["title"], gain=x["gain"] or ""))
         else:
             lines.append("• " + tr(f"wz.{x['kind']}"))

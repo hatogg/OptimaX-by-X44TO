@@ -35,6 +35,13 @@ AFTER_RUNS = 3
 UNSTABLE = 0.10
 BASE_RUNS_MAX = 5
 MEDIAN_EFF = 1.57  # дисперсія медіани ≈ π/2 дисперсії середнього
+# 7.8: похибка, з якою результат щось означає. Звіт i5-3570K + P106: 3+3 заміри з розкидом ~3,5% дали похибку ±10%, і
+# −9,8% записано як «без змін». Тепер заміри «до» додаються, поки очікувана похибка не стане ≤ TARGET_MARGIN (GPU-тест
+# сам — до BASE_RUNS_PRECISE; у грі кожен замір просить людину, тож до BASE_RUNS_MAX), а «після» — стільки ж, скільки
+# «до». Лишилася похибка понад BLIND_MARGIN — чесно «тест не бачить різниці», а не «без змін».
+TARGET_MARGIN = 0.04
+BLIND_MARGIN = 0.05
+BASE_RUNS_PRECISE = 8
 # Двосторонній 95% квантиль Стьюдента за ступенями свободи: розкид, оцінений лише з 3 прогонів, сам неточний,
 # тож множник більший за «2 сигми» (з 3+3 замірами — 2.78, з 5+5 — 2.31).
 _T95 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 12: 2.18,
@@ -193,6 +200,25 @@ class Session:
         c = cv(self.base)
         return c is not None and c > UNSTABLE
 
+    def max_base(self) -> int:
+        """7.8: скільки замірів «до» можна зробити заради точності."""
+        return BASE_RUNS_PRECISE if self.provider == "gpu" else BASE_RUNS_MAX
+
+    def expected_margin(self) -> float:
+        """7.8: похибка, яка буде, якщо «після» дасть стільки ж замірів із тим самим розкидом, що й «до»."""
+        c, n = cv(self.base), len(self.base)
+        if c is None:
+            return MIN_NOISE
+        return max(MIN_NOISE, t95(2 * n - 2) * math.sqrt(MEDIAN_EFF * 2 * c * c / n))
+
+    def after_runs(self) -> int:
+        """Стільки ж замірів «після», скільки «до»: інакше похибка «після» не менша за ту, що вимагали від «до»."""
+        return max(AFTER_RUNS, len(self.base))
+
+    def blind(self) -> bool:
+        """7.8: похибка порівняння така, що різниці, яку дають зміни Windows, тест не побачить."""
+        return bool(self.base and self.after) and self.margin("avg") > BLIND_MARGIN
+
     def margin(self, key: str = "avg") -> float:
         """Похибка порівняння медіан «до» і «після»: 2 стандартні похибки різниці (≈95%), не менше MIN_NOISE."""
         floor = {"avg": MIN_NOISE, "low1": 2 * MIN_NOISE, "low01": 4 * MIN_NOISE}[key]
@@ -307,6 +333,10 @@ class Session:
                 if len(self.base) < BASE_RUNS_MAX:
                     return self._act("measure", label="base_more", n=len(self.base) + 1)
                 return self._finish("unstable")
+            em = self.expected_margin()
+            if em > TARGET_MARGIN and len(self.base) < self.max_base():
+                return self._act("measure", label="base_prec", n=len(self.base) + 1, of=self.max_base(),
+                                 m=round(em * 100, 1))
             self.stage = "apply"
             return self.next()
         if st == "apply":
@@ -315,8 +345,8 @@ class Session:
         if st == "reboot":
             return self._act("reboot")
         if st == "after":
-            if len(self.after) < AFTER_RUNS:  # стільки ж замірів, скільки «до»: приріст має перевищити похибку
-                return self._act("measure", label="after", n=len(self.after) + 1)
+            if len(self.after) < self.after_runs():  # стільки ж, скільки «до»: приріст має перевищити похибку
+                return self._act("measure", label="after", n=len(self.after) + 1, of=self.after_runs())
             v = self.after_verdict()
             self.current = self.final = mean_metric(self.after)
             self.overall = v
@@ -369,6 +399,9 @@ class Session:
     def _after_done(self, v: str) -> dict:
         """Вердикт «після» відомий (з контрольними замірами, якщо були): шукати шкоду чи завершувати."""
         live = self.applied_live()
+        if v == "same" and self.blind():
+            # 7.8: з такою похибкою «у межах похибки» нічого не каже, а пошук шкідливої половини бачив би лише шум
+            return self._finish("blind")
         if v == "worse":
             self._log("sm.ev_worse", **self.delta(self.current))
             if not live:
@@ -384,7 +417,10 @@ class Session:
         self.result = result
         self.stage = "done"
         self.pending = None
-        self._log(f"sm.ev_{result}", n=len(self.removed))
+        kw = {"n": len(self.removed)}
+        if result == "blind":
+            kw["m"] = round(self.margin("avg") * 100, 1)
+        self._log(f"sm.ev_{result}", **kw)
         return dict(do="done", result=result)
 
     def ok(self, applied=None) -> None:
@@ -420,7 +456,7 @@ class Session:
         m = {"avg": float(m["avg"]), "low1": float(m.get("low1") or m["avg"]),
              "low01": float(m.get("low01") or m.get("low1") or m["avg"])}
         label_ = a["label"] if a else "base"
-        if label_ in ("base", "base_more"):
+        if label_ in ("base", "base_more", "base_prec"):
             self.base.append(m)
             self._log("sm.ev_base", n=len(self.base), avg=round(m["avg"], 1))
         elif label_ == "after":
@@ -526,7 +562,8 @@ def update_evidence(ev: dict, sm: dict, now: int = None) -> dict:
     outcome = None
     if sm.get("result") in ("better", "fixed") and sm.get("significant") and d > 0:
         outcome = "solo" if len(measured) == 1 else "pack"
-    elif sm.get("result") == "same":
+    elif sm.get("result") == "same" and (sm.get("margin") or 0) <= BLIND_MARGIN * 100:
+        # 7.8: «без ефекту» — лише коли тест міг би ефект побачити; «blind» (похибка завелика) нічого не доводить
         outcome = "none"
     if outcome:
         for tid in measured:

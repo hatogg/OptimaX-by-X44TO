@@ -1,0 +1,39 @@
+"""OptimaX 7.8 — рядки інтерфейсу (smart): чесна похибка розумної оптимізації. Кожен ключ: (українська, English)."""
+
+STRINGS = {
+    # заміри (abtest.Session: base_prec, blind)
+    "sm.m.base_prec": ("Ще замір до змін для точності: похибка ±{m}%, потрібно до ±4% ({n} з {of})",
+                       "One more measurement before changes for accuracy: margin ±{m}%, target ±4% ({n} of {of})"),
+    "sm.ev_blind": ("  ⚠ підсумок: тест не бачить різниці менше ±{m}%",
+                    "  ⚠ result: the test can't see a difference smaller than ±{m}%"),
+    "sm.r.blind.badge": ("тест не бачить різниці", "test can't tell"),
+    "sm.r.blind.t": ("Тест не бачить різниці менше ±{m}% — приросту не доведено",
+                     "The test can't see a difference smaller than ±{m}% — no gain proven"),
+    "sm.r.blind.d": ("Заміри надто різні, щоб побачити ефект змін Windows (зазвичай 0–5%). Міряйте у своїй грі на "
+                     "одній сцені й закрийте фонові програми.",
+                     "Measurements vary too much to see the effect of Windows changes (usually 0–5%). Measure in your "
+                     "own game on one scene and close background apps."),
+    "sm.r.blind.auto_t": ("Приросту не доведено, а FPS скоріше впав — зміни продуктивності відкочено ({n})",
+                          "No gain proven and FPS leaned lower — performance changes rolled back ({n})"),
+    "sm.r.blind.auto_d": ("OptimaX повернув ваші початкові значення. Зміни приватності, реклами й мережі лишились.",
+                          "OptimaX restored your original values. Privacy, ads and network changes stay applied."),
+    "sm.auto_revert_log_blind": ("[►] Приросту не доведено, а FPS скоріше впав — відкочую зміни продуктивності: {n}",
+                                 "[►] No gain proven and FPS leaned lower — rolling back performance changes: {n}"),
+    "sm.done_log_m": ("[✓] Розумна оптимізація: {res}, FPS {d}% (похибка ±{m}%)",
+                      "[✓] Smart optimization: {res}, FPS {d}% (margin ±{m}%)"),
+    # картка «Розумна оптимізація»: чим міряти
+    "sm.gpu_hint": ("GPU-тест навантажує лише відеокарту. Зміни Windows діють на процесор і фон, тож тут їх майже не "
+                    "видно — для реального результату міряйте у своїй грі.",
+                    "The GPU test loads only the graphics card. Windows changes act on the CPU and background, so it "
+                    "barely sees them — for a real result, measure in your own game."),
+    # whyzero: майнінгова карта без виходів
+    "wz.limit_mining": ("{what}: кожен кадр копіюється у вбудовану графіку — це стеля FPS, яку зміни Windows не "
+                        "знімуть. Приріст тут дають DXVK для ігор на DirectX 9–11 і налаштування самої гри",
+                        "{what}: every frame is copied to the integrated graphics — an FPS ceiling Windows changes "
+                        "can't lift. Gains here come from DXVK for DirectX 9–11 games and the game's own settings"),
+    # «Що нового»
+    "wn.780.smart": ("Розумна оптимізація чесна щодо похибки: заміри додаються, поки похибка не стане до ±4%, а коли "
+                     "тест різниці не бачить — так і пише й відкочує зміни, якщо FPS скоріше впав.",
+                     "Smart optimization is honest about its margin: it adds runs until the error is within ±4%, and "
+                     "when the test can't see a difference it says so and rolls changes back if FPS leaned lower."),
+}
