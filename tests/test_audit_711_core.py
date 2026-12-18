@@ -149,7 +149,9 @@ def test_service_and_task_commands_are_argv_lists():
     ctx, _ = _ctx()
     with patched(DRY_RUN=False, run=run, svc_get_start=lambda n: "auto" if not raw else "disabled"):
         E.exec_op(E.S("Spooler%x%"), ctx)
-    ctx._tasks = None
+    # 7.8: задача «увімкнена» явно — на справжній Windows (CI) її немає в планувальнику, а без списку задач
+    # OptimaX тепер нічого не вимикає наосліп
+    ctx._tasks = {r"\my %temp% task"}
     with patched(DRY_RUN=False, run=run):
         E.exec_op(E.TK(r"\My %TEMP% task"), ctx)
     assert raw and all(isinstance(c, list) for c in raw), raw
