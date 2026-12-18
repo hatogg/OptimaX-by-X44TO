@@ -96,13 +96,23 @@ import optimax_path
 import optimizer as O
 import features as F
 root = sys.argv[-1] if False else os.environ["OXG_ROOT"]
-stub = types.SimpleNamespace(_known_games=set())
+ran = []
+def run_quick(title, job, silent=False, on_done=None):  # як у вікні, але одразу: робота — у «фоні», підсумок — потім
+    ran.append(title)
+    on_done(job(print, None))
+stub = types.SimpleNamespace(_known_games=set(), run_quick=run_quick)
 exe = os.path.join(root, "Standoff 2", "Standoff2.exe")
 O.Main._flip_learn(stub, dict(path=exe), "standoff2.exe", "Intel(R) HD Graphics 4000")
 O.Main._flip_learn(stub, dict(path=os.path.join(root, "Tools", "Obs", "obs64.exe")), "obs64.exe", "NVIDIA")
 O.Main._flip_learn(stub, dict(path=exe.replace("Standoff2", "Other")), "other.exe", "")
+# 7.8 (огляд): чи йде гра — пошук ігор тоді чекає
+procs = lambda: [(1, "explorer.exe"), (2, "Standoff2.exe")]
+idle = lambda: [(1, "explorer.exe")]
+gn = types.SimpleNamespace(_known_games=set(stub._known_games), _known_ts=1e18, _flipper=None)
+busy, free = O.Main._game_now(gn, procs), O.Main._game_now(gn, idle)
 print("RESULT " + json.dumps(dict(known=sorted(stub._known_games),
-                                  auto=sorted((F.CFG["mining"] or {}).get("auto_exes") or {}))))
+                                  auto=sorted((F.CFG["mining"] or {}).get("auto_exes") or {}),
+                                  bg=len(ran), busy=busy, free=free)))
 """
 
 
@@ -116,4 +126,34 @@ def test_flip_learn_remembers_only_game_folders():
     out = (p.stdout + p.stderr).decode("utf-8", "replace")
     line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
     assert p.returncode == 0 and line, tail(out)
-    assert json.loads(line[7:]) == {"known": ["standoff2.exe"], "auto": ["standoff2.exe"]}
+    # папка читається у фоні (run_quick), лише для програм, які малює відеокарта
+    assert json.loads(line[7:]) == {"known": ["standoff2.exe"], "auto": ["standoff2.exe"], "bg": 2, "busy": True,
+                                    "free": False}
+
+
+CODE_NEW = r"""
+import json
+import optimax_path
+import features as F, mining as MG
+g = lambda d: dict(name=d, dir="C:\\Games\\" + d, exes=[])
+F.CFG["mining"] = dict(F.CFG["mining"] or {}, seen=["c:\\games\\old"])   # пошук 7.7: seen є, seen_v немає
+r1 = MG.new_games([g("Old"), g("FromDrive1"), g("FromDrive2")])  # перший пошук з новими джерелами — тихо
+r2 = MG.new_games([g("Old"), g("FromDrive1"), g("FromDrive2"), g("Fresh")])
+print("RESULT " + json.dumps([[x["name"] for x in r1], [x["name"] for x in r2]]))
+"""
+
+
+def test_first_scan_with_new_sources_is_silent():
+    """7.8 (огляд): після оновлення ігри, знайдені новими джерелами, не приходять одним довгим сповіщенням."""
+    p = subprocess.run([sys.executable, "-c", CODE_NEW], cwd=ROOT, env=env_for("mining"), capture_output=True,
+                       timeout=120)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
+    assert p.returncode == 0 and line, tail(out)
+    assert json.loads(line[7:]) == [[], ["Fresh"]]
+
+
+def test_scans_wait_for_the_game():
+    opt = open(os.path.join(ROOT, "optimizer.py"), encoding="utf-8").read()
+    assert opt.count("and not self._game_now(procs)") == 2
+    assert 'self.run_quick("games", job, silent=True, on_done=done)' in opt

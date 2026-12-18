@@ -457,16 +457,37 @@ class Main(QWidget):
 
     def _flip_learn(self, fg: dict, exe: str, render: str) -> None:
         """7.8: невідома програма на весь екран, яку малює відеокарта, з папки, схожої на гру, — запам'ятовуємо як гру
-        (раз на процес). Наступний пошук ігор додасть її в бібліотеку й режим гри, а якщо її малювала вбудована
-        графіка — призначить на майнінгову карту. Відеоплеєри на весь екран теж малює карта, тому — лише за папкою."""
+        (раз на процес). Пошук ігор після її закриття додасть її в бібліотеку й режим гри, а якщо її малювала
+        вбудована графіка — призначить на майнінгову карту. Відеоплеєри на весь екран теж малює карта, тому — лише за
+        папкою. 7.8 (огляд): папку читаємо у фоні — на HDD це до 41 читання каталогу, і вікно смикалося б на старті
+        гри."""
         import overlay as OV
         path = fg.get("path") or ""
         if not render or exe in self._known_games or not path:
             return
-        if (OV.in_game_dir(path) or MG.looks_like_game(ntpath.dirname(path))) and MG.remember_seen(path):
-            self._known_games.add(exe)
-            LOG.write(tr("v78s.auto_game", game=path))
-            F.CFG["game_exes"] = dict(F.CFG["game_exes"] or {}, ts=0)  # пошук ігор — на найближчому такті
+
+        def job(_log, _p):
+            return bool((OV.in_game_dir(path) or MG.looks_like_game(ntpath.dirname(path))) and MG.remember_seen(path))
+
+        def done(new):
+            if new is True:
+                self._known_games.add(exe)
+                LOG.write(tr("v78s.auto_game", game=path))
+                F.CFG["game_exes"] = dict(F.CFG["game_exes"] or {}, ts=0)  # пошук ігор — коли гру закриють
+        self.run_quick("games", job, silent=True, on_done=done)
+
+    def _game_now(self, procs) -> bool:
+        """7.8 (огляд): чи йде гра — режим гри, відома гра серед процесів або гра на весь екран над майнінговою
+        картою. Тоді пошук ігор (обхід дисків, читання exe) чекає: на HDD і слабкому процесорі він дав би фризи."""
+        if F.BOOSTER.active:
+            return True
+        fb = getattr(self, "_flipper", None)
+        if fb is not None and fb.mon is not None:
+            return True
+        if time.time() - getattr(self, "_known_ts", 0) > 60:
+            import overlay as OV
+            self._known_games, self._known_ts = OV.known_games(), time.time()
+        return bool({(n or "").lower() for _, n in procs()} & self._known_games)
 
     def _flip_note(self, fg: dict, render: str) -> None:
         """7.8: у журнал — раз на процес гри на весь екран: яка карта її малює. Так видно, чому 60 FPS лишилися
@@ -1341,7 +1362,7 @@ class Main(QWidget):
         # майнінгова карта: нові ігри — на неї (раз на 15 хвилин, якщо ввімкнено). Лише коли нічого іншого не
         # працює: оптимізація, відкат чи розумна оптимізація пишуть той самий журнал відкату
         if (self.hw and MG.active(self.hw) and MG.auto_due(F.CFG) and not self._workers and not MG.busy()
-                and QApplication.activeModalWidget() is None and not E.JOURNAL.op()):
+                and QApplication.activeModalWidget() is None and not E.JOURNAL.op() and not self._game_now(procs)):
             MG.mark_scan(F.CFG)
             hw = self.hw
             card = self.pages["games"].mining
@@ -1363,7 +1384,7 @@ class Main(QWidget):
                     self.toast(tr("mg.new_games", n=len(fresh), names=", ".join(fresh[:3])))
             self.run_quick(tr("mg.title", gpu=MG.model(hw)), job, silent=True, on_done=done)
         elif (F.CFG["booster"].get("found") and F.game_exes_due() and not self._workers
-              and QApplication.activeModalWidget() is None):
+              and QApplication.activeModalWidget() is None and not self._game_now(procs)):
             F.mark_game_exes()
             self.run_quick("games", lambda log, p: LB.refresh(), silent=True)
         # майнінгова карта: на якій карті насправді малює запущена гра (раз за запуск гри, через 40 с після старту)

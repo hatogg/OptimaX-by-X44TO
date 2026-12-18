@@ -411,6 +411,7 @@ UNINSTALL_KEYS = (r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
 MAX_UNINSTALL = 800
 MAX_CHILDREN = 80   # папок на один корінь диска чи папку ігор
 AUTO_KEEP = 200     # ігор, побачених запущеними
+SEEN_V = 2          # версія джерел пошуку для «нових ігор» (mining.new_games)
 
 
 def looks_like_game(folder: str) -> bool:
@@ -1621,10 +1622,14 @@ def new_games(games: list) -> list:
     import features as F
     m = dict(F.CFG["mining"] or {})
     seen = set(m.get("seen") or [])
-    first = not seen  # перший пошук — усі ігри «нові», про них не сповіщаємо
+    # перший пошук — усі ігри «нові», про них не сповіщаємо. 7.8: і перший пошук з новими джерелами (папки на дисках,
+    # «Програми та засоби») — інакше після оновлення прийшло б одне довге сповіщення про ігри, що давно стоять
+    old_sources = m.get("seen_v", 0) != SEEN_V
+    first = not seen or old_sources
     fresh = [g for g in games if game_key(g) not in seen]
-    if fresh:
+    if fresh or old_sources:
         m["seen"] = sorted(seen | {game_key(g) for g in fresh})[-2000:]
+        m["seen_v"] = SEEN_V
         F.CFG["mining"] = m
     return [] if first else fresh
 
