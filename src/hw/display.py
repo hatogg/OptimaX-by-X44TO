@@ -137,17 +137,20 @@ def monitor_id(device: str) -> str:
         return ""
 
 
-def device_for(mid: str, device: str) -> str:
-    """Вихід, де зараз той самий монітор: спершу записаний, потім решта. Монітора немає — ""; ідентифікатора не
-    записали (стара позначка, демо) — записаний вихід як є."""
+def locate(mid: str, device: str) -> tuple:
+    """Вихід, де зараз той самий монітор -> (вихід, монітора точно немає). Ідентифікатора не записали (стара
+    позначка, демо) — записаний вихід як є. Аудит: «монітора немає» — лише коли ідентифікатори моніторів справді
+    прочиталися й жоден не той; не прочиталися (збій Windows, мить перепідключення) — ("", False): нічого не
+    вирішуємо, спробуємо пізніше, а не викидаємо позначку з неповерненою частотою."""
     if not mid:
-        return device
-    if monitor_id(device) == mid:
-        return device
-    for dev, _flags in _devices():
-        if monitor_id(dev) == mid:
-            return dev
-    return ""
+        return device, False
+    ids = {dev: monitor_id(dev) for dev, _flags in _devices()}
+    for dev, got in ids.items():
+        if got == mid:
+            return dev, False
+    if device in ids and not ids[device]:
+        return device, False  # той самий вихід на місці, лише ідентифікатор не прочитався — найімовірніше, той монітор
+    return "", bool(ids) and all(ids.values())
 
 
 # ───────────────────────── Windows: режими ─────────────────────────
@@ -353,10 +356,13 @@ def revert_pending(log) -> dict:
     if not p:
         _write(PENDING_FILE, None)
         return {"did": False}
-    dev = device_for(p["mid"], p["device"])
-    if not dev:  # монітор відключили: пробна частота не записана в реєстр — наступного разу Windows візьме свою
+    dev, gone = locate(p["mid"], p["device"])
+    if gone:  # монітор відключили: пробна частота не записана в реєстр — наступного разу Windows візьме свою
         _write(PENDING_FILE, None)
         return {"did": False, "gone": True}
+    if not dev:  # монітори не прочиталися — позначка лишається, наступний запуск OptimaX поверне частоту
+        log(tr("v78g.hz_back_fail", hz=p["old"], rc="?"))
+        return {"did": False, "partial": 1}
     rc = set_rate(dev, p["old"], persist=False)
     ok = rc == DISP_CHANGE_SUCCESSFUL or reset_to_registry(dev)
     if not ok:
@@ -394,18 +400,19 @@ def undo_ps(device: str, hz: int, mid: str = "") -> str:
             "  [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string key; }\n"
             " [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)]\n"
             " public static extern bool EnumDisplayDevicesW(string d, int i, ref DD dd, int f);\n"
-            " public static string Find(string d, string mid) { if (mid.Length == 0) { return d; }\n"
+            " public static string Find(string d, string mid) { if (mid.Length == 0) { return d; } int n = 0;\n"
             "  for (int i = 0; i < 16; i++) { DD a = new DD(); a.cb = Marshal.SizeOf(typeof(DD));\n"
             "   if (!EnumDisplayDevicesW(null, i, ref a, 0)) { break; }\n"
             "   DD b = new DD(); b.cb = Marshal.SizeOf(typeof(DD));\n"
-            "   if (EnumDisplayDevicesW(a.name, 0, ref b, 0) && b.id == mid) { return a.name; } }\n"
-            "  return \"\"; }\n"
+            "   if (EnumDisplayDevicesW(a.name, 0, ref b, 0)) { n++; if (b.id == mid) { return a.name; } } }\n"
+            "  return n > 0 ? \"\" : null; }\n"
             " public static int Set(string d, int hz) { DM m = new DM(); m.size = (short)Marshal.SizeOf(typeof(DM));\n"
             "  if (!EnumDisplaySettingsW(d, -1, ref m)) { return -99; }\n"
             "  m.freq = hz; m.fields = 0x400000;\n"
             "  return ChangeDisplaySettingsExW(d, ref m, IntPtr.Zero, 1, IntPtr.Zero); }\n"
             "}\n'@\n"
-            f"$d = [OxHz]::Find('{device}', '{mid}'); if ($d -eq '') {{ exit 0 }}\n"
+            # аудит: жоден монітор не прочитався — невідомо, чи монітор на місці: відкат лишається в журналі (exit 1)
+            f"$d = [OxHz]::Find('{device}', '{mid}'); if ($null -eq $d) {{ exit 1 }}; if ($d -eq '') {{ exit 0 }}\n"
             f"$r = [OxHz]::Set($d, {int(hz)}); if ($r -ne 0) {{ exit 1 }}")
 
 

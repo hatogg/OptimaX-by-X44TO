@@ -151,3 +151,52 @@ def test_sign_script_keeps_the_password_off_the_command_line():
     assert b.count(b"\n") == b.count(b"\r\n")
     bat = open(os.path.join(ROOT, "packaging", "build_installer.bat"), "rb").read().decode("ascii")
     assert "OPTIMAX_PFX_PASS%" not in bat and "sign.cmd" in bat
+
+
+def test_refresh_rate_revert_waits_when_monitors_cannot_be_read(monkeypatch):
+    import display as D
+    mid = r"MONITOR\GSM5B7F\{4d36e96e-e325-11ce-bfc1-08002be10318}\0003"
+    other = r"MONITOR\DEL4000\{4d36e96e-e325-11ce-bfc1-08002be10318}\0001"
+
+    def setup(devs, ids):
+        monkeypatch.setattr(D, "_devices", lambda: [(d, 1) for d in devs])
+        monkeypatch.setattr(D, "monitor_id", lambda d: ids.get(d, ""))
+    setup([r"\\.\DISPLAY1", r"\\.\DISPLAY2"], {r"\\.\DISPLAY1": other, r"\\.\DISPLAY2": mid})
+    assert D.locate(mid, r"\\.\DISPLAY1") == (r"\\.\DISPLAY2", False)  # монітор переїхав на інший вихід
+    setup([r"\\.\DISPLAY1"], {r"\\.\DISPLAY1": other})
+    assert D.locate(mid, r"\\.\DISPLAY2") == ("", True)  # точно відключили
+    setup([], {})
+    assert D.locate(mid, r"\\.\DISPLAY1") == ("", False)  # не прочиталось — не вирішуємо
+    setup([r"\\.\DISPLAY1"], {})
+    assert D.locate(mid, r"\\.\DISPLAY1") == (r"\\.\DISPLAY1", False)
+    ps = D.undo_ps(r"\\.\DISPLAY1", 60, mid)
+    assert "if ($null -eq $d) { exit 1 }" in ps
+
+
+def test_sign_script_passes_password_and_path_intact(tmp_path):
+    """На Windows: sign.cmd так, як його запускає Inno Setup (cmd /s /c), з паролем зі спецсимволами й шляхом із
+    пробілом; фейковий signtool записує свої аргументи."""
+    import os
+    import subprocess
+    import sys
+    from _util import ROOT, skip
+    if sys.platform != "win32":
+        skip("cmd.exe")
+    fake = tmp_path / "fake signtool.cmd"
+    out = tmp_path / "args.txt"
+    fake.write_text('@echo off\r\n>"%s" echo %%*\r\nexit /b 0\r\n' % out, encoding="ascii")
+    target = tmp_path / "Optima X.exe"
+    target.write_bytes(b"MZ")
+    sign = os.path.join(ROOT, "packaging", "sign.cmd")
+    env = dict(os.environ, OPTIMAX_SIGNTOOL=str(fake), OPTIMAX_PFX=str(tmp_path / "c.pfx"),
+               OPTIMAX_PFX_PASS="p&ss!w0rd^x")
+    env.pop("OPTIMAX_CERT_SHA1", None)
+    cmdline = f'cmd.exe /s /c ""{sign}" "{target}""'  # як /Sstd=cmd.exe /s /c $q$q…sign.cmd$q $f$q
+    rc = subprocess.run(cmdline, env=env, shell=False).returncode
+    args = out.read_text(encoding="ascii", errors="replace")
+    assert rc == 0, args
+    assert '/p "p&ss!w0rd^x"' in args and f'"{target}"' in args and "/f " in args
+    env["OPTIMAX_CERT_SHA1"] = "ABCDEF0123"
+    assert subprocess.run(cmdline, env=env, shell=False).returncode == 0
+    args = out.read_text(encoding="ascii", errors="replace")
+    assert '/sha1 "ABCDEF0123"' in args and "/p " not in args
