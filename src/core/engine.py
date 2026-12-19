@@ -378,6 +378,21 @@ PS_PREFIX = ("$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[
              "[Environment]::GetFolderPath('ProgramFiles')+'\\WindowsPowerShell\\Modules';")
 
 
+# 7.8 (безпека): політика виконання на час процесу — RemoteSigned, а не Bypass: системні модулі (NetAdapter,
+# ScheduledTasks…) з неї вантажаться так само, а завантажені з інтернету скрипти — ні. Bypass і закодований текст
+# команди (-EncodedCommand) — типові ознаки шкідливих завантажувачів для антивірусів; сам текст коду -Command не
+# підпадає під політику, тож поведінка та сама.
+PS_POLICY = "RemoteSigned"
+
+
+def ps_argv(script: str) -> list:
+    """Аргументи powershell.exe для скрипту: текст відкритим рядком (-Command), видно в журналі процесів і будь-якому
+    антивірусі. Список аргументів іде в CreateProcess без cmd.exe, тож лапки в скрипті екранує subprocess, а
+    PowerShell отримує текст дослівно."""
+    return ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", PS_POLICY,
+            "-Command", PS_PREFIX + script]
+
+
 def ps(script: str, timeout: int = 30, log: Optional[Callable] = None, ro: bool = False,
        stoppable: Optional[bool] = None):
     if not IS_WIN or (DRY_RUN and not ro):
@@ -385,11 +400,9 @@ def ps(script: str, timeout: int = 30, log: Optional[Callable] = None, ro: bool 
             head = (script.strip().splitlines() or [""])[0]
             log(f"  [dry-run] powershell: {head[:90]}")
         return (1, "") if (ro and not IS_WIN) else (0, "")
-    b64 = base64.b64encode((PS_PREFIX + script).encode("utf-16-le")).decode("ascii")
     if stoppable is None:
         stoppable = ro or timeout >= 60
-    return run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                "-EncodedCommand", b64], timeout, None, enc="utf-8-sig", ro=True, stoppable=stoppable)
+    return run(ps_argv(script), timeout, None, enc="utf-8-sig", ro=True, stoppable=stoppable)
 
 
 def ps_json(script: str, timeout: int = 40):
@@ -2378,20 +2391,10 @@ def f_pagefile(ctx: Ctx) -> None:
         ctx.fail("pagefile")  # 6.17: не «готово», якщо розмір не змінився
 
 
-@cmd_doc("Set-MpPreference -DisableRealtimeMonitoring $true")
-def f_defender(ctx: Ctx) -> None:
-    rec = {"t": "ps", "c": "Set-MpPreference -DisableRealtimeMonitoring $false"}
-    ctx.undo.append(rec)  # 7.1.1: запис відкату — до зміни
-    rc, _ = ps("Set-MpPreference -DisableRealtimeMonitoring $true", 25, ctx.log, stoppable=False)
-    if rc not in (0, TIMEOUT_RC):  # команда відмовила — нічого не змінено
-        ctx.undo.discard(rec)
-    if DRY_RUN:
-        return
-    # «Захист від підробки» мовчки відкидає зміну, і Set-MpPreference при цьому часто повертає 0 — перечитуємо
-    _, now = ps("(Get-MpPreference).DisableRealtimeMonitoring", 25, ro=True)
-    if rc != 0 or now.strip().lower() != "true":
-        ctx.log(tr("e.tamper"))
-        ctx.fail("defender")
+# 7.8 (безпека): f_defender (Set-MpPreference -DisableRealtimeMonitoring $true) прибрано. Зміна «disable_defender»
+# не пропонується з 6.9 (retired — apply_tweaks її не застосовує, звідки б не прийшов запит), а відкат у тих, хто
+# застосував її раніше, іде з записів журналу («… $false» — у valid_undo). Код, що вимикає захист, лише лежав у
+# збірці й був зайвою ознакою для антивірусів.
 
 
 @cmd_doc("Set-MpPreference -ScanAvgCPULoadFactor 20 -EnableLowCpuPriority $true -ScanOnlyIfIdleEnabled $true")
@@ -3604,7 +3607,7 @@ tw("disable_defender", "system", [R(DEF, "DisableAntiSpyware", 1),
                                   R(DEF + r"\Real-Time Protection", "DisableRealtimeMonitoring", 1),
                                   R(DEF + r"\Real-Time Protection", "DisableBehaviorMonitoring", 1),
                                   R(DEF + r"\Real-Time Protection", "DisableOnAccessProtection", 1),
-                                  R(DEF + r"\Real-Time Protection", "DisableIOAVProtection", 1), F(f_defender)],
+                                  R(DEF + r"\Real-Time Protection", "DisableIOAVProtection", 1)],
    reboot=True, risky="danger", impact="habits", conflicts=("defender_limit",), retired="defender")
 tw("remove_onedrive", "system", [F(f_onedrive), R(POL + r"\OneDrive", "DisableFileSyncNGSC", 1),
                                  R(POL + r"\OneDrive", "DisableLibrariesDefaultSaveToOneDrive", 1),

@@ -774,7 +774,7 @@ def safe_fixes(res: dict) -> list:
 # ───────────────────────── виправлення (дозволений список) ─────────────────────────
 def psc(code: str) -> str:
     """Команда PowerShell для кроку C(...) і запису відкату (без подвійних лапок усередині code)."""
-    return f'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "{code}"'
+    return f'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy {E.PS_POLICY} -Command "{code}"'
 
 
 SYS_POL = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"

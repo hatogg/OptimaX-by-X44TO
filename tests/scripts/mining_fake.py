@@ -4,7 +4,6 @@ UserGpuPreferences, вибір користувача й DirectX 9 (зокрем
 відкат через журнал і рядки OptimaX-Rescue.cmd.
 
 Запуск: FAKE_TARGET=tests/scripts/mining_fake.py python tests/scripts/fake_windows.py --out DIR"""
-import base64
 import hashlib
 import json
 import os
@@ -21,6 +20,7 @@ import hardware as H  # noqa: E402
 import mining as MG  # noqa: E402
 import rescue as RS  # noqa: E402
 from _pe import write_pe  # noqa: E402
+from _util import ps_code as _ps_code  # noqa: E402
 
 R = {}
 LOG = []
@@ -148,7 +148,7 @@ R["enable"] = {"ok": out.get("ok"), "env": (E.reg_get(MG.ENV_KEY, MG.ADAPTER_VAR
                "dxil": os.path.exists(os.path.join(gl_dir, "dxil.dll")), "status": MG.game_status(tg)["mesa"]}
 entry = E.JOURNAL.get(MG.mesa_id(gl_dir)) or {}
 lines = [ln for rec in entry.get("undo", []) for ln in RS.undo_lines(rec)]
-code = [base64.b64decode(ln.rsplit(" ", 1)[1]).decode("utf-16-le") for ln in lines if "-EncodedCommand" in ln]
+code = [c for c in (_ps_code(ln) for ln in lines) if c is not None]
 R["rescue"] = {"lines": len(lines), "ps": len(code), "hash": all("Get-FileHash" in c for c in code),
                "bak": sum("Move-Item" in c and ".optimax-bak" in c for c in code)}
 

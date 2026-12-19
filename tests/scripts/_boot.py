@@ -26,3 +26,20 @@ def argv(*extra) -> list:
 
 def result(**kw) -> None:
     print("RESULT " + json.dumps(kw, ensure_ascii=False, default=str), flush=True)
+
+
+def ps_code(line: str):
+    """7.8: код PowerShell із рядка .cmd (rescue._ps_line) чи аргументів — і відкритий (-Command "…"), і закодований
+    (-EncodedCommand). Не крок PowerShell — None."""
+    import base64
+    import re
+    if isinstance(line, (list, tuple)):
+        low = [str(x).lower() for x in line]
+        if "-encodedcommand" in low:
+            return base64.b64decode(line[low.index("-encodedcommand") + 1]).decode("utf-16-le")
+        return line[low.index("-command") + 1] if "-command" in low else None
+    m = re.search(r"-EncodedCommand (\S+)", line)
+    if m:
+        return base64.b64decode(m.group(1)).decode("utf-16-le")
+    m = re.search(r'-NonInteractive -ExecutionPolicy \w+ -Command "([^"]*)"', line)  # код без лапок (rescue)
+    return m.group(1).rstrip().replace("%%", "%") if m else None

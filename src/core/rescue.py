@@ -249,8 +249,12 @@ _REG_NUM_NET = {3: "Binary", 4: "DWord", 11: "QWord"}  # для шляху чи 
 
 
 def _ps_text(s) -> str:
-    """Рядок для PowerShell без жодного символу самого рядка в коді: base64 (UTF-8 — коротше, а рядок .cmd
-    обмежений 8191 символом) і декодування на місці. Так значення не закриє лапки ні в cmd.exe, ні в PowerShell."""
+    """Рядок для PowerShell. 7.8 (безпека): звичайне значення (друковані ASCII без лапок — _cmd_safe) — відкритим
+    рядком в одинарних лапках PowerShell: у рядку .cmd воно стоїть у подвійних лапках, де cmd.exe нічого не розбирає
+    (% подвоює _ps_line), а ' подвоює psq. Решта (лапки, керівні символи, не-ASCII) — як і раніше без жодного символу
+    самого рядка в коді: base64 і декодування на місці. Так значення не закриє лапки ні в cmd.exe, ні в PowerShell."""
+    if _cmd_safe(str(s)):
+        return _psq(str(s))
     b64 = base64.b64encode(str(s).encode("utf-8", "surrogatepass")).decode("ascii")
     return f"[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{b64}'))"
 
@@ -347,9 +351,22 @@ def _literal_exe(path: str, fallback: str) -> str:
     return path if path and os.path.isabs(path) and _cmd_safe(path) and "%" not in path else fallback
 
 
+PS_CMD_MAX = 7000  # рядок .cmd — до 8191 символу
+
+
 def _ps_line(code: str) -> str:
-    b64 = base64.b64encode((E.PS_PREFIX + code).encode("utf-16-le", "surrogatepass")).decode("ascii")
-    return f"powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {b64}"
+    """Крок PowerShell у рядку .cmd. 7.8 (безпека): відкритим текстом (-Command "…"), якщо код можна дослівно
+    покласти в подвійні лапки cmd.exe (друковані ASCII без лапок; % подвоюємо, затримане розгортання вимкнене); інакше
+    — як і раніше, закодованим (-EncodedCommand): тоді жоден символ коду не проходить розбір cmd.exe. Політика —
+    RemoteSigned, як у engine.ps."""
+    full = E.PS_PREFIX + code
+    if _cmd_safe(full) and len(full) < PS_CMD_MAX:
+        if full.endswith("\\"):  # \ перед закриваючою лапкою PowerShell прочитав би як лапку
+            full += " "
+        body = full.replace("%", "%%")
+        return f'powershell -NoProfile -NonInteractive -ExecutionPolicy {E.PS_POLICY} -Command "{body}"'
+    b64 = base64.b64encode(full.encode("utf-16-le", "surrogatepass")).decode("ascii")
+    return f"powershell -NoProfile -NonInteractive -ExecutionPolicy {E.PS_POLICY} -EncodedCommand {b64}"
 
 
 def _file_undo_ps(rec: dict) -> str:
@@ -436,8 +453,7 @@ def undo_lines(rec: dict) -> list:
         code = str(rec.get("c") or "")
         if not code.strip() or code.lstrip().startswith("#"):
             return []
-        b64 = base64.b64encode((E.PS_PREFIX + code).encode("utf-16-le")).decode("ascii")
-        return [f"powershell -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {b64}"]
+        return [_ps_line(code)]
     if t == "pw":
         if rec.get("old") is None:
             return []

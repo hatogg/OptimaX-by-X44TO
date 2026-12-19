@@ -6,6 +6,7 @@
 
 - [Code signing policy](#code-signing-policy)
 - [Privacy](#privacy)
+- [Antivirus false positives](#antivirus-false-positives)
 - [Turning signing on (for the repository owner)](#turning-signing-on-for-the-repository-owner)
 
 ## Code signing policy
@@ -36,6 +37,30 @@ OptimaX collects and sends no personal data. It goes online only for its own fea
 | Bug report | A new GitHub issue page in your browser | Only when you press Send yourself: you see the whole text, with the user name and profile paths removed |
 
 OptimaX shows every system change before applying it, records it in a journal and can roll it back; the program can be removed from Windows' Apps & features.
+
+## Antivirus false positives
+
+Some machine-learning antivirus engines (for example Microsoft `Wacatac.B!ml` or Deep Instinct) sometimes flag
+unsigned programs built with PyInstaller — because the file looks similar, not because of what it does. What OptimaX
+does to get fewer of these, without removing any protection:
+
+- **Its own PyInstaller bootloader.** The build compiles `runw.exe` from source instead of using the prebuilt one that
+  thousands of other programs share.
+- **PowerShell in plain text.** Commands run as `powershell -Command "…"` with the `RemoteSigned` policy, not encoded
+  (`-EncodedCommand`) with `Bypass`: the text of every command is visible in the process list and to any antivirus.
+  Only an emergency-rollback step whose value has characters `cmd.exe` would parse (quotes, line breaks, non-ASCII)
+  stays encoded — that guards against command injection.
+- **No code that turns protection off.** The change that disabled Microsoft Defender hasn't been offered since 6.9;
+  7.8 also removes the code that applied it. Rollback for people who applied it earlier stays.
+- **No hidden actions:** no self-deletion, Defender exclusions, downloading and running scripts from the internet, or
+  WMI subscriptions. Startup only if you turn it on (the "OptimaX" scheduled task). An update runs only after its
+  SHA-256 checksum (and signature, when there is one) is verified.
+
+If an antivirus still flags the installer from [Releases](https://github.com/hatogg/OptimaX-by-X44TO/releases), check
+its checksum against `SHA256SUMS.txt` and open an [issue](https://github.com/hatogg/OptimaX-by-X44TO/issues). The
+repository owner submits such files for review: to Microsoft through
+[WDSI](https://www.microsoft.com/en-us/wdsi/filesubmission) as a software developer, to Deep Instinct at
+`vt-fps-requests@deepinstinct.com`.
 
 ## Turning signing on (for the repository owner)
 

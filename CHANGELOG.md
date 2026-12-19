@@ -123,6 +123,12 @@
   Ігри, побачені на весь екран, запам'ятовуються за повним шляхом (дві гри з game.exe), без Electron-програм.
   Перевірка суми оновлення через PowerShell знову працює; пароль сертифіката більше не потрапляє в командний рядок
   збирача й журнал збірки.
+- **Безпека й хибні спрацювання антивірусів.** Команди PowerShell — відкритим текстом (`-Command`) з політикою
+  `RemoteSigned`, а не закодованими (`-EncodedCommand`) з `Bypass`; у сценарії аварійного відкату так само, а
+  значення, які розібрав би `cmd.exe` (лапки, переноси рядка, не-ASCII), — як і раніше в base64. Збірка компілює
+  власний завантажувач PyInstaller замість готового, спільного з тисячами інших програм. Прибрано код, що вимикав
+  Microsoft Defender (зміна не пропонується з 6.9; відкат у тих, хто застосував її раніше, лишився). У «Підпис коду й
+  приватність» — що робить OptimaX, щоб антивіруси не помилялися, і куди повідомляти про хибне спрацювання.
 - **Аудит коду 7.8 (четвертий прохід, сім незалежних перевірок).** Межа андервольту й відновлення карти AMD беруть
   заводські значення із захищеної копії, а не з settings.json (туди «заводську» напругу могла вписати будь-яка
   програма). Генерацію кадрів, увімкнену між «до» й «після», розумна оптимізація тепер справді помічає. Позначка
@@ -205,6 +211,12 @@
   the UI; AMD tuning only undervolts; user-writable Windows subfolders aren't trusted; auto-detected games are keyed
   by full path and skip Electron apps; the PowerShell update-checksum fallback works again; the signing password is
   no longer on the build command line or in the build log.
+- Security and antivirus false positives: PowerShell commands run in plain text (`-Command`) with the `RemoteSigned`
+  policy instead of encoded (`-EncodedCommand`) with `Bypass`; the emergency-rollback script too, while values that
+  `cmd.exe` would parse (quotes, line breaks, non-ASCII) stay base64. The build compiles its own PyInstaller
+  bootloader instead of the prebuilt one shared by thousands of programs. The code that disabled Microsoft Defender
+  is gone (not offered since 6.9; rollback for earlier users stays). Code signing & privacy now explains what OptimaX
+  does to avoid false positives and where to report one.
 - Code audit (fourth pass, seven independent reviews): AMD undervolt limit and restore use stock values from a
   protected copy, not settings.json; Smart optimization really notices frame generation switched on between before
   and after; the interrupted-batch marker survives background rollbacks at startup; OneDrive rollback gets 30 min for

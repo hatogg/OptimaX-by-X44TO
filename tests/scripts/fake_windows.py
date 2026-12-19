@@ -355,6 +355,8 @@ def run_argv(a):
         if "-encodedcommand" in low:
             code = base64.b64decode(a[low.index("-encodedcommand") + 1]).decode("utf-16-le")
             return fake_ps(code)
+        if "-command" in low:  # 7.8: engine.ps передає скрипт відкритим текстом
+            return fake_ps(a[low.index("-command") + 1])
         return 0, ""
     return 0, ""  # DISM, ie4uinit, taskkill, tasklist, start …
 

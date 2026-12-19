@@ -471,6 +471,21 @@ def write_checksums(paths) -> str:
     return out
 
 
+
+def bootloader_sha() -> str:
+    """sha256 runw.exe установленого PyInstaller ('' — немає). 7.8 (безпека): build_installer.bat порівнює до й після
+    компіляції з сирців — так видно, що в збірці справді власний завантажувач, а не готовий із wheel."""
+    import hashlib
+    try:
+        import PyInstaller
+    except ImportError:
+        return ""
+    f = os.path.join(os.path.dirname(PyInstaller.__file__), "bootloader", "Windows-64bit-intel", "runw.exe")
+    if not os.path.isfile(f):
+        return ""
+    with open(f, "rb") as fh:
+        return hashlib.sha256(fh.read()).hexdigest()
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "version"
     if cmd == "version":
@@ -480,6 +495,8 @@ if __name__ == "__main__":
         print("version_info.txt ->", version())
     elif cmd == "winget" and len(sys.argv) > 2:
         print(write_winget(sys.argv[2]))
+    elif cmd == "bootloader":  # 7.8: sha256 завантажувача PyInstaller (власний чи готовий) — build_installer.bat
+        print(bootloader_sha())
     elif cmd == "buildinfo":
         print(write_buildinfo())
     elif cmd == "checksums" and len(sys.argv) > 2:

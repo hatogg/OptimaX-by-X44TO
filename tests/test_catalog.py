@@ -77,7 +77,9 @@ R["kv_valid"] = [E.valid_undo(base), E.valid_undo(dict(base, kvold="1")),
                  E.valid_undo(dict(base, kv="A';calc;'")), E.valid_undo(dict(base, kvold="1' ; rm"))]
 line = RS.undo_lines(base)
 R["kv_rescue"] = line
-R["kv_rescue_code"] = base64.b64decode(line[0].rsplit(" ", 1)[1]).decode("utf-16-le") if line else ""
+sys.path.insert(0, os.path.join(os.getcwd(), "tests", "scripts"))
+from _boot import ps_code
+R["kv_rescue_code"] = ps_code(line[0]) if line else ""
 R["appx"] = E.parse_appx("OK|Microsoft.ZuneMusic\nMISS|Microsoft.People\nERR|Microsoft.XboxApp|0x80073CFA blocked\nnoise")
 print("RESULT " + json.dumps(R))
 """

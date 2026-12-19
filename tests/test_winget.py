@@ -74,16 +74,17 @@ def test_install_command_is_quoted():
     assert "-DependencyPath" not in W.install_script("C:\\b.msixbundle", [])
 
 
-def test_powershell_runs_encoded(monkeypatch):
+def test_powershell_runs_plain_text(monkeypatch):
     seen = []
     monkeypatch.setattr(E, "IS_WIN", True)
     monkeypatch.setattr(E, "DRY_RUN", False)
     monkeypatch.setattr(E, "run", lambda cmd, *a, **k: seen.append(cmd) or (0, "OK"))
     E.ps(W.register_script(), 180, None, stoppable=False)
     cmd = seen[0]
-    assert "-EncodedCommand" in cmd and not any("Add-AppxPackage" in str(x) for x in cmd)
-    import base64
-    assert W.register_script() in base64.b64decode(cmd[cmd.index("-EncodedCommand") + 1]).decode("utf-16-le")
+    # 7.8 (безпека): скрипт — відкритим текстом (-Command), політика — RemoteSigned, без -EncodedCommand і Bypass
+    assert "-EncodedCommand" not in cmd and "Bypass" not in cmd
+    assert cmd[cmd.index("-ExecutionPolicy") + 1] == "RemoteSigned"
+    assert cmd[cmd.index("-Command") + 1] == E.PS_PREFIX + W.register_script()
 
 
 def _fake_windows(monkeypatch, ps_answers):
@@ -183,7 +184,7 @@ def test_undo_is_expressible_in_rescue():
         rec = {"t": "ps", "c": code}
         assert E.valid_undo(rec)
         lines = RS.undo_lines(rec)
-        assert len(lines) == 1 and "-EncodedCommand" in lines[0] and "Remove-AppxPackage" not in lines[0]
+        assert len(lines) == 1 and "powershell " in lines[0] and "Bypass" not in lines[0]
 
 
 def test_demo_needs_no_windows(monkeypatch):

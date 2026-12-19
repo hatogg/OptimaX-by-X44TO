@@ -36,12 +36,11 @@ s = RS.build_script(j)
 lines = s.split("\r\n")
 
 
-def decode_ps(ln):
-    return base64.b64decode(ln.split("-EncodedCommand ", 1)[1].split(" ", 1)[0]).decode("utf-16-le")
-
-
-ps = [decode_ps(ln) for ln in lines if "-EncodedCommand " in ln]
+ps = [_boot.ps_code(ln) for ln in lines if _boot.ps_code(ln) is not None]
 inner = [base64.b64decode(b).decode("utf-8") for c in ps for b in re.findall(r"FromBase64String\('([^']*)'\)", c)]
+# 7.8 (безпека): звичайні значення (друковані ASCII без лапок) — відкритим рядком PowerShell в одинарних лапках;
+# шкідливі (лапки, CR/LF) — як і раніше, лише в base64 (raw_evil нижче перевіряє, що їх немає в тексті скрипта)
+inner += [m.replace("''", "'") for c in ps for m in re.findall(r"'((?:[^']|'')*)'", c)]
 
 # Блоки :xN — як їх виконає cmd.exe: steps — номери кроків, що «впадуть»; повертає, що потрапить у done.txt
 blocks = {}
@@ -106,7 +105,10 @@ _boot.result(
     fail_note=[ln for ln in amp_body if "failed.txt" in ln][0],
     quoted_line=[ln for ln in by_tid[QUOTED] if ln.startswith('>>"%~dp0done.txt"')][0],
     synced=sorted(synced), left=sorted(j.data["applied"]),
-    raw_evil=[x for x in ("whoami", "pwn.txt", "notepad", EVIL_SZ, EVIL_CRLF, *EVIL_MULTI, 'Te"st', 'N" &') if x in s],
+    # 'ok' — звичайний пункт списку: 7.8 пише його відкритим рядком, шкідливі сусіди — лише в base64
+    raw_evil=[x for x in ("whoami", "pwn.txt", "notepad", EVIL_SZ, EVIL_CRLF, *EVIL_MULTI[1:], 'Te"st', 'N" &')
+              if x in s],
+    plain_ok="'ok'" in s,
     run_lines=[ln for ln in re.split(r"[\r\n\x1a]+", s) if re.match(r"\s*(calc|notepad|whoami)", ln, re.I)],
     reg_lines=[ln for ln in lines if ln.startswith("reg ")], ps=ps, inner=inner,
     evil_roundtrip=all(x in inner for x in (EVIL_SZ, EVIL_CRLF, *EVIL_MULTI, 'HKCU\\Software\\Te"st & calc'[5:])),

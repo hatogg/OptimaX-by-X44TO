@@ -47,6 +47,34 @@ if errorlevel 1 (
     echo [ERROR] pip install failed. See the messages above.
     goto :fail
 )
+rem 7.8 (security): compile our own PyInstaller bootloader from source. The prebuilt runw.exe from the wheel is the
+rem same file in thousands of unrelated programs, and machine-learning antivirus engines (Microsoft Wacatac.B!ml,
+rem Deep Instinct) often flag every program built on it. Needs Visual C++ build tools; the GitHub runner has them.
+rem Without a compiler a local build falls back to the prebuilt bootloader with a warning; in CI that is an error.
+set "PIV="
+for /f "delims=" %%V in ('%PY% -m PyInstaller --version') do set "PIV=%%V"
+set "BL_OLD="
+for /f "delims=" %%H in ('%PY% packaging\release.py bootloader') do set "BL_OLD=%%H"
+echo Compiling the PyInstaller !PIV! bootloader from source...
+set "PYINSTALLER_COMPILE_BOOTLOADER=1"
+%PY% -m pip install --force-reinstall --no-deps --no-cache-dir --no-binary pyinstaller "pyinstaller==!PIV!"
+set "BL_RC=!errorlevel!"
+set "PYINSTALLER_COMPILE_BOOTLOADER="
+set "BL_NEW="
+for /f "delims=" %%H in ('%PY% packaging\release.py bootloader') do set "BL_NEW=%%H"
+if "!BL_RC!"=="0" if defined BL_NEW if /i not "!BL_NEW!"=="!BL_OLD!" (
+    echo [OK] Own bootloader runw.exe sha256 !BL_NEW!
+    goto :bootloader_done
+)
+if defined CI (
+    echo [ERROR] Could not compile the PyInstaller bootloader. See the messages above.
+    goto :fail
+)
+echo [WARN] Could not compile the PyInstaller bootloader ^(Visual C++ build tools needed^) - using the prebuilt one.
+echo        Antivirus engines are more likely to flag a build with the prebuilt bootloader.
+%PY% -m pip install --force-reinstall --no-deps "pyinstaller==!PIV!"
+if errorlevel 1 goto :fail
+:bootloader_done
 
 set "ARGS=--noconfirm --clean --windowed --uac-admin --noupx --name OptimaX"
 rem 7.5.3: modules live in folders (core, ui, pages...); imports stay flat - see optimax_path.py

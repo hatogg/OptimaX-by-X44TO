@@ -11,7 +11,6 @@
 • ліміт заряду: лише відомий метод і ціле число (A4);
 • OptimaX-Rescue.cmd: жодних %SystemRoot% у кроках, Провідник за повним шляхом, DNS фільтра реклами — в /all (A5, A7,
   B11); запускач у packaging не розгортає змінних середовища (B1)."""
-import base64
 import json
 import os
 import re
@@ -266,8 +265,8 @@ def test_rescue_script_has_no_environment_paths():
 
 
 def _decoded(line: str) -> str:
-    b64 = line.split("-EncodedCommand ", 1)[1].split(" ", 1)[0]
-    return base64.b64decode(b64).decode("utf-16-le")
+    from _util import ps_code
+    return ps_code(line)
 
 
 def test_rescue_all_restores_adblock_dns_from_validated_backup():
@@ -282,7 +281,7 @@ def test_rescue_all_restores_adblock_dns_from_validated_backup():
     last_block = lines[lines.index(":last"):lines.index(":all")]
     assert "call :dns" not in last_block, "only /all touches the ad filter"
     dns = lines[lines.index(":dns"):]
-    codes = [_decoded(ln) for ln in dns if "-EncodedCommand" in ln]
+    codes = [_decoded(ln) for ln in dns if "powershell " in ln]
     assert len(codes) == 3 and "OptimaX DNS" in codes[0] and "schtasks.exe" in codes[0]
     assert "@('9.9.9.9','2001:db8::1')" in codes[1] and "$i=7;" in codes[1] and g1 in codes[1]
     assert "-ResetServerAddresses" in codes[2] and "$i=$null;" in codes[2]

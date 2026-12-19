@@ -49,7 +49,7 @@ def test_rescue_failed_step_keeps_entry_and_no_injection():
     assert sorted(r["synced"]) == sorted([r["amp"], 'odd"id & x', "power"]) and r["left"] == ["badcmd"]
     # шкідливі старі значення — ніде в тексті скрипта, лише в base64, і декодуються точно
     assert r["raw_evil"] == [] and r["run_lines"] == [], (r["raw_evil"], r["run_lines"])
-    assert r["evil_roundtrip"] and len(r["ps"]) == 5
+    assert r["evil_roundtrip"] and len(r["ps"]) == 5 and r["plain_ok"]
     assert all("$ErrorActionPreference='Stop'" in c and "Registry64" in c and "catch { exit 1 }" in c for c in r["ps"])
     assert any("RegistryValueKind]::MultiString" in c for c in r["ps"])
     assert any("RegistryValueKind]::ExpandString" in c and "RegistryHive]::LocalMachine" in c for c in r["ps"])

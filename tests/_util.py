@@ -90,3 +90,11 @@ def cases(argnames: str, values):
             return fn
         return pytest.mark.parametrize(argnames, values)(fn)
     return deco
+
+
+
+def ps_code(line):
+    """7.8: код PowerShell із рядка .cmd чи аргументів (див. tests/scripts/_boot.ps_code)."""
+    sys.path.insert(0, SCRIPTS) if SCRIPTS not in sys.path else None
+    from _boot import ps_code as f
+    return f(line)

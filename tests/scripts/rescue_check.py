@@ -1,6 +1,5 @@
 """Аварійний відкат: генерація OptimaX-Rescue.cmd, пакети змін, синхронізація done.txt, перевірка збою (демо)."""
 import _boot
-import base64
 import os
 import re
 import sys
@@ -37,7 +36,7 @@ batches = RS.batches(j)
 lines = s.split("\r\n")
 calls = re.findall(r"call :(x\d+)", s)
 labels = re.findall(r"^:(x\d+)\r?$", s, re.M)
-b64 = re.search(r"-EncodedCommand (\S+)", s)
+ps_line = next((ln for ln in lines if "powershell -NoProfile -NonInteractive" in ln), None)  # крок, а не UAC
 reg_lines = [ln for ln in lines if ln.startswith("reg ")]
 p = RS.write_rescue(j)
 raw = open(p, "rb").read()
@@ -58,8 +57,8 @@ m0 = os.path.getmtime(p)
 time.sleep(1.1)
 j.put("new_x", [{"t": "reg", "p": "HKLM\\A", "n": "B", "old": None}])
 _boot.result(lone_lf=s.count("\n") - s.count("\r\n"), bom=raw.startswith(b"\xef\xbb\xbf"), calls=calls, labels=labels,
-             batches=batches, reg_lines=reg_lines, ps=base64.b64decode(b64.group(1)).decode("utf-16-le")
-             if b64 else None, unattended=['if /i "%~1"=="/all" goto all' in s, 'if /i "%~1"=="/last" goto last' in s],
+             batches=batches, reg_lines=reg_lines, ps=_boot.ps_code(ps_line) if ps_line else None,
+             unattended=['if /i "%~1"=="/all" goto all' in s, 'if /i "%~1"=="/last" goto last' in s],
              synced=synced, left_after_sync=left_after_sync, batch=batch, no_crash=no_crash,
              crash=crash and {"ids": crash["ids"], "kinds": crash["kinds"]}, after_dismiss=after_dismiss,
              regenerated=os.path.getmtime(p) > m0, empty=RS.build_script(E.Journal(p + ".none")))
