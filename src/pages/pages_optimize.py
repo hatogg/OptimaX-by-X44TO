@@ -1274,6 +1274,7 @@ class HomePage(QWidget):
     def fill_next(self) -> None:
         """Три плитки простої головної: для ігор — режим гри, для навчання й роботи — звільнити пам'ять."""
         clear_layout(self.s_tiles)
+        self.s_game = None
         m = self.main
         first = (("ram", "mem", m.free_memory) if F.CFG["purpose"] == "work" else
                  ("rocket", "game", m.toggle_booster))
@@ -1283,6 +1284,9 @@ class HomePage(QWidget):
             t.setText(t.title)
             t.clicked.connect(lambda _=False, f=cb: f())
             self.s_tiles.addWidget(t)
+            if key == "game":
+                self.s_game = t
+        self.update_booster()  # аудит: плитка гри — зі станом режиму гри, як і решта кнопок
 
     def fill_simple(self, an: dict, checks: list):
         self.s_ring.set_value(an["opt"] / 100)
@@ -1372,7 +1376,14 @@ class HomePage(QWidget):
         self.q_boost.title = tr("g.btn_off") if on else tr("g.btn_on")
         self.q_boost.setText(self.q_boost.title)
         self.q_boost.set_badge(tr("dash.q.boost_on") if on else "")
-
+        # аудит 7.8: плитка простої головної — той самий перемикач; увімкнений режим вона чесно вимикає
+        t = getattr(self, "s_game", None)
+        if t is not None:
+            t.title = tr("g.btn_off") if on else tr("home.s.t.game")
+            t.desc = tr("home.s.t.game_on") if on else tr("home.s.t.game_d")
+            t.setText(t.title)
+            t.set_badge(tr("dash.q.boost_on") if on else "")
+            t.update()
     # ── аналіз ──
     def set_analyzing(self):
         self.an_state.setText(tr("home.analyzing"))

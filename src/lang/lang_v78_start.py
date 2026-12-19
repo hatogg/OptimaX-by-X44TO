@@ -57,6 +57,7 @@ STRINGS = {
     "home.s.next": ("Що ще можна зробити", "What else you can do"),
     "home.s.t.game": ("Грати без лагів", "Play without lag"),
     "home.s.t.game_d": ("Увімкнути режим гри на час гри", "Turn on game mode while you play"),
+    "home.s.t.game_on": ("Режим гри працює — натисніть, щоб вимкнути", "Game mode is on — click to turn it off"),
     "home.s.t.mem": ("Звільнити пам'ять", "Free up memory"),
     "home.s.t.mem_d": ("Коли комп'ютер почав гальмувати", "When the computer starts to slow down"),
     "home.s.t.clean": ("Почистити ПК", "Clean up the PC"),
