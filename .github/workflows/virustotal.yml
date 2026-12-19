@@ -1,6 +1,6 @@
 # Жива плашка VirusTotal у README: після кожного релізу, щодня і кнопкою Run workflow.
 # tools/vt_badge.py перевіряє інсталятор з releases/latest і пише JSON у гілку badges, звідки його бере shields.io;
-# посилання плашки веде на x44to.xyz/vt.html, яка відкриває звіт саме поточної версії.
+# посилання плашки веде на optimax.x44to.xyz/vt.html, яка відкриває звіт саме поточної версії.
 # Один раз: безкоштовний ключ з virustotal.com (профіль → API key) у секрет репозиторію VT_API_KEY.
 name: VirusTotal
 
