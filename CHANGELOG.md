@@ -2,7 +2,7 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
-## [7.8.0] — 2026-12-13
+## [7.8.0] — 2026-12-19
 
 ### Додано
 
