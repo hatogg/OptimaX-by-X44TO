@@ -66,7 +66,8 @@ def test_rescue_steps_run_through_cmd(tmp_path):
     lines = [RS._ps_line(f"Set-Content -LiteralPath {SF.psq(str(p))} -Value {RS._ps_text(v)} -Encoding UTF8;exit 0")
              for p, v in ((a, "100% ok & (x) ^ !y!"), (b, 'evil " & echo pwn & rem "'))]
     assert "-Command" in lines[0] or not str(tmp_path).isascii()
-    assert "-EncodedCommand" in lines[1]
+    # шкідливе значення — лише в base64: самого тексту («pwn», лапки) у рядку немає, тож рядок може бути й відкритим
+    assert "FromBase64String" in lines[1] and "pwn" not in lines[1] and lines[1].count('"') == 2
     bat = tmp_path / "t.cmd"
     bat.write_text("@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n" + "\r\n".join(lines)
                    + "\r\nexit /b 0\r\n", encoding="utf-8")
