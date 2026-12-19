@@ -926,8 +926,10 @@ class HomePage(QWidget):
         # заголовок дашборда
         head = hbox(spacing=12)
         hv = vbox(spacing=3)
-        hv.addWidget(label(tr("dash.title"), "h1"))
-        hv.addWidget(label(tr("dash.sub"), "sub", wrap=True))
+        self.h_title = label(tr("dash.title"), "h1")
+        self.h_sub = label(tr("dash.sub"), "sub", wrap=True)
+        hv.addWidget(self.h_title)
+        hv.addWidget(self.h_sub)
         head.addLayout(hv, 1)
         self.btn_an = button(tr("home.reanalyze"), None, main.run_analysis)
         head.addWidget(self.btn_an, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -968,14 +970,16 @@ class HomePage(QWidget):
         stv.addWidget(label(tr("home.s.title"), "display"))
         self.s_state = label(tr("home.analyzing"), "sub", wrap=True)
         stv.addWidget(self.s_state)
+        # 7.8: одна головна дія простими словами й обіцянка, що без «Так» нічого не зміниться; «Усі можливості» —
+        # кнопкою в шапці, «Чому гальмує?» — серед плиток нижче
         sbh = hbox(spacing=10)
-        self.s_btn = button(tr("home.s.optimize"), "primary", main.quick_optimize)
-        self.s_btn.setMinimumWidth(190)
+        self.s_btn = button(tr("home.s.speed"), "primary", main.quick_optimize)
+        self.s_btn.setMinimumWidth(220)
+        self.s_btn.setMinimumHeight(42)
         sbh.addWidget(self.s_btn)
-        sbh.addWidget(button(tr("home.s.lag"), None, lambda: main.go("diagnose")))
         sbh.addStretch()
-        sbh.addWidget(button(tr("home.s.full"), None, lambda: main.apply_simple(False)))  # 7.2.1: помітна кнопка
         stv.addLayout(sbh)
+        stv.addWidget(label(tr("home.s.speed_d"), "desc", wrap=True))
         sh.addLayout(stv, 1)
         sv.addLayout(sh)
         self.s_problems_t = label(tr("home.s.problems"), "h3")
@@ -984,6 +988,29 @@ class HomePage(QWidget):
         sv.addLayout(self.s_box)
         self.simple.hide()
         v.addWidget(self.simple)
+
+        # 7.8: проста головна — що ще можна зробити (три великі плитки) і чому нічого не зламається
+        self.s_next = QWidget()
+        nv = vbox(self.s_next, spacing=10)
+        nv.addWidget(label(tr("home.s.next"), "micro"))
+        self.s_tiles = hbox(spacing=12)
+        nv.addLayout(self.s_tiles)
+        self.s_next.hide()
+        v.addWidget(self.s_next)
+        self.s_safe = card()
+        shv = hbox(self.s_safe, (22, 16, 22, 16), 14)
+        self.s_safe_ic = QLabel()
+        self.s_safe_ic.setFixedSize(40, 40)
+        self.s_safe_ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        shv.addWidget(self.s_safe_ic, 0, Qt.AlignmentFlag.AlignTop)
+        sfv = vbox(spacing=3)
+        sfv.addWidget(label(tr("home.s.safe"), "h3"))
+        sfv.addWidget(label(tr("home.s.safe_d"), "desc", wrap=True))
+        shv.addLayout(sfv, 1)
+        shv.addWidget(button(tr("home.s.safe_btn"), None, lambda: main.go("backup")), 0,
+                      Qt.AlignmentFlag.AlignVCenter)
+        self.s_safe.hide()
+        v.addWidget(self.s_safe)
 
         # оцінка продуктивності й радар
         an = card("cardAccent")
@@ -1065,8 +1092,9 @@ class HomePage(QWidget):
         qv.addLayout(qh)
         v.addWidget(self.quick_box)
 
-        # живі показники — і в простому вигляді
-        lv = vbox(spacing=10)
+        # живі показники (7.8: у простому вигляді — ні: відсотки й градуси новачкові нічого не кажуть)
+        self.live_box = QWidget()
+        lv = vbox(self.live_box, spacing=10)
         live = hbox(spacing=8)
         self.live_dot = QLabel()
         self.live_dot.setFixedSize(8, 8)
@@ -1082,7 +1110,7 @@ class HomePage(QWidget):
         for s_ in (self.s_cpu, self.s_ram, self.s_disk, self.s_gpu):
             stats.addWidget(s_)
         lv.addLayout(stats)
-        v.addLayout(lv)
+        v.addWidget(self.live_box)
 
         # вибір шляху
         self.adv = QWidget()  # усе, чого немає в простому вигляді
@@ -1183,6 +1211,7 @@ class HomePage(QWidget):
         self.btn_start = button(tr("home.start"), "primary", main.open_wizard)
         bbh.addWidget(self.btn_start)
         outer.addWidget(bar)
+        self.bottom = bar
 
         self.metrics = None
         self.blink = 0
@@ -1206,6 +1235,8 @@ class HomePage(QWidget):
         self.timer.stop()
 
     def retheme(self):
+        self.s_safe_ic.setPixmap(icon_pixmap("shield", T["ok"], 20))
+        self.s_safe_ic.setStyleSheet(f"background:{T['surf2']};border:1px solid {T['line']};border-radius:8px;")
         for ic, name in self.path_icons:
             ic.setPixmap(icon_pixmap(name, T["sub"], 20))
             ic.setStyleSheet(f"background:{T['surf2']};border:1px solid {T['line']};border-radius:8px;")
@@ -1222,6 +1253,16 @@ class HomePage(QWidget):
 
     def set_simple(self, on: bool):
         self.simple.setVisible(on)
+        # 7.8: проста головна — своя шапка, плитки «що ще можна зробити», «нічого не зламається»; без живих
+        # відсотків, «Оновити аналіз» і нижньої панелі, що дублювала кнопки
+        self.h_title.setText(tr("home.s.head") if on else tr("dash.title"))
+        self.h_sub.setText(tr("home.s.head_d") if on else tr("dash.sub"))
+        for w in (self.s_next, self.s_safe):
+            w.setVisible(on)
+        for w in (self.btn_an, self.live_box, self.bottom):
+            w.setVisible(not on)
+        if on:
+            self.fill_next()
         self.btn_view.setText(tr("home.s.full") if on else tr("home.s.simple"))
         # у простому вигляді — звичайна обведена кнопка, щоб шлях назад було видно одразу
         self.btn_view.setObjectName("" if on else "ghost")
@@ -1230,9 +1271,23 @@ class HomePage(QWidget):
         for w in (self.an_card, self.adv, self.ba_card, self.quick_box):
             w.setVisible(not on)
 
+    def fill_next(self) -> None:
+        """Три плитки простої головної: для ігор — режим гри, для навчання й роботи — звільнити пам'ять."""
+        clear_layout(self.s_tiles)
+        m = self.main
+        first = (("ram", "mem", m.free_memory) if F.CFG["purpose"] == "work" else
+                 ("rocket", "game", m.toggle_booster))
+        for ico, key, cb in (first, ("broom", "clean", lambda: m.go("cleanup")),
+                             ("gauge", "lag", lambda: m.go("diagnose"))):
+            t = UM.ActionTile(ico, tr(f"home.s.t.{key}"), tr(f"home.s.t.{key}_d"))
+            t.setText(t.title)
+            t.clicked.connect(lambda _=False, f=cb: f())
+            self.s_tiles.addWidget(t)
+
     def fill_simple(self, an: dict, checks: list):
         self.s_ring.set_value(an["opt"] / 100)
-        self.s_state.setText(tr("home.s.state", n=an["opt"], left=an["left"]))
+        self.s_state.setText(tr("home.s.state2", n=an["opt"], left=an["left"]) if an["left"] else
+                             tr("home.s.state_done"))
         clear_layout(self.s_box)
         probs = [c for c in checks if c["level"] == "warn"] + [c for c in checks if c["level"] == "info" and c.get("fix")]
         self.s_problems_t.setText(tr("home.s.problems") if probs else tr("home.s.no_problems"))

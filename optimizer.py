@@ -341,6 +341,10 @@ class Main(QWidget):
         if G.trial_state() and G.trial_state()[0] == "decide":
             QTimer.singleShot(1500, self.ask_trial)
         self.apply_simple(bool(F.CFG["simple_ui"]))
+        # 7.8: знайомство — лише на першому запуску (оновлення зі старих версій його не показують)
+        self._ob_start = False
+        if F.CFG["first_run"] and not F.CFG["onboarded"] and not start_hidden:
+            QTimer.singleShot(900, self.show_onboarding)
         if native:  # минулого разу сама OptimaX закрилася аварійно — запропонувати звіт
             QTimer.singleShot(4000, lambda: PL.ask_report(self, native, True))
         self._whats_new = WN.pending()
@@ -552,6 +556,9 @@ class Main(QWidget):
         визначене, пункт лишається, щоб нічого не зникало через збій аналізу)."""
         if F.CFG["simple_ui"] and key not in self.SIMPLE_NAV:
             return False
+        # 7.8: у простому вигляді для навчання й роботи — без ігрових розділів (менше пунктів меню)
+        if F.CFG["simple_ui"] and F.CFG["purpose"] == "work" and key in ("library", "games"):
+            return False
         if key == "laptop" and isinstance(self.hw, dict) and self.hw.get("cpu") and not self.hw.get("laptop"):
             return False
         return True
@@ -566,11 +573,40 @@ class Main(QWidget):
     def apply_simple(self, on: bool):
         """Простий вигляд: у меню лише головне, на головній — оцінка, одна кнопка й проблеми з «Виправити»."""
         F.CFG["simple_ui"] = bool(on)
+        # 7.8: у простому вигляді пункт меню — «Головна», а не «Дашборд»
+        self.nav.button(self.nav_keys.index("home")).setText(tr("home.s.head") if on else tr("nav.home"))
         self.refresh_nav()
         self.pages["home"].set_simple(on)
         st = self.pages.built("settings")  # ще не збудована — сама прочитає налаштування (не будуємо заради цього)
         if st is not None and hasattr(st, "sw_simple"):
             st.sw_simple.set_quiet(bool(on))
+
+    def show_onboarding(self):
+        """7.8: знайомство (onboarding.py). Нічого не змінює в системі — лише вигляд, мета й, за бажання, перехід до
+        плану «Прискорити ПК» з переглядом змін."""
+        import onboarding as OB
+        if self.quitting:
+            return
+        if QApplication.activeModalWidget() is not None:  # інше вікно (звіт про збій тощо) — після нього
+            QTimer.singleShot(1500, self.show_onboarding)
+            return
+        dlg = OB.OnboardDialog(self, self.hw)
+        dlg.exec()
+        F.CFG["onboarded"] = True
+        res = dlg.result_data
+        if not res:
+            return
+        F.CFG["purpose"] = res["purpose"]
+        self.apply_simple(res["simple"])
+        if res["simple"] and not self.rail_pinned:  # меню з підписами, а не самі значки
+            self.pin_rail(True)
+        if not res["start"]:
+            return
+        if self.hw:
+            self.quick_optimize()
+        else:
+            self._ob_start = True
+            self.toast(tr("ob.wait"))
 
     def show_whats_new(self):
         if not self._whats_new:
@@ -587,7 +623,8 @@ class Main(QWidget):
         self.go("optimize")
         op = self.pages["optimize"]
         op.set_mode(0)
-        op.modes.choose(MD.recommended(self.hw) or "gaming")
+        # 7.8: за відповіддю знайомства — для навчання й роботи обережний план, а не ігровий
+        op.modes.choose(MD.for_purpose(F.CFG["purpose"], self.hw) or "gaming")
 
     def launch_game(self, g: dict, btn=None):
         """Запуск із «Бібліотеки»: режим гри (якщо ввімкнено) — до запуску, вимкнеться сам, коли гра закриється."""
@@ -1200,6 +1237,9 @@ class Main(QWidget):
             self.collect_metrics(snapshot=True, quiet=True)
         else:
             self.collect_metrics(quiet=True)
+        if self._ob_start:  # 7.8: у знайомстві натиснули «Показати, що покращити», поки аналіз ще йшов
+            self._ob_start = False
+            QTimer.singleShot(300, self.quick_optimize)
 
     def _auto_gpu_pref(self):
         """7.5.3: ноутбук із двома відеокартами — OptimaX сама просить у Windows «Високу продуктивність» для себе

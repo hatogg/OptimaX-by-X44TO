@@ -70,6 +70,15 @@ def recommended(hw: dict) -> str:
     return "lowend" if lowend(hw) else "gaming"
 
 
+def for_purpose(purpose: str, hw: dict) -> str:
+    """7.8: режим для «Прискорити ПК» за відповіддю знайомства. Ігри (чи не питали) — рекомендований; навчання й
+    робота чи «усього потроху» — обережний «Безпечний», а на слабкому ПК — «Слабкий ПК» (йому він допомагає за
+    будь-якого використання)."""
+    if purpose not in ("work", "mix"):
+        return recommended(hw)
+    return "lowend" if lowend(hw) else "safe"
+
+
 def _base(mode: str, hw: dict) -> list:
     hw = hw or {}
     laptop = bool(hw.get("laptop")) or hw.get("device") == "laptop"

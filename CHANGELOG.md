@@ -6,6 +6,14 @@
 
 ### Додано
 
+- **Знайомство на першому запуску й проста головна для новачків.** Три кроки людською мовою: для чого комп'ютер (ігри,
+  навчання й робота чи всього потроху), простий вигляд чи всі можливості, і чому нічого не зламається (список змін
+  до застосування, точка відновлення, відкат у «Резервних копіях», файли не видаляються). Кнопка «Показати, що
+  покращити» відкриває план із переглядом змін: для навчання й роботи — обережний «Безпечний», на слабкому ПК —
+  «Слабкий ПК». Проста головна — «Головна» замість «Дашборду»: одна велика кнопка «Прискорити ПК», три плитки «що
+  ще можна зробити», картка «Нічого не зламається», без живих відсотків і нижньої панелі; меню з підписами, а для
+  навчання й роботи — без ігрових розділів. Пройти знайомство ще раз — у «Налаштуваннях». Оновлення зі старих версій
+  його не показують.
 - **FPS з генерацією кадрів.** З DLSS FG, FSR FG, AFMF чи XeSS-FG згенеровані кадри приходять пачками, і проміжки між
   ними виглядали як фризи, а FPS — неправильним. Тепер кожен кадр розпізнається одразу (тип кадру PresentMon або
   кадри без старту симуляції), FPS, 1% low і фризи рахуються за показом на екрані, а окремо — FPS самої гри
@@ -136,6 +144,12 @@
 <details>
 <summary>English</summary>
 
+- First-run welcome and a simpler home for newcomers: three plain-language steps (what the PC is for, simple view or
+  all features, why nothing will break), then "Show what to improve" opens the plan with its change review — a
+  careful Safe plan for study and work, Low-end on weak PCs. The simple home is "Home" with one big "Speed up my PC"
+  button, three next-step tiles and a "Nothing will break" card, without live percentages or the bottom bar; the
+  menu shows labels and, for study and work, hides the game sections. Run it again from Settings; upgrades don't
+  show it.
 - FPS with frame generation (DLSS FG, FSR FG, AFMF, XeSS-FG): on-screen FPS, 1% low and stutters come from displayed
   frames, the game's own FPS is shown separately ("150 FPS · 75 game (FG)"); before/after runs with generation in only
   one of them aren't compared.

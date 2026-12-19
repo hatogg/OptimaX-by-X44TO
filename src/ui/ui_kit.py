@@ -790,6 +790,9 @@ def clear_layout(lay) -> None:
     while lay.count():
         it = lay.takeAt(0)
         if it.widget():
+            # 7.8: сховати одразу — до deleteLater (видалення лише на наступному колі подій) старий вміст ще
+            # малювався поверх нового: у майстрі картки попереднього кроку накладалися на текст наступного
+            it.widget().hide()
             it.widget().deleteLater()
         elif it.layout():
             clear_layout(it.layout())

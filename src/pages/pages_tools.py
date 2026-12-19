@@ -1659,6 +1659,7 @@ class SettingsPage(QWidget):
         xv.addLayout(r)
         xb = hbox(margins=(14, 4, 14, 10), spacing=8)
         xb.addWidget(button(tr("set.whats_new"), None, lambda: PL.show_whats_new(self, E.VERSION)))
+        xb.addWidget(button(tr("ob.again"), None, main.show_onboarding))  # 7.8: знайомство ще раз
         xb.addWidget(button(tr("set.report"), None, lambda: PL.manual_report(main)))
         xb.addStretch()
         xv.addLayout(xb)

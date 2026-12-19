@@ -78,6 +78,8 @@ DEFAULTS = {
     "freeze": {"enabled": False, "deep": False, "seen": 0, "cleared": 0},
     "seen_version": None,  # версія, для якої вже показано «Що нового»
     "simple_ui": False,  # простий вигляд
+    "onboarded": False,  # 7.8: знайомство на першому запуску пройдено чи пропущено
+    "purpose": "",  # 7.8: для чого ПК (знайомство): games | work | mix; "" — не питали
     "theme": "dark",  # тема інтерфейсу: system (як у Windows) | dark | light
     "motion": True,  # плавні анімації
     "splash": True,  # заставка під час запуску
