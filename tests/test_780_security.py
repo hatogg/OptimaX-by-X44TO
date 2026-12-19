@@ -63,7 +63,9 @@ def test_remotesigned_still_autoloads_system_modules():
 @pytest.mark.skipif(not WIN, reason="справжній cmd.exe")
 def test_rescue_steps_run_through_cmd(tmp_path):
     a, b = tmp_path / "a.txt", tmp_path / "b.txt"
-    lines = [RS._ps_line(f"Set-Content -LiteralPath {SF.psq(str(p))} -Value {RS._ps_text(v)} -Encoding UTF8;exit 0")
+    # як у rescue._reg_ps: значення — у виразі ($v=…), а не голим аргументом (там [..]::… не обчислюється)
+    lines = [RS._ps_line(f"$v={RS._ps_text(v)};Set-Content -LiteralPath {SF.psq(str(p))} -Value $v "
+                         "-Encoding UTF8;exit 0")
              for p, v in ((a, "100% ok & (x) ^ !y!"), (b, 'evil " & echo pwn & rem "'))]
     assert "-Command" in lines[0] or not str(tmp_path).isascii()
     # шкідливе значення — лише в base64: самого тексту («pwn», лапки) у рядку немає, тож рядок може бути й відкритим
