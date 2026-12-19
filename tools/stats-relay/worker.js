@@ -125,6 +125,16 @@ export default {
       body: JSON.stringify({ chat_id: env.CHAT_ID, text: message(r), parse_mode: "HTML",
                              disable_web_page_preview: true }),
     });
-    return new Response(null, { status: tg.ok ? 204 : 502 });
+    if (tg.ok) return new Response(null, { status: 204 });
+    // 7.8: чому Telegram відмовив (401 — токен, 400 chat not found — CHAT_ID, 403 — бота заблоковано) — у
+    // заголовку відповіді, щоб розібратися без логів Cloudflare. Токена й chat_id у тексті Telegram немає; лише
+    // ASCII, до 100 знаків
+    let why = String(tg.status);
+    try {
+      const j = await tg.json();
+      why = `${j.error_code || tg.status} ${j.description || ""}`;
+    } catch {}
+    const safe = why.replace(/[^\x20-\x7e]/g, "").slice(0, 100);
+    return new Response(null, { status: 502, headers: { "x-telegram-error": safe } });
   },
 };
