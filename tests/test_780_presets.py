@@ -137,7 +137,7 @@ def test_fortnite_keeps_its_own_preset():
     got = GP.unreal_games(games, local)
     assert [(g, n) for g, _fs, n, _x in got] == [("ue.FactoryGame", "Satisfactory")]
     assert GP.preset("fortnite") is GP.PRESETS["fortnite"] and GP.preset("ue.FactoryGame") is GP.UNREAL
-    assert GP.preset("ue.../x") is None and GP.preset("valorant") is None
+    assert GP.preset("ue.../x") is None and GP.preset("unknowngame") is None  # 7.8: valorant — уже свій пресет
 
 
 def test_deadlock_paths():

@@ -17,10 +17,11 @@ import engine as E
 import secfs as SF
 import fpstest as FT
 import gameprof as GP
+import gamepresets as GPR
 import library as LB
 from i18n import tr
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, Switch, Spark, Ask,
-                    make_font)
+                    make_font, Segmented)
 
 TILE_W, TILE_H = 150, 225
 _COVERS: dict = {}
@@ -242,6 +243,23 @@ class LibraryPage(QWidget):
         dv.addLayout(bh)
         self.det_mining = label("", "desc", wrap=True)
         dv.addWidget(self.det_mining)
+        # 7.8: режим гри — налаштування у файлі самої гри (gamepresets); той самий вибір, що й у «Готовності до ігор»
+        self.gm_box = QWidget()
+        gv = vbox(self.gm_box, (0, 4, 0, 4), 6)
+        gv.addWidget(label(tr("v78m.card"), "h3"))
+        gh = hbox(spacing=10)
+        self.gm_seg = Segmented([tr(f"v78p.m.{m}") for m in GPR.MODES], shrink=True)
+        self.gm_seg.changed.connect(self._gm_mode)
+        gh.addWidget(self.gm_seg)
+        self.gm_btn = button(tr("gp.apply"), "primary", self._gm_action)
+        gh.addWidget(self.gm_btn)
+        gh.addStretch()
+        gv.addLayout(gh)
+        self.gm_state = label("", "desc", wrap=True)
+        gv.addWidget(self.gm_state)
+        self.gm_box.hide()
+        dv.addWidget(self.gm_box)
+        self.gm = {}
         dv.addWidget(label(tr("lib.fps_title"), "h3"))
         self.chart = Spark(110, "FPS")
         dv.addWidget(self.chart)
@@ -365,6 +383,7 @@ class LibraryPage(QWidget):
         self.det_info.setText(" · ".join(info))
         sync_profile_badge(self.det_prof, g)
         sync_ac_badge(self.det_ac, g)
+        self.gm_scan(g)
         self.btn_profile.setEnabled(bool(GP.sane_game(g)))
         self.btn_play.setEnabled(bool(LB.launch_target(g)))
         hist = LB.fps_history(g["exes"])
@@ -398,6 +417,75 @@ class LibraryPage(QWidget):
                 self.det_mining.setText(text)
             else:
                 self.det_mining.setText("")
+
+    # ── 7.8: режим гри (gamepresets) ──
+    def _gm_hw(self) -> tuple:
+        hw = self.main.hw or {}
+        hz = (hw.get("refresh") or (0, 0))[0] if isinstance(hw.get("refresh"), (list, tuple)) else 0
+        return GPR.low_vram(hw), hz
+
+    def gm_scan(self, g: dict = None):
+        """Стан режиму для обраної гри — у фоні (пошук файлу налаштувань, читання)."""
+        g = g or self.sel
+        if not g:
+            return
+        low, hz = self._gm_hw()
+        key = g.get("key")
+        self.main.run_quick("gmode", lambda log, p: GPR.game_state(g, low, hz), silent=True,
+                            on_done=lambda r, k=key: self._gm_fill(r, k))
+
+    def _gm_fill(self, r, key):
+        if not self.sel or self.sel.get("key") != key:
+            return  # поки шукали, вибрали іншу гру
+        self.gm = r if isinstance(r, dict) else {}
+        if not self.gm:
+            self.gm_box.hide()
+            return
+        st = self.gm
+        self.gm_seg.select(GPR.MODES.index(st["mode"]) if st["mode"] in GPR.MODES else 0)
+        self.gm_seg.setEnabled(not st["mine"])
+        self.gm_seg.setToolTip(tr("v78p.locked") if st["mine"] else "")
+        if st["mine"]:
+            text, btn = tr("v78m.applied"), tr("gp.undo")
+        elif not st["files"]:
+            text, btn = tr("v78m.nofile"), ""
+        elif st["running"]:
+            text, btn = tr("v78m.running"), ""
+        elif st["mode"] == "quality":
+            text, btn = tr("v78p.state_quality"), ""
+        elif st["n"]:
+            text, btn = tr("v78m.n", n=st["n"]), tr("gp.apply")
+        else:
+            text, btn = tr("v78m.done"), ""
+        self.gm_state.setText(text)
+        self.gm_btn.setVisible(bool(btn))
+        self.gm_btn.setText(btn or tr("gp.apply"))
+        self.gm_box.show()
+
+    def _gm_mode(self, i: int):
+        if not self.gm or self.gm.get("mine") or not 0 <= i < len(GPR.MODES):
+            return
+        GPR.set_choice(self.gm["gid"], mode=GPR.MODES[i])
+        self.gm_scan()
+
+    def _gm_action(self):
+        st = self.gm
+        if not st:
+            return
+        gid = st["gid"]
+        if st["mine"]:
+            self.main.run_quick(st["name"], lambda log, p: E.undo_ids([GPR.PREFIX + gid], log), busy=self.gm_btn,
+                                on_done=lambda _r: self.gm_scan())
+            return
+        low, _hz = self._gm_hw()
+        mode, cap = st["mode"], st.get("cap") or 0
+        t = GPR.preset_tweak(gid, mode=mode, low_vram=low, cap=cap)
+        text = tr(f"v78p.ask.{mode}") + (" " + tr("v78p.ask_cap", fps=cap) if cap else "") + " " + tr("v78p.ask_tail")
+        if not Ask.ask(self, t.title, text, tr("gp.apply")):
+            return
+        hw = self.main.hw or {}
+        self.main.run_quick(t.title, lambda log, p: E.apply_tweaks([t], log, header=False, hw=hw), busy=self.gm_btn,
+                            on_done=lambda _r: self.gm_scan())
 
     def play(self):
         g = self.sel

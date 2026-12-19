@@ -45,6 +45,8 @@ FOLDERID = {
     "ProgramFilesX86": "{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}",
     "Windows": "{F38BF404-1D43-42F2-9305-67DE0B28FC23}",
     "LocalAppData": "{F1B32785-6FBA-4FCF-9D55-7B8E7F157091}",
+    "Documents": "{FDD39AD0-238F-46AF-ADB4-6C85480369C7}",  # 7.8: файли налаштувань ігор (gamepresets)
+    "SavedGames": "{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}",
 }
 
 MARK = ".optimax-secured"

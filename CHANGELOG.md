@@ -66,6 +66,14 @@
   екран. Вони потрапляють у бібліотеку, автоматичний режим гри й (якщо ввімкнено) призначення на майнінгову карту.
   Пошук ігор не працює, поки йде гра (обхід дисків на HDD дав би фризи), — лише після її закриття; про ігри, які
   нові джерела знайшли вперше після оновлення, OptimaX не сповіщає.
+- **Ігрові режими для будь-якого ПК, не лише для P106.** Новий режим «Змагальний»: вертикальна синхронізація —
+  вимкнено, NVIDIA Reflex — увімкнено (лише якщо був вимкнений; «+ Boost» лишається), розмиття в русі, глибина
+  різкості, зерно, хроматична аберація й лінзові ефекти — вимкнено; тіні, текстури й дальність — як були. Є для всіх
+  ігор із пресетом. Нові ігри: Apex Legends, PUBG, VALORANT, GTA V і GTA V Enhanced, Battlefield 2042 / 6, Rainbow
+  Six Siege, Rust — лише параметри, назви яких підтверджено у справжніх файлах цих ігор; ключ, якого у файлі немає,
+  не дописується. Режим вибирається просто на картці гри в Бібліотеці (той самий вибір, що й у «Готовності до ігор»),
+  відкат — «Повернути», рівно до старих значень. Rainbow Six: якість змінюється лише з пресетом Custom (інакше гра її
+  не бере) — тоді тільки vsync.
 - **Аудит коду 7.8 (безпека).** Підкинутий у %APPDATA% файл незавершеної зміни більше не переноситься в захищений
   журнал і не відкочується з правами адміністратора (міг записати будь-що в HKLM); зі старого журналу переносяться
   лише параметри, які змінює сам каталог. Очищення папок і перенесення кешу шейдерів перевіряють посилання перед
@@ -134,6 +142,11 @@
   margin is within ±4% (GPU test up to 8, game up to 5); if it stays above ±5% the result says the test can't see a
   difference, skips the noise-driven search and rolls performance changes back when FPS leaned lower. The card warns
   that the GPU test barely sees Windows changes; mining cards get an honest FPS-ceiling explanation.
+- Game modes for any PC, not just the P106: a new Competitive mode (VSync off, NVIDIA Reflex on — Boost kept — motion
+  blur, depth of field, film grain, chromatic aberration and lens effects off; shadows, textures and view distance
+  stay) for every game with a preset, plus Apex Legends, PUBG, VALORANT, GTA V / Enhanced, Battlefield 2042 / 6,
+  Rainbow Six Siege and Rust (only confirmed setting names; missing keys are never added). Pick the mode on the
+  game's card in the Library; Restore brings back the exact old values.
 - Code audit (security): a planted legacy pending-change file is no longer migrated/replayed as admin; legacy journal
   migration accepts only catalog targets; cleanup and shader-cache moves re-check links; maintenance paths come from
   the Windows API; game priority refuses system/generic exe names; GPU snapshot values are clamped.

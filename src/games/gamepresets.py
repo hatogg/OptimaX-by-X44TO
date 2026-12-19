@@ -34,7 +34,24 @@ OptimaX-Rescue.cmd ці записи не повертає (без Python фор
   і @1). Значення переліків (Very_Low, very low, QUALITY_LOW, Off) лише знижуємо за їхнім порядком і пишемо, лише
   якщо воно є в коментарі самого рядка: інша версія гри могла перейменувати значення.
 Unity свідомо не підтримується: її ігри зберігають налаштування в реєстрі під своїми назвами (PlayerPrefs) — білого
-списку, однакового для всіх ігор, немає.
+списку, однакового для всіх ігор, немає (Rust — виняток: свій текстовий client.cfg).
+
+7.8, «Змагальний» упор — для будь-якого ПК, не лише слабкого: менша затримка й чистіша картинка без втрати деталей.
+Вертикальна синхронізація — вимкнено, NVIDIA Reflex — увімкнено (лише якщо був вимкнений; «+ Boost» лишається),
+розмиття в русі, глибина різкості, зерно плівки, хроматична аберація й лінзові ефекти — вимкнено. Тіні, текстури,
+дальність — як були.
+Ключ пресета «Секція|Ключ» — параметр в іншій секції ini, ніж якість (vsync у [/Script/Engine.GameUserSettings]).
+Значення «@off» — «вимкнено» у формі самого файлу: False / false / 0.
+Нові ігри (лише параметри, назви яких підтверджено у справжніх файлах цих ігор; ключ, якого у файлі немає, не
+дописується, тож чужа версія гри просто нічого не отримує):
+• Apex Legends — %USERPROFILE%\Saved Games\Respawn\Apex\local\videoconfig.txt (KeyValues, як CS2);
+• PUBG і VALORANT — GameUserSettings.ini (Unreal) у %LOCALAPPDATA%\TslGame і \VALORANT (папка акаунта);
+• GTA V і GTA V Enhanced — Документи\Rockstar Games\GTA V | GTAV Enhanced\settings.xml («<Ключ value="…" />»);
+• Battlefield 2042 / 6 — Документи\Battlefield 2042\settings\PROFSAVE_profile і Battlefield 6\settings\<лаунчер>\
+  («GstRender.Ключ значення»);
+• Rainbow Six Siege — Документи\My Games\Rainbow Six - Siege\<профіль>\GameSettings.ini; якість з
+  [CUSTOM_PRESET_SETTINGS] гра бере лише з пресетом Custom — інакше змінюємо тільки vsync;
+• Rust — <гра>\cfg\client.cfg («ключ "значення"»).
 """
 from __future__ import annotations
 
@@ -48,7 +65,8 @@ import secfs as SF
 from i18n import tr
 
 PREFIX = "gpreset:"
-FORMATS = ("vkv", "ini", "opt", "cod")
+FORMATS = ("vkv", "ini", "opt", "cod", "xml", "kv")
+SEP = "|"  # «Секція|Ключ»
 KEY_RE = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
 VAL_RE = re.compile(r"^[A-Za-z0-9_.\-]{0,32}$")
 SECTION_RE = re.compile(r"^[A-Za-z0-9_./ ]{0,64}$")
@@ -72,6 +90,9 @@ PRESETS = {
         "setting.videocfg_shadow_quality": "<=1",
         "setting.videocfg_particle_detail": "<=1",
         "setting.videocfg_ao_detail": "<=1",
+    }, comp={  # 7.8: «Змагальний» — Reflex (0 / 1 / 2 = вимк. / увімк. / + Boost) і без vsync, графіка як була
+        "setting.mat_vsync": "0",
+        "setting.r_low_latency": ">=1",
     }, tex={"setting.videocfg_texture_detail": "<=1"}),
     # 7.8: Deadlock (Source 2): video.txt — KeyValues, як у CS2. Лише параметри, назви яких підтверджено у справжніх
     # файлах гри; якість тіней там — кілька службових параметрів без однієї шкали, тож її не чіпаємо, як і
@@ -94,6 +115,10 @@ PRESETS = {
         "setting.r_screen_space_shadows": "false",
         "setting.r_depth_of_field": "false",
         "setting.r_citadel_half_res_noisy_effects": "true",
+    }, comp={
+        "setting.r_depth_of_field": "false",
+        "setting.r_effects_bloom": "false",
+        "setting.r_post_bloom": "false",
     }),
     # Minecraft Java: %APPDATA%\.minecraft\options.txt («ключ:значення»)
     "minecraft": dict(fmt="opt", section="", file="options.txt", exes=("javaw.exe", "minecraft.exe"), keys={
@@ -110,7 +135,7 @@ PRESETS = {
         "graphicsMode": "<=1",
         "particles": ">=1",
         "entityShadows": "false",
-    }),
+    }, comp={"enableVsync": "false", "bobView": "false"}),
     # Fortnite: %LOCALAPPDATA%\FortniteGame\Saved\Config\WindowsClient\GameUserSettings.ini, [ScalabilityGroups]
     # (роздільність рендера sg.ResolutionQuality не чіпаємо — це вибір гравця)
     "fortnite": dict(fmt="ini", section="ScalabilityGroups", file="GameUserSettings.ini",
@@ -128,6 +153,8 @@ PRESETS = {
                      }, balance=dict.fromkeys(("sg.ShadowQuality", "sg.PostProcessQuality", "sg.EffectsQuality",
                                                "sg.GlobalIlluminationQuality", "sg.ReflectionQuality"), "<=1"),
                      tex={"sg.TextureQuality": "<=1"}, range=(0, 4),
+                     comp={"/Script/FortniteGame.FortGameUserSettings|bUseVSync": "@off",
+                           "/Script/FortniteGame.FortGameUserSettings|bMotionBlur": "@off"},
                      fpslimit=("/Script/FortniteGame.FortGameUserSettings", "FrameRateLimit")),
 }
 # 7.8: Call of Duty (Warzone, MW4, BO7, BO6). Тіні — не нижче Low: на Very_Low зникають тіні гравців за рогом (це
@@ -139,6 +166,7 @@ COD_ORDER = {
     "AmbientLightingQuality": ("Off", "Low", "Medium", "High", "Ultra"),
     "VolumetricQuality": ("QUALITY_LOW", "QUALITY_MEDIUM", "QUALITY_HIGH", "QUALITY_VERYHIGH"),
     "SSRQuality": ("Off", "Low", "Medium", "High"),
+    "NvidiaReflex": ("Disabled", "Enabled", "Enabled + Boost"),
 }
 PRESETS["cod"] = dict(
     fmt="cod", section="", file="s.1.0.cod26.txt",
@@ -164,6 +192,8 @@ PRESETS["cod"] = dict(
         "SSRQuality@0": "<=Off",
         "SSRQuality@1": "<=Off",
     },
+    # 7.8: «Змагальний» — лише vsync і Reflex («+ Boost» лишається; значення — лише з коментаря рядка)
+    comp={"VSync@0": "disabled", "NvidiaReflex@0": ">=Enabled"},
     # мало відеопам'яті: нижчі текстури (тут більше число = нижча роздільність) і нижча ціль VRAM — менше фризів від
     # підвантаження з пам'яті ПК; у «Більше FPS» — теж
     tex={"TextureQuality@0": ">=2", "VideoMemoryScaleMP@0": "<=0.70"}, tex_modes=("fps", "balance"),
@@ -171,7 +201,8 @@ PRESETS["cod"] = dict(
     fpslimit=("", "MaxFpsInGame@0"), cap_on=("CapFps@0", "true"), cap_int=True, cap_range=(30, 300),
     val=re.compile(r"^[A-Za-z0-9_.\-%+]{1,32}( [A-Za-z0-9_.\-%+]{1,16}){0,3}$"),
 )
-ORDER = ("cs2", "deadlock", "fortnite", "minecraft", "cod")
+ORDER = ("cs2", "deadlock", "fortnite", "minecraft", "cod", "apex", "pubg", "valorant", "gta5", "battlefield", "r6",
+         "rust")
 # 7.8: загальний пресет для ігор на Unreal Engine 4/5 (gid «ue.<Проєкт>»). «Більше FPS» — як у Fortnite, але лише
 # знижуючи; дальність — не нижче 1: на 0 об'єкти зникають просто перед гравцем
 UNREAL = dict(fmt="ini", section="ScalabilityGroups", file="GameUserSettings.ini", exes=(), keys={
@@ -186,8 +217,126 @@ UNREAL = dict(fmt="ini", section="ScalabilityGroups", file="GameUserSettings.ini
     "sg.FoliageQuality": "<=0",
     "sg.ShadingQuality": "<=0",
 }, balance=dict(PRESETS["fortnite"]["balance"]), tex={"sg.TextureQuality": "<=1"}, range=(0, 4),
+    comp={"/Script/Engine.GameUserSettings|bUseVSync": "@off"}, ue=True,
     fpslimit=("/Script/Engine.GameUserSettings", "FrameRateLimit"))
-MODES = ("fps", "balance", "quality")
+# 7.8: Unreal-ігри зі сталою папкою в %LOCALAPPDATA% — пресет працює й без Бібліотеки
+PRESETS["pubg"] = dict(UNREAL, exes=("tslgame.exe",), ue_name="TslGame")
+PRESETS["valorant"] = dict(UNREAL, exes=("valorant.exe", "valorant-win64-shipping.exe"), ue_name="VALORANT")
+# Apex Legends (Source): videoconfig.txt. Тіні сонця (csm_enabled) не вимикаємо — тінь гравця за рогом — інформація
+PRESETS["apex"] = dict(fmt="vkv", section="", file="videoconfig.txt", exes=("r5apex.exe", "r5apex_dx12.exe"), keys={
+    "setting.ssao_enabled": "0",
+    "setting.volumetric_lighting": "0",
+    "setting.shadow_enable": "0",  # динамічні тіні від прожекторів
+    "setting.csm_cascade_res": "<=512",
+    "setting.cl_ragdoll_maxcount": "0",
+    "setting.mat_antialias_mode": "0",
+    "setting.mat_depthfeather_enable": "0",
+    "setting.mat_vsync_mode": "0",
+}, balance={
+    "setting.ssao_enabled": "0",
+    "setting.volumetric_lighting": "0",
+    "setting.shadow_enable": "0",
+}, comp={
+    "setting.mat_vsync_mode": "0",
+    "setting.volumetric_lighting": "0",
+}, range=(0, 4096))
+# GTA V і GTA V Enhanced: settings.xml. DoF — «false» у старій версії й «0» в Enhanced («@off» бере форму файлу)
+PRESETS["gta5"] = dict(fmt="xml", section="", file="settings.xml",
+                       exes=("gta5.exe", "gta5_enhanced.exe", "playgtav.exe"), keys={
+                           "ShadowQuality": "<=0",
+                           "ReflectionQuality": "<=0",
+                           "ReflectionMSAA": "<=0",
+                           "SSAO": "<=0",
+                           "GrassQuality": "<=0",
+                           "ParticleQuality": "<=0",
+                           "WaterQuality": "<=0",
+                           "PostFX": "<=0",
+                           "Tessellation": "<=0",
+                           "MSAA": "<=0",
+                           "DoF": "@off",
+                           "MotionBlurStrength": "0.000000",
+                           "VSync": "0",
+                       }, balance={
+                           "ShadowQuality": "<=1",
+                           "ReflectionQuality": "<=1",
+                           "GrassQuality": "<=1",
+                           "PostFX": "<=1",
+                           "MSAA": "<=0",
+                           "DoF": "@off",
+                           "MotionBlurStrength": "0.000000",
+                       }, comp={
+                           "VSync": "0",
+                           "DoF": "@off",
+                           "MotionBlurStrength": "0.000000",
+                       }, tex={"TextureQuality": "<=1"}, range=(0, 4))
+# Battlefield 2042 і 6: PROFSAVE_profile. Назви різних частин серії різні — у файлі є лише свої, решта не пишеться
+_BF_POST = {"GstRender.MotionBlurEnabled": "0", "GstRender.MotionBlurWorld": "0.000000",
+            "GstRender.MotionBlurWeapon": "0.000000", "GstRender.WeaponDOF": "0", "GstRender.FilmGrain": "0",
+            "GstRender.ChromaticAberration": "0", "GstRender.LensDistortion": "0"}
+PRESETS["battlefield"] = dict(fmt="kv", section="", file="PROFSAVE_profile", exes=("bf2042.exe", "bf6.exe"), keys=dict({
+    "GstRender.AmbientOcclusion": "<=0",
+    "GstRender.EffectsQuality": "<=0",
+    "GstRender.LightingQuality": "<=0",
+    "GstRender.ShadowQuality": "<=0",
+    "GstRender.SunShadowQuality": "<=0",
+    "GstRender.LocalLightShadowQuality": "<=0",
+    "GstRender.PostProcessQuality": "<=0",
+    "GstRender.TerrainQuality": "<=0",
+    "GstRender.VSyncEnabled": "0",
+}, **_BF_POST), balance=dict({
+    "GstRender.AmbientOcclusion": "<=1",
+    "GstRender.EffectsQuality": "<=1",
+    "GstRender.LightingQuality": "<=1",
+    "GstRender.ShadowQuality": "<=1",
+    "GstRender.SunShadowQuality": "<=1",
+    "GstRender.LocalLightShadowQuality": "<=1",
+    "GstRender.PostProcessQuality": "<=1",
+}, **_BF_POST), comp=dict({
+    "GstRender.VSyncEnabled": "0",
+    "GstRender.NvidiaReflex": ">=1",  # 2042: 0 / 1 / 2 — вимк. / увімк. / + Boost
+    "GstRender.NvidiaLowLatency": ">=1",  # 6: те саме
+}, **_BF_POST), range=(0, 5))
+# Rainbow Six Siege: GameSettings.ini. Якість — у [CUSTOM_PRESET_SETTINGS], і гра бере її лише з пресетом Custom
+_R6Q = "CUSTOM_PRESET_SETTINGS"
+PRESETS["r6"] = dict(fmt="ini", section=_R6Q, file="GameSettings.ini",
+                     exes=("rainbowsix.exe", "rainbowsix_vulkan.exe", "rainbowsix_be.exe", "rainbowsix_dx11.exe"),
+                     keys={"Shadow": "<=0", "Reflection": "<=0", "AO": "<=0", "Shading": "<=0", "MotionBlur": "0",
+                           "LensEffects": "0", "DepthOfField": "0", "DISPLAY_SETTINGS|VSync": "0"},
+                     balance={"Reflection": "<=0", "AO": "<=0", "MotionBlur": "0", "LensEffects": "0",
+                              "DepthOfField": "0"},
+                     comp={"MotionBlur": "0", "LensEffects": "0", "DepthOfField": "0", "DISPLAY_SETTINGS|VSync": "0"},
+                     needs=("QUALITY_SETTINGS|QualityPresetName", "Custom", _R6Q), range=(0, 4))
+# Rust: cfg\client.cfg («ключ "значення"»). Тіні гравців (shadowquality) — не нижче 0; дальність не чіпаємо
+PRESETS["rust"] = dict(fmt="kv", section="", file="client.cfg", exes=("rustclient.exe",), keys={
+    "effects.ao": "@off",
+    "effects.bloom": "@off",
+    "effects.lensdirt": "@off",
+    "effects.shafts": "@off",
+    "effects.motionblur": "@off",
+    "graphics.dof": "@off",
+    "graphics.contactshadows": "@off",
+    "graphics.grassshadows": "@off",
+    "graphics.shadowquality": "<=0",
+    "graphics.shadowlights": "<=0",
+    "water.quality": "<=0",
+    "water.reflections": "<=0",
+    "graphics.vsync": "0",
+}, balance={
+    "effects.ao": "@off",
+    "effects.motionblur": "@off",
+    "graphics.dof": "@off",
+    "effects.lensdirt": "@off",
+    "graphics.contactshadows": "@off",
+    "water.reflections": "<=1",
+    "graphics.shadowlights": "<=1",
+}, comp={
+    "effects.motionblur": "@off",
+    "graphics.dof": "@off",
+    "effects.lensdirt": "@off",
+    "effects.vignet": "@off",
+    "graphics.vsync": "0",
+}, range=(0, 10))
+MODES = ("fps", "balance", "comp", "quality")
 LOW_VRAM_MB = 4096  # «Баланс» знижує текстури лише нижче цього — орієнтир, а не замір
 FPS_MARGIN, FPS_MIN = 3, 30
 UE_GID = re.compile(r"^ue\.[A-Za-z0-9_\-]{1,64}$")
@@ -196,8 +345,12 @@ UE_NAME = re.compile(r"^[A-Za-z0-9_\-][A-Za-z0-9 _.\-]{0,63}$")
 UE_ACCT = re.compile(r"^[A-Za-z0-9_\-]{1,80}$")
 UE_PLATS = ("Windows", "WindowsNoEditor", "WindowsClient")
 EXE_RE = re.compile(r"^[a-z0-9 _.\-]{1,64}\.exe$")
-SPECIAL_PROJECTS = {"fortnitegame"}  # свій пресет — загальний Unreal їх не бере
+SPECIAL_PROJECTS = {"fortnitegame", "tslgame"}  # свій пресет — загальний Unreal їх не бере
+RUST_APPID = "252490"
+BF_LAUNCHERS = ("steam", "ea", "origin", "epic")
+R6_PROFILE = re.compile(r"^[0-9A-Fa-f][0-9A-Fa-f\-]{7,63}$")
 DEADLOCK_APPID = "1422450"
+NEW_GAMES = ("apex", "pubg", "valorant", "gta5", "battlefield", "r6", "rust")  # 7.8: назви — lang_v78_modes
 _UE: dict = {}  # gid -> {"name", "exes"}: ігри на Unreal, знайдені available()
 
 _VKV = re.compile(r'^(\s*"([^"\r\n]+)"\s+")([^"\r\n]*)(".*)$')
@@ -206,6 +359,9 @@ _OPT = re.compile(r"^(([A-Za-z0-9_.]+):)([^\r\n]*?)(\s*)$")
 _SECT = re.compile(r"^\s*\[([^\]\r\n]*)\]\s*$")
 # 7.8: Call of Duty — «Ключ@0;123;456 = Значення // коментар»; ключ для пресета — «Ключ@0» (номер копії)
 _COD = re.compile(r"^(\s*([A-Za-z0-9_]{1,64})@(\d{1,3})((?:;\d{1,12}){0,4})\s*=\s*)([^\r\n]*?)(\s*(?://[^\r\n]*)?)$")
+# 7.8: GTA V — «<Ключ value="…" />»; Battlefield — «GstRender.Ключ значення»; Rust — «ключ "значення"»
+_XML = re.compile(r'^(\s*<([A-Za-z0-9_]{1,64})\s+value=")([^"\r\n]*)("\s*/>.*)$')
+_KV = re.compile(r'^(\s*([A-Za-z0-9_][A-Za-z0-9_.]{0,79})[ \t]+"?)([^"\r\n]*?)("?[ \t]*)$')
 
 
 # ───────────────────────── розбір файлів (лише ключі, решта рядків — як були) ─────────────────────────
@@ -226,7 +382,7 @@ def _walk(text: str, fmt: str, section: str):
             if m and not body.lstrip().startswith("//"):
                 yield i, f"{m.group(2)}@{m.group(3)}", m.group(1), m.group(5), m.group(6)
             continue
-        m = {"vkv": _VKV, "ini": _INI, "opt": _OPT}[fmt].match(body)
+        m = {"vkv": _VKV, "ini": _INI, "opt": _OPT, "xml": _XML, "kv": _KV}[fmt].match(body)
         if m:
             yield i, m.group(2).strip(), m.group(1), m.group(3), m.group(4)
 
@@ -278,14 +434,26 @@ def preset(gid: str):
     return PRESETS.get(gid) or (UNREAL if UE_GID.match(gid) else None)
 
 
-def section_of(p: dict, key: str) -> str:
+def split_key(p: dict, key: str) -> tuple:
+    """Ключ пресета -> (секція, ключ у файлі). «Секція|Ключ» — параметр в іншій секції (7.8); ліміт FPS — у своїй."""
+    if SEP in key:
+        sec, real = key.split(SEP, 1)
+        return sec, real
     lim = p.get("fpslimit")
-    return lim[0] if lim and key == lim[1] else p["section"]
+    return (lim[0] if lim and key == lim[1] else p["section"]), key
+
+
+def section_of(p: dict, key: str) -> str:
+    return split_key(p, key)[0]
+
+
+def is_ue(p) -> bool:
+    return bool(p) and bool(p.get("ue"))
 
 
 def allowed_keys(p: dict) -> set:
     """Білий список ключів пресета — для запису відкату: усі упори, текстури й ліміт FPS."""
-    keys = set(p["keys"]) | set(p.get("balance") or ()) | set(p.get("tex") or ())
+    keys = set(p["keys"]) | set(p.get("balance") or ()) | set(p.get("tex") or ()) | set(p.get("comp") or ())
     if p.get("fpslimit"):
         keys.add(p["fpslimit"][1])
     if p.get("cap_on"):
@@ -308,7 +476,13 @@ def _int(v: str):
 
 def target(spec: str, cur: str, rng=None):
     """Нове значення ключа: «<=N» — знизити до N (вище не піднімаємо), «>=N» — підняти до N (для параметрів, де
-    більше = легше), інше — саме це значення. None — не чіпати (не ціле чи поза межами rng)."""
+    більше = легше), «@off» — «вимкнено» у формі файлу (False / false / FALSE / 0), інше — саме це значення. None — не
+    чіпати (не ціле чи поза межами rng)."""
+    if spec == "@off":
+        low = (cur or "").lower()
+        if low in ("true", "false"):
+            return "FALSE" if cur.isupper() else "False" if cur[:1].isupper() else "false"
+        return "0" if _int(cur) is not None and 0 <= _int(cur) <= 1 else None
     if spec[:2] in ("<=", ">="):
         n, c = int(spec[2:]), _int(cur)
         if c is None or (rng and not rng[0] <= c <= rng[1]):
@@ -320,18 +494,26 @@ def target(spec: str, cur: str, rng=None):
 def plan(text: str, p: dict, mode: str = "fps", low_vram: bool = False, cap: int = 0) -> dict:
     """-> {ключ: нове значення} лише для ключів, що є у файлі й справді зміняться. Старе значення, яке не пройшло б
     перевірку запису відкату (лапки, пробіли), не чіпаємо — його не було б як повернути."""
-    specs = dict(p["keys"]) if mode == "fps" else dict(p.get("balance") or {}) if mode == "balance" else {}
+    specs = {"fps": p["keys"], "balance": p.get("balance"), "comp": p.get("comp")}.get(mode) or {}
+    specs = dict(specs)
     # текстури — лише коли відеопам'яті мало: інакше вони майже не важать для FPS (7.8: Call of Duty — і в «Більше FPS»)
     if low_vram and mode in p.get("tex_modes", ("balance",)):
         specs.update(p.get("tex") or {})
-    vals = {}
-    for sec in {p["section"]} | ({p["fpslimit"][0]} if p.get("fpslimit") else set()):
-        vals[sec] = get_values(text, p["fmt"], sec)
+    need = p.get("needs")
+    secs = {p["section"]} | ({p["fpslimit"][0]} if p.get("fpslimit") else set())
+    secs |= {split_key(p, k)[0] for k in specs} | ({split_key(p, need[0])[0]} if need else set())
+    vals = {sec: get_values(text, p["fmt"], sec) for sec in secs}
+    if need:
+        # 7.8: Rainbow Six — якість із [CUSTOM_PRESET_SETTINGS] діє лише з пресетом Custom; інакше її не чіпаємо
+        nsec, nkey = split_key(p, need[0])
+        if vals[nsec].get(nkey) != need[1]:
+            specs = {k: v for k, v in specs.items() if split_key(p, k)[0].lower() != need[2].lower()}
     out = {}
     vre = val_re(p)
     notes = cod_comments(text) if p["fmt"] == "cod" else {}
     for k, spec in specs.items():
-        cur = vals[p["section"]].get(k)
+        sec, real = split_key(p, k)
+        cur = vals[sec].get(real)
         if cur is None or not vre.match(cur):
             continue
         new = cod_target(p, k, spec, cur) if p["fmt"] == "cod" else target(spec, cur, p.get("range"))
@@ -382,7 +564,8 @@ def cod_target(p: dict, key: str, spec: str, cur: str):
         want = spec[2:]
         if cur not in order or want not in order:
             return None
-        return order[min(order.index(cur), order.index(want))]
+        pick = min if spec[:2] == "<=" else max  # 7.8: «>=» — підняти (Reflex: увімкнути, «+ Boost» лишити)
+        return order[pick(order.index(cur), order.index(want))]
     if spec[:2] in ("<=", ">="):
         n, c = _number(spec[2:]), _number(cur)
         if n is None or c is None:
@@ -400,11 +583,14 @@ def apply_kv(text: str, p: dict, kv: dict) -> tuple:
     """set_values для кількох секцій (ліміт FPS — в іншій секції, ніж якість). -> (текст, {ключ: старе})."""
     old = {}
     by_sec: dict = {}
+    names: dict = {}
     for k, v in kv.items():
-        by_sec.setdefault(section_of(p, k), {})[k] = v
+        sec, real = split_key(p, k)
+        by_sec.setdefault(sec, {})[real] = v
+        names[(sec, real)] = k
     for sec, part in by_sec.items():
         text, o = set_values(text, p["fmt"], sec, part)
-        old.update(o)
+        old.update({names[(sec, real)]: v for real, v in o.items()})
     return text, old
 
 
@@ -474,6 +660,8 @@ def game_name(gid: str) -> str:
         return tr("v78p.g.deadlock")
     if gid == "cod":
         return tr("v78c.g.cod")
+    if gid in NEW_GAMES:
+        return tr(f"v78m.g.{gid}")
     if gid in PRESETS:
         return tr(f"gp.g.{gid}")
     return str((_UE.get(gid) or {}).get("name") or gid[3:])
@@ -564,11 +752,102 @@ def safe_path(path: str, gid: str) -> bool:
         return False
     if gid == "deadlock" and not deadlock_tail(path):  # 7.8: «video.txt» — надто загальна назва
         return False
-    if p is UNREAL and not ue_location_ok(path):
+    if is_ue(p) and not ue_location_ok(path):
+        return False
+    if p.get("ue_name") and not _ue_named(path, p["ue_name"]):
+        return False
+    if gid in FIXED_PLACES and not fixed_location_ok(gid, path):
         return False
     if SF.system_target(path) or SF.is_reparse(path) or E._has_link(os.path.dirname(path)):
         return False
     return True
+
+
+def _ue_named(path: str, name: str, local: str = None) -> bool:
+    """7.8: GameUserSettings.ini саме цієї Unreal-гри: перша папка під %LOCALAPPDATA% — її назва (TslGame, VALORANT)."""
+    local = os.environ.get("LOCALAPPDATA") or "" if local is None else local
+    if not local or not os.path.isabs(local):
+        return False
+    try:
+        rel = os.path.relpath(os.path.normcase(os.path.abspath(path)), os.path.normcase(os.path.abspath(local)))
+    except ValueError:
+        return False
+    pp = _parts(rel)
+    return bool(pp) and pp[0].lower() == name.lower()
+
+
+# ───────────────────────── 7.8: ігри зі сталими місцями файлів ─────────────────────────
+def docs_roots() -> list:
+    r"""Папки «Документи» цього користувача: відома папка Windows, %USERPROFILE%\Documents і OneDrive\Documents
+    (змінні середовища — дані, тож шлях файлу потім ще перевіряється)."""
+    out = []
+    known = SF._known_folder("Documents")
+    home = os.environ.get("USERPROFILE") or ""
+    for d in [known] + ([os.path.join(home, "Documents"), os.path.join(home, "OneDrive", "Documents")]
+                        if home and os.path.isabs(home) else []):
+        if d and os.path.isabs(d) and os.path.normcase(d) not in {os.path.normcase(x) for x in out}:
+            out.append(d)
+    return out
+
+
+def _saved_games() -> list:
+    home = os.environ.get("USERPROFILE") or ""
+    known = SF._known_folder("SavedGames")
+    out = [known] if known else []
+    if home and os.path.isabs(home):
+        out.append(os.path.join(home, "Saved Games"))
+    return out
+
+
+def rust_dirs() -> list:
+    """Папки установки Rust: з Бібліотеки (Steam, appid 252490) і стандартна в папці Steam."""
+    out = []
+    steam = _steam_dir()
+    if steam:
+        out.append(os.path.join(steam, "steamapps", "common", "Rust"))
+    try:
+        import library as LB
+        out += [g["dir"] for g in LB.games() if str(g.get("appid") or "") == RUST_APPID
+                and isinstance(g.get("dir"), str) and os.path.isabs(g["dir"])]
+    except Exception:  # noqa: BLE001 — Бібліотека не прочиталась: лишається стандартна папка
+        pass
+    return out
+
+
+def candidates(gid: str) -> list:
+    """Можливі файли налаштувань гри (ще без перевірки, що вони є)."""
+    out = []
+    if gid == "apex":
+        out = [os.path.join(d, "Respawn", "Apex", "local", "videoconfig.txt") for d in _saved_games()]
+    elif gid == "gta5":
+        out = [os.path.join(d, "Rockstar Games", v, "settings.xml") for d in docs_roots()
+               for v in ("GTA V", "GTAV Enhanced")]
+    elif gid == "battlefield":
+        for d in docs_roots():
+            out.append(os.path.join(d, "Battlefield 2042", "settings", "PROFSAVE_profile"))
+            out += [os.path.join(d, "Battlefield 6", "settings", x, "PROFSAVE_profile") for x in BF_LAUNCHERS]
+    elif gid == "r6":
+        for d in docs_roots():
+            root = _plain_dir(d, "My Games", "Rainbow Six - Siege")
+            if root:
+                out += [os.path.join(root, n, "GameSettings.ini") for n in _listdir(root, 64) if R6_PROFILE.match(n)]
+    elif gid == "rust":
+        out = [os.path.join(d, "cfg", "client.cfg") for d in rust_dirs()]
+    return out
+
+
+FIXED_PLACES = ("apex", "gta5", "battlefield", "r6", "rust")
+
+
+def fixed_location_ok(gid: str, path: str) -> bool:
+    """Файл лежить саме там, де його кладе гра: один із candidates(gid), без «..»."""
+    if ".." in _parts(path):
+        return False
+    pp = [x.lower() for x in _parts(path)]
+    if gid == "rust" and (len(pp) < 3 or pp[-3] != "rust"):
+        return False  # папка гри з Бібліотеки — дані settings.json: лише …\Rust\cfg\client.cfg
+    want = os.path.normcase(os.path.abspath(path))
+    return any(os.path.normcase(os.path.abspath(c)) == want for c in candidates(gid))
 
 
 def _same_dir(d: str, real: str) -> bool:
@@ -788,11 +1067,35 @@ def files(gid: str) -> list:
                               "WindowsClient", "GameUserSettings.ini")]
     elif gid == "cod":
         return cod_files()
+    elif is_ue(PRESETS.get(gid)) and PRESETS[gid].get("ue_name"):
+        return [f for f in unreal_files(os.environ.get("LOCALAPPDATA") or "", [PRESETS[gid]["ue_name"]])
+                if safe_path(f, gid)]
+    elif gid in FIXED_PLACES:
+        return fixed_files(gid)
     elif UE_GID.match(gid) and gid in _UE:
         found = list(_UE[gid].get("files") or [])
     else:
         found = []
     return sorted(f for f in found if os.path.isfile(f) and safe_path(f, gid))[:8]
+
+
+def fixed_files(gid: str) -> list:
+    """7.8: файли гри зі сталим місцем, де є хоч один ключ пресета (порожній чи чужий файл — ні). Rainbow Six —
+    найсвіжіший профіль Ubisoft (гра пише туди, де грали останнім)."""
+    p = PRESETS[gid]
+    good = []
+    for f in candidates(gid):
+        if not (os.path.isfile(f) and safe_path(f, gid)):
+            continue
+        try:
+            text = read(f)[0]
+        except (OSError, ValueError, UnicodeDecodeError):
+            continue
+        keys = {split_key(p, k) for k in allowed_keys(p)}
+        if any(real in get_values(text, p["fmt"], sec) for sec, real in keys):
+            good.append(f)
+    good = sorted(set(good))
+    return freshest(good) if gid == "r6" else good[:8]
 
 
 def cod_files() -> list:
@@ -864,6 +1167,44 @@ def available() -> list:
     return out
 
 
+# 7.8: гра з Бібліотеки -> її пресет (картка гри)
+APPIDS = {"730": "cs2", DEADLOCK_APPID: "deadlock", RUST_APPID: "rust"}
+
+
+def for_game(g: dict) -> str:
+    """gid пресета для гри з Бібліотеки або "" (режимів немає). За appid Steam, за exe, інакше — Unreal з папки гри
+    (диск: викликати у фоні)."""
+    if not isinstance(g, dict):
+        return ""
+    appid = str(g.get("appid") or "")
+    if appid in APPIDS:
+        return APPIDS[appid]
+    exes = {x.lower() for x in g.get("exes") or [] if isinstance(x, str)}
+    for gid in ORDER:
+        if gid != "minecraft" and exes & {e.lower() for e in PRESETS[gid]["exes"]}:  # javaw.exe — не лише Minecraft
+            return gid
+    if E.IS_WIN:
+        got = unreal_games([g], os.environ.get("LOCALAPPDATA") or "")
+        if got:
+            gid, fs, name, ex = got[0]
+            _UE[gid] = {"name": name, "exes": ex, "files": fs}
+            return gid
+    return ""
+
+
+def game_state(g: dict, low_vram: bool = False, hz: int = 0) -> dict:
+    """7.8: стан режиму для картки гри (у фоні): {gid, name, files, mode, n, mine, running} або {} — пресета немає."""
+    gid = for_game(g)
+    if not gid:
+        return {}
+    mode, lim = choice(gid)
+    fs = files(gid)
+    cap = fps_cap(hz) if lim else 0
+    return dict(gid=gid, name=game_name(gid), files=fs, mode=mode, cap=cap,
+                n=pending(gid, fs, mode, low_vram, cap) if fs else 0, mine=E.JOURNAL.has(PREFIX + gid),
+                running=running(gid) if E.IS_WIN else False)
+
+
 # ───────────────────────── застосування й відкат ─────────────────────────
 def apply_file(path: str, gid: str, ctx, mode: str = "fps", low_vram: bool = False, cap: int = 0) -> None:
     """Один файл: запис відкату (старі значення змінюваних ключів) — до запису файлу."""
@@ -878,7 +1219,7 @@ def apply_file(path: str, gid: str, ctx, mode: str = "fps", low_vram: bool = Fal
     if _read_only(path):  # 7.8 (аудит): певна відмова — без запису відкату, який нічого б не повертав
         raise RuntimeError(tr("v78p.readonly", path=path))
     rec = {"t": "gcfg", "g": gid, "p": path, "kv": old}
-    if p is UNREAL and exes_of(gid):
+    if p is UNREAL and exes_of(gid):  # Unreal з Бібліотеки (pubg / valorant мають сталі exe у PRESETS)
         rec["x"] = list(exes_of(gid))  # 7.8: щоб і після перезапуску відкат знав, чи гра запущена
     ctx.undo.append(rec)
     write(path, new, enc)

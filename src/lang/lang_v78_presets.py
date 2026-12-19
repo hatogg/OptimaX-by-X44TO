@@ -4,26 +4,33 @@ STRINGS = {
     # ── пресети ігор: упор на гру, ліміт FPS, Unreal Engine, Deadlock (gamepresets) ──
     "v78p.g.deadlock": ("Deadlock", "Deadlock"),
     "v78p.ue": ("Unreal Engine", "Unreal Engine"),
-    "v78p.card_d": ("Важка графіка — у файлі налаштувань самої гри: CS2, Deadlock, Fortnite, Minecraft Java і ігри "
-                    "з бібліотеки на Unreal Engine 4/5. Упор вибирається для кожної гри. Гра має бути закрита; "
-                    "відкат — «Повернути» тут або в «Резервних копіях» (лише змінені параметри).",
-                    "Heavy graphics settings in the game's own settings file: CS2, Deadlock, Fortnite, Minecraft Java "
-                    "and Unreal Engine 4/5 games from the library. Pick the focus per game. Close the game first; "
-                    "undo with Restore here or in Backups (changed settings only)."),
-    "v78p.none": ("Ігор із пресетом не знайдено (CS2, Deadlock, Fortnite, Minecraft Java, ігри бібліотеки на Unreal "
-                  "Engine) — або їх ще не запускали: файл налаштувань з'являється після першого запуску гри.",
-                  "No games with a preset found (CS2, Deadlock, Fortnite, Minecraft Java, Unreal Engine games from "
-                  "the library) — or they haven't been run yet: the settings file appears after the first launch."),
+    "v78p.card_d": ("Налаштування у файлі самої гри — для будь-якого ПК: Warzone / CoD, CS2, Fortnite, Apex, PUBG, "
+                    "VALORANT, GTA V, Battlefield 2042 / 6, Rainbow Six Siege, Rust, Deadlock, Minecraft Java і ігри "
+                    "з бібліотеки на Unreal Engine 4/5. Режим вибирається для кожної гри (і на її картці в "
+                    "Бібліотеці). Гра має бути закрита; відкат — «Повернути» (лише змінені параметри).",
+                    "Settings in the game's own file — for any PC: Warzone / CoD, CS2, Fortnite, Apex, PUBG, VALORANT, "
+                    "GTA V, Battlefield 2042 / 6, Rainbow Six Siege, Rust, Deadlock, Minecraft Java and Unreal Engine "
+                    "4/5 games from the library. Pick the mode per game (also on its card in the Library). Close the "
+                    "game first; undo with Restore (changed settings only)."),
+    "v78p.none": ("Ігор із пресетом не знайдено — або їх ще не запускали: файл налаштувань з'являється після першого "
+                  "запуску гри.",
+                  "No games with a preset found — or they haven't been run yet: the settings file appears after the "
+                  "first launch."),
     "v78p.m.fps": ("Більше FPS", "More FPS"),
     "v78p.m.balance": ("Баланс", "Balance"),
+    "v78p.m.comp": ("Змагальний", "Competitive"),
     "v78p.m.quality": ("Якість", "Quality"),
     "v78p.explain": ("«Більше FPS» — усе важке на мінімум. «Баланс» — лише найдорожче з найменшою втратою вигляду: "
                      "тіні, ефекти й постобробка, освітлення й відображення — до середніх; нижчі значення "
-                     "лишаються. «Якість» — OptimaX нічого не змінює. Скільки FPS дасть упор саме у вашій грі, "
+                     "лишаються. «Змагальний» — для будь-якого ПК: без вертикальної синхронізації, з NVIDIA Reflex, "
+                     "без розмиття, глибини різкості, зерна й лінзових ефектів; тіні, текстури й дальність — як були. "
+                     "«Якість» — OptimaX нічого не змінює. Скільки FPS дасть упор саме у вашій грі, "
                      "OptimaX наперед не знає — замірів немає: порівняйте FPS до й після (Бібліотека їх записує).",
                      "More FPS — everything heavy at minimum. Balance — only the costliest settings that are least "
                      "visible: shadows, effects and post-processing, lighting and reflections — down to medium; "
-                     "lower values stay. Quality — OptimaX changes nothing. OptimaX doesn't know in advance how "
+                     "lower values stay. Competitive — for any PC: no VSync, NVIDIA Reflex on, no motion blur, depth "
+                     "of field, film grain or lens effects; shadows, textures and view distance stay. Quality — "
+                     "OptimaX changes nothing. OptimaX doesn't know in advance how "
                      "much FPS a focus gives in your game — there are no measurements: compare FPS before and after "
                      "(the Library records it)."),
     "v78p.tex_low": ("Відеопам'яті {mb} МБ — менше 4 ГБ, тож «Баланс» знизить і текстури до середніх (поріг — "
@@ -54,7 +61,40 @@ STRINGS = {
                          "лишаються); текстури — лише коли відеопам'яті мало.",
                          "Only shadows, effects, post-processing, lighting and reflections — down to medium (lower "
                          "values stay); textures only when video memory is low."),
+    "v78p.ask.comp": ("Менша затримка й чистіша картинка: вертикальна синхронізація — вимкнено, NVIDIA Reflex — "
+                      "увімкнено (якщо гра його має), розмиття в русі, глибина різкості, зерно й лінзові ефекти — "
+                      "вимкнено. Тіні, текстури й дальність не змінюються.",
+                      "Lower latency and a cleaner picture: VSync off, NVIDIA Reflex on (if the game has it), motion "
+                      "blur, depth of field, film grain and lens effects off. Shadows, textures and view distance "
+                      "stay."),
     "v78p.ask.quality": ("Якість графіки не змінюється.", "Graphics quality stays as it is."),
+    "wn.780.modes": ("Ігрові режими для будь-якого ПК: новий «Змагальний» (без vsync, з NVIDIA Reflex, без розмиття, "
+                     "зерна й глибини різкості — тіні й текстури лишаються) і ще 7 ігор — Apex, PUBG, VALORANT, GTA V, "
+                     "Battlefield 2042 / 6, Rainbow Six Siege, Rust. Режим вибирається просто на картці гри в "
+                     "Бібліотеці, з відкатом.",
+                     "Game modes for any PC: a new Competitive mode (no VSync, NVIDIA Reflex on, no blur, grain or "
+                     "depth of field — shadows and textures stay) and 7 more games — Apex, PUBG, VALORANT, GTA V, "
+                     "Battlefield 2042 / 6, Rainbow Six Siege, Rust. Pick the mode right on the game's card in the "
+                     "Library, with rollback."),
+    # ── 7.8: нові ігри й вибір режиму на картці гри (Бібліотека) ──
+    "v78m.g.apex": ("Apex Legends", "Apex Legends"),
+    "v78m.g.pubg": ("PUBG: Battlegrounds", "PUBG: Battlegrounds"),
+    "v78m.g.valorant": ("VALORANT", "VALORANT"),
+    "v78m.g.gta5": ("GTA V / GTA V Enhanced", "GTA V / GTA V Enhanced"),
+    "v78m.g.battlefield": ("Battlefield 2042 / 6", "Battlefield 2042 / 6"),
+    "v78m.g.r6": ("Rainbow Six Siege", "Rainbow Six Siege"),
+    "v78m.g.rust": ("Rust", "Rust"),
+    "v78m.card": ("Режим гри", "Game mode"),
+    "v78m.n": ("Зміниться параметрів у файлі гри: {n}.", "Settings to change in the game's file: {n}."),
+    "v78m.done": ("У файлі гри вже так — змінювати нічого.", "The game's file already matches — nothing to change."),
+    "v78m.applied": ("Діє режим OptimaX. Щоб вибрати інший — спершу «Повернути».",
+                     "An OptimaX mode is active. To pick another one, press Restore first."),
+    "v78m.nofile": ("Файлу налаштувань ще немає — запустіть гру хоч раз і закрийте її.",
+                    "No settings file yet — start the game once and close it."),
+    "v78m.none": ("Для цієї гри режимів немає: OptimaX не знає її файлу налаштувань.",
+                  "No modes for this game: OptimaX doesn't know its settings file."),
+    "v78m.running": ("Гра запущена — закрийте її: на виході вона записала б свої налаштування поверх.",
+                     "The game is running — close it: on exit it would write its own settings over the change."),
     "v78p.ask_cap": ("Ліміт FPS: {fps}.", "FPS limit: {fps}."),
     "v78p.ask_tail": ("Гра має бути закрита; відкат — «Повернути» (лише змінені параметри).",
                       "Close the game first; undo with Restore (changed settings only)."),

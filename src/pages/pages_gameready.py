@@ -193,7 +193,8 @@ class GameReadyPage(QWidget):
         elif n:
             state = "gp.state_n"
         else:
-            state = {"fps": "gp.state_done", "balance": "v78p.state_done"}.get(mode, "v78p.state_quality")
+            state = {"fps": "gp.state_done", "balance": "v78p.state_done", "comp": "v78p.state_done"}.get(
+                mode, "v78p.state_quality")
         vv.addWidget(label(tr(state, n=n), "desc"))
         h.addLayout(vv, 1)
         if mine:
