@@ -431,13 +431,18 @@ class LibraryPage(QWidget):
             return
         low, hz = self._gm_hw()
         key = g.get("key")
+        if not self.gm or self.gm.get("key") != key:
+            # аудит: поки шукаємо файл нової гри, стан попередньої не показуємо й не застосовуємо — кнопка
+            # «Застосувати» інакше змінила б налаштування не тієї гри
+            self.gm = {}
+            self.gm_box.hide()
         self.main.run_quick("gmode", lambda log, p: GPR.game_state(g, low, hz), silent=True,
                             on_done=lambda r, k=key: self._gm_fill(r, k))
 
     def _gm_fill(self, r, key):
         if not self.sel or self.sel.get("key") != key:
             return  # поки шукали, вибрали іншу гру
-        self.gm = r if isinstance(r, dict) else {}
+        self.gm = dict(r, key=key) if isinstance(r, dict) and r else {}
         if not self.gm:
             self.gm_box.hide()
             return

@@ -458,7 +458,8 @@ class OverlayController(QObject):
             self.game = {}
 
     # ── запис сесії ──
-    def toggle_record(self) -> None:
+    def toggle_record(self, wait: bool = False) -> None:
+        """wait — зберегти тут же (закриття OptimaX: фоновий потік обірвався б посеред запису CSV)."""
         import procmon as PM
         if self.rec is None:
             if not self.stream:
@@ -499,9 +500,14 @@ class OverlayController(QObject):
                                  "ok")
             except Exception as e:  # noqa: BLE001
                 LOG.write(tr("e.err", err=f"{type(e).__name__}: {e}"))
+        if wait:
+            work()
+            return
         threading.Thread(target=work, name="overlay-session", daemon=True).start()
 
     def shutdown(self) -> None:
         self.timer.stop()
+        if self.rec is not None:  # аудит: запис, що йде під час закриття, — дописати до кінця, а не обірвати
+            self.toggle_record(wait=True)
         self.hide()
         self.stop_hotkeys()

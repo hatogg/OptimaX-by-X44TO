@@ -22,15 +22,17 @@ STRINGS = {
     "v78p.m.quality": ("Якість", "Quality"),
     "v78p.explain": ("«Більше FPS» — усе важке на мінімум. «Баланс» — лише найдорожче з найменшою втратою вигляду: "
                      "тіні, ефекти й постобробка, освітлення й відображення — до середніх; нижчі значення "
-                     "лишаються. «Змагальний» — для будь-якого ПК: без вертикальної синхронізації, з NVIDIA Reflex, "
-                     "без розмиття, глибини різкості, зерна й лінзових ефектів; тіні, текстури й дальність — як були. "
+                     "лишаються. «Змагальний» — для будь-якого ПК: без вертикальної синхронізації, без розмиття, "
+                     "глибини різкості, зерна й лінзових ефектів, а NVIDIA Reflex вмикається в CS2, Call of Duty і "
+                     "Battlefield; тіні, текстури й дальність — як були. "
                      "«Якість» — OptimaX нічого не змінює. Скільки FPS дасть упор саме у вашій грі, "
                      "OptimaX наперед не знає — замірів немає: порівняйте FPS до й після (Бібліотека їх записує).",
                      "More FPS — everything heavy at minimum. Balance — only the costliest settings that are least "
                      "visible: shadows, effects and post-processing, lighting and reflections — down to medium; "
-                     "lower values stay. Competitive — for any PC: no VSync, NVIDIA Reflex on, no motion blur, depth "
-                     "of field, film grain or lens effects; shadows, textures and view distance stay. Quality — "
-                     "OptimaX changes nothing. OptimaX doesn't know in advance how "
+                     "lower values stay. Competitive — for any PC: no VSync, no motion blur, depth of field, film "
+                     "grain or lens effects, and NVIDIA Reflex on in CS2, Call of Duty and Battlefield; shadows, "
+                     "textures and view distance stay. Quality — OptimaX changes nothing. "
+                     "OptimaX doesn't know in advance how "
                      "much FPS a focus gives in your game — there are no measurements: compare FPS before and after "
                      "(the Library records it)."),
     "v78p.tex_low": ("Відеопам'яті {mb} МБ — менше 4 ГБ, тож «Баланс» знизить і текстури до середніх (поріг — "
@@ -61,19 +63,21 @@ STRINGS = {
                          "лишаються); текстури — лише коли відеопам'яті мало.",
                          "Only shadows, effects, post-processing, lighting and reflections — down to medium (lower "
                          "values stay); textures only when video memory is low."),
-    "v78p.ask.comp": ("Менша затримка й чистіша картинка: вертикальна синхронізація — вимкнено, NVIDIA Reflex — "
-                      "увімкнено (якщо гра його має), розмиття в русі, глибина різкості, зерно й лінзові ефекти — "
-                      "вимкнено. Тіні, текстури й дальність не змінюються.",
-                      "Lower latency and a cleaner picture: VSync off, NVIDIA Reflex on (if the game has it), motion "
-                      "blur, depth of field, film grain and lens effects off. Shadows, textures and view distance "
-                      "stay."),
+    "v78p.ask.comp": ("Менша затримка й чистіша картинка: вертикальна синхронізація — вимкнено; розмиття в русі, "
+                      "глибина різкості, зерно й лінзові ефекти — вимкнено там, де вони є у файлі гри; NVIDIA Reflex — "
+                      "увімкнено в CS2, Call of Duty і Battlefield. Тіні, текстури й дальність не змінюються.",
+                      "Lower latency and a cleaner picture: VSync off; motion blur, depth of field, film grain and "
+                      "lens effects off where the game's file has them; NVIDIA Reflex on in CS2, Call of Duty and "
+                      "Battlefield. Shadows, textures and view distance stay."),
     "v78p.ask.quality": ("Якість графіки не змінюється.", "Graphics quality stays as it is."),
-    "wn.780.modes": ("Ігрові режими для будь-якого ПК: новий «Змагальний» (без vsync, з NVIDIA Reflex, без розмиття, "
-                     "зерна й глибини різкості — тіні й текстури лишаються) і ще 7 ігор — Apex, PUBG, VALORANT, GTA V, "
+    "wn.780.modes": ("Ігрові режими для будь-якого ПК: новий «Змагальний» (без vsync, розмиття, зерна й глибини "
+                     "різкості, Reflex у CS2, CoD і Battlefield — тіні й текстури лишаються) і ще 7 ігор — Apex, PUBG, "
+                     "VALORANT, GTA V, "
                      "Battlefield 2042 / 6, Rainbow Six Siege, Rust. Режим вибирається просто на картці гри в "
                      "Бібліотеці, з відкатом.",
-                     "Game modes for any PC: a new Competitive mode (no VSync, NVIDIA Reflex on, no blur, grain or "
-                     "depth of field — shadows and textures stay) and 7 more games — Apex, PUBG, VALORANT, GTA V, "
+                     "Game modes for any PC: a new Competitive mode (no VSync, blur, grain or depth of field, Reflex "
+                     "on in CS2, CoD and Battlefield — shadows and textures stay) and 7 more games — Apex, PUBG, "
+                     "VALORANT, GTA V, "
                      "Battlefield 2042 / 6, Rainbow Six Siege, Rust. Pick the mode right on the game's card in the "
                      "Library, with rollback."),
     # ── 7.8: нові ігри й вибір режиму на картці гри (Бібліотека) ──
