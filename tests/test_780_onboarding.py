@@ -27,7 +27,9 @@ def test_first_run_welcome_then_simple_home(lang):
     assert d["step3"][2] and d["step3"][3] == 4  # «Пізніше» і чотири пункти «нічого не зламається»
     assert d["result"] == {"purpose": "work", "simple": True, "start": True}
     # відповіді збережено: простий вигляд, меню з підписами, обережний план у перегляді змін
-    assert r["cfg"] == {"onboarded": True, "purpose": "work", "simple": True, "pinned": True, "mode": "safe"}, r
+    assert r["expect_mode"] in ("safe", "lowend")
+    assert r["cfg"] == {"onboarded": True, "purpose": "work", "simple": True, "pinned": True,
+                        "mode": r["expect_mode"]}, r
     assert r["on_optimize"]
     assert r["nav"] == ["home", "eco", "diagnose", "backup", "settings"], r["nav"]  # без ігрових розділів
     h = r["home"]

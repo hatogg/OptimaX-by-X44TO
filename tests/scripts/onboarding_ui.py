@@ -88,6 +88,8 @@ pump(lambda: F.CFG["opt_mode"] in ("safe", "lowend") and w.stack.currentWidget()
 R["cfg"] = {"onboarded": F.CFG["onboarded"], "purpose": F.CFG["purpose"], "simple": F.CFG["simple_ui"],
             "pinned": w.rail_pinned, "mode": F.CFG["opt_mode"]}
 R["on_optimize"] = w.stack.currentWidget() is w.pages["optimize"]
+import modes as MD  # noqa: E402
+R["expect_mode"] = MD.for_purpose("work", w.hw)  # на слабкому ПК (раннер CI) — «Слабкий ПК», інакше «Безпечний»
 R["nav"] = [k for i, k in enumerate(w.nav_keys) if w.nav.button(i).isVisible()]
 R["nav_home"] = w.nav.button(w.nav_keys.index("home")).text()
 shot(w, "onboard-plan")
