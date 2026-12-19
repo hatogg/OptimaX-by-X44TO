@@ -11,6 +11,7 @@ import json, sys
 sys.argv = ["x", "--dry-run", "--lang=uk", "--tray"]
 import _boot  # noqa: F401
 import optimizer as O
+O.F.CFG["onboarded"] = True  # 7.8: наявна інсталяція — без знайомства першого запуску
 from PyQt6.QtCore import QTimer
 app = O.QApplication(sys.argv)
 shots = []

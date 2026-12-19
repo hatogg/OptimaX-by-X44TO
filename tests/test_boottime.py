@@ -76,6 +76,7 @@ sys.path.insert(0, "tests/scripts")
 import _boot
 sys.argv = _boot.argv("--lang=uk")
 import optimizer as O
+O.F.CFG["onboarded"] = True  # 7.8: наявна інсталяція — без знайомства першого запуску
 app = O.QApplication(sys.argv)
 O.apply_theme(app)
 import pages_hwc2 as P2, boottime as BT

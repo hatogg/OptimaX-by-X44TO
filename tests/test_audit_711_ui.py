@@ -14,6 +14,7 @@ sys.argv = ["x", "--lang=en", "--dry-run"]
 import apps as A
 import lifecycle as L
 import optimizer as O
+O.F.CFG["onboarded"] = True  # 7.8: наявна інсталяція — без знайомства першого запуску
 from PyQt6.QtCore import QEventLoop, QTimer
 from PyQt6.QtWidgets import QSystemTrayIcon
 

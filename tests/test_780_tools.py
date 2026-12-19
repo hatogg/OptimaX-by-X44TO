@@ -65,6 +65,7 @@ sys.path.insert(0, ROOT)
 sys.argv = ["x", "--lang=uk", "--dry-run"]
 import lifecycle as L
 import optimizer as O
+O.F.CFG["onboarded"] = True  # 7.8: наявна інсталяція — без знайомства першого запуску
 import pages_toolhub as TH
 from PyQt6.QtWidgets import QSystemTrayIcon, QWidget
 

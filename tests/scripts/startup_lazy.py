@@ -10,6 +10,7 @@ import engine as E  # noqa: E402
 import hardware as H  # noqa: E402
 import lifecycle as L  # noqa: E402
 import optimizer as O  # noqa: E402
+O.F.CFG["onboarded"] = True  # 7.8: наявна інсталяція — без знайомства першого запуску
 from PyQt6.QtWidgets import QSystemTrayIcon  # noqa: E402
 
 L.start_server = lambda *a, **k: None
