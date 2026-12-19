@@ -24,6 +24,7 @@ VT = "https://www.virustotal.com/api/v3"
 ASSET = re.compile(r"^OptimaX-Setup-[\w.\-]+\.exe$")
 SMALL = 32 * 1024 * 1024           # більші файли — через окрему адресу завантаження (обмеження VT API)
 POLL, POLL_MAX = 30, 40            # безкоштовний ключ — 4 запити на хвилину; чекаємо до 20 хв
+STALE = 7 * 24 * 3600              # аудит 7.8: звіт старший за тиждень — просимо VirusTotal перевірити знову
 COLOR_OK, COLOR_BAD, COLOR_WAIT = "394EFF", "E5484D", "6B7280"
 
 
@@ -31,6 +32,9 @@ def req(url: str, *, key: str = "", data: bytes | None = None, ctype: str = "", 
     h = {"User-Agent": "OptimaX-vt-badge"}
     if key:
         h["x-apikey"] = key
+    gh = os.environ.get("GH_TOKEN", "").strip()
+    if gh and url.startswith("https://api.github.com/"):   # лише GitHub API: токен не йде ні на VT, ні на CDN
+        h["Authorization"] = f"Bearer {gh}"
     if ctype:
         h["Content-Type"] = ctype
     r = urllib.request.Request(url, data=data, headers=h, method=method or ("POST" if data else "GET"))
@@ -65,6 +69,15 @@ def vt_upload(name: str, blob: bytes, key: str) -> str:
     return json.loads(req(url, key=key, data=body, ctype=f"multipart/form-data; boundary={b}"))["data"]["id"]
 
 
+def wait_analysis(aid: str, key: str) -> dict:
+    for _ in range(POLL_MAX):
+        time.sleep(POLL)
+        a = json.loads(req(f"{VT}/analyses/{aid}", key=key))["data"]["attributes"]
+        if a.get("status") == "completed":
+            return a
+    sys.exit("VirusTotal не закінчив перевірку за 20 хв — плашку не змінено, наступний запуск доперевірить")
+
+
 def counts(stats: dict) -> tuple[int, int]:
     bad = stats.get("malicious", 0) + stats.get("suspicious", 0)
     return bad, bad + stats.get("undetected", 0) + stats.get("harmless", 0)
@@ -88,14 +101,18 @@ def main() -> None:
     if not attrs or not attrs.get("last_analysis_stats") or not counts(attrs["last_analysis_stats"])[1]:
         aid = vt_upload(name, blob, key)
         print(f"Завантажено на VirusTotal, аналіз {aid}")
-        for _ in range(POLL_MAX):
-            time.sleep(POLL)
-            a = json.loads(req(f"{VT}/analyses/{aid}", key=key))["data"]["attributes"]
-            if a.get("status") == "completed":
-                break
-        else:
-            sys.exit("VirusTotal не закінчив перевірку за 20 хв — плашку не змінено, наступний запуск доперевірить")
+        a = wait_analysis(aid, key)
         attrs = vt_file(sha, key) or {"last_analysis_stats": a.get("stats", {})}
+    elif time.time() - (attrs.get("last_analysis_date") or 0) > STALE:
+        # аудит 7.8: без цього щоденний запуск роками показував би результат першої перевірки — рушії оновлюють
+        # сигнатури, і плашка мала б відбивати сьогоднішній стан. Невдача повторної — лишаємо попередній звіт
+        try:
+            aid = json.loads(req(f"{VT}/files/{sha}/analyse", key=key, method="POST"))["data"]["id"]
+            print(f"Звіт застарів — повторна перевірка {aid}")
+            wait_analysis(aid, key)
+            attrs = vt_file(sha, key) or attrs
+        except urllib.error.HTTPError as e:
+            print(f"Повторна перевірка не вдалася ({e.code}) — беру попередній звіт")
 
     bad, total = counts(attrs["last_analysis_stats"])
     if not total:

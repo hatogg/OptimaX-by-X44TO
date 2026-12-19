@@ -222,6 +222,8 @@ def set_schedule(on: bool, day: int, hour: int, log=lambda *_: None) -> bool:
                        "/D", DAYS[day % 7], "/ST", f"{hour % 24:02d}:00", "/RL", "HIGHEST", "/IT", "/F"], 20, log)
     else:
         rc, _ = E.run(["schtasks", "/Delete", "/TN", MAINT_TASK, "/F"], 20, log)
+        if rc != 0 and E.run(["schtasks", "/Query", "/TN", MAINT_TASK], 20, ro=True)[0] != 0:
+            rc = 0  # 7.8 (аудит): задачі вже немає (прибрали вручну чи чистильником) — вимкнення теж вдалося
     if rc == 0:  # 7.8 (аудит): налаштування — лише після справжньої зміни задачі
         F.CFG["schedule"] = dict(enabled=on, day=day, hour=hour)
     return rc == 0

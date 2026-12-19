@@ -843,7 +843,7 @@ class NetworkPage(QWidget):
         import gameserver as GS
         import library as LB
         clear_layout(self.srv_box)
-        self.srv_live = {}
+        self.srv_live, self._srv_live_on = {}, ""
         mem = GS.memory()
         self.srv_sig = sorted((k, e["addr"], e["port"]) for k, e in mem.items())
         if not mem:
@@ -882,10 +882,17 @@ class NetworkPage(QWidget):
         if sorted((k, e["addr"], e["port"]) for k, e in GS.memory().items()) != self.srv_sig:
             self.fill_servers()
         st = GS.WATCH.status()
-        val = self.srv_live.get(st.get("exe") or "")
-        if val is not None and st.get("state") == "found":
+        live = (st.get("exe") or "") if st.get("state") == "found" else ""
+        val = self.srv_live.get(live)
+        if val is not None:
             val.setText(GS.overlay_line(st)[0])
             val.setToolTip(tr("v78n.live"))
+        # 7.8 (аудит): гру закрили чи сервер змінився — «зараз у грі» з останнім пінгом не лишається на екрані
+        prev = getattr(self, "_srv_live_on", "")
+        if prev and prev != live and self.srv_live.get(prev) is not None:
+            self.srv_live[prev].setText("—")
+            self.srv_live[prev].setToolTip("")
+        self._srv_live_on = live
 
     def check_server(self, e: dict, val, btn):
         import gameserver as GS

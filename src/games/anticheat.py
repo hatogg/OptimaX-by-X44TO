@@ -416,15 +416,17 @@ def _entry(g: dict, rec: dict) -> dict:
 
 def _store(new: dict) -> None:
     """Записи {ключ гри: запис} — у кеш одним збереженням settings.json (свіжий кеш + нові записи)."""
+    import features as F
     import library as LB
     if not new:
         return
-    data = _cache()
-    data.update(new)
-    if len(data) > MAX_CACHE:
-        for k in sorted(data, key=lambda k: data[k].get("ts") or 0)[:len(data) - MAX_CACHE]:
-            data.pop(k, None)
-    LB.set_setting(CACHE_KEY, data)
+    with F.CFG.lock:  # 7.8 (аудит): кеш пишуть потік інтерфейсу й фонове оновлення бібліотеки — без втрат
+        data = _cache()
+        data.update(new)
+        if len(data) > MAX_CACHE:
+            for k in sorted(data, key=lambda k: data[k].get("ts") or 0)[:len(data) - MAX_CACHE]:
+                data.pop(k, None)
+        LB.set_setting(CACHE_KEY, data)
 
 
 def remember(g: dict, rec: dict) -> None:

@@ -3,12 +3,12 @@
 STRINGS = {
     # ── Windows Update на час гри (wuhold.py) ──
     "v78g.opt_wu": ("Windows Update не заважає", "Windows Update stays away"),
-    "v78g.opt_wu_d": ("Служби оновлень, які Windows знову запускає посеред гри, зупиняються ще раз (до 3 разів), а "
-                      "«Період активності» на час гри покриває найближчі 10 годин — ПК не перезавантажиться для "
-                      "оновлень. Після гри — як було.",
-                      "Update services that Windows restarts mid-game are stopped again (up to 3 times), and Active "
-                      "hours cover the next 10 hours while you play — the PC won't restart for updates. Everything "
-                      "goes back after the game."),
+    "v78g.opt_wu_d": ("Служби оновлень, які зупинив режим гри, а Windows запустила знову, зупиняються ще раз (до 3 "
+                      "разів), а «Період активності» на час гри покриває найближчі 10 годин — Windows не планує "
+                      "перезавантаження для оновлень (крім обов'язкових за крайнім терміном). Після гри — як було.",
+                      "Update services that Game mode stopped and Windows restarted are stopped again (up to 3 times), "
+                      "and Active hours cover the next 10 hours while you play — Windows doesn't schedule a restart "
+                      "for updates (except deadline-enforced ones). Everything goes back after the game."),
     "v78g.wu_hours_t": ("Windows Update: період активності на час гри", "Windows Update: active hours while playing"),
     "v78g.wu_hours_on": ("  · Windows Update: період активності {start}:00–{end}:00 — без перезавантаження для "
                          "оновлень", "  · Windows Update: active hours {start}:00–{end}:00 — no restart for updates"),
@@ -132,16 +132,17 @@ STRINGS = {
                        "FPS (меню, важка сцена) — це не фриз.",
                        "Honest stutters: at high FPS short frames no longer count as stutters, and a switch to "
                        "another FPS level (menu, heavy scene) isn't a stutter."),
-    "wn.780.ac": ("Античит гри видно в бібліотеці ще до запуску. Із суворим античитом (Vanguard, ACE, Ricochet…) "
-                  "OptimaX не чіпає процес гри — лише систему.",
-                  "Each game's anti-cheat is shown in the library before launch. With a strict anti-cheat (Vanguard, "
-                  "ACE, Ricochet…) OptimaX doesn't touch the game process — only the system."),
+    "wn.780.ac": ("Античит гри видно в бібліотеці ще до запуску (за файлами гри; служби — під час запуску). Із "
+                  "суворим античитом (Vanguard, ACE, Ricochet…) OptimaX не чіпає процес гри — лише систему.",
+                  "Each game's anti-cheat is shown in the library before launch (by the game's files; services at "
+                  "launch). With a strict anti-cheat (Vanguard, ACE, Ricochet…) OptimaX doesn't touch the game "
+                  "process — only the system."),
     "wn.780.ping": ("Сервер гри й пінг до нього: в оверлеї та на сторінці «Мережа», навіть до запуску гри.",
                     "Game server and ping to it: in the overlay and on the Network page, even before launch."),
-    "wn.780.wu": ("Режим гри: Windows Update не прокидається посеред гри й не перезавантажить ПК (вмикається в "
-                  "«Режимі гри», з повним поверненням).",
-                  "Game mode: Windows Update doesn't wake up mid-game or restart the PC (turn on in Game mode, fully "
-                  "restored after)."),
+    "wn.780.wu": ("Режим гри: служби Windows Update, які знову прокинулись посеред гри, зупиняються ще раз, а "
+                  "перезавантаження для оновлень не плануються на час гри (вмикається в «Режимі гри», з поверненням).",
+                  "Game mode: Windows Update services that wake up mid-game are stopped again, and update restarts "
+                  "aren't scheduled while you play (turn on in Game mode, restored after)."),
     "wn.780.screen": ("Екран: попередження, коли монітор працює на нижчій частоті, підняття частоти з автоповерненням "
                       "за 15 с і сценарії гри — лише основний екран, не гасити екран.",
                       "Screen: a warning when the monitor runs below its max refresh rate, raising it with an "

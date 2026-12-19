@@ -243,7 +243,10 @@ def clean_memory(data) -> dict:
         if not (isinstance(exe, str) and exe.lower().endswith(".exe") and 4 < len(exe) <= 260 and isinstance(e, dict)):
             continue
         addr, port = e.get("addr"), e.get("port")
-        if not (isinstance(addr, str) and is_public(addr) and isinstance(port, int) and 0 < port < 65536):
+        # 7.8 (аудит): адреса без «%зони» (is_public її відкидає, а ip_address нижче — ні: виняток валив сторінку
+        # «Мережа»), порт — не bool (True — теж int)
+        if not (isinstance(addr, str) and "%" not in addr and is_public(addr) and isinstance(port, int)
+                and not isinstance(port, bool) and 0 < port < 65536):
             continue
         # 7.8: час — лише скінченне число в розумних межах: json читає й Infinity / NaN / 1e300, а int(inf) і
         # datetime.fromtimestamp(1e20) кидали виняток — сторінка «Мережа» не будувалася
@@ -255,7 +258,7 @@ def clean_memory(data) -> dict:
         if isinstance(e.get("ping"), (int, float)) and 0 <= e["ping"] < 10000:
             c["ping"] = round(float(e["ping"]), 1)
         hop = e.get("hop")
-        if isinstance(hop, str) and is_public(hop):
+        if isinstance(hop, str) and "%" not in hop and is_public(hop):
             c["hop"] = str(ipaddress.ip_address(hop))
         c["approx"] = bool(e.get("approx")) and "hop" in c
         out[exe.lower()] = c
@@ -714,8 +717,10 @@ def memory() -> dict:
 
 
 def save_server(exe: str, server: dict) -> None:
+    import features as F
     import library as LB
-    LB.set_setting("servers", remember(LB.setting("servers") or {}, exe, server))
+    with F.CFG.lock:  # 7.8 (аудит): прочитати — змінити — записати під замком (інтерфейс пише ту саму бібліотеку)
+        LB.set_setting("servers", remember(LB.setting("servers") or {}, exe, server))
 
 
 def enabled() -> bool:
@@ -891,7 +896,9 @@ class Watcher:
                     elif none:
                         self._set(exe, inet=ping_once(INET_HOST))
                 if server and pings and now >= next_save:
-                    next_save = now + 60
+                    # 7.8 (аудит): settings.json із fsync посеред гри — раз на 5 хв (раніше щохвилини); фінальний
+                    # пінг однаково записується, коли гра закривається
+                    next_save = now + 300
                     save_server(exe, dict(server, ping=round(median(pings), 1)))
                 stop.wait(0.25 if cap is not None else 0.5)
         finally:

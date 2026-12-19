@@ -33,9 +33,10 @@ STRINGS = {
                         "can't lift. Gains here come from DXVK for DirectX 9–11 games and the game's own settings"),
     # «Що нового»
     "wn.780.smart": ("Розумна оптимізація чесна щодо похибки: заміри додаються, поки похибка не стане до ±4%, а коли "
-                     "тест різниці не бачить — так і пише й відкочує зміни, якщо FPS скоріше впав.",
+                     "тест різниці не бачить — так і пише й відкочує зміни продуктивності, якщо FPS скоріше впав.",
                      "Smart optimization is honest about its margin: it adds runs until the error is within ±4%, and "
-                     "when the test can't see a difference it says so and rolls changes back if FPS leaned lower."),
+                     "when the test can't see a difference it says so and rolls performance changes back if FPS "
+                     "leaned lower."),
     # 7.8: автовиявлення ігор і «без ліміту 60 FPS» на майнінговій карті
     "v78s.auto_game": ("  [i] Нова гра поза бібліотекою: {game} — запам'ятовано, додам у бібліотеку",
                        "  [i] New game outside the library: {game} — remembered, adding it to the library"),
@@ -47,7 +48,7 @@ STRINGS = {
                          "Games are found automatically, beyond Steam / Epic / GOG / Ubisoft too; on a mining card any "
                          "fullscreen game is no longer capped at 60 FPS."),
     # 7.8: пресет налаштувань Call of Duty (gamepresets)
-    "v78c.g.cod": ("Call of Duty: Warzone / MW4 / BO7", "Call of Duty: Warzone / MW4 / BO7"),
+    "v78c.g.cod": ("Call of Duty: Warzone / MW4 / BO7 / BO6", "Call of Duty: Warzone / MW4 / BO7 / BO6"),
     "wn.780.cod": ("Call of Duty: Warzone, MW4, BO7 і BO6 — пресет налаштувань гри з відкатом: тіні, частинки, "
                    "об'ємне освітлення, відображення, VSync, а за нестачі відеопам'яті — текстури й ціль VRAM.",
                    "Call of Duty: Warzone, MW4, BO7 and BO6 — a game settings preset with rollback: shadows, "

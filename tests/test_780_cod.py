@@ -74,6 +74,12 @@ def test_fps_cap_turns_on_capfps():
     assert out == {"MaxFpsInGame@0": "57", "CapFps@0": "true"}
     on = SAMPLE.replace("CapFps@0;4111;2203 = false", "CapFps@0;4111;2203 = true").replace("= 250 //", "= 50 //")
     assert GP.plan(on, COD, "quality", cap=57) == {}  # свій суворіший ліміт гравця лишається
+    # аудит 7.8: ліміт вимкнено, а число 0 чи менше за 30 — ставимо наш і вмикаємо (раніше мовчки пропускали,
+    # хоча підтвердження обіцяло «Ліміт FPS»); увімкнено з 0 (без ліміту) — теж ставимо
+    zero = SAMPLE.replace("= 250 //", "= 0 //")
+    assert GP.plan(zero, COD, "quality", cap=141) == {"MaxFpsInGame@0": "141", "CapFps@0": "true"}
+    assert GP.plan(zero.replace("2203 = false", "2203 = true"), COD, "quality", cap=141) == {"MaxFpsInGame@0": "141"}
+    assert GP.shown_cap("cod", 357) == 300 and GP.shown_cap("cod", 141) == 141
 
 
 def test_apply_and_restore_roundtrip_keeps_everything_else():

@@ -324,6 +324,7 @@ def disable(cfg, log) -> dict:
         res = E.undo_ids([ECO_ID], log, by="eco")
     ok = not E.JOURNAL.has(ECO_ID)
     gpu_ok = True
+    hz_left = False
     if isinstance(st.get("gpu"), dict):
         gpu_ok = _gpu_restore(cfg, log, st["gpu"])
     hz = st.get("hz")
@@ -334,8 +335,10 @@ def disable(cfg, log) -> dict:
         elif hz in rates and PW.current_rate() != hz:
             gpu_ok = False  # 7.8 (аудит): частоту не повернули — «частково», а не «повернуто»
             log(tr("eco.hz_back_fail", hz=hz))
+            hz_left = True
     if not E.JOURNAL.has(ECO_ID):
-        cfg["eco_state"] = None
+        # 7.8 (аудит): неповернену частоту не забуваємо — фонова перевірка (_leftovers) спробує ще
+        cfg["eco_state"] = {"hz": hz, "tries": 0} if hz_left else None
     log(tr("eco.back") if ok and gpu_ok else tr("eco.back_part"))
     out = {"undone": int((res or {}).get("undone") or 0), "eco": active(),
            "partial": int((res or {}).get("partial") or 0) + int(not gpu_ok)}
@@ -351,7 +354,10 @@ def _leftovers(cfg, log, st: dict) -> None:
         _gpu_restore(cfg, log, st["gpu"])
     hz = st.get("hz")
     if isinstance(hz, int) and not isinstance(hz, bool) and hz in PW.rates():
-        PW.set_rate(hz)
+        tries = st.get("tries") if isinstance(st.get("tries"), int) and not isinstance(st.get("tries"), bool) else 0
+        if not PW.set_rate(hz) and PW.current_rate() != hz and tries < 3:
+            cfg["eco_state"] = {"hz": hz, "tries": tries + 1}  # 7.8 (аудит): ще кілька спроб, а не одразу забути
+            return
     cfg["eco_state"] = None
 
 

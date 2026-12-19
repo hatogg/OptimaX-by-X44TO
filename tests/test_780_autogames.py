@@ -95,7 +95,10 @@ def test_discover_uses_new_sources_and_flip_tick_learns():
     src = open(os.path.join(ROOT, "src", "gpu", "mining.py"), encoding="utf-8").read()
     assert "uninstall_games, folder_games,\n                seen_games):" in src
     opt = open(os.path.join(ROOT, "optimizer.py"), encoding="utf-8").read()
-    assert "never=OV.NEVER" in opt and "self._flip_learn(fg, exe" in opt and "self._flip_note(fg" in opt
+    # аудит 7.8: невідома програма — лише після того, як _flip_learn визнав її грою за папкою (тоді вона в
+    # _known_games); never=OV.NEVER у flip_target більше не передається
+    assert "never=OV.NEVER" not in opt and "self._flip_learn(fg, exe" in opt and "self._flip_note(fg" in opt
+    assert "AC.for_exe(" in opt and '"_tries"' in opt
 
 
 CODE_LEARN = r"""

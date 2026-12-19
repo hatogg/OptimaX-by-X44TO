@@ -1238,6 +1238,14 @@ def C(cmd, undo=None, timeout=30, pre=None):
     return ("cmd", cmd, undo, timeout, pre)
 
 
+def pre_state(cmd: str, prop: str) -> str:
+    """Скрипт перевірки для C(..., pre=("ps", ...)): значення стану, «absent», якщо Windows не знає такої функції
+    (0x800F080C) чи нічого не повернула без помилки, і «error» — за будь-якої іншої помилки."""
+    return ("$e = $null; $r = " + cmd + " -ErrorAction SilentlyContinue -ErrorVariable e; "
+            "if ($e) { if (@($e | ForEach-Object { $_.Exception.HResult }) -contains -2146498548) { 'absent' } "
+            "else { 'error' } } elseif ($null -eq $r) { 'absent' } else { $r." + prop + " }")
+
+
 def _cmd_pre(pre) -> str:
     """'already' | 'absent' | '' (невідомо або треба виконати)."""
     if not pre or not IS_WIN or DRY_RUN:
@@ -1255,9 +1263,12 @@ def _cmd_pre(pre) -> str:
         except Exception:
             return ""
     if kind == "ps":
+        # 7.8 (аудит): «немає» — лише коли скрипт сам це сказав (PRE_ABSENT). Порожній вивід чи помилка запиту
+        # (DISM зайнятий, чекає перезавантаження) — невідомо: команду виконуємо, і її помилка дасть чесне «частково»,
+        # а не «готово» без жодної дії
         rc, out = ps(pre[1], 60, ro=True)
         val = (out or "").strip().splitlines()[-1].strip() if rc == 0 and (out or "").strip() else ""
-        if rc == 0 and (not val or val.lower() == str(pre[3]).lower()):
+        if val.lower() == str(pre[3]).lower():
             return "absent"
         return "already" if val.lower() == str(pre[2]).lower() else ""
     return ""
@@ -1638,7 +1649,8 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
         code = rec["c"]
         if not code.strip() or code.lstrip().startswith("#"):  # порожній крок (запис режиму перегляду)
             return
-        rc, out = ps(code, 120, log)
+        # 7.8 (аудит): повернення OneDrive (winget завантажує й ставить) — до 30 хв, як і старий запис «cmd»
+        rc, out = ps(code, 1800 if code == ONEDRIVE_UNDO_PS else 120, log)
         if rc != 0:
             raise RuntimeError(f"PowerShell: {first_line(out, 70) or rc}")
     elif t == "pw":
@@ -3472,8 +3484,8 @@ tw("ai_recall", "ai", [R(WAI, "AllowRecallEnablement", 0), R(WAI, "DisableAIData
                        R(HPOL + r"\WindowsAI", "DisableAIDataAnalysis", 1),
                        C("DISM /Online /Disable-Feature /FeatureName:Recall /NoRestart",
                          "DISM /Online /Enable-Feature /FeatureName:Recall /NoRestart", 240,
-                         pre=("ps", "(Get-WindowsOptionalFeature -Online -FeatureName Recall -ErrorAction "
-                                    "SilentlyContinue).State", "Disabled", "absent"))],
+                         pre=("ps", pre_state("Get-WindowsOptionalFeature -Online -FeatureName Recall", "State"),
+                              "Disabled", "absent"))],
    p="FMLTOX", win11=True, reboot=True, impact="medium")
 tw("ai_click_to_do", "ai", [R(WAI, "DisableClickToDo", 1), R(HPOL + r"\WindowsAI", "DisableClickToDo", 1)],
    p="FMLTOX", win11=True, impact="medium")
@@ -3622,8 +3634,8 @@ tw("compact_os", "space", [C("compact /compactos:always", "compact /compactos:ne
 tw("hibernation_off", "space", [F(f_hibernation_off)], p="O", warn_on=LAP, impact="habits")
 tw("reserved_storage_off", "space", [C("DISM /Online /Set-ReservedStorageState /State:Disabled",
                                        "DISM /Online /Set-ReservedStorageState /State:Enabled", 180,
-                                       pre=("ps", "(Get-WindowsReservedStorageState -ErrorAction SilentlyContinue)."
-                                                  "ReservedStorageState", "Disabled", "absent"))], p="O",
+                                       pre=("ps", pre_state("Get-WindowsReservedStorageState", "ReservedStorageState"),
+                                            "Disabled", "absent"))], p="O",
    min_build=19041)
 
 # ── Обслуговування (разові дії) ──
@@ -4487,6 +4499,14 @@ def entry_title(tid: str) -> str:
     return e.get("title") or tid
 
 
+def op_pending(op: dict) -> list:
+    """Що лишилося від перерваного пакета: undo — ще не відкочені його записи; apply — записи, зроблені з його
+    початку (їх і пропонують відкотити)."""
+    if op.get("kind") == "undo":
+        return [i for i in op.get("ids") or [] if JOURNAL.has(i)]
+    return [i for i in JOURNAL.newest_first() if (JOURNAL.get(i) or {}).get("ts", 0) >= op.get("ts", 0)]
+
+
 @_serial
 def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = "") -> dict:
     # Завжди від найновішого до найстарішого, хоч би в якому порядку прийшли id (пробний режим, «зміни між
@@ -4497,10 +4517,16 @@ def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = 
     reboot = False
     deferred = set() if len(ids) > 1 else None
     admin = DRY_RUN or is_admin()
-    try:
-        JOURNAL.begin_op("undo", ids, by)
-    except JournalError:
-        pass  # відкат усе одно робимо: він лише повертає систему до початкового стану
+    # 7.8 (аудит): позначку перерваного пакета з минулого запуску (її читає recover_on_start) не чіпаємо, якщо
+    # відкочуємо щось інше: фоновий відкат під час запуску (період активності Windows Update, профілі ігор) затирав
+    # її, і пропозиція відкотити напівзастосований пакет не з'являлася. Відкат самого пакета — як і раніше
+    cur = JOURNAL.op()
+    own_op = cur is None or set(op_pending(cur)) <= set(ids)
+    if own_op:
+        try:
+            JOURNAL.begin_op("undo", ids, by)
+        except JournalError:
+            pass  # відкат усе одно робимо: він лише повертає систему до початкового стану
     for i, tid in enumerate(ids):
         if CANCEL.is_set():
             break
@@ -4525,7 +4551,8 @@ def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = 
             log(tr("e.no_undo"))
     for kind in sorted(deferred or ()):
         live_refresh(kind, log)
-    JOURNAL.end_op()
+    if own_op:
+        JOURNAL.end_op()
     if progress:
         progress(len(ids), len(ids), tr("e.finished"))
     log(tr("e.undone_total", n=n))
@@ -4569,10 +4596,7 @@ def recover_interrupted(log: Callable = lambda *_: None) -> dict:
             JOURNAL.abort()
     op = JOURNAL.op()
     if op:
-        if op.get("kind") == "undo":
-            ids = [i for i in op.get("ids") or [] if JOURNAL.has(i)]
-        else:
-            ids = [i for i in JOURNAL.newest_first() if (JOURNAL.get(i) or {}).get("ts", 0) >= op.get("ts", 0)]
+        ids = op_pending(op)
         if ids:
             res.update(op=op, ids=ids)
         else:

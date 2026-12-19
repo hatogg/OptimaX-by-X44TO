@@ -649,12 +649,16 @@ def sync_overlay(page):
     sess = list(reversed(F.CFG["overlay_sessions"] or []))[:12]
     if not sess:
         page.ov_list.addWidget(page._note(tr("ov.no_sessions")))
+    def num(v):
+        return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
     for s in sess:
-        st = s.get("stats") or {}
-        when = time.strftime("%d.%m %H:%M", time.localtime(s.get("ts") or 0))
+        if not isinstance(s, dict):  # 7.8 (аудит): settings.json — дані; не словник валив оновлення сторінки
+            continue
+        st = s.get("stats") if isinstance(s.get("stats"), dict) else {}
+        when = time.strftime("%d.%m %H:%M", time.localtime(num(s.get("ts")) or 0))
         line = tr("ov.sess_line", fps=st.get("avg", "—"), low=st.get("low1", "—"), low01=st.get("low01", "—"),
                   st=st.get("stutters", 0), s=st.get("seconds", 0))
-        if st.get("fg") and st.get("game_avg"):  # 7.8: генерація кадрів — і FPS самої гри
+        if st.get("fg") and num(st.get("game_avg")):  # 7.8: генерація кадрів — і FPS самої гри
             line += " · " + tr("v78f.lib_fg", game=f"{st['game_avg']:.0f}")
         _row(page.ov_list, f"{when} · {s.get('game') or '?'}", line,
              (button(tr("rep.open"), "ghost", lambda p=s.get("path"): open_file(p)),))

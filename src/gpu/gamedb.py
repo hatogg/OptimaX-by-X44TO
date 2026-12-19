@@ -148,26 +148,27 @@ def import_profiles(path: str) -> int:
     items = (data or {}).get("profiles") if isinstance(data, dict) else None
     if not isinstance(items, dict):
         raise ValueError("format")
-    m = dict(F.CFG["mining"] or {})
-    profs = dict(m.get("profiles") or {})
-    n = 0
-    for key, p in items.items():
-        if not isinstance(key, str) or not isinstance(p, dict):
-            continue
-        clean = {}
-        if p.get("mode") in MG.MODES:
-            clean["imported_mode"] = p["mode"]  # не «mode»: у папці гри ще нічого не зроблено
-        r0 = p.get("rating")
-        rating = {k: v for k, v in (r0 if isinstance(r0, dict) else {}).items() if k in MG.MODES and v in RESULTS}
-        if rating:
-            clean["rating"] = rating
-        if isinstance(p.get("name"), str):
-            clean["name"] = p["name"][:200]
-        if clean:
-            cur = dict(profs.get(key.lower()) or {})
-            cur.update(clean)
-            profs[key.lower()] = cur
-            n += 1
-    m["profiles"] = profs
-    F.CFG["mining"] = m
+    with F.CFG.lock:  # 7.8 (аудит): фонові потоки пишуть той самий словник
+        m = dict(F.CFG["mining"] or {})
+        profs = dict(m.get("profiles") or {})
+        n = 0
+        for key, p in items.items():
+            if not isinstance(key, str) or not isinstance(p, dict):
+                continue
+            clean = {}
+            if p.get("mode") in MG.MODES:
+                clean["imported_mode"] = p["mode"]  # не «mode»: у папці гри ще нічого не зроблено
+            r0 = p.get("rating")
+            rating = {k: v for k, v in (r0 if isinstance(r0, dict) else {}).items() if k in MG.MODES and v in RESULTS}
+            if rating:
+                clean["rating"] = rating
+            if isinstance(p.get("name"), str):
+                clean["name"] = p["name"][:200]
+            if clean:
+                cur = dict(profs.get(key.lower()) or {})
+                cur.update(clean)
+                profs[key.lower()] = cur
+                n += 1
+        m["profiles"] = profs
+        F.CFG["mining"] = m
     return n

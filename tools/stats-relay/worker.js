@@ -28,8 +28,16 @@ function limited(ip, now) {
 }
 
 const str = (v, n) => (typeof v === "string" && v.length <= n ? v : null);
-// 7.8 (аудит): IPv6 — за мережею /64 (у кожного клієнта їх мільйони адрес /128)
-const ipKey = (ip) => (ip.includes(":") ? ip.split(":").slice(0, 4).join(":") + "::/64" : ip);
+// 7.8 (аудит): IPv6 — за мережею /64 (у кожного клієнта їх мільйони адрес /128). Скорочений запис («2001:db8::1»)
+// спершу розгортаємо до 8 груп — інакше частина адреси вузла потрапляла в ключ і кожен вузол мав свій ліміт
+function ipKey(ip) {
+  if (!ip.includes(":")) return ip;
+  const [head, tail] = ip.split("::");
+  const a = head ? head.split(":") : [];
+  const b = tail === undefined ? [] : (tail ? tail.split(":") : []);
+  const groups = tail === undefined ? a : [...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill("0"), ...b];
+  return groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(":") + "::/64";
+}
 // назви процесора й відеокарти — лише ті символи, які лишає telemetry._NAME_RE, без «:» і «/» (посилання)
 const NAME_OK = /^[\p{L}\p{N}_ .,()+\-@®™]*$/u;
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e7 ? v : null);
@@ -63,10 +71,14 @@ function validate(p) {
   if (!after || !before || !Object.keys(after).length) return null;
   const game = p.game === undefined || p.game === "" ? "" : str(p.game, 40);
   if (game === null || (game && !/^[\w.\- ()]+\.exe$/i.test(game))) return null;
+  // аудит: лише рядок (масив чи об'єкт раніше проходили перевірку як "" і потрапляли в повідомлення цілими); цифри —
+  // для режиму GPU-тесту («1080p», «4k»)
+  const m = str(p.mode, 16);
+  const mode = m !== null && /^[a-z0-9_]{0,16}$/i.test(m) ? m : "";
   const removed = Array.isArray(p.removed) ? p.removed.filter((i) => /^[a-z0-9_:.\-]{1,48}$/.test(i)).slice(0, 20) : [];
   return {
     kind: p.kind, app, cpu, gpu, os, ram, game, before, after,
-    mode: /^[a-z_]{0,16}$/.test(str(p.mode, 16) || "") ? p.mode || "" : "", pct: num(p.pct), margin: num(p.margin),
+    mode, pct: num(p.pct), margin: num(p.margin),
     sig: typeof p.sig === "boolean" ? p.sig : null,
     measures: Number.isInteger(p.measures) && p.measures >= 0 && p.measures < 1000 ? p.measures : 0,
     kept: Number.isInteger(p.kept) && p.kept >= 0 && p.kept < 1000 ? p.kept : 0, removed,
@@ -81,7 +93,7 @@ function message(r) {
   // у <code> Telegram не робить посилань із тексту на кшталт «site.example»
   lines.push(`🖥 <code>${esc(r.cpu || "?")}</code> · <code>${esc(r.gpu || "?")}</code> · ` +
     `${r.ram} ГБ · Windows ${r.os || "?"}`);
-  if (r.game) lines.push(`🎮 ${esc(r.game)}`);
+  if (r.game) lines.push(`🎮 <code>${esc(r.game)}</code>`);  // аудит: у <code> — без посилань із «evil.co.exe»
   const key = "score" in r.after ? "score" : "avg";
   const unit = key === "score" ? "балів" : "FPS";
   const b = r.before[key], a = r.after[key];
@@ -97,7 +109,9 @@ function message(r) {
   if (r.measures) extra.push(`замірів ${r.measures}`);
   if (r.kind === "smart") extra.push(`змін лишилось ${r.kept}`);
   if (extra.length) lines.push(extra.join(" · "));
-  if (r.removed.length) lines.push(`🗑 прибрано як шкідливі: ${r.removed.map(esc).join(", ")}`);
+  if (r.removed.length) {
+    lines.push(`🗑 прибрано як шкідливі: ${r.removed.map((x) => `<code>${esc(x)}</code>`).join(", ")}`);
+  }
   return lines.join("\n");
 }
 
@@ -126,15 +140,15 @@ export default {
                              disable_web_page_preview: true }),
     });
     if (tg.ok) return new Response(null, { status: 204 });
-    // 7.8: чому Telegram відмовив (401 — токен, 400 chat not found — CHAT_ID, 403 — бота заблоковано) — у
-    // заголовку відповіді, щоб розібратися без логів Cloudflare. Токена й chat_id у тексті Telegram немає; лише
-    // ASCII, до 100 знаків
+    // 7.8 (аудит): чому Telegram відмовив (401 — токен, 400 chat not found — CHAT_ID, 403 — бота заблоковано) — лише в
+    // журнал Worker'а (Cloudflare → Workers → Logs), а не будь-кому у відповіді: стан бота й «byte offset» помилки
+    // розбору HTML підказували б, що змінити в запиті
     let why = String(tg.status);
     try {
       const j = await tg.json();
       why = `${j.error_code || tg.status} ${j.description || ""}`;
     } catch {}
-    const safe = why.replace(/[^\x20-\x7e]/g, "").slice(0, 100);
-    return new Response(null, { status: 502, headers: { "x-telegram-error": safe } });
+    console.error("telegram:", why.slice(0, 200));
+    return new Response(null, { status: 502 });
   },
 };

@@ -172,7 +172,9 @@ class GameReadyPage(QWidget):
             return
         self.gp_meta = res
         tex = "v78p.tex_low" if res["low"] else "v78p.tex_ok" if res["mb"] else "v78p.tex_unk"
-        self.gp_note.setText(tr("v78p.explain") + " " + tr(tex, mb=res["mb"]))
+        # аудит 7.8: про текстури — лише коли хоч одна знайдена гра має їх у «Балансі»
+        has_tex = any(isinstance(r, dict) and GP.has_tex(r.get("gid") or "") for r in res["rows"])
+        self.gp_note.setText(tr("v78p.explain") + (" " + tr(tex, mb=res["mb"]) if has_tex else ""))
         if not res["rows"]:
             self.gp_box.addWidget(self._muted(tr("v78p.none")))
         for r in res["rows"]:
@@ -245,7 +247,8 @@ class GameReadyPage(QWidget):
         meta = self.gp_meta or {}
         cap = (meta.get("cap") or 0) if lim else 0
         t = GP.preset_tweak(gid, mode=mode, low_vram=bool(meta.get("low")), cap=cap)
-        text = tr(f"v78p.ask.{mode}") + (" " + tr("v78p.ask_cap", fps=cap) if cap else "") + " " + tr("v78p.ask_tail")
+        fps = GP.shown_cap(gid, cap)
+        text = tr(f"v78p.ask.{mode}") + (" " + tr("v78p.ask_cap", fps=fps) if cap else "") + " " + tr("v78p.ask_tail")
         if not Ask.ask(self, t.title, text, tr("gp.apply")):
             return
         hw = self.main.hw or {}

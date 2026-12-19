@@ -246,6 +246,15 @@ class Config:
         змін губилася."""
         return self._lock
 
+    def merge(self, key: str, fields: dict) -> dict:
+        """7.8 (аудит): змінити кілька полів словника-налаштування атомарно (CFG["library"], CFG["mining"]…): інші
+        потоки, що теж пишуть цей словник, не перезапишуть зміну своєю старою копією."""
+        with self._lock:
+            cur = self.data.get(key)
+            new = dict(cur if isinstance(cur, dict) else {}, **fields)
+            self[key] = new
+            return new
+
     def __getitem__(self, k):
         return self.data.get(k)
 

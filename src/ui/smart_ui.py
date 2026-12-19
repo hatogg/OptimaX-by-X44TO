@@ -465,7 +465,7 @@ class SmartDialog(QDialog):
         if isinstance(res, dict) and res.get("avg"):
             import fpstest as FT
             m = {"avg": res["avg"], "low1": res.get("low1") or res["avg"], "low01": res.get("low01"),
-                 "fg": res.get("fg")}
+                 "fg": res.get("fg"), "fg_mixed": res.get("fg_mixed")}
             first = next((x for x in self.s.base if isinstance(x, dict)), None)
             if first is not None and FT.fg_mismatch(first, m):
                 # 7.8: генерацію кадрів увімкнули чи вимкнули посеред оптимізації — заміри вже не порівняти

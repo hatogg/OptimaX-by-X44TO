@@ -140,7 +140,12 @@ def test_quiet_probe_never_starts_a_process(monkeypatch):
                                                  "__setitem__": lambda s, k, v: store.__setitem__(k, v)})())
     assert GI.probe(quiet=True) is None
     store["gpu_probe"] = {"dxgi": [{"name": "x"}], "ts": 1}
+    monkeypatch.setattr(GI, "boot_time", lambda: 0.0)
     assert GI.probe(quiet=True)["dxgi"]
+    monkeypatch.setattr(GI, "boot_time", lambda: 100.0)  # кеш з минулого запуску Windows: LUID уже інші
+    assert GI.probe(quiet=True) is None
+    store["gpu_probe"] = {"dxgi": [{"name": "x"}], "ts": "200"}
+    assert GI.probe(quiet=True) is None
 
 
 def test_sign_script_keeps_the_password_off_the_command_line():
@@ -200,3 +205,66 @@ def test_sign_script_passes_password_and_path_intact(tmp_path):
     assert subprocess.run(cmdline, env=env, shell=False).returncode == 0
     args = out.read_text(encoding="ascii", errors="replace")
     assert '/sha1 "ABCDEF0123"' in args and "/p " not in args
+    # аудит 7.8: помилка signtool доходить до збирача, а не губиться
+    fake.write_text('@echo off\r\nexit /b 7\r\n', encoding="ascii")
+    assert subprocess.run(cmdline, env=env, shell=False).returncode == 7
+    # пароль з лапкою: відмова до виклику signtool, і нічого з пароля не виконується як команда
+    del env["OPTIMAX_CERT_SHA1"]
+    marker = tmp_path / "pwned.txt"
+    fake.write_text('@echo off\r\n>"%s" echo called\r\nexit /b 0\r\n' % out, encoding="ascii")
+    out.unlink()
+    env["OPTIMAX_PFX_PASS"] = 'ab"cd&echo x>"%s"' % marker
+    assert subprocess.run(cmdline, env=env, shell=False).returncode == 4
+    assert not out.exists() and not marker.exists()
+
+
+def test_amd_stock_voltage_comes_from_protected_copy_not_settings(tmp_path, monkeypatch):
+    """Аудит 7.8: «заводська» напруга з settings.json (її може переписати будь-яка програма) не піднімає межу
+    андервольту й не відновлюється: межа й відновлення — із захищеної копії, без неї AMD — скидання драйвера."""
+    import gputune as GT
+    from test_gputune import Cfg, _Env
+    with _Env():
+        cfg, t = Cfg(), GT.DemoTuner("amd")
+        t.caps["voltage"] = dict(t.caps["voltage"], max=1300)  # верх діапазону драйвера — перенапруга
+        GT.remember_original(cfg, t)
+        assert GT.trusted_stock(t)["voltage"] == 1150
+        st = GT.state(cfg)
+        st["orig"][t.key]["voltage"] = 1300  # підмінили у settings.json
+        GT.save_state(cfg, st)
+        GT.apply_profile(cfg, t, dict(voltage=1290))
+        assert t.state["voltage"] == 1150
+        t.state["voltage"] = 1000
+        assert GT.restore_original(cfg, t) and t.state["voltage"] == 1150
+        assert GT.trusted_stock(t) is None
+        # захищеної копії немає (оновлення з 7.7): межа — поточна напруга, відновлення — скидання драйвера
+        t.state["voltage"] = 1100
+        GT.save_state(cfg, dict(GT.state(cfg), orig={t.key: dict(voltage=1300)}))
+        GT.apply_profile(cfg, t, dict(voltage=1290))
+        assert t.state["voltage"] == 1100
+        assert GT.restore_snapshot(t, {"voltage": 1300}) is None
+
+
+def test_state_query_failure_is_not_absent(monkeypatch):
+    """Аудит 7.8: «функції немає» — лише коли скрипт перевірки сам це сказав; збій запиту чи порожній вивід —
+    невідомо (команда виконається й чесно дасть «частково»), а не «готово» без дії."""
+    import engine as E
+    monkeypatch.setattr(E, "IS_WIN", True)
+    monkeypatch.setattr(E, "DRY_RUN", False)
+    pre = ("ps", E.pre_state("Get-WindowsReservedStorageState", "ReservedStorageState"), "Disabled", "absent")
+    for out, want in (("", ""), ("error\n", ""), ("absent\n", "absent"), ("Disabled\n", "already"), ("Enabled", "")):
+        monkeypatch.setattr(E, "ps", lambda *a, o=out, **k: (0, o))
+        assert E._cmd_pre(pre) == want, out
+    assert "-ErrorAction SilentlyContinue -ErrorVariable e" in pre[1] and "$r.ReservedStorageState" in pre[1]
+
+
+def test_undo_keeps_interrupted_batch_marker(tmp_path, monkeypatch):
+    """Аудит 7.8: фоновий відкат під час запуску не затирає позначку перерваного пакета (її читає recover_on_start)."""
+    import engine as E
+    j = E.Journal(str(tmp_path / "back.json"))
+    monkeypatch.setattr(E, "JOURNAL", j)
+    j.begin_op("apply", ["a"], "")
+    j.put("a", [{"t": "ps", "c": "# demo"}], title="a")
+    E.undo_ids(["nothing-here"], lambda *_: None)  # фоновий відкат чогось іншого
+    assert (j.op() or {}).get("kind") == "apply"
+    E.undo_ids(["a"], lambda *_: None)  # відкат самого перерваного пакета — позначку знято
+    assert j.op() is None

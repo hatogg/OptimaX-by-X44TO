@@ -236,9 +236,8 @@ PRESETS["apex"] = dict(fmt="vkv", section="", file="videoconfig.txt", exes=("r5a
     "setting.ssao_enabled": "0",
     "setting.volumetric_lighting": "0",
     "setting.shadow_enable": "0",
-}, comp={
+}, comp={  # аудит 7.8: лише затримка — об'ємне світло (якість) «Змагальний» не чіпає
     "setting.mat_vsync_mode": "0",
-    "setting.volumetric_lighting": "0",
 }, range=(0, 4096))
 # GTA V і GTA V Enhanced: settings.xml. DoF — «false» у старій версії й «0» в Enhanced («@off» бере форму файлу)
 PRESETS["gta5"] = dict(fmt="xml", section="", file="settings.xml",
@@ -518,7 +517,8 @@ def plan(text: str, p: dict, mode: str = "fps", low_vram: bool = False, cap: int
             continue
         new = cod_target(p, k, spec, cur) if p["fmt"] == "cod" else target(spec, cur, p.get("range"))
         if new is not None and new != cur:
-            if p["fmt"] == "cod" and not _number(new) and not _listed(new, notes.get(k, "")):
+            # аудит 7.8: «is None» — нуль («0.000000») теж число, а не значення переліку
+            if p["fmt"] == "cod" and _number(new) is None and not _listed(new, notes.get(k, "")):
                 continue  # 7.8: значення, якого гра в цьому рядку не перелічує, не пишемо
             out[k] = new
     lim = p.get("fpslimit")
@@ -534,16 +534,31 @@ def plan(text: str, p: dict, mode: str = "fps", low_vram: bool = False, cap: int
             c = min(max(cap, lo), hi)
             on = p.get("cap_on")
             off = bool(on) and vals[lim[0]].get(on[0]) not in (None, on[1])
-            # ліміт вимкнено — старе число гравець не вибирав як ліміт: ставимо наше й вмикаємо; увімкнено — лише
-            # знижуємо (свій суворіший ліміт гравець лишає)
-            if lo <= f <= 1000 and (off or f > c):
-                if f != c and (off or f > c):
+            # ліміт вимкнено — старе число гравець не вибирав як ліміт: ставимо наше й вмикаємо (аудит 7.8: хоч би яке
+            # воно було, і 0); увімкнено — лише знижуємо (свій суворіший ліміт гравець лишає; 0 — без ліміту)
+            if 0 <= f <= 1000 and (off or f == 0 or (f >= lo and f > c)):
+                if f != c:
                     out[lim[1]] = str(c)
                 if off:
                     out[on[0]] = on[1]
         elif f == 0 or f > cap and f <= 1000:
             out[lim[1]] = f"{cap:.6f}"  # як пише сам Unreal
     return out
+
+
+def shown_cap(gid: str, cap: int) -> int:
+    """Аудит 7.8: ліміт FPS, який справді буде записано (Call of Duty — у межах гри, 30…300), — для тексту
+    підтвердження, щоб на моніторі понад 303 Гц не обіцяти «частота − 3», а записати 300."""
+    p = preset(gid) or {}
+    if cap and p.get("cap_int"):
+        lo, hi = p.get("cap_range") or (FPS_MIN, 1000)
+        return int(min(max(cap, lo), hi))
+    return cap
+
+
+def has_tex(gid: str) -> bool:
+    """Аудит 7.8: чи «Баланс» цієї гри взагалі має текстури (примітку про відеопам'ять — лише тоді)."""
+    return bool((preset(gid) or {}).get("tex"))
 
 
 def _number(v: str):
@@ -674,7 +689,9 @@ def read(path: str) -> tuple:
         raise ValueError(tr("gp.too_big", path=path))
     with open(path, "rb") as f:
         raw = f.read()
-    if raw[:2] in (b"\xff\xfe", b"\xfe\xff"):
+    if raw[:2] == b"\xfe\xff":  # аудит 7.8: big-endian — назад так само, а не в порядку байтів цього ПК
+        return raw[2:].decode("utf-16-be"), "utf-16-be"
+    if raw[:2] == b"\xff\xfe":
         return raw.decode("utf-16"), "utf-16"
     if raw[:3] == b"\xef\xbb\xbf":
         return raw[3:].decode("utf-8"), "utf-8-sig"
@@ -870,7 +887,7 @@ def write(path: str, text: str, enc: str) -> None:
         # лишався GameUserSettings.ini.optimax-tmp
         raise RuntimeError(tr("v78p.readonly", path=path))
     with SF.remove_then_create(tmp, "wb") as f:  # чужий .tmp чи посилання на його місці не дописуємо
-        f.write(text.encode(enc))
+        f.write(b"\xfe\xff" + text.encode(enc) if enc == "utf-16-be" else text.encode(enc))
     if not _same_dir(d, real) or SF.is_reparse(path) or SF.is_reparse(tmp):
         try:
             os.remove(tmp)
@@ -1218,6 +1235,10 @@ def apply_file(path: str, gid: str, ctx, mode: str = "fps", low_vram: bool = Fal
         return
     if _read_only(path):  # 7.8 (аудит): певна відмова — без запису відкату, який нічого б не повертав
         raise RuntimeError(tr("v78p.readonly", path=path))
+    if p is UNREAL and not exes_of(gid):
+        # аудит 7.8: exe гри невідомий (незвична назва) — не перевірити, чи вона запущена; запущена гра перезаписала б
+        # файл при виході, тож не пишемо зовсім
+        raise RuntimeError(tr("v78p.noexe"))
     rec = {"t": "gcfg", "g": gid, "p": path, "kv": old}
     if p is UNREAL and exes_of(gid):  # Unreal з Бібліотеки (pubg / valorant мають сталі exe у PRESETS)
         rec["x"] = list(exes_of(gid))  # 7.8: щоб і після перезапуску відкат знав, чи гра запущена

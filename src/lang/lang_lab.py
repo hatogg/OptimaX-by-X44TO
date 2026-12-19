@@ -421,6 +421,10 @@ STRINGS = {
                       "No backup router DNS: ads never slip through, but if the filter stops, the internet goes down "
                       "until you start it again or turn the filter off."),
     "ab.saved": ("Збережено", "Saved"),
+    "ab.restart_fail": ("Збережено, але фільтр не запустився знову — DNS повернуто, інтернет працює без фільтра. "
+                        "OptimaX спробує запустити його ще раз за кілька хвилин.",
+                        "Saved, but the filter didn't start again — DNS was restored, the internet works without the "
+                        "filter. OptimaX will try to start it again in a few minutes."),
     "ab.light_t": ("Легкий режим — DNS із блокуванням реклами",
                    "Light mode — DNS with ad blocking"),
     "ab.light_d": ("Windows питатиме адреси в сервісу, який сам відкидає рекламу. У фоні нічого не працює; статистики "

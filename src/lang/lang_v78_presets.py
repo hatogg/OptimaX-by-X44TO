@@ -21,17 +21,19 @@ STRINGS = {
     "v78p.m.comp": ("Змагальний", "Competitive"),
     "v78p.m.quality": ("Якість", "Quality"),
     "v78p.explain": ("«Більше FPS» — усе важке на мінімум. «Баланс» — лише найдорожче з найменшою втратою вигляду: "
-                     "тіні, ефекти й постобробка, освітлення й відображення — до середніх; нижчі значення "
-                     "лишаються. «Змагальний» — для будь-якого ПК: без вертикальної синхронізації, без розмиття, "
-                     "глибини різкості, зерна й лінзових ефектів, а NVIDIA Reflex вмикається в CS2, Call of Duty і "
+                     "тіні, ефекти й постобробка, освітлення й відображення — до середніх або вимкнено, залежно від "
+                     "гри; нижчі значення лишаються. «Змагальний» — для будь-якого ПК: без вертикальної синхронізації "
+                     "й постефектів (розмиття, глибина різкості, зерно, лінзові ефекти, bloom, віньєтка, хитання "
+                     "камери) там, де вони є у файлі гри, а NVIDIA Reflex вмикається в CS2, Call of Duty і "
                      "Battlefield; тіні, текстури й дальність — як були. "
                      "«Якість» — OptimaX нічого не змінює. Скільки FPS дасть упор саме у вашій грі, "
                      "OptimaX наперед не знає — замірів немає: порівняйте FPS до й після (Бібліотека їх записує).",
                      "More FPS — everything heavy at minimum. Balance — only the costliest settings that are least "
-                     "visible: shadows, effects and post-processing, lighting and reflections — down to medium; "
-                     "lower values stay. Competitive — for any PC: no VSync, no motion blur, depth of field, film "
-                     "grain or lens effects, and NVIDIA Reflex on in CS2, Call of Duty and Battlefield; shadows, "
-                     "textures and view distance stay. Quality — OptimaX changes nothing. "
+                     "visible: shadows, effects and post-processing, lighting and reflections — down to medium or "
+                     "off, depending on the game; lower values stay. Competitive — for any PC: no VSync and no "
+                     "post-effects (motion blur, depth of field, film grain, lens effects, bloom, vignette, view "
+                     "bobbing) where the game's file has them, and NVIDIA Reflex on in CS2, Call of Duty and "
+                     "Battlefield; shadows, textures and view distance stay. Quality — OptimaX changes nothing. "
                      "OptimaX doesn't know in advance how "
                      "much FPS a focus gives in your game — there are no measurements: compare FPS before and after "
                      "(the Library records it)."),
@@ -59,16 +61,17 @@ STRINGS = {
     "v78p.title": ("{game}: налаштування гри — {mode}", "{game}: game settings — {mode}"),
     "v78p.ask.fps": ("Тіні, деталі, згладжування й ефекти — на мінімум у файлі налаштувань гри.",
                      "Shadows, detail, anti-aliasing and effects set to minimum in the game's settings file."),
-    "v78p.ask.balance": ("Лише тіні, ефекти, постобробка, освітлення й відображення — до середніх (нижчі значення "
-                         "лишаються); текстури — лише коли відеопам'яті мало.",
-                         "Only shadows, effects, post-processing, lighting and reflections — down to medium (lower "
-                         "values stay); textures only when video memory is low."),
-    "v78p.ask.comp": ("Менша затримка й чистіша картинка: вертикальна синхронізація — вимкнено; розмиття в русі, "
-                      "глибина різкості, зерно й лінзові ефекти — вимкнено там, де вони є у файлі гри; NVIDIA Reflex — "
-                      "увімкнено в CS2, Call of Duty і Battlefield. Тіні, текстури й дальність не змінюються.",
-                      "Lower latency and a cleaner picture: VSync off; motion blur, depth of field, film grain and "
-                      "lens effects off where the game's file has them; NVIDIA Reflex on in CS2, Call of Duty and "
-                      "Battlefield. Shadows, textures and view distance stay."),
+    "v78p.ask.balance": ("Лише тіні, ефекти, постобробка, освітлення й відображення — до середніх або вимкнено, "
+                         "залежно від гри (нижчі значення лишаються); текстури — лише коли відеопам'яті мало.",
+                         "Only shadows, effects, post-processing, lighting and reflections — down to medium or off, "
+                         "depending on the game (lower values stay); textures only when video memory is low."),
+    "v78p.ask.comp": ("Менша затримка й чистіша картинка: вертикальна синхронізація й постефекти (розмиття в русі, "
+                      "глибина різкості, зерно, лінзові ефекти, bloom, віньєтка, хитання камери) — вимкнено там, де "
+                      "вони є у файлі гри; NVIDIA Reflex — увімкнено в CS2, Call of Duty і Battlefield. Тіні, текстури "
+                      "й дальність не змінюються.",
+                      "Lower latency and a cleaner picture: VSync and post-effects (motion blur, depth of field, film "
+                      "grain, lens effects, bloom, vignette, view bobbing) off where the game's file has them; NVIDIA "
+                      "Reflex on in CS2, Call of Duty and Battlefield. Shadows, textures and view distance stay."),
     "v78p.ask.quality": ("Якість графіки не змінюється.", "Graphics quality stays as it is."),
     "wn.780.modes": ("Ігрові режими для будь-якого ПК: новий «Змагальний» (без vsync, розмиття, зерна й глибини "
                      "різкості, Reflex у CS2, CoD і Battlefield — тіні й текстури лишаються) і ще 7 ігор — Apex, PUBG, "
@@ -106,4 +109,8 @@ STRINGS = {
     "v78p.readonly": ("  ⚠ Файл лише для читання (його так заблокували, щоб гра не міняла налаштувань) — не змінюємо: "
                       "{path}",
                       "  ⚠ The file is read-only (locked so the game won't change its settings) — left as is: {path}"),
+    "v78p.noexe": ("Не вдалося визначити exe гри, тож не перевірити, чи вона запущена (запущена гра перезапише файл, "
+                   "коли закриється) — налаштування не змінено.",
+                   "Couldn't identify the game's exe, so there's no way to check whether it's running (a running game "
+                   "overwrites the file when it closes) — settings left unchanged."),
 }

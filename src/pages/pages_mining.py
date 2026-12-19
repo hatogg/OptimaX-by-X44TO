@@ -289,9 +289,7 @@ class MiningCard(QFrame):
 
     # ── загальне ──
     def _switch(self, key: str, on: bool):
-        m = dict(F.CFG["mining"] or {})
-        m[key] = on
-        F.CFG["mining"] = m
+        F.CFG.merge("mining", {key: on})  # 7.8 (аудит): фоновий потік пише той самий словник
         if key == "unlock60" and not on:
             fb = getattr(self.main, "_flipper", None)
             if fb is not None:

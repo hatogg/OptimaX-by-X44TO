@@ -1198,7 +1198,9 @@ class AdblockPage(QWidget):
             self.sw["lan"].set_quiet(False)
             return
         def done(r):
-            if self._ok(r):
+            if isinstance(r, dict) and r.get("restart_failed"):  # 7.8 (аудит): збережено, але служба не відповіла
+                self.main.toast(tr("ab.restart_fail"), "warn")
+            elif self._ok(r):
                 self.main.toast(tr("ab.saved"))
             else:  # перемикачі — назад, як було
                 for k in kw:

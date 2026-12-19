@@ -177,9 +177,12 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
             # 7.8 (аудит): номер інтерфейсу Windows роздає заново (перевстановлений драйвер, USB-адаптер в іншому
             # порту) — відкат шукає адаптер за GUID у мить відкату; адаптера вже немає — повертати нічого
             guid = c.get("guid") or ""
-            target = (f"$a=Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue | Where-Object "
-                      f"{{ $_.InterfaceGuid -eq '{guid}' }} | Select-Object -First 1; if (-not $a) {{ exit 0 }}; "
-                      "Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex"
+            # 7.8 (аудит): «адаптера немає» (exit 0) — лише коли список адаптерів прочитано й він не порожній; збій
+            # Get-NetAdapter (зламаний WMI) чи відмова Set-DnsClientServerAddress — exit 1, і запис лишається в журналі
+            # (раніше код виходу давав останній ipconfig, і невдалий відкат вважався вдалим)
+            target = (f"$all=@(Get-NetAdapter -IncludeHidden -ErrorAction Stop); if ($all.Count -eq 0) {{ exit 1 }}; "
+                      f"$a=$all | Where-Object {{ $_.InterfaceGuid -eq '{guid}' }} | Select-Object -First 1; "
+                      "if (-not $a) { exit 0 }; Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex"
                       if GUID_RE.fullmatch(guid) else f"Set-DnsClientServerAddress -InterfaceIndex {idx}")
             if old:
                 back = f"{target} -ServerAddresses ({old})"
@@ -187,7 +190,7 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
                 back = f"{target} -ResetServerAddresses"
             # 7.1.1: запис відкату — до зміни і на кожен адаптер окремо (раніше — один, після всіх адаптерів:
             # збій посередині лишав змінені адаптери без відкату); прибираємо лише за точної відмови, не за тайм-аутом
-            rec = {"t": "ps", "c": back + "; ipconfig /flushdns"}
+            rec = {"t": "ps", "c": "try { " + back + " -ErrorAction Stop } catch { exit 1 }; ipconfig /flushdns"}
             ctx.undo.append(rec)
             rc, _out = E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {idx} -ServerAddresses ({new})", 30,
                             ctx.log, stoppable=False)

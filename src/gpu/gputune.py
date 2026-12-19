@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import optimax_path  # корінь репозиторію (запуск із вихідного коду)
 import ctypes
+import json
 import os
 import subprocess
 import sys
@@ -1104,6 +1105,58 @@ def save_state(cfg, st: dict) -> None:
     cfg["gpu_tune"] = st
 
 
+STOCK_FILE = "gpu_stock.json"
+
+
+def _stock_path() -> str:
+    return os.path.join(E.admin_dir("state"), STOCK_FILE)
+
+
+def _stock_all() -> dict:
+    try:
+        with open(_stock_path(), encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def trusted_stock(t: Tuner):
+    """7.8 (аудит): заводські значення карти з %ProgramData%\\OptimaX\\state (пише лише OptimaX з правами
+    адміністратора, знято з драйвера перед першою зміною). Копія в settings.json — лише для показу: будь-яка програма
+    користувача могла вписати туди «заводську» напругу на верху діапазону драйвера, і відновлення чи межа
+    андервольту з неї давали б перенапругу. -> dict або None."""
+    snap = _stock_all().get(t.key)
+    return snap if isinstance(snap, dict) else None
+
+
+def _stock_put(t: Tuner, snap) -> None:
+    d = _stock_all()
+    if snap is None:
+        if d.pop(t.key, None) is None:
+            return
+    elif t.key in d:
+        return
+    else:
+        d[t.key] = snap
+    try:
+        E._write_atomic(_stock_path(), d, durable=True)
+    except (OSError, ValueError):
+        pass
+
+
+def _stock_limit(t: Tuner, field: str):
+    """Межа для значення з settings.json: заводське із захищеної копії, інакше — те, що драйвер показує зараз
+    (не вище за поточне — без захищеної копії «заводське» не відоме)."""
+    src = trusted_stock(t)
+    if src is None:
+        try:
+            src = t.snapshot()
+        except Exception:
+            src = {}
+    return _num((src or {}).get(field), None)
+
+
 def remember_original(cfg, t: Tuner) -> dict:
     """Заводські (до OptimaX) значення карти — лише перед першою зміною; повторні зміни їх не перезаписують.
     Запис журналу «OptimaX.exe --gpu-reset» — щоб відкат усього й OptimaX-Rescue.cmd повертали карту."""
@@ -1113,6 +1166,7 @@ def remember_original(cfg, t: Tuner) -> dict:
         orig[t.key] = t.snapshot()
         st["orig"] = orig
         save_state(cfg, st)
+        _stock_put(t, orig[t.key])
     tid = journal_id(t)
     if not E.DRY_RUN and not E.JOURNAL.has(tid):
         try:
@@ -1135,12 +1189,22 @@ def clear_pending(cfg) -> None:
         save_state(cfg, st)
 
 
+def restore_snapshot(t: Tuner, from_settings):
+    """Що відновлювати: захищена копія; без неї AMD — заводське скидання драйвера (напруга й частота зі settings.json
+    не перевірні), NVIDIA — копія з settings.json (зсув і потужність там обмежені при відновленні)."""
+    snap = trusted_stock(t)
+    if snap is not None:
+        return snap
+    return None if t.vendor == "amd" else from_settings
+
+
 def restore_original(cfg, t: Tuner, drop_journal: bool = True) -> bool:
     """Повернути заводські значення карти (із запам'ятованих, інакше — типові драйвера) і прибрати запис журналу."""
     st = state(cfg)
-    snap = (st.get("orig") or {}).get(t.key)
+    snap = restore_snapshot(t, (st.get("orig") or {}).get(t.key))
     ok = t.restore(snap) if snap else t.reset()
     if ok:
+        _stock_put(t, None)
         st.get("orig", {}).pop(t.key, None)
         st.pop("pending", None)
         st.pop("tuning", None)  # 7.5.1: інакше позначка «йде перевірка» після закриття посеред неї лишалася назавжди
@@ -1177,8 +1241,10 @@ def apply_profile(cfg, t: Tuner, prof: dict, log=lambda *_: None) -> dict:
         res["offset"] = t.offset_set(max(-OFFSET_LIMIT, min(OFFSET_LIMIT, int(_num(prof["offset"], 0)))))
     if prof.get("voltage") is not None and "voltage" in t.caps:
         # 7.8 (аудит): лише андервольт — не вище заводської напруги (верх діапазону драйвера AMD — уже перенапруга)
+        # Межа — із захищеної копії (trusted_stock), а не з settings.json: туди «заводську» напругу могла вписати
+        # будь-яка програма користувача
         mv = _num(prof["voltage"], None)
-        stock = _num(((state(cfg).get("orig") or {}).get(t.key) or {}).get("voltage"), None)
+        stock = _stock_limit(t, "voltage")
         if mv is not None and stock:
             mv = min(mv, stock)
         res["voltage"] = mv is not None and t.voltage_set(int(mv))
@@ -1275,7 +1341,7 @@ def reset_main(argv) -> int:
                 t = NvmlTuner(index=index)
         if t is None or not t.ok():
             return 2
-        snap = ((F.CFG["gpu_tune"] or {}).get("orig") or {}).get(t.key)
+        snap = restore_snapshot(t, ((F.CFG["gpu_tune"] or {}).get("orig") or {}).get(t.key))
         return 0 if (t.restore(snap) if snap else t.reset()) else 1
     finally:
         if t is not None:
@@ -1293,6 +1359,10 @@ def sync_with_journal(cfg) -> bool:
     st.update(active=False, on_start=False, orig={})
     st.pop("pending", None)
     save_state(cfg, st)
+    try:  # карту вже повернув відкат — захищені копії більше не потрібні
+        os.remove(_stock_path())
+    except OSError:
+        pass
     return True
 
 

@@ -288,15 +288,23 @@ def boot_time() -> float:
         return 0.0
 
 
+def _num_ts(d: dict) -> float:
+    v = d.get("ts", 0)
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+
+
 def probe(force: bool = False, quiet: bool = False):
     """Що бачать DirectX і Vulkan. Результат кешується на 6 годин, але не довше, ніж до перезавантаження: після нього
     драйвер міг оновитися чи змінити режим карти (TCC / WDDM).
     quiet (7.8, аудит) — посеред гри: перевірка створює пристрої DirectX / Vulkan на кожній карті (окремий процес) і
-    дає фриз, тож нового запуску немає — останній результат будь-якого віку, а якщо його немає — None."""
+    дає фриз, тож нового запуску немає — останній результат будь-якого віку, але цього запуску Windows (номери
+    адаптерів, LUID, роздаються під час завантаження: кеш із минулого дав би «гра не на майнінговій карті»), а якщо
+    його немає — None."""
     import features as F
     cached = F.CFG["gpu_probe"]
     if quiet:
-        return cached if isinstance(cached, dict) and cached.get("dxgi") else None
+        ok = isinstance(cached, dict) and cached.get("dxgi") and _num_ts(cached) >= boot_time()
+        return cached if ok else None
     # 7.5.3 (аудит): невдалу перевірку (карт не видно, є помилки) не повторюємо з кешу 6 годин — пробуємо знову
     if (not force and isinstance(cached, dict) and time.time() - cached.get("ts", 0) < 6 * 3600
             and cached.get("ts", 0) >= boot_time() and (cached.get("dxgi") or not cached.get("errors"))):

@@ -1621,13 +1621,16 @@ class Backend:
         cfg.update(changes)
         save_cfg(cfg)
         if self.mode == "filter" and not self.demo:
+            ok = True
             if "lan" in changes and bool(changes["lan"]) != bool(old_lan):
                 set_firewall(bool(changes["lan"]), lambda *_: None)
-                self.restart()  # нові адреси для прослуховування — лише після перезапуску служби
+                ok = self.restart()  # нові адреси для прослуховування — лише після перезапуску служби
             elif "strict" in changes:
-                self.restart()  # служба одразу перепише DNS адаптерів (з резервним сервером чи без)
+                ok = self.restart()  # служба одразу перепише DNS адаптерів (з резервним сервером чи без)
             else:
                 Client().call("POST", "/api/reload")
+            if not ok:  # 7.8 (аудит): налаштування збережено, а фільтр не відповів — не «Збережено», а попередження
+                return dict(cfg, restart_failed=True)
         return cfg
 
     def apply_lists(self, ids, log, progress=None) -> dict:
@@ -1655,16 +1658,23 @@ class Backend:
         поки стара справді завершиться, і що нова відповіла; не відповіла — повертаємо DNS адаптерів (інтернет
         працює без фільтра, поки фоновий такт не запустить службу знову)."""
         c = Client()
+        before = c.call("GET", "/api/status", timeout=1.0)
+        old_pid = before.get("pid") if isinstance(before, dict) else None
         c.call("POST", "/api/shutdown", {"restore": False})
-        for _ in range(20):
+        # 7.8 (аудит): стара служба завершилась — дві відповіді поспіль немає (одна пропущена за 0,5 с — ще не
+        # «зупинилась»: зайнята збереженням статистики); інакше schtasks /Run ігнорувався (IgnoreNew), а «відповідь
+        # нової» давала стара, що за мить виходила, лишаючи адаптери на 127.0.0.1
+        quiet = 0
+        for _ in range(30):
             time.sleep(0.5)
-            if c.call("GET", "/api/status", timeout=0.5) is None:
+            quiet = quiet + 1 if c.call("GET", "/api/status", timeout=0.5) is None else 0
+            if quiet >= 2:
                 break
         E.run(["schtasks", "/Run", "/TN", TASK], 20)
         for _ in range(30):
             time.sleep(0.5)
             st = Client().call("GET", "/api/status", timeout=1.0)  # нова служба — новий порт і ключ у api.json
-            if st and st.get("binds"):
+            if st and st.get("binds") and (old_pid is None or st.get("pid") != old_pid):
                 return True
         restore_system_dns(lambda *_: None)  # режим лишається «фільтр»: ensure_running спробує запустити знову
         return False

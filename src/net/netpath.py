@@ -413,12 +413,14 @@ def link_kind(if_type) -> str:
 
 
 def band_of(channel, phy=None):
-    """Канал Wi-Fi -> «5» | «2.4» | None. Канали 1–14 є і в 6 ГГц (Wi-Fi 6E/7): для HE/EHT (phy 10/11) — невідомо."""
+    """Канал Wi-Fi -> «5» | «2.4» | None. Канали 6 ГГц (Wi-Fi 6E/7) — 1, 5, 9 … 233, і з них частина збігається з
+    номерами 2,4 і 5 ГГц; для HE/EHT (phy 10/11) це невідомо. 7.8 (аудит): канал > 14 у 6E/7 — 5 ГГц лише кратні 4
+    (36…144: у 6 ГГц таких немає); 149…177 і решта — невідомо, а не «5»."""
     if not channel:
         return None
-    if channel > 14:
-        return "5"
-    return None if phy in (10, 11) else "2.4"
+    if phy in (10, 11):
+        return "5" if channel > 14 and channel % 4 == 0 and channel <= 144 else None
+    return "5" if channel > 14 else "2.4"
 
 
 def parse_forward_row(buf: bytes) -> dict:
@@ -740,13 +742,15 @@ class Probe:
         try:
             route = default_route(target["addr"])
             link = link_info(route.get("ifindex", 0))
-            trace = GS.trace(target["addr"], TRACE_HOPS, TRACE_TIMEOUT_MS, stop=stop)
+            # 7.8 (аудит): гра на слабкому ПК почалася посеред трасування (до 18 с) — зупиняємо й його
+            halt = type("Halt", (), {"is_set": lambda _s: stop.is_set() or self.paused})()
+            trace = GS.trace(target["addr"], TRACE_HOPS, TRACE_TIMEOUT_MS, stop=halt)
         finally:
             with self.lock:
                 self.tracing = False
         hops, reached, end_ms = route_hops(trace, target["addr"])
         with self.lock:
-            if gen != self.gen or stop.is_set():
+            if gen != self.gen or stop.is_set() or self.paused:
                 return  # ціль змінилась або сторінку сховали посеред трасування — наступного разу заново
             keep = {(h["ttl"], h["addr"]) for h in hops} | {("end", target["addr"])}
             for k in [k for k in self.samples if k not in keep]:

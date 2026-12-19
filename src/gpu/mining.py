@@ -1049,9 +1049,7 @@ def auto_due(cfg, now: float = None) -> bool:
 
 
 def mark_scan(cfg) -> None:
-    m = dict(cfg["mining"] or {})
-    m["last_scan"] = int(time.time())
-    cfg["mining"] = m
+    cfg.merge("mining", {"last_scan": int(time.time())})
 
 
 def busy() -> bool:
@@ -1814,6 +1812,16 @@ def _strike(g: dict, why: str, cat: str, ts: int, log, hw: dict) -> dict:
 
 @E._serial
 @_exclusive
+def _int(v) -> int:
+    """Число з settings.json (дані): рядок, список чи bool — 0, а не виняток посеред фонової перевірки."""
+    if isinstance(v, bool) or not isinstance(v, (int, float, str)):
+        return 0
+    try:
+        return int(float(v))
+    except (TypeError, ValueError, OverflowError):
+        return 0
+
+
 def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
     res = {"acted": []}
     done = set()
@@ -1823,14 +1831,12 @@ def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
             continue
         # 7.7 (аудит): збій, старший за останній вибір режиму, — не через цей режим (гра впала в «Оригіналі»,
         # користувач потім увімкнув DXVK — і захист прибрав би щойно вибране)
-        try:  # 7.8 (аудит): settings.json — дані; рядок тут валив захист від вильотів
-            applied = int(profile(g).get("applied") or 0)
-        except (TypeError, ValueError):
-            applied = 0
+        applied = _int(profile(g).get("applied"))  # 7.8 (аудит): settings.json — дані; рядок валив захист
         if ts <= applied:
             continue
         # 7.7 (аудит): той самий збій уже дав крок назад (дві перевірки одночасно — дві гри закрились поруч)
-        if ts <= int((profile(g).get("guard") or {}).get("ts") or 0):
+        gd = profile(g).get("guard")
+        if ts <= _int(gd.get("ts") if isinstance(gd, dict) else 0):
             continue
         done.add(game_key(g))
         a = _strike(g, why, cat, ts, log, hw)
@@ -1851,10 +1857,9 @@ def guard_scan(log, hw: dict, incidents=(), crashes=None, games=None) -> dict:
     if not guard_on():
         return res
     m = dict(F.CFG["mining"] or {})
-    seen, now = int(m.get("guard_seen") or 0), int(time.time())
+    seen, now = _int(m.get("guard_seen")), int(time.time())
     if not seen:  # перший запуск цієї версії: старі збої — не через неї
-        m["guard_seen"] = now
-        F.CFG["mining"] = m
+        F.CFG.merge("mining", {"guard_seen": now})
         return res
     hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc", i.get("category"))
             for i in incidents or ()

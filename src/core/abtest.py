@@ -459,8 +459,12 @@ class Session:
 
     def feed(self, m: dict) -> None:
         a, self.pending = self.pending, None
+        src = m
         m = {"avg": float(m["avg"]), "low1": float(m.get("low1") or m["avg"]),
              "low01": float(m.get("low01") or m.get("low1") or m["avg"])}
+        for k in ("fg", "fg_mixed"):  # 7.8 (аудит): позначка генерації кадрів — для перевірки «до/після» у діалозі
+            if isinstance(src.get(k), bool):
+                m[k] = src[k]
         label_ = a["label"] if a else "base"
         if label_ in ("base", "base_more", "base_prec"):
             self.base.append(m)

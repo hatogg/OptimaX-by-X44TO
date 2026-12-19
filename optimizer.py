@@ -315,11 +315,6 @@ class Main(QWidget):
         # минулого разу OptimaX закрилася аварійно посеред змін: повертаємо «напівзастосоване» й питаємо про пакет
         self.run_quick(tr("rec.title"), lambda log, p: RS.recover_on_start(log), silent=True,
                        on_done=self._recovered)
-        # 7.8 (аудит): частоту монітора піднято «на пробу», а OptimaX упала, поки питала «Залишити?» — повертаємо
-        # попередню (обіцянка display.py; раніше позначку ніхто не читав, і непридатна частота лишалася до перезапуску)
-        import display as DISP
-        if DISP.pending():
-            self.run_quick("display", lambda log, p: DISP.revert_pending(log), silent=True)
         # кулери й андервольт відеокарти: збій після зміни частоти чи напруги — заводські значення й без
         # автозастосування; інакше — перевірений профіль, якщо його просили застосовувати під час запуску
         gst = F.CFG["gpu_tune"] or {}
@@ -444,16 +439,25 @@ class Main(QWidget):
                 # яка карта малює гру — раз на процес (бібліотеки процесу, overlay.render_gpu)
                 cache = self.__dict__.setdefault("_flip_render", {})
                 # 7.8 (аудит): «невідомо» ("") — гра ще не завантажила драйвер відеокарти; перепитуємо раз на ~12 с,
-                # а не тримаємо порожню відповідь до кінця процесу (тоді автовиявлення так і не спрацювало б)
-                stale = cache.get(fg["pid"]) == "" and time.time() - cache.get("_ts", 0) > 12
+                # а не тримаємо порожню відповідь до кінця процесу (тоді автовиявлення так і не спрацювало б). Не
+                # більше 5 разів: процес під захистом античиту не дає списку бібліотек, і знімок щоразу коштував би
+                # ~0,1 с потоку інтерфейсу до кінця гри
+                stale = (cache.get(fg["pid"]) == "" and time.time() - cache.get("_ts", 0) > 12
+                         and cache.get("_tries", 0) < 5)
                 if fg["pid"] not in cache or stale:
                     if not stale:
                         cache.clear()
-                    cache[fg["pid"]], cache["_ts"] = OV.render_gpu(fg["pid"]), time.time()
+                    import anticheat as AC
+                    # суворий античит (обережний режим 7.8: процес гри не відкриваємо) — список бібліотек не читаємо
+                    strict = bool(AC.for_exe(fg.get("path") or exe))
+                    cache[fg["pid"]] = "" if strict else OV.render_gpu(fg["pid"])
+                    cache["_ts"], cache["_tries"] = time.time(), 5 if strict else cache.get("_tries", 0) + stale
                     if cache[fg["pid"]] or not stale:
                         self._flip_note(fg, cache[fg["pid"]])
                     self._flip_learn(fg, exe, cache[fg["pid"]])
-                mon = MG.flip_target(fg, self._known_games, self.hw, cache[fg["pid"]], never=OV.NEVER)
+                # 7.8 (аудит): невідома програма — лише коли _flip_learn визнав її грою за папкою (тоді вона в
+                # _known_games): відеоплеєр чи слайд-шоу поза overlay.NEVER не отримують зайвого кадру затримки
+                mon = MG.flip_target(fg, self._known_games, self.hw, cache[fg["pid"]])
         fb = getattr(self, "_flipper", None)
         if mon is None:
             if fb is not None and fb.mon is not None:

@@ -102,27 +102,28 @@ def apply_settings(data: dict) -> dict:
             changed.append(key)
     m = data.get("mining")
     if isinstance(m, dict):
-        cur = dict(F.CFG["mining"] or {})
-        for k in ("auto", "check"):
-            if isinstance(m.get(k), bool):
-                cur[k] = m[k]
-        if m.get("gl_driver") in ("d3d12", "zink"):
-            cur["gl_driver"] = m["gl_driver"]
-        profs = dict(cur.get("profiles") or {})
-        import mining as MG
-        for k, p in (m.get("profiles") or {}).items():
-            if isinstance(k, str) and isinstance(p, dict):
-                q = dict(profs.get(k.lower()) or {})
-                if p.get("mode") in MG.MODES and not q.get("mode"):
-                    q["imported_mode"] = p["mode"]  # у папках ігор ще нічого не зроблено
-                rating = {a: b for a, b in (p.get("rating") or {}).items() if a in MG.MODES and b in ("ok", "bad")}
-                if rating:
-                    q["rating"] = dict(q.get("rating") or {}, **rating)
-                if isinstance(p.get("name"), str):
-                    q["name"] = p["name"][:200]
-                profs[k.lower()] = q
-        cur["profiles"] = profs
-        F.CFG["mining"] = cur
+        with F.CFG.lock:  # 7.8 (аудит): фонові потоки пишуть той самий словник
+            cur = dict(F.CFG["mining"] or {})
+            for k in ("auto", "check"):
+                if isinstance(m.get(k), bool):
+                    cur[k] = m[k]
+            if m.get("gl_driver") in ("d3d12", "zink"):
+                cur["gl_driver"] = m["gl_driver"]
+            profs = dict(cur.get("profiles") or {})
+            import mining as MG
+            for k, p in (m.get("profiles") or {}).items():
+                if isinstance(k, str) and isinstance(p, dict):
+                    q = dict(profs.get(k.lower()) or {})
+                    if p.get("mode") in MG.MODES and not q.get("mode"):
+                        q["imported_mode"] = p["mode"]  # у папках ігор ще нічого не зроблено
+                    rating = {a: b for a, b in (p.get("rating") or {}).items() if a in MG.MODES and b in ("ok", "bad")}
+                    if rating:
+                        q["rating"] = dict(q.get("rating") or {}, **rating)
+                    if isinstance(p.get("name"), str):
+                        q["name"] = p["name"][:200]
+                    profs[k.lower()] = q
+            cur["profiles"] = profs
+            F.CFG["mining"] = cur
         changed.append("mining")
     for key in ("close_to_tray",):
         if isinstance(data.get(key), bool):

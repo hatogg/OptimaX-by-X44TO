@@ -54,7 +54,7 @@ def refresh(games: list = None) -> list:
     import mining as MG
     games = MG.discover() if games is None else games
     items = [entry(g) for g in games]
-    F.CFG["library"] = dict(F.CFG["library"] or {}, ts=int(time.time()), games=items)
+    F.CFG.merge("library", {"ts": int(time.time()), "games": items})
     F.remember_game_exes(games)
     import anticheat as AC
     AC.refresh_all(items)  # 7.8: античит кожної гри — ще до запуску (лише папки, які давно не перевіряли)
@@ -105,9 +105,7 @@ def setting(key: str, default=None):
 
 
 def set_setting(key: str, value) -> None:
-    lib = dict(F.CFG["library"] or {})
-    lib[key] = value
-    F.CFG["library"] = lib
+    F.CFG.merge("library", {key: value})  # 7.8 (аудит): з кількох потоків (сервер гри, античит, інтерфейс)
 
 
 # ───────────────────────── обкладинки ─────────────────────────

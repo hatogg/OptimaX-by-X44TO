@@ -744,6 +744,8 @@ class NetPathCard(QFrame):
         if self._active():
             if not self.timer.isActive():
                 self.timer.start()
+            # 7.8 (аудит): пауза для гри на слабкому ПК — до старту потоку, інакше перше трасування йшло посеред гри
+            self.probe.set_paused(NP.paused_for_game(self._in_game()))
             self.probe.start()
             self.refresh()
         else:

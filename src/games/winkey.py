@@ -127,6 +127,10 @@ class Blocker:
                             swallowed.add(k.vkCode)
                             self.blocked += 1
                             return 1
+                        else:
+                            # аудит 7.8: це натискання (чи автоповтор) пройшло у Windows — її відпускання теж має
+                            # пройти, навіть якщо попереднє натискання ми ковтнули (гра втратила фокус посеред)
+                            swallowed.discard(k.vkCode)
             # виняток у колбеку Windows не має ламати клавіатуру: записуємо й пропускаємо клавішу далі
             except Exception as e:  # noqa: BLE001
                 self.error = self.error or f"{type(e).__name__}: {e}"

@@ -89,6 +89,10 @@ class _CoverLoader(QObject):
     def _done(self, key, img):
         cbs = self.waiting.pop(key, [])
         if img is None:
+            # аудит 7.8: обкладинки немає — запам'ятовуємо заглушку, щоб кожне оновлення плиток не шукало її знову
+            ph = _COVERS.get(("ph",) + key)
+            if ph is not None:
+                _COVERS[key] = ph
             return
         _, w, h = key
         scaled = QPixmap.fromImage(img).scaled(w * 2, h * 2, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
@@ -436,12 +440,16 @@ class LibraryPage(QWidget):
             # «Застосувати» інакше змінила б налаштування не тієї гри
             self.gm = {}
             self.gm_box.hide()
+        # аудит 7.8: кожен пошук — зі своїм номером; відповідь старішого (прийшла пізніше за новіший) відкидаємо
+        self._gm_seq = seq = getattr(self, "_gm_seq", 0) + 1
         self.main.run_quick("gmode", lambda log, p: GPR.game_state(g, low, hz), silent=True,
-                            on_done=lambda r, k=key: self._gm_fill(r, k))
+                            on_done=lambda r, k=key, n=seq: self._gm_fill(r, k, n))
 
-    def _gm_fill(self, r, key):
+    def _gm_fill(self, r, key, seq=None):
         if not self.sel or self.sel.get("key") != key:
             return  # поки шукали, вибрали іншу гру
+        if seq is not None and seq != getattr(self, "_gm_seq", seq):
+            return  # уже є новіший пошук (змінили режим) — ця відповідь застаріла
         self.gm = dict(r, key=key) if isinstance(r, dict) and r else {}
         if not self.gm:
             self.gm_box.hide()
@@ -471,6 +479,9 @@ class LibraryPage(QWidget):
         if not self.gm or self.gm.get("mine") or not 0 <= i < len(GPR.MODES):
             return
         GPR.set_choice(self.gm["gid"], mode=GPR.MODES[i])
+        # аудит 7.8: до нової відповіді «Застосувати» не працює — інакше застосувався б режим попереднього пошуку
+        self.gm = dict(self.gm, mode=GPR.MODES[i], n=0)
+        self.gm_btn.setVisible(False)
         self.gm_scan()
 
     def _gm_action(self):
@@ -485,7 +496,8 @@ class LibraryPage(QWidget):
         low, _hz = self._gm_hw()
         mode, cap = st["mode"], st.get("cap") or 0
         t = GPR.preset_tweak(gid, mode=mode, low_vram=low, cap=cap)
-        text = tr(f"v78p.ask.{mode}") + (" " + tr("v78p.ask_cap", fps=cap) if cap else "") + " " + tr("v78p.ask_tail")
+        fps = GPR.shown_cap(gid, cap)
+        text = tr(f"v78p.ask.{mode}") + (" " + tr("v78p.ask_cap", fps=fps) if cap else "") + " " + tr("v78p.ask_tail")
         if not Ask.ask(self, t.title, text, tr("gp.apply")):
             return
         hw = self.main.hw or {}

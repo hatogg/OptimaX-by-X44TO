@@ -10,16 +10,20 @@
   ними виглядали як фризи, а FPS — неправильним. Тепер кожен кадр розпізнається одразу (тип кадру PresentMon або
   кадри без старту симуляції), FPS, 1% low і фризи рахуються за показом на екрані, а окремо — FPS самої гри
   («150 FPS · 75 гра (FG)» в оверлеї). Заміри «до/після», де генерація була лише в одному, не порівнюються.
-- **Античит гри й обережний режим.** OptimaX визначає античит кожної гри ще до запуску (за файлами в папці гри,
-  службами, що стартували разом із грою, і списком відомих ігор) і показує його в бібліотеці. Із суворим античитом
+- **Античит гри й обережний режим.** OptimaX визначає античит кожної гри ще до запуску — за файлами в папці гри й
+  списком відомих ігор, а під час запуску ще й за службами, що стартували разом із грою (тоді змінений пріоритет
+  одразу повертається), — і показує його в бібліотеці. Для ігор бібліотеки й відомих ігор із суворим античитом
   (Vanguard, ACE, Ricochet, Javelin, HoYoverse, NetEase, GameGuard, XIGNCODE3, Denuvo AC, FACEIT) пріоритет,
-  спорідненість і EcoQoS процесу гри не змінюються ніде — лише система.
-- **Сервер гри й пінг до нього.** Короткі вікна ETW (12 с на старті гри, далі раз на 3 хв, а не всю гру) знаходять
-  сервер, пінг рахується без ping.exe; сервер, що не відповідає на ping, — пінг до вузла перед ним з позначкою «≈».
+  спорідненість і EcoQoS процесу гри не змінюються — лише система.
+- **Сервер гри й пінг до нього.** Короткі вікна ETW (12 с на старті гри, далі раз на 3 хв, а поки сервер не знайдено —
+  раз на хвилину; не всю гру) знаходять сервер, пінг рахується без ping.exe; сервер, що не відповідає на ping, — пінг
+  до вузла перед ним з позначкою «≈»; поки сервер не знайдено — пінг до 1.1.1.1, щоб було видно сам інтернет.
   Сервер запам'ятовується для кожної гри; блок «Сервери ігор» на сторінці «Мережа» працює й до запуску гри, пінг —
   також в оверлеї (опція). На процесорах до 4 потоків типово вимкнено.
-- **Windows Update на час гри** (опція режиму гри): служби, які Windows запустила знову посеред гри, зупиняються
-  повторно (до 3 разів, без підпроцесів), а «Період активності» зсувається, щоб Windows не перезавантажила ПК.
+- **Windows Update на час гри** (опція режиму гри): служби оновлень, які зупинив режим гри, а Windows запустила знову,
+  зупиняються повторно (перевірка раз на 2 хв, до 3 разів, без підпроцесів), а «Період активності» покриває наступні
+  10 годин — Windows не планує перезавантаження на час гри (крім обов'язкових за крайнім терміном і коли період
+  задає групова політика).
   Після гри все повертається, якщо користувач сам нічого не змінив; після збою — при наступному запуску й у
   OptimaX-Rescue.cmd.
 - **Частота екранів.** На старті гри — попередження, якщо монітор працює на нижчій частоті, ніж може (не від
@@ -35,7 +39,8 @@
   файл s.1.0.codNN.txt у %LOCALAPPDATA%\Activision\Call of Duty\players. «Більше FPS»: тіні Low (не Very_Low —
   тіні гравців за рогом лишаються), фільтрація тіней Low, частинки «very low», ambient occlusion, об'ємне освітлення
   й відображення — мінімум, VSync вимкнено; за нестачі відеопам'яті — нижчі текстури й ціль VRAM 70%. Значення лише
-  знижуються і пишуться, лише якщо гра сама перелічує їх у коментарі рядка; ліміт FPS (частота − 3) — окремо.
+  знижуються (крім Reflex у «Змагальному»), а значення-переліки пишуться, лише якщо гра сама перелічує їх у коментарі
+  рядка; ліміт FPS (частота − 3, у межах гри 30–300) — окремо.
   Відкат повертає тільки змінені параметри.
 - **Налаштування графіки для будь-якої гри на Unreal Engine 4/5 і для Deadlock**, упор для кожної гри («Більше FPS»,
   «Баланс», «Якість») і окремий ліміт FPS трохи нижче частоти монітора (типово вимкнений).
@@ -58,8 +63,8 @@
   все одно понад ±5%, результат — «тест не бачить різниці менше ±X%», без пошуку шкоди в шумі; якщо FPS при цьому
   скоріше впав, зміни продуктивності відкочуються самі. Такі сесії більше не позначають зміни як «без ефекту».
 - **Майнінгова карта: повноекранна гра поза бібліотекою знову впиралася в 60 FPS.** Вікно-піксель, що знімає ліміт,
-  ставилося лише над відомими іграми. Тепер — над будь-якою програмою на весь монітор, яку малює майнінгова карта
-  (крім браузерів, плеєрів і лаунчерів), а в журналі видно, яка карта малює гру на весь екран.
+  ставилося лише над відомими іграми. Тепер — і над невідомою програмою на весь монітор, яку малює майнінгова карта,
+  якщо вона з папки гри (не браузер, плеєр чи лаунчер), а в журналі видно, яка карта малює гру на весь екран.
 - **Автоматичне виявлення ігор на ПК.** Окрім Steam, Epic, GOG і Ubisoft — ігри з «Програм та засобів» Windows
   (Riot, EA, Battle.net, Rockstar, окремі інсталятори), з папок на корені дисків і в «Games» / «Игры» / «Ігри» (за
   ознаками рушія: Unity, Unreal, Steam API, архіви даних), а також ігри, які OptimaX побачила запущеними на весь
@@ -109,7 +114,21 @@
   користувач (Temp, Tasks тощо), більше не вважаються «системними»; Rust-модуль перевіряє ще й власника файлу.
   Ігри, побачені на весь екран, запам'ятовуються за повним шляхом (дві гри з game.exe), без Electron-програм.
   Перевірка суми оновлення через PowerShell знову працює; пароль сертифіката більше не потрапляє в командний рядок
-  і журнал збірки.
+  збирача й журнал збірки.
+- **Аудит коду 7.8 (четвертий прохід, сім незалежних перевірок).** Межа андервольту й відновлення карти AMD беруть
+  заводські значення із захищеної копії, а не з settings.json (туди «заводську» напругу могла вписати будь-яка
+  програма). Генерацію кадрів, увімкнену між «до» й «після», розумна оптимізація тепер справді помічає. Позначка
+  перерваного пакета не зникає через фоновий відкат під час запуску. Відкат OneDrive має 30 хв на winget, а не 2.
+  Recall і зарезервоване сховище: збій запиту стану більше не дає «готово» без дії. Відкат DNS чесно каже «не
+  вдалося», якщо адаптери не прочитались чи Windows відмовила. «Еко» не забуває частоту екрана, яку не вдалося
+  повернути. Вимкнення планового обслуговування спрацьовує й тоді, коли задачу вже прибрали. Налаштування бібліотеки
+  й майнінгової карти з кількох потоків більше не губляться. Посеред гри — менше роботи: кеш перевірки відеокарт лише
+  цього запуску Windows, сервер гри пишеться раз на 5 хв, процес гри під суворим античитом не відкривається.
+  Пам'ять серверів не валить сторінку «Мережа»; збереження фільтра реклами каже, якщо служба не запустилась знову;
+  трасування маршруту стає на паузу для гри на слабкому ПК; 6 ГГц Wi-Fi не видається за 5 ГГц. Картка режиму гри
+  застосовує саме видимий режим; ліміт FPS у Call of Duty ставиться й тоді, коли в грі було 0; Unreal-гру з
+  невідомим exe не змінюємо (не перевірити, чи вона запущена). Клавіша Win не залипає, ловець фризів дописує запис
+  при зупинці, файли UTF-16 BE лишаються BE. Тексти режимів, Windows Update й античиту — точно про те, що робиться.
 - **Журнал і картка пояснюють, що GPU-тест майже не бачить змін Windows** (вони діють на процесор і фон), і радять
   міряти у своїй грі. Для майнінгової карти без виходів «Чому приросту майже немає» називає стелю: кадри копіюються у
   вбудовану графіку, і приріст тут дають DXVK та налаштування гри, а не зміни Windows.
@@ -124,15 +143,18 @@
   changes the game process's priority, affinity or EcoQoS.
 - Game server and ping: short ETW windows find the server, ping without ping.exe (≈ hop before the server when it
   ignores ping), remembered per game; Network page and overlay. Off by default on CPUs with up to 4 threads.
-- Windows Update during games (Game mode option): services restarted by Windows are stopped again (up to 3 times) and
-  active hours are shifted; everything is restored after the game, after a crash and in OptimaX-Rescue.cmd.
+- Windows Update during games (Game mode option): update services that Game mode stopped and Windows restarted are
+  stopped again (checked every 2 min, up to 3 times) and active hours cover the next 10 hours, so Windows doesn't
+  schedule a restart mid-game (except deadline-enforced ones or when a group policy sets active hours); everything is
+  restored after the game unless you changed it yourself, after a crash and in OptimaX-Rescue.cmd.
 - Refresh rate: a warning at game start when the monitor runs below its max; "Raise refresh rate" with a 15-second
   keep-or-revert dialog. Game profile scenarios: main screen only, keep the screen on, raise refresh rate.
 - Graphics settings for any Unreal Engine 4/5 game and Deadlock, per-game focus (More FPS / Balance / Quality) and an
   optional FPS cap just below the refresh rate.
 - Call of Duty (Warzone, MW4, BO7, BO6) game settings preset in s.1.0.codNN.txt: lower shadows (Low, player shadows
   kept), particles, AO, volumetrics, reflections, VSync off; textures and VRAM target on low-VRAM cards; values are
-  only lowered and only written when the line's own comment lists them; optional FPS cap; per-key rollback.
+  only lowered (except Reflex in Competitive) and enumerated values are only written when the line's own comment lists
+  them; optional FPS cap (within the game's 30–300); per-key rollback.
 - Network: a route map from the PC to the game server — ping, a one-minute graph, contribution, jitter and loss
   for every hop, and where the delay comes from (Wi-Fi, router, provider or further).
 - Tools: 21 tiles instead of 32 (similar pages became tabs); Network is its own menu item with Ad block as a tab.
@@ -168,11 +190,22 @@
   recordings are saved when the overlay or game closes; library covers, CPU-Z/DiskInfo/server timers no longer load
   the UI; AMD tuning only undervolts; user-writable Windows subfolders aren't trusted; auto-detected games are keyed
   by full path and skip Electron apps; the PowerShell update-checksum fallback works again; the signing password is
-  no longer on a command line or in the build log.
-- Mining card: fullscreen games outside the library were capped at 60 FPS again — the unlock window now covers any
-  fullscreen app the mining card renders (not browsers, players or launchers). Games are now found automatically
-  beyond Steam/Epic/GOG/Ubisoft: Windows "Apps & features" entries, game folders on drive roots and in Games
-  folders (by engine markers), and games seen running fullscreen.
+  no longer on the build command line or in the build log.
+- Code audit (fourth pass, seven independent reviews): AMD undervolt limit and restore use stock values from a
+  protected copy, not settings.json; Smart optimization really notices frame generation switched on between before
+  and after; the interrupted-batch marker survives background rollbacks at startup; OneDrive rollback gets 30 min for
+  winget; a failed Recall / reserved-storage state query no longer reports "done"; DNS rollback reports failure when
+  adapters can't be read; Eco keeps a refresh rate it couldn't restore; turning scheduled maintenance off works when
+  the task is already gone; library and mining-card settings written from several threads are no longer lost; less
+  work mid-game; saved game servers can't break the Network page; saving ad-block settings warns if the service
+  didn't come back; route tracing pauses for games on weak PCs; 6 GHz Wi-Fi isn't reported as 5 GHz; the Library
+  game-mode card applies the mode shown; the Call of Duty FPS cap is set when the game had 0; Unreal games with an
+  unknown exe aren't changed; the Win key can't stick; the freeze catcher finishes its recording on stop; UTF-16 BE
+  files stay BE. Mode, Windows Update and anti-cheat texts now say exactly what happens.
+- Mining card: fullscreen games outside the library were capped at 60 FPS again — the unlock window now also covers
+  an unknown fullscreen app the mining card renders if it sits in a game folder (not browsers, players or
+  launchers). Games are now found automatically beyond Steam/Epic/GOG/Ubisoft: Windows "Apps & features" entries,
+  game folders on drive roots and in Games folders (by engine markers), and games seen running fullscreen.
 
 </details>
 

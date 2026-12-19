@@ -846,8 +846,11 @@ class Watcher:
         t.start()
 
     def _beat(self, stopped: bool = False) -> None:
+        t = getattr(self, "_etl_thread", None)
+        saving = bool(t is not None and t.is_alive())  # аудит 7.8: OptimaX при зупинці чекає, поки запис допишеться
         _write_json(self.status_path, dict(pid=os.getpid(), started=self.started, beat=int(time.time()),
                                            version=E.VERSION, tpm=self.tpm, caught=self.caught, stopped=stopped,
+                                           saving=saving,
                                            wpr=bool(wpr_path()),
                                            deep=dict(on=bool(self.deep and self.deep.on),
                                                      error=self.deep.error if self.deep else "")))
@@ -999,6 +1002,18 @@ class Catcher:
         try:
             p.wait(8)
         except subprocess.TimeoutExpired:
+            # аудит 7.8: ловець саме дописує запис зависання (wpr -stop, до 3 хв) — чекаємо його, а не обриваємо: інакше
+            # лишався б зламаний .etl
+            st = _read_json(STATUS_PATH, {})
+            if isinstance(st, dict) and st.get("saving") is True:
+                if not remember:
+                    return {"ok": 1}  # OptimaX закривається — не тримаємо її: ловець допише й вийде сам (є STOP)
+                log("  freeze catcher: finishing the recording…")
+                try:
+                    p.wait(200)
+                except subprocess.TimeoutExpired:
+                    pass
+        if p.poll() is None:
             E.kill_tree(p)
             if _cfg().get("deep") and wpr_path():
                 E.run([wpr_path(), "-cancel"], 30, ro=True)  # ловець не встиг — кільцевий запис не лишаємо

@@ -224,6 +224,9 @@ def test_parse_wlan_and_band():
     assert NP.parse_wlan_conn(bytes(buf)) == {}                       # не підключено
     assert NP.parse_wlan_conn(b"\x00" * 100) == {}
     assert NP.band_of(36) == "5" and NP.band_of(6) == "2.4" and NP.band_of(6, 10) is None and NP.band_of(0) is None
+    # аудит 7.8: 6 ГГц (канали 1, 5 … 233) не видаємо за 5 ГГц
+    assert NP.band_of(36, 10) == "5" and NP.band_of(37, 11) is None and NP.band_of(149, 10) is None
+    assert NP.band_of(149) == "5" and NP.band_of(197, 11) is None
 
 
 # ── фонові заміри (з підставленими ICMP і трасуванням) ──

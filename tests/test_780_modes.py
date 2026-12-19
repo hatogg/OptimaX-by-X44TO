@@ -51,7 +51,7 @@ def test_modes_and_names():
 
 def test_competitive_keeps_detail_and_only_switches_latency_and_blur():
     plan = GP.plan(APEX, GP.PRESETS["apex"], "comp")
-    assert plan == {"setting.mat_vsync_mode": "0", "setting.volumetric_lighting": "0"}
+    assert plan == {"setting.mat_vsync_mode": "0"}  # аудит 7.8: об'ємне світло — якість, «Змагальний» не чіпає
     bf = GP.plan(BF, GP.PRESETS["battlefield"], "comp")
     assert bf == {"GstRender.FilmGrain": "0", "GstRender.MotionBlurWorld": "0.000000"}  # Reflex 2 (+Boost) лишається
     assert "GstRender.AmbientOcclusion" not in bf and "GstRender.FieldOfViewVertical" not in bf
