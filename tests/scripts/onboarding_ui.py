@@ -51,9 +51,16 @@ def auto_exec(dlg, *a):
         return 1
     dlg.show()
     pump(timeout=0.2)
-    st = {"step1": [dlg.step.text(), len(dlg.cards), dlg.ans["purpose"], dlg.btn_back.isVisible()]}
+    # мета наперед — за залізом, навіть якщо аналіз закінчився вже при відкритому вікні
+    dlg.set_hw({"device": "laptop"})
+    early = dlg.ans["purpose"]
+    dlg.set_hw({"device": "gaming"})
+    st = {"step1": [dlg.step.text(), len(dlg.cards), dlg.ans["purpose"], dlg.btn_back.isVisible(), early,
+                    [o for o, c in dlg.cards if c.isChecked()]]}
     shot(dlg, "onboard-1")
     dlg.pick("purpose", "work")
+    dlg.set_hw({"device": "gaming"})  # вибір людини аналіз не перебиває
+    st["kept"] = dlg.ans["purpose"]
     dlg.next()
     pump(timeout=0.1)
     st["step2"] = [dlg.step.text(), [o for o, _ in dlg.cards], dlg.ans["view"], dlg.btn_back.isVisible()]

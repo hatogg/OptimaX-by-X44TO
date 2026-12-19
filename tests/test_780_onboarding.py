@@ -20,7 +20,9 @@ def test_first_run_welcome_then_simple_home(lang):
     assert not r["errors"], r["errors"]
     assert r["first_run"] and not r["onboarded_before"] and r["shown"], r
     d = r["dialog"]
-    assert d["step1"][1] == 3 and d["step1"][2] == "games" and not d["step1"][3]  # ігровий ПК — «Ігри» наперед
+    assert d["step1"][1] == 3 and not d["step1"][3]
+    assert d["step1"][4] == "mix" and d["step1"][2] == "games" and d["step1"][5] == ["games"]  # за залізом
+    assert d["kept"] == "work"  # вибір людини аналіз не перебиває
     assert d["step2"][1] == ["simple", "full"] and d["step2"][2] == "simple"
     assert d["step3"][2] and d["step3"][3] == 4  # «Пізніше» і чотири пункти «нічого не зламається»
     assert d["result"] == {"purpose": "work", "simple": True, "start": True}

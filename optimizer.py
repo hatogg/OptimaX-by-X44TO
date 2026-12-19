@@ -590,8 +590,11 @@ class Main(QWidget):
         if QApplication.activeModalWidget() is not None:  # інше вікно (звіт про збій тощо) — після нього
             QTimer.singleShot(1500, self.show_onboarding)
             return
-        dlg = OB.OnboardDialog(self, self.hw)
-        dlg.exec()
+        dlg = self._ob_dlg = OB.OnboardDialog(self, self.hw)
+        try:
+            dlg.exec()
+        finally:
+            self._ob_dlg = None
         F.CFG["onboarded"] = True
         res = dlg.result_data
         if not res:
@@ -1237,6 +1240,8 @@ class Main(QWidget):
             self.collect_metrics(snapshot=True, quiet=True)
         else:
             self.collect_metrics(quiet=True)
+        if getattr(self, "_ob_dlg", None) is not None:  # 7.8: знайомство відкрите — мета наперед за залізом
+            self._ob_dlg.set_hw(self.hw)
         if self._ob_start:  # 7.8: у знайомстві натиснули «Показати, що покращити», поки аналіз ще йшов
             self._ob_start = False
             QTimer.singleShot(300, self.quick_optimize)

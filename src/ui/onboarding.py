@@ -39,6 +39,7 @@ class OnboardDialog(QDialog):
         self.setModal(True)
         self.setMinimumWidth(560)
         self.ans = {"purpose": default_purpose(hw), "view": "simple"}
+        self.touched = False  # людина вже вибрала мету сама — аналіз заліза її не перебиває
         self.i = 0
         self.result_data = None
         v = vbox(self, (28, 22, 28, 20), 12)
@@ -119,7 +120,18 @@ class OnboardDialog(QDialog):
             self.body.addWidget(c)
             self.cards.append((opt, c))
 
+    def set_hw(self, hw: dict) -> None:
+        """Аналіз заліза закінчився, поки вікно відкрите (на справжньому ПК — майже завжди): мета наперед — за ним."""
+        if self.touched or not hw:
+            return
+        self.ans["purpose"] = default_purpose(hw)
+        if self.i == 0:
+            for o, c in self.cards:
+                c.setChecked(o == self.ans["purpose"])
+
     def pick(self, qid: str, opt: str) -> None:
+        if qid == "purpose":
+            self.touched = True
         self.ans[qid] = opt
         for o, c in self.cards:
             c.setChecked(o == opt)
