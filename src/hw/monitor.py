@@ -403,7 +403,7 @@ def lag_diagnosis(hw: dict, seconds: int, log, progress, gpu_temp=None, game: st
                 log(f"  PresentMon: {type(e).__name__}: {e}"[:200])
         if hw.get("mining_gpu") and game_exe:
             try:
-                luid = GI.summary(GI.probe()).get("luid") or ""
+                luid = GI.summary(GI.probe(quiet=True) or {}).get("luid") or ""  # 7.8: гра ще йде
                 mine = [dict(fg=True, eng=s.get("eng") or {}, vram=s.get("vram_p") or {}, shared=s.get("shared_p") or {})
                         for s in samples if (s.get("fg") or "").lower() == game_exe and "eng" in s]
                 rd = GI.verdict(mine, luid) if mine and luid else {"verdict": "none"}
@@ -795,10 +795,6 @@ def load_lowered() -> list:
 def _same_process(pid: int, create_time: int) -> bool:
     t = _proc_times(pid) if E.IS_WIN else None
     return bool(t) and t[0] == create_time
-
-
-class _PowerThrottling(ctypes.Structure):
-    _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
 
 
 def _set_eco(pid: int, on: bool) -> bool:

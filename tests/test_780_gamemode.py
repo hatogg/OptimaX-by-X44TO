@@ -140,7 +140,8 @@ def test_device_names_and_undo_command_are_strict():
     for bad in (r"\\.\DISPLAY1'; calc", "DISPLAY1", r"\\?\DISPLAY1", None, 5):
         assert not D.valid_device(bad)
     ps = D.undo_ps(r"\\.\DISPLAY2", 60)
-    assert r"Set('\\.\DISPLAY2', 60)" in ps
+    # 7.8 (аудит): вихід шукається за ідентифікатором монітора (без нього — записаний вихід як є)
+    assert r"Find('\\.\DISPLAY2', '')" in ps and "Set($d, 60)" in ps
     for dev, hz in (("x'; calc", 60), (r"\\.\DISPLAY1", "60; calc"), (r"\\.\DISPLAY1", True)):
         try:
             D.undo_ps(dev, hz)

@@ -339,12 +339,25 @@ def is_under(path: str, folder: str) -> bool:
     return p == f or p.startswith(f + os.sep)
 
 
+# 7.8 (аудит): папки всередині Windows, куди звичайний користувач МОЖЕ створювати файли (за замовчуванням Windows).
+# exe звідти — не «системний», хоч і лежить у C:\Windows
+WIN_WRITABLE = ("Temp", "Tasks", "tracing", r"Registration\CRMLog", r"debug\WIA", r"PLA\Reports", r"PLA\Rules",
+                r"PLA\Templates", r"ServiceProfiles\LocalService\AppData\Local\Temp",
+                r"System32\Tasks", r"System32\Tasks_Migrated", r"System32\FxsTmp", r"System32\com\dmp",
+                r"System32\spool\PRINTERS", r"System32\spool\SERVERS", r"System32\spool\drivers\color",
+                r"System32\Microsoft\Crypto\RSA\MachineKeys", r"System32\LogFiles\WMI",
+                r"SysWOW64\Tasks", r"SysWOW64\FxsTmp", r"SysWOW64\com\dmp")
+
+
 def trusted_location(path: str) -> bool:
-    """exe лежить у Program Files чи Windows — туди звичайна програма користувача писати не може."""
+    """exe лежить у Program Files чи Windows — туди звичайна програма користувача писати не може (крім WIN_WRITABLE)."""
     if not IS_WIN or not path:
         return False
     real = os.path.realpath(path)
-    return any(is_under(real, d) for d in program_files_dirs() + [windows_dir()])
+    win = windows_dir()
+    if win and is_under(real, win):
+        return not any(is_under(real, os.path.join(win, *sub.split("\\"))) for sub in WIN_WRITABLE)
+    return any(is_under(real, d) for d in program_files_dirs())
 
 
 def self_trusted() -> bool:

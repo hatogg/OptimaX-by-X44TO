@@ -1,7 +1,9 @@
 @echo off
 rem OptimaX by X44TO - build the installer Output\OptimaX-Setup-<version>.exe
 rem Needs Python 3.10+ and Inno Setup 6.3+ or 7 (winget install JRSoftware.InnoSetup).
-rem Optional code signing: set OPTIMAX_PFX=C:\path\cert.pfx and OPTIMAX_PFX_PASS=password first.
+rem Optional code signing: set OPTIMAX_PFX=C:\path\cert.pfx and OPTIMAX_PFX_PASS=password first, or (no password)
+rem OPTIMAX_CERT_SHA1=<thumbprint> of a certificate in the Windows store. packaging\sign.cmd does the signing, so
+rem the password is never on a command line or in the Inno Setup log.
 rem Optional update channel for winget manifests: set OPTIMAX_UPDATE_REPO=owner/repo
 rem Keep this file ASCII-only with CRLF line endings, otherwise cmd.exe misreads it.
 set "KITS=%ProgramFiles(x86)%\Windows Kits\10\bin"
@@ -76,11 +78,16 @@ if not defined ISCC (
 )
 
 set "SIGNTOOL="
-if defined OPTIMAX_PFX (
+set "SIGNMODE="
+if defined OPTIMAX_PFX set "SIGNMODE=1"
+if defined OPTIMAX_CERT_SHA1 set "SIGNMODE=1"
+if defined SIGNMODE (
     for /f "delims=" %%S in ('where signtool 2^>nul') do if not defined SIGNTOOL set "SIGNTOOL=%%S"
     if not defined SIGNTOOL for /f "delims=" %%S in ('dir /b /s "!KITS!\signtool.exe" 2^>nul ^| findstr /i "\\x64\\"') do if not defined SIGNTOOL set "SIGNTOOL=%%S"
     if not defined SIGNTOOL echo [WARN] signtool.exe not found - the build will not be signed.
 )
+set "OPTIMAX_SIGNTOOL=!SIGNTOOL!"
+set "SIGNCMD=%CD%\packaging\sign.cmd"
 
 echo.
 echo [2] Building the program folder (dist\OptimaX)...
@@ -110,7 +117,7 @@ if errorlevel 1 (
     ) else (
         copy /y native\target\release\optimax-native.exe dist\OptimaX\ >nul
         if defined SIGNTOOL (
-            "!SIGNTOOL!" sign /f "%OPTIMAX_PFX%" /p "%OPTIMAX_PFX_PASS%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\OptimaX\optimax-native.exe"
+            call "!SIGNCMD!" "dist\OptimaX\optimax-native.exe"
             if errorlevel 1 (
                 echo [ERROR] Signing optimax-native.exe failed.
                 goto :fail
@@ -121,7 +128,7 @@ if errorlevel 1 (
 
 if defined SIGNTOOL (
     echo [3] Signing OptimaX.exe...
-    "!SIGNTOOL!" sign /f "%OPTIMAX_PFX%" /p "%OPTIMAX_PFX_PASS%" /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 "dist\OptimaX\OptimaX.exe"
+    call "!SIGNCMD!" "dist\OptimaX\OptimaX.exe"
     if errorlevel 1 (
         echo [ERROR] Signing failed.
         goto :fail
@@ -131,7 +138,7 @@ if defined SIGNTOOL (
 echo.
 echo [4] Building the installer with Inno Setup...
 if defined SIGNTOOL (
-    "!ISCC!" /DMyAppVersion=!VER! /DUseSign "/Sstd=$q!SIGNTOOL!$q sign /f $q%OPTIMAX_PFX%$q /p $q%OPTIMAX_PFX_PASS%$q /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f" packaging\OptimaX.iss
+    "!ISCC!" /DMyAppVersion=!VER! /DUseSign "/Sstd=cmd.exe /s /c $q$q!SIGNCMD!$q $f$q" packaging\OptimaX.iss
 ) else (
     "!ISCC!" /DMyAppVersion=!VER! packaging\OptimaX.iss
 )

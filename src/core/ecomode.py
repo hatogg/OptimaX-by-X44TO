@@ -291,10 +291,16 @@ def enable(cfg, log, auto: bool = False) -> dict:
         rates = PW.rates()
         cur = PW.current_rate()
         target = min([r for r in rates if r >= 60] or [cur])
-        if rates and target < cur and PW.set_rate(target):
+        if rates and target < cur:
+            # 7.8 (аудит): стару частоту — до зміни: аварія одразу після перемикання не має лишити екран на 60 Гц
+            # без запису, що повертати
             st["hz"] = cur
             cfg["eco_state"] = st
-            log(tr("eco.hz", hz=target))
+            if PW.set_rate(target):
+                log(tr("eco.hz", hz=target))
+            else:
+                st.pop("hz", None)
+                cfg["eco_state"] = st
     if not active():  # схему не ввімкнено й нічого не записано — Еко не діє
         cfg["eco_state"] = None
         if st.get("gpu"):
@@ -325,6 +331,9 @@ def disable(cfg, log) -> dict:
         rates = PW.rates()
         if hz in rates and PW.set_rate(hz):  # 7.6: частота з settings.json — лише одна з тих, що дає монітор
             log(tr("eco.hz_back", hz=hz))
+        elif hz in rates and PW.current_rate() != hz:
+            gpu_ok = False  # 7.8 (аудит): частоту не повернули — «частково», а не «повернуто»
+            log(tr("eco.hz_back_fail", hz=hz))
     if not E.JOURNAL.has(ECO_ID):
         cfg["eco_state"] = None
     log(tr("eco.back") if ok and gpu_ok else tr("eco.back_part"))
@@ -435,6 +444,12 @@ def create_shortcuts(log) -> bool:
         log("  [dry-run] " + ", ".join(shortcut_names().values()))
         return True
     if not F.elevated_tasks_ok(log):  # задачі з найвищими правами — лише для встановленої копії
+        return False
+    other = E.other_user()
+    if other:
+        # 7.8 (аудит): OptimaX запущено з паролем іншого адміністратора — задачі були б від його імені (і працювали б
+        # лише в його сеансі), а ярлики лягли б на ЙОГО робочий стіл, не того, хто за ПК
+        log(tr("eco.lnk_other", user=other[0], admin=other[1]))
         return False
     cmd = F._self_command()
     rc, out = E.ps(_tasks_ps(cmd), 60, log)

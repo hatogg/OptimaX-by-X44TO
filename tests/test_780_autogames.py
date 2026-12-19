@@ -120,7 +120,8 @@ idle = lambda: [(1, "explorer.exe")]
 gn = types.SimpleNamespace(_known_games=set(stub._known_games), _known_ts=1e18, _flipper=None)
 busy, free = O.Main._game_now(gn, procs), O.Main._game_now(gn, idle)
 print("RESULT " + json.dumps(dict(known=sorted(stub._known_games),
-                                  auto=sorted((F.CFG["mining"] or {}).get("auto_exes") or {}),
+                                  auto=sorted(os.path.basename(v).lower()
+                                              for v in ((F.CFG["mining"] or {}).get("auto_exes") or {}).values()),
                                   bg=len(ran), busy=busy, free=free)))
 """
 

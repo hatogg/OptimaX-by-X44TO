@@ -652,7 +652,8 @@ class SmartDialog(QDialog):
             self.res_margin.setText(tr("sm.margin_low1", d=f"{d.get('low1', 0):+.1f}", m=f"{sm['margin_low1']:.1f}",
                                        ma=f"{sm['margin']:.1f}", nb=sm["runs"]["base"], na=sm["runs"]["after"]))
             self.res_margin.show()
-        elif sm.get("margin") is not None and d:  # чи перевищує зміна похибку вимірювання
+        elif sm.get("margin") is not None and d and not sm.get("removed"):
+            # чи перевищує зміна похибку вимірювання (7.8: після прибраної винної похибка до «final» не стосується)
             self.res_margin.setText(tr("sm.margin_sig" if sm.get("significant") else "sm.margin_ns",
                                        m=f"{sm['margin']:.1f}", nb=sm["runs"]["base"], na=sm["runs"]["after"]))
             self.res_margin.show()

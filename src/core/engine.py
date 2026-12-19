@@ -688,7 +688,12 @@ def _write_atomic(path: str, data, durable: bool) -> None:
     """Запис через тимчасовий файл: файл на диску — або старий, або новий, але ніколи не наполовину записаний.
     durable — ще й дочекатися фізичного запису (fsync): журнал має пережити вимкнення світла одразу після змін.
     Антивірус, що саме сканує файл, на мить блокує заміну — пробуємо кілька разів."""
-    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    folder = os.path.dirname(path) or "."
+    os.makedirs(folder, exist_ok=True)
+    if SF.is_reparse(folder):
+        # 7.8 (аудит): папка даних у %APPDATA% (baseline.json, налаштування) — її може підмінити будь-яка програма
+        # користувача; за посиланням OptimaX з правами адміністратора писала б файл туди, куди воно веде
+        raise OSError(f"{folder}: reparse point")
     tmp = path + ".tmp"
     with SF.remove_then_create(tmp, "w", encoding="utf-8") as f:  # чужий .tmp (чи посилання) не дописуємо
         json.dump(data, f, ensure_ascii=False, indent=1)
@@ -1227,7 +1232,8 @@ def S(name, start="disabled"):
 def C(cmd, undo=None, timeout=30, pre=None):
     """pre (7.8, аудит) — перевірка стану до команди: ("rc0", запит) — уже так, якщо запит повернув 0;
     ("re", запит, regex) — уже так, якщо regex є у виводі; ("ps", код, «уже», «немає») — вивід PowerShell (значення
-    переліку, не перекладається) дорівнює «уже» → нічого не робимо, порожній чи «немає» → функції в цій Windows немає.
+    переліку, не перекладається) дорівнює «уже» → нічого не робимо, порожній чи «немає» → функції в цій Windows немає;
+    ("fn", функція) — функція повернула True → уже так.
     Без цього відкат записував фіксовану команду: компонент, вимкнений ще до OptimaX, відкат УВІМКНУВ би."""
     return ("cmd", cmd, undo, timeout, pre)
 
@@ -1243,6 +1249,11 @@ def _cmd_pre(pre) -> str:
     if kind == "re":
         rc, out = run(pre[1], 20, ro=True)
         return "already" if rc == 0 and re.search(pre[2], out or "", re.I) else ""
+    if kind == "fn":  # 7.8 (аудит): перевірка без виводу команд (він перекладений)
+        try:
+            return "already" if pre[1]() else ""
+        except Exception:
+            return ""
     if kind == "ps":
         rc, out = ps(pre[1], 60, ro=True)
         val = (out or "").strip().splitlines()[-1].strip() if rc == 0 and (out or "").strip() else ""
@@ -1250,6 +1261,28 @@ def _cmd_pre(pre) -> str:
             return "absent"
         return "already" if val.lower() == str(pre[2]).lower() else ""
     return ""
+
+
+def compactos_on() -> bool:
+    """7.8 (аудит): Compact OS уже ввімкнено? Вивід `compact /compactos:query` перекладений, тому дивимося самі файли:
+    більшість типових бінарників System32 стиснута WOF (WofIsExternalFile, провайдер файлів = 2). Без цього відкат
+    («compactos:never») розпакував би систему, яку користувач стиснув ще до OptimaX."""
+    try:
+        wof = ctypes.WinDLL("wofutil")
+    except (OSError, AttributeError):
+        return False
+    sysdir = os.path.join(SF.windows_dir(), "System32")
+    hits = n = 0
+    for name in ("notepad.exe", "cmd.exe", "kernel32.dll", "shell32.dll", "user32.dll", "ole32.dll"):
+        path = os.path.join(sysdir, name)
+        if not os.path.isfile(path):
+            continue
+        ext, prov = ctypes.c_int(0), ctypes.c_ulong(0)
+        if wof.WofIsExternalFile(ctypes.c_wchar_p(path), ctypes.byref(ext), ctypes.byref(prov), None, None) < 0:
+            continue
+        n += 1
+        hits += bool(ext.value) and prov.value == 2
+    return n >= 3 and hits * 2 > n
 
 
 def TK(*tasks):
@@ -2395,9 +2428,30 @@ def onedrive_legacy(rec: dict) -> bool:
     return rec.get("t") == "cmd" and c.startswith("winget install") and "microsoft.onedrive" in c
 
 
+USF_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders"
+# Робочий стіл, Документи, Зображення, Музика, Відео, Завантаження
+KNOWN_FOLDERS = ("Desktop", "Personal", "My Pictures", "My Music", "My Video", "{374DE290-123F-4565-9164-39C4925E467B}")
+
+
+def onedrive_folders() -> list:
+    """7.8 (аудит): папки користувача, які Windows перенесла в OneDrive («Резервне копіювання папок»). Видалити OneDrive
+    й вимкнути синхронізацію тоді — Робочий стіл і Документи вказують у папку, де файли «лише в хмарі» стають
+    недоступні, а нові більше не зберігаються в хмару."""
+    out = []
+    for name in KNOWN_FOLDERS:
+        v = reg_get(USF_KEY, name)
+        if v and isinstance(v[1], str) and re.search(r"[\\/]onedrive\b", v[1], re.I):
+            out.append(name)
+    return out
+
+
 @cmd_doc("winget uninstall Microsoft.OneDrive / OneDriveSetup.exe /uninstall")
 def f_onedrive(ctx: Ctx) -> None:
     log = ctx.log
+    moved = onedrive_folders() if IS_WIN else []
+    if moved:  # виняток до будь-якої зміни: решта кроків твіку (вимкнення синхронізації) теж не виконується
+        log(tr("e.od_folders"))
+        raise RuntimeError("OneDrive: " + ", ".join(moved))
     run("taskkill /f /im OneDrive.exe", 8, log)
     if not DRY_RUN:
         time.sleep(1)
@@ -3563,7 +3617,8 @@ tw("disable_services", "svc", [F(f_services)], p="FMOX", impact="medium")
 tw("disable_search_index", "svc", [S("WSearch")], p="O", impact="habits")  # 6.9: лише для старих ПК (диск)
 
 # ── Місце на диску ──
-tw("compact_os", "space", [C("compact /compactos:always", "compact /compactos:never", 3600)], p="O", long=True)
+tw("compact_os", "space", [C("compact /compactos:always", "compact /compactos:never", 3600, pre=("fn", compactos_on))],
+   p="O", long=True)
 tw("hibernation_off", "space", [F(f_hibernation_off)], p="O", warn_on=LAP, impact="habits")
 tw("reserved_storage_off", "space", [C("DISM /Online /Set-ReservedStorageState /State:Disabled",
                                        "DISM /Online /Set-ReservedStorageState /State:Enabled", 180,

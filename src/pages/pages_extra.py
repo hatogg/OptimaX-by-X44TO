@@ -828,7 +828,16 @@ class NetworkPage(QWidget):
         self.fill_servers()
         self.srv_timer = QTimer(self)
         self.srv_timer.timeout.connect(self.sync_servers)
-        self.srv_timer.start(2000)
+        self.srv_timer.setInterval(2000)  # 7.8 (аудит): запускається в showEvent, на прихованій сторінці стоїть
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if not self.srv_timer.isActive():
+            self.srv_timer.start()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.srv_timer.stop()
 
     def fill_servers(self):
         import gameserver as GS

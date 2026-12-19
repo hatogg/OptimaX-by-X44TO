@@ -827,9 +827,23 @@ class Watcher:
     def _save_etl(self, fr: dict) -> None:
         name = time.strftime("freeze-%Y%m%d-%H%M%S.etl", time.localtime(fr["start"]))
         path = os.path.join(self.folder, name)
-        fr["etl"] = path if self.deep.save(path) else ""
-        prune_etl(self.folder)
-        self.deep.start()
+        try:
+            etl = path if self.deep.save(path) else ""
+            prune_etl(self.folder)
+            if not self.quit.is_set():
+                self.deep.start()
+        except Exception:  # noqa: BLE001 — запис не вдався: фриз розбираємо без нього
+            etl = ""
+        with self.lock:
+            fr["etl"] = etl
+
+    def _save_etl_bg(self, fr: dict) -> None:
+        """7.8 (аудит): «wpr -stop» пише десятки МБ і триває до 3 хв — у фоні, щоб головний цикл далі писав пульс
+        (інакше OptimaX вважала ловця мертвим) і бачив команду «зупинити»."""
+        fr["saving"] = True
+        t = threading.Thread(target=self._save_etl, args=(fr,), name="freeze-etl", daemon=True)
+        self._etl_thread = t
+        t.start()
 
     def _beat(self, stopped: bool = False) -> None:
         _write_json(self.status_path, dict(pid=os.getpid(), started=self.started, beat=int(time.time()),
@@ -859,10 +873,16 @@ class Watcher:
                     last_beat = now
                 with self.lock:
                     queue = list(self.pending)
+                saving = getattr(self, "_etl_thread", None)
+                saving = saving is not None and saving.is_alive()
                 for fr in queue:
-                    if self.deep and fr["etl"] is None and now - fr["seen"] >= ETL_AFTER:
-                        self._save_etl(fr)
-                    if now - fr["seen"] >= self.settle and (fr["etl"] is not None or not self.deep):
+                    if (self.deep and fr["etl"] is None and not fr.get("saving") and not saving
+                            and now - fr["seen"] >= ETL_AFTER):
+                        self._save_etl_bg(fr)
+                        saving = True
+                    with self.lock:
+                        etl_done = fr["etl"] is not None
+                    if now - fr["seen"] >= self.settle and (etl_done or not self.deep):
                         with self.lock:
                             self.pending.remove(fr)
                         try:
@@ -871,6 +891,9 @@ class Watcher:
                             pass
         finally:
             self.quit.set()
+            t = getattr(self, "_etl_thread", None)
+            if t is not None:
+                t.join(200)  # запис, що вже йде, — дописати (інакше лишився б зламаний .etl)
             if self.deep:
                 self.deep.cancel()
             self._beat(stopped=True)

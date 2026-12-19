@@ -263,10 +263,16 @@ def _ps_quote(s: str) -> str:
     return SF.psq(s)
 
 
+# 7.8 (аудит): з типом application/octet-stream (файли релізу GitHub віддає саме так) Invoke-WebRequest повертає
+# .Content масивом байтів, і PowerShell друкував його по числу в рядку — SHA256SUMS.txt не читався ніколи
+PS_TEXT = ("$c=$r.Content; if ($c -is [byte[]]) { $c=[Text.Encoding]::UTF8.GetString($c) }; "
+           "[Console]::Out.Write($c)")
+
+
 def _ps_get_json(url: str):
     script = ("[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor 3072;"
               f"$r=Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 -UserAgent {_ps_quote(UA)} -Uri {_ps_quote(url)};"
-              "[Console]::Out.Write($r.Content)")
+              + PS_TEXT)
     return E.parse_json_out(E.ps(script, 40, ro=True)[1])
 
 
@@ -390,11 +396,12 @@ def fetch_text(url: str, limit: int = 1 << 16) -> str:
         if not E.IS_WIN:
             raise
     script = ("[Net.ServicePointManager]::SecurityProtocol=[Net.ServicePointManager]::SecurityProtocol -bor 3072;"
-              f"(Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 -UserAgent {_ps_quote(UA)} -Uri {_ps_quote(url)}).Content")
+              f"$r=Invoke-WebRequest -UseBasicParsing -TimeoutSec 20 -UserAgent {_ps_quote(UA)} -Uri {_ps_quote(url)};"
+              + PS_TEXT)
     rc, out = E.ps(script, 40, ro=True)
     if rc != 0 or not out.strip():
         raise RuntimeError(f"{SUMS_NAME}: download failed")
-    return out
+    return out[:limit]
 
 
 def expected_sha256(info: dict, log=lambda *_: None) -> str:

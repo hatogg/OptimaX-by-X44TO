@@ -30,3 +30,124 @@ def test_bad_profile_shape_is_ignored(monkeypatch):
     assert MG.profile({"k": "y"}) == {}
     rec = GD.lookup({"k": "x", "path": "x.exe"})
     assert rec.get("bad") == [] and not rec.get("mode")
+
+
+# ── третій прохід аудиту ──
+def test_windows_writable_folders_are_not_trusted(monkeypatch):
+    import secfs as SF
+    monkeypatch.setattr(SF, "IS_WIN", True)
+    monkeypatch.setattr(SF, "windows_dir", lambda: "/win")
+    monkeypatch.setattr(SF, "program_files_dirs", lambda: ["/pf"])
+    assert SF.trusted_location("/win/System32/cmd.exe")
+    assert SF.trusted_location("/pf/OptimaX/OptimaX.exe")
+    for bad in ("/win/Temp/x.exe", "/win/Tasks/x.exe", "/win/System32/spool/drivers/color/x.exe",
+                "/win/System32/Tasks/x.exe", "/users/a/x.exe"):
+        assert not SF.trusted_location(bad), bad
+
+
+def test_onedrive_is_kept_while_folders_live_in_it(monkeypatch):
+    import engine as E
+    vals = {"Desktop": (2, r"%USERPROFILE%\OneDrive\Desktop"), "Personal": (2, r"C:\Users\a\Documents")}
+    monkeypatch.setattr(E, "reg_get", lambda path, name: vals.get(name))
+    assert E.onedrive_folders() == ["Desktop"]
+    monkeypatch.setattr(E, "IS_WIN", True)
+    ran = []
+    monkeypatch.setattr(E, "run", lambda *a, **k: ran.append(a) or (0, ""))
+    ctx = E.Ctx(lambda *_: None)
+    try:
+        E.f_onedrive(ctx)
+        raised = False
+    except RuntimeError:
+        raised = True
+    assert raised and not ran and not ctx.undo  # нічого не запущено й не записано
+
+
+def test_cmd_pre_function_check(monkeypatch):
+    import engine as E
+    monkeypatch.setattr(E, "IS_WIN", True)
+    monkeypatch.setattr(E, "DRY_RUN", False)
+    assert E._cmd_pre(("fn", lambda: True)) == "already"
+    assert E._cmd_pre(("fn", lambda: False)) == ""
+    assert E._cmd_pre(("fn", lambda: 1 / 0)) == ""
+    op = next(o for t in E.TWEAKS if t.id == "compact_os" for o in t.ops)
+    assert op[0] == "cmd" and op[4][0] == "fn"
+
+
+def test_display_undo_follows_the_monitor():
+    import display as D
+    mid = r"MONITOR\GSM5B7F\{4d36e96e-e325-11ce-bfc1-08002be10318}\0003"
+    assert D.valid_monitor(mid) and not D.valid_monitor("MONITOR\\x'\\{4d36e96e-e325-11ce-bfc1-08002be10318}\\1")
+    ps = D.undo_ps(r"\\.\DISPLAY2", 60, mid)
+    assert f"Find('\\\\.\\DISPLAY2', '{mid}')" in ps and "exit 0" in ps
+    try:
+        D.undo_ps(r"\\.\DISPLAY2", 60, "MONITOR\\'; calc")
+        bad = False
+    except ValueError:
+        bad = True
+    assert bad
+
+
+def test_dns_undo_finds_the_adapter_by_guid():
+    import netlab as N
+    assert N.GUID_RE.fullmatch("{4d36e972-e325-11ce-bfc1-08002be10318}")
+    assert not N.GUID_RE.fullmatch("{x'}; calc")
+    src = open(N.__file__, encoding="utf-8").read()
+    assert "InterfaceGuid -eq" in src
+
+
+def test_updater_powershell_reads_bytes_as_text():
+    import updater as U
+    src = open(U.__file__, encoding="utf-8").read()
+    assert "[byte[]]" in U.PS_TEXT and src.count("+ PS_TEXT") == 2
+
+
+def test_fixed_result_claims_no_significance():
+    import test_abtest as TA
+    r = TA.simulate(bad=("t3",), seed=2)
+    assert r["result"] == "fixed" and r["removed"] == ["t3"]
+    assert r["significant"] is False and r["solo_ok"] is False
+
+
+def test_seen_games_keyed_by_path_and_no_browsers(tmp_path, monkeypatch):
+    import features as F
+    import mining as MG
+    store = {"mining": {"auto_exes": {}}}
+
+    class Cfg(dict):
+        lock = __import__("threading").RLock()
+
+        def __getitem__(self, k):
+            return store.get(k)
+
+        def __setitem__(self, k, v):
+            store[k] = v
+    monkeypatch.setattr(F, "CFG", Cfg())
+    a, b, c = (tmp_path / "GameA", tmp_path / "GameB", tmp_path / "Chat")
+    for d in (a, b, c):
+        d.mkdir()
+    (c / "libcef.dll").write_text("")
+    assert MG.remember_seen(str(a / "game.exe")) and MG.remember_seen(str(b / "game.exe"))
+    assert not MG.remember_seen(str(a / "game.exe"))
+    assert not MG.remember_seen(str(c / "chat.exe"))
+    assert len(store["mining"]["auto_exes"]) == 2
+
+
+def test_quiet_probe_never_starts_a_process(monkeypatch):
+    import features as F
+    import gpuinfo as GI
+    store = {"gpu_probe": None}
+    monkeypatch.setattr(F, "CFG", type("C", (), {"__getitem__": lambda s, k: store.get(k),
+                                                 "__setitem__": lambda s, k, v: store.__setitem__(k, v)})())
+    assert GI.probe(quiet=True) is None
+    store["gpu_probe"] = {"dxgi": [{"name": "x"}], "ts": 1}
+    assert GI.probe(quiet=True)["dxgi"]
+
+
+def test_sign_script_keeps_the_password_off_the_command_line():
+    import os
+    from _util import ROOT
+    b = open(os.path.join(ROOT, "packaging", "sign.cmd"), "rb").read()
+    b.decode("ascii")
+    assert b.count(b"\n") == b.count(b"\r\n")
+    bat = open(os.path.join(ROOT, "packaging", "build_installer.bat"), "rb").read().decode("ascii")
+    assert "OPTIMAX_PFX_PASS%" not in bat and "sign.cmd" in bat

@@ -9,6 +9,7 @@ from __future__ import annotations
 import ipaddress
 import json
 import random
+import re
 import socket
 import statistics
 import struct
@@ -62,6 +63,7 @@ def _dns_query(server: str, name: str, timeout: float = 1.5):
         s.close()
 
 
+GUID_RE = re.compile(r"\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}")
 DEMO_DNS = {"cloudflare": 9.8, "google": 14.6, "quad9": 21.3, "adguard": 27.9, "opendns": 31.2, "current": 38.5}
 
 
@@ -172,10 +174,17 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
         for c in conns:
             idx = int(c["idx"])
             old = _ps_ips(c["servers"]) if c["static"] else ""
+            # 7.8 (аудит): номер інтерфейсу Windows роздає заново (перевстановлений драйвер, USB-адаптер в іншому
+            # порту) — відкат шукає адаптер за GUID у мить відкату; адаптера вже немає — повертати нічого
+            guid = c.get("guid") or ""
+            target = (f"$a=Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue | Where-Object "
+                      f"{{ $_.InterfaceGuid -eq '{guid}' }} | Select-Object -First 1; if (-not $a) {{ exit 0 }}; "
+                      "Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex"
+                      if GUID_RE.fullmatch(guid) else f"Set-DnsClientServerAddress -InterfaceIndex {idx}")
             if old:
-                back = f"Set-DnsClientServerAddress -InterfaceIndex {idx} -ServerAddresses ({old})"
+                back = f"{target} -ServerAddresses ({old})"
             else:
-                back = f"Set-DnsClientServerAddress -InterfaceIndex {idx} -ResetServerAddresses"
+                back = f"{target} -ResetServerAddresses"
             # 7.1.1: запис відкату — до зміни і на кожен адаптер окремо (раніше — один, після всіх адаптерів:
             # збій посередині лишав змінені адаптери без відкату); прибираємо лише за точної відмови, не за тайм-аутом
             rec = {"t": "ps", "c": back + "; ipconfig /flushdns"}

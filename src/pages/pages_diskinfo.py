@@ -258,6 +258,16 @@ class DiskInfoPanel(QWidget):
         self.timer.setInterval(AUTO_REFRESH_MS)
         self.timer.timeout.connect(self._auto)
 
+    # 7.8 (аудит): автооновлення раз на 5 хв — лише поки панель видно
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self.disks and not self.timer.isActive():
+            self.timer.start()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.timer.stop()
+
     # ── дані ──
     def load(self) -> None:
         if self.busy:

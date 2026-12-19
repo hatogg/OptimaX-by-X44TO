@@ -1649,10 +1649,25 @@ class Backend:
         log(tr("ab.lists_saved", n=len(ids)))
         return {"ok": True}
 
-    def restart(self) -> None:
-        Client().call("POST", "/api/shutdown", {"restore": False})
-        time.sleep(1.5)
+    def restart(self) -> bool:
+        """7.8 (аудит): перезапуск служби фільтра. Раніше — фіксовані 1,5 с між зупинкою й запуском: стара служба ще
+        тримала порт 53, нова не запускалася, а адаптери вже дивились на 127.0.0.1 — інтернет «зникав». Тепер чекаємо,
+        поки стара справді завершиться, і що нова відповіла; не відповіла — повертаємо DNS адаптерів (інтернет
+        працює без фільтра, поки фоновий такт не запустить службу знову)."""
+        c = Client()
+        c.call("POST", "/api/shutdown", {"restore": False})
+        for _ in range(20):
+            time.sleep(0.5)
+            if c.call("GET", "/api/status", timeout=0.5) is None:
+                break
         E.run(["schtasks", "/Run", "/TN", TASK], 20)
+        for _ in range(30):
+            time.sleep(0.5)
+            st = Client().call("GET", "/api/status", timeout=1.0)  # нова служба — новий порт і ключ у api.json
+            if st and st.get("binds"):
+                return True
+        restore_system_dns(lambda *_: None)  # режим лишається «фільтр»: ensure_running спробує запустити знову
+        return False
 
     def rule(self, domain: str, kind: str, add: bool = True) -> dict:
         """kind: allow | block. Прибирає домен із протилежного списку."""

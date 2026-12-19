@@ -89,6 +89,19 @@
   оптимізації не відкочує двічі. Зависання відеодрайвера рахуються випадками, а не подіями; гарячий диск — «увага»,
   а не «поріг відмови». Аварійна зупинка CPU-тесту — вище 96 °C (Ryzen штатно тримає 95). Попередження про XMP не
   показується на ноутбуках. Сторінка «Еко» й аналіз збоїв не гальмують вікно.
+- **Аудит коду 7.8 (третій прохід).** OneDrive не видаляється, поки Робочий стіл чи Документи лежать у ній (файли «лише
+  в хмарі» стали б недоступні). Compact OS не розпаковує систему, стиснуту ще до OptimaX. Відкат DNS шукає адаптер за
+  GUID, а частота екрана — за самим монітором, а не за номером виходу, який змінюється після перепідключення.
+  «Еко»: стара частота екрана записується до зміни, видалення OptimaX повертає її й ліміт відеокарти; ярлики не
+  створюються від імені іншого адміністратора. Фільтр реклами після зміни налаштувань чекає, поки служба справді
+  перезапуститься, а ні — повертає DNS (інтернет не зникає). Посеред гри OptimaX не запускає перевірку DirectX
+  (фриз). Запис сесії оверлея зберігається, коли оверлей вимкнули чи гру закрили. Ловець фризів пише запис WPR у
+  фоні. Обкладинки бібліотеки вантажаться у фоні; CPU-Z, DiskInfo і сервери ігор не опитуються на прихованих
+  сторінках. Розгін AMD — лише андервольт, не вище заводської напруги. Exe з папок Windows, куди може писати
+  користувач (Temp, Tasks тощо), більше не вважаються «системними»; Rust-модуль перевіряє ще й власника файлу.
+  Ігри, побачені на весь екран, запам'ятовуються за повним шляхом (дві гри з game.exe), без Electron-програм.
+  Перевірка суми оновлення через PowerShell знову працює; пароль сертифіката більше не потрапляє в командний рядок
+  і журнал збірки.
 - **Журнал і картка пояснюють, що GPU-тест майже не бачить змін Windows** (вони діють на процесор і фон), і радять
   міряти у своїй грі. Для майнінгової карти без виходів «Чому приросту майже немає» називає стелю: кадри копіюються у
   вбудовану графіку, і приріст тут дають DXVK та налаштування гри, а не зміни Windows.
@@ -134,6 +147,14 @@
   settings.json no longer breaks the background tick, home page or game advice; several pages show failures
   honestly; mining-card steps can't overlap; SFC/DISM can't be queued twice; driver resets are counted per incident;
   a hot disk is "caution", not "failing"; CPU test emergency stop above 96 °C; no XMP warning on laptops.
+- Code audit (third pass): OneDrive isn't removed while Desktop/Documents live in it; Compact OS isn't undone if it was
+  on before OptimaX; DNS rollback finds the adapter by GUID and refresh-rate rollback finds the monitor itself; Eco
+  records the old refresh rate before changing it and uninstall restores it and the GPU limit; the ad-block service
+  restart waits for the service and restores DNS if it doesn't come back; no DirectX probe mid-game; overlay
+  recordings are saved when the overlay or game closes; library covers, CPU-Z/DiskInfo/server timers no longer load
+  the UI; AMD tuning only undervolts; user-writable Windows subfolders aren't trusted; auto-detected games are keyed
+  by full path and skip Electron apps; the PowerShell update-checksum fallback works again; the signing password is
+  no longer on a command line or in the build log.
 - Mining card: fullscreen games outside the library were capped at 60 FPS again — the unlock window now covers any
   fullscreen app the mining card renders (not browsers, players or launchers). Games are now found automatically
   beyond Steam/Epic/GOG/Ubisoft: Windows "Apps & features" entries, game folders on drive roots and in Games

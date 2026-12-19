@@ -530,7 +530,10 @@ class Session:
             mg_low = round(self.margin("low1") * 100, 1)
         return dict(result=self.result, mode=self.mode, provider=self.provider, game=self.game,
                     base=self.baseline if self.base else None, final=final, delta=delta,
-                    margin=mg, significant=bool(delta and mg is not None and abs(delta["avg"]) > mg),
+                    # 7.8 (аудит): після прибраної винної «final» — медіана двох-трьох перевірок, а похибка mg — від
+                    # замірів «до/після» без неї: порівнювати їх не можна, тож і «понад похибку» не стверджуємо
+                    margin=mg, significant=bool(delta and mg is not None and abs(delta["avg"]) > mg
+                                                and not self.removed),
                     margin_low1=mg_low, by=by,
                     runs={"base": len(self.base), "after": len(self.after)}, removed=list(self.removed),
                     skipped=list(self.skipped),

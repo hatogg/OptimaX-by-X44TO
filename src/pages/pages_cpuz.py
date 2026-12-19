@@ -67,6 +67,16 @@ class CpuzPanel(QWidget):
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self._tick)
 
+    # 7.8 (аудит): таймер щосекунди — лише поки панель видно (раніше прокидався й на прихованій сторінці)
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self.data and not self.timer.isActive():
+            self.timer.start()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.timer.stop()
+
     # ── дані ──
     def load(self) -> None:
         if self.busy:

@@ -540,10 +540,19 @@ def seen_games() -> list:
     """Ігри, які OptimaX бачила запущеними на весь екран (remember_seen) — exe відомий, папку не скануємо."""
     import features as F
     out = []
-    for exe, p in sorted(((F.CFG["mining"] or {}).get("auto_exes") or {}).items()):
+    for _key, p in sorted(((F.CFG["mining"] or {}).get("auto_exes") or {}).items()):
         if isinstance(p, str) and p.lower().endswith(".exe") and os.path.isfile(p):
             out.append(dict(name=F.game_name(p), store="auto", dir=os.path.dirname(p), exes=[p]))
     return out
+
+
+def _browser_shell(folder: str) -> bool:
+    """Поруч з exe — Chromium / Electron і жодної бібліотеки ігрового рушія."""
+    try:
+        names = {n.lower() for _, n in zip(range(3000), os.listdir(folder))}
+    except OSError:
+        return False
+    return bool(names & CHROMIUM) and not names & GAME_DLLS
 
 
 def remember_seen(path: str) -> bool:
@@ -552,14 +561,22 @@ def remember_seen(path: str) -> bool:
     exe = ntpath.basename(path or "").lower()
     if not exe.endswith(".exe"):
         return False
-    m = dict(F.CFG["mining"] or {})
-    seen = {k: v for k, v in (m.get("auto_exes") or {}).items() if isinstance(k, str) and isinstance(v, str)}
-    if exe in seen:
+    # 7.8 (аудит): ключ — увесь шлях (game.exe, client.exe, launcher.exe бувають у багатьох ігор: друга з тим самим
+    # ім'ям раніше не запам'ятовувалась); читання й запис — під замком налаштувань (пише й фоновий потік)
+    key = path.lower()
+    if _browser_shell(ntpath.dirname(path)):
+        # 7.8 (аудит): Electron / CEF-програма (Discord, VS Code, лаунчер) у папці ігор — не гра: інакше вона
+        # потрапила б в автоматичний режим гри (закриття фонових програм, пріоритет) і на майнінгову карту
         return False
-    seen[exe] = path
-    m["auto_exes"] = dict(list(seen.items())[-AUTO_KEEP:])
-    m["last_scan"] = 0  # пошук і призначення ігор (якщо ввімкнено) — на найближчому фоновому такті
-    F.CFG["mining"] = m
+    with F.CFG.lock:
+        m = dict(F.CFG["mining"] or {})
+        seen = {k: v for k, v in (m.get("auto_exes") or {}).items() if isinstance(k, str) and isinstance(v, str)}
+        if key in seen or any(v.lower() == key for v in seen.values()):
+            return False
+        seen[key] = path
+        m["auto_exes"] = dict(list(seen.items())[-AUTO_KEEP:])
+        m["last_scan"] = 0  # пошук і призначення ігор (якщо ввімкнено) — на найближчому фоновому такті
+        F.CFG["mining"] = m
     return True
 
 
@@ -1430,23 +1447,25 @@ def profile(g: dict) -> dict:
 
 def set_profile(g: dict, **kw) -> dict:
     import features as F
-    m = dict(F.CFG["mining"] or {})
-    profs = dict(m.get("profiles") or {})
-    p = dict(profs.get(game_key(g)) or {})
-    p.update(kw, name=g["name"])
-    profs[game_key(g)] = p
-    m["profiles"] = profs
-    F.CFG["mining"] = m
+    with F.CFG.lock:  # 7.8 (аудит): пишуть і фонові потоки
+        m = dict(F.CFG["mining"] or {})
+        profs = dict(m.get("profiles") or {})
+        p = dict(profs.get(game_key(g)) or {}) if isinstance(profs.get(game_key(g)), dict) else {}
+        p.update(kw, name=g["name"])
+        profs[game_key(g)] = p
+        m["profiles"] = profs
+        F.CFG["mining"] = m
     return p
 
 
 def drop_profile(g: dict) -> None:
     import features as F
-    m = dict(F.CFG["mining"] or {})
-    profs = dict(m.get("profiles") or {})
-    profs.pop(game_key(g), None)
-    m["profiles"] = profs
-    F.CFG["mining"] = m
+    with F.CFG.lock:
+        m = dict(F.CFG["mining"] or {})
+        profs = dict(m.get("profiles") or {})
+        profs.pop(game_key(g), None)
+        m["profiles"] = profs
+        F.CFG["mining"] = m
 
 
 def current_mode(g: dict) -> str:
@@ -1649,9 +1668,10 @@ def set_gl_driver(driver: str, log) -> dict:
     """OpenGL через Mesa: d3d12 (за замовчуванням) чи zink. Змінна середовища перезаписується, лише якщо Mesa вже десь
     увімкнена."""
     import features as F
-    m = dict(F.CFG["mining"] or {})
-    m["gl_driver"] = "zink" if driver == "zink" else "d3d12"
-    F.CFG["mining"] = m
+    with F.CFG.lock:
+        m = dict(F.CFG["mining"] or {})
+        m["gl_driver"] = "zink" if driver == "zink" else "d3d12"
+        F.CFG["mining"] = m
     if E.JOURNAL.has(ENV_ID):
         E.undo_ids([ENV_ID], log, by="mining")
         return E.apply_tweaks([env_tweak()], log, header=False, by="mining")
@@ -1678,6 +1698,11 @@ def recommend(g: dict) -> dict:
 def new_games(games: list) -> list:
     """Ігри, яких OptimaX ще не бачила (за папкою), — і запам'ятовує їх."""
     import features as F
+    with F.CFG.lock:
+        return _new_games(F, games)
+
+
+def _new_games(F, games: list) -> list:
     m = dict(F.CFG["mining"] or {})
     seen = set(m.get("seen") or [])
     # перший пошук — усі ігри «нові», про них не сповіщаємо. 7.8: і перший пошук з новими джерелами (папки на дисках,
@@ -1842,9 +1867,10 @@ def guard_scan(log, hw: dict, incidents=(), crashes=None, games=None) -> dict:
         res = _guard_apply(hits, games, log, hw)
         if res.get("busy"):
             return {"acted": []}  # інша зміна саме йде — ці збої перевіримо наступного разу
-    m = dict(F.CFG["mining"] or {})  # _strike міг змінити профілі — беремо свіжі
-    m["guard_seen"] = max([seen] + [h[0] for h in hits])
-    F.CFG["mining"] = m
+    with F.CFG.lock:
+        m = dict(F.CFG["mining"] or {})  # _strike міг змінити профілі — беремо свіжі
+        m["guard_seen"] = max([seen] + [h[0] for h in hits])
+        F.CFG["mining"] = m
     return res
 
 

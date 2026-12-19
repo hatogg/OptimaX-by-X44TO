@@ -6,8 +6,10 @@ from __future__ import annotations
 import os
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, QRectF, QFileInfo, pyqtSignal
-from PyQt6.QtGui import QColor, QPainter, QPixmap, QLinearGradient, QFont
+from concurrent.futures import ThreadPoolExecutor
+
+from PyQt6.QtCore import Qt, QObject, QRectF, QFileInfo, pyqtSignal
+from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap, QLinearGradient, QFont
 from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider
 
 import anticheat as AC
@@ -52,22 +54,72 @@ def placeholder(g: dict, w: int, h: int) -> QPixmap:
     return pm
 
 
-def cover_pixmap(g: dict, w: int = TILE_W, h: int = TILE_H) -> QPixmap:
-    key = (g["key"], w, h)
-    if key in _COVERS:
-        return _COVERS[key]
-    path = LB.cover(g) if E.IS_WIN else ""
-    pm = QPixmap(path) if path else QPixmap()
-    if pm.isNull():
-        out = placeholder(g, w, h)
-    else:
-        scaled = pm.scaled(w * 2, h * 2, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                           Qt.TransformationMode.SmoothTransformation)
+class _CoverLoader(QObject):
+    """7.8 (аудит): пошук обкладинки (обхід librarycache Steam — тисячі файлів) і декодування JPEG — у фоні, а не в
+    потоці вікна: з великою бібліотекою на HDD «Бібліотека» відкривалася секундами. Один потік — індекс обкладинок
+    Steam (library._cover_state) будується без гонок. Поки завантажується — заглушка."""
+    ready = pyqtSignal(object, object)  # ключ, QImage (або None)
+
+    def __init__(self):
+        super().__init__()
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="covers")
+        self.waiting: dict = {}  # ключ -> [зворотні виклики]
+        self.ready.connect(self._done)
+
+    def request(self, g: dict, w: int, h: int, cb) -> None:
+        key = (g["key"], w, h)
+        if key in self.waiting:
+            self.waiting[key].append(cb)
+            return
+        self.waiting[key] = [cb]
+        self.pool.submit(self._load, key, dict(g))
+
+    def _load(self, key, g):
+        img = None
+        try:
+            path = LB.cover(g) if E.IS_WIN else ""
+            if path:
+                q = QImage(path)
+                img = None if q.isNull() else q
+        except Exception:  # noqa: BLE001 — зламаний файл обкладинки: лишається заглушка
+            img = None
+        self.ready.emit(key, img)
+
+    def _done(self, key, img):
+        cbs = self.waiting.pop(key, [])
+        if img is None:
+            return
+        _, w, h = key
+        scaled = QPixmap.fromImage(img).scaled(w * 2, h * 2, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                                               Qt.TransformationMode.SmoothTransformation)
         x, y = (scaled.width() - w * 2) // 2, (scaled.height() - h * 2) // 2
         out = scaled.copy(x, y, w * 2, h * 2)
         out.setDevicePixelRatio(2)
-    _COVERS[key] = out
-    return out
+        _COVERS[key] = out
+        for cb in cbs:
+            try:
+                cb(out)
+            except RuntimeError:  # плитку вже прибрано (оновлення бібліотеки)
+                pass
+
+
+_LOADER = None
+
+
+def cover_pixmap(g: dict, w: int = TILE_W, h: int = TILE_H, on_ready=None) -> QPixmap:
+    """Обкладинка з кешу; якщо її ще немає — заглушка зараз, а справжня — у on_ready(pixmap), коли знайдеться."""
+    global _LOADER
+    key = (g["key"], w, h)
+    if key in _COVERS:
+        return _COVERS[key]
+    ph = _COVERS.get(("ph",) + key)
+    if ph is None:
+        ph = _COVERS[("ph",) + key] = placeholder(g, w, h)
+    if E.IS_WIN and on_ready is not None and str(g.get("appid") or "").isdigit():
+        if _LOADER is None:
+            _LOADER = _CoverLoader()
+        _LOADER.request(g, w, h, on_ready)
+    return ph
 
 
 def sync_ac_badge(lb, g: dict, short: bool = False) -> None:
@@ -107,7 +159,7 @@ class GameTile(QFrame):
         v = vbox(self, (8, 8, 8, 8), 4)
         self.img = QLabel()
         self.img.setFixedSize(TILE_W, TILE_H)
-        self.img.setPixmap(cover_pixmap(g))
+        self.img.setPixmap(cover_pixmap(g, on_ready=self.img.setPixmap))
         v.addWidget(self.img)
         name = label(g["name"], "rowTitle")
         name.setFixedWidth(TILE_W)
@@ -290,7 +342,12 @@ class LibraryPage(QWidget):
     def select(self, g: dict):
         self.sel = g
         self.det.show()
-        self.det_img.setPixmap(cover_pixmap(g, 170, 255))
+        key = g.get("key")
+
+        def got(pm):
+            if self.sel is not None and self.sel.get("key") == key:
+                self.det_img.setPixmap(pm)
+        self.det_img.setPixmap(cover_pixmap(g, 170, 255, on_ready=got))
         self.det_name.setText(g["name"])
         self.det_store.setText(tr(f"mg.store.{g['store']}"))
         t = LB.play_time(g["exes"])

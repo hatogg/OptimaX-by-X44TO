@@ -47,7 +47,9 @@ def exe_path() -> str:
     if E.IS_WIN:
         import secfs as SF
         # лише з Program Files / Windows і не посилання: інакше підмінений exe запустився б із правами адміністратора
-        if SF.is_reparse(p) or not SF.trusted_location(p):
+        # 7.8 (аудит): і власник — адміністратори / SYSTEM / TrustedInstaller, як для інших exe (apps, benchtools):
+        # підкладений у папку з послабленими правами файл має власником користувача
+        if SF.is_reparse(p) or not SF.trusted_location(p) or not SF.trusted_owner(p):
             return ""
     return p
 

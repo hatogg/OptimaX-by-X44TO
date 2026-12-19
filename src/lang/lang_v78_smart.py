@@ -59,6 +59,18 @@ STRINGS = {
                              "  [!] Explorer didn't start as the user. Press Ctrl+Shift+Esc → \"Run new task\" → "
                              "explorer.exe"),
     "e.cmd_already": ("  [=] уже так, змінювати нічого: {cmd}", "  [=] already set, nothing to change: {cmd}"),
+    "e.od_folders": ("  [!] Робочий стіл / Документи зараз лежать в OneDrive — видаляти її не будемо: файли «лише в "
+                     "хмарі» стали б недоступні. Спершу поверніть папки на ПК (OneDrive → Налаштування → Резервна "
+                     "копія → Керувати резервною копією).",
+                     "  [!] Desktop / Documents are in OneDrive now — not removing it: cloud-only files would become "
+                     "unavailable. Move the folders back to the PC first (OneDrive → Settings → Backup → Manage "
+                     "backup)."),
+    "eco.hz_back_fail": ("  [!] Частоту екрана {hz} Гц повернути не вдалося — змініть її в «Параметри → Дисплей».",
+                         "  [!] Couldn't restore the {hz} Hz refresh rate — change it in Settings → Display."),
+    "eco.lnk_other": ("  [!] OptimaX запущено від імені {admin}, а в Windows увійшов {user} — ярлики лягли б не на той "
+                      "робочий стіл. Запустіть OptimaX у своєму обліковому записі.",
+                      "  [!] OptimaX runs as {admin} but {user} is signed in — the shortcuts would land on the wrong "
+                      "desktop. Run OptimaX from your own account."),
     "e.cmd_absent": ("  [=] у цій Windows цього компонента немає: {cmd}",
                      "  [=] this Windows has no such component: {cmd}"),
     "e.rp_off": ("  [i] Захист системи (точки відновлення) вимкнено — точку не створено, "

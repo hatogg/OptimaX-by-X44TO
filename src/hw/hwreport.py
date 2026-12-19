@@ -241,15 +241,22 @@ def reports_dir() -> str:
 
 def save(cfg, rep: dict, fmt: str, path: str = None, pdf_writer=None) -> str:
     """fmt: html | json | pdf. pdf_writer(html, path) — з інтерфейсу (Qt). Запис у історію звітів."""
+    import secfs as SF
     folder = reports_dir()
     os.makedirs(folder, exist_ok=True)
+    if SF.is_reparse(folder) or SF.is_reparse(E.DATA_DIR):
+        # 7.8 (аудит): папка звітів у %APPDATA% — посилання на її місці вело б запис (з правами адміністратора) куди
+        # завгодно
+        raise OSError(f"{folder}: reparse point")
     stem = time.strftime("OptimaX-report-%Y%m%d-%H%M%S", time.localtime(rep.get("created") or time.time()))
+    own = path is None  # файл у своїй папці — новий, без переходу за посиланням; шлях із діалогу «Зберегти» — як є
     path = path or os.path.join(folder, f"{stem}.{fmt}")
+    opener = SF.remove_then_create if own else open
     if fmt == "json":
-        with open(path, "w", encoding="utf-8") as f:
+        with opener(path, "w", encoding="utf-8") as f:
             f.write(to_json(rep))
     elif fmt == "html":
-        with open(path, "w", encoding="utf-8") as f:
+        with opener(path, "w", encoding="utf-8") as f:
             f.write(to_html(rep))
     elif fmt == "pdf":
         if not pdf_writer:

@@ -1494,7 +1494,10 @@ class Main(QWidget):
 
         def job(log, p):
             import gpuinfo as GI
-            s = GI.summary(GI.probe())
+            pr = GI.probe(quiet=True)  # 7.8 (аудит): гра вже йде — без нового процесу перевірки DirectX
+            if pr is None:
+                return {}
+            s = GI.summary(pr)
             res = GI.check(exes, s.get("luid") or "", 5, game_dir=g["dir"],
                            display_vendor=s.get("display_vendor") or "")
             if res.get("verdict") in ("mining", "igpu", "warp"):

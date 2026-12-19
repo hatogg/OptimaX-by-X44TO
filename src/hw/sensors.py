@@ -616,9 +616,12 @@ class WinReader:
             self.probe_next = now + PROBE_RETRY
             try:
                 import gpuinfo as GI
-                self.adapters = [a for a in (GI.probe(force=self.stale) or {}).get("dxgi") or []
-                                 if not a.get("software")]
-                self.stale = False
+                import features as F
+                # 7.8 (аудит): у режимі гри — без нового процесу перевірки (фриз); немає кешу — спробуємо пізніше
+                pr = GI.probe(quiet=True) if F.BOOSTER.active else GI.probe(force=self.stale)
+                if pr is not None:
+                    self.adapters = [a for a in (pr or {}).get("dxgi") or [] if not a.get("software")]
+                    self.stale = False
             except Exception:
                 self.adapters = None
         counters = self.gpu_q.collect() if self.gpu_q and self.gpu_q.ok else {}

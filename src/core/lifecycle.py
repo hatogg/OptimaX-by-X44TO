@@ -122,6 +122,12 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     # «тимчасове на час гри» не має пережити видалення OptimaX, навіть якщо інші зміни лишаються
     if F.CFG["booster_state"] or WU.pending():
         F.BOOSTER.stop(log)
+    try:  # 7.8 (аудит): «Еко» — теж тимчасовий режим: ліміт відеокарти й частота екрана поза журналом не мають
+        import ecomode as ECO  # лишитися після видалення OptimaX
+        if F.CFG["eco_state"] or ECO.active():
+            ECO.disable(F.CFG, log)
+    except Exception as e:  # noqa: BLE001
+        log(f"eco: {e}")
     if revert and E.JOURNAL.count():
         res.update(E.undo_ids(E.JOURNAL.newest_first(), log))
     try:  # блокування реклами: зупинити фільтр і повернути DNS адаптерів

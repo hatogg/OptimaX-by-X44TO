@@ -57,7 +57,8 @@ DEFAULTS = {
     "tweak_evidence": {},  # що розумна оптимізація довела на цьому ПК: {id: {harm, solo, pack, none, ts}}
     "opt_mode": None,  # останній вибраний режим оптимізації
     "mining": {"auto": False, "last_scan": 0, "profiles": {}, "gl_driver": "d3d12", "seen": [], "check": True,
-               "auto_exes": {}},  # 7.8: {exe: шлях} — ігри, побачені запущеними на весь екран (mining.remember_seen)
+               "auto_exes": {}},  # 7.8: {шлях у нижньому регістрі (до аудиту — ім'я exe): шлях} — ігри, побачені
+                                  # запущеними на весь екран (mining.remember_seen)
     "shader_state": {},  # Shader Cache Manager: драйвер, з яким кеш перевіряли востаннє
     "game_exes": None,  # {ts, names}: exe ігор зі Steam / Epic / GOG / Ubisoft — для автоматичного режиму гри
     "library": {"fps": True, "boost": True},  # бібліотека ігор: {ts, games, fps, boost}
@@ -239,6 +240,12 @@ class Config:
         self.problem = "lost"
         return None
 
+    @property
+    def lock(self):
+        """7.8 (аудит): для «прочитати — змінити — записати» з кількох потоків (with CFG.lock: …), інакше одна зі
+        змін губилася."""
+        return self._lock
+
     def __getitem__(self, k):
         return self.data.get(k)
 
@@ -417,6 +424,10 @@ class GameBooster:
             r = W.hold(log, self.cfg)
             if r.get("partial"):
                 res = dict(res, partial=1)
+            if not self.active and W.pending():
+                # 7.8 (аудит): режим гри вимкнули, поки ми зсували період (stop() між _start і hold ще не бачив
+                # запису журналу) — інакше період лишився б зсунутим до наступної гри
+                W.release(log, self.cfg)
         return res
 
     @_boost_locked

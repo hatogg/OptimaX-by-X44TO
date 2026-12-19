@@ -113,6 +113,43 @@ def valid_device(name) -> bool:
     return isinstance(name, str) and bool(DEVICE_RE.fullmatch(name))
 
 
+# 7.8 (аудит): \\.\DISPLAYn — номер виходу, а не монітора: після перепідключення екранів той самий номер може
+# належати іншому монітору. Тож разом з номером пам'ятаємо ідентифікатор монітора (MONITOR\<модель>\{клас}\NNNN)
+MONITOR_RE = re.compile(r"MONITOR\\[A-Za-z0-9_&#.\-]{1,40}\\\{[0-9A-Fa-f\-]{36}\}\\\d{1,4}")
+
+
+def valid_monitor(mid) -> bool:
+    return isinstance(mid, str) and bool(MONITOR_RE.fullmatch(mid))
+
+
+def monitor_id(device: str) -> str:
+    """Ідентифікатор монітора на виході device або "" (демо, немає монітора, не вдалося)."""
+    if not E.IS_WIN or not valid_device(device):
+        return ""
+    try:
+        import hardware as H
+        dd = H.DISPLAY_DEVICEW()
+        dd.cb = ctypes.sizeof(dd)
+        if not ctypes.windll.user32.EnumDisplayDevicesW(device, 0, ctypes.byref(dd), 0):
+            return ""
+        return dd.DeviceID if valid_monitor(dd.DeviceID) else ""
+    except (OSError, AttributeError):
+        return ""
+
+
+def device_for(mid: str, device: str) -> str:
+    """Вихід, де зараз той самий монітор: спершу записаний, потім решта. Монітора немає — ""; ідентифікатора не
+    записали (стара позначка, демо) — записаний вихід як є."""
+    if not mid:
+        return device
+    if monitor_id(device) == mid:
+        return device
+    for dev, _flags in _devices():
+        if monitor_id(dev) == mid:
+            return dev
+    return ""
+
+
 # ───────────────────────── Windows: режими ─────────────────────────
 def _dm():
     import hardware as H
@@ -283,7 +320,8 @@ def pending():
     old, new = d.get("old"), d.get("new")
     if not all(isinstance(x, int) and not isinstance(x, bool) and 1 < x <= MAX_HZ for x in (old, new)):
         return None
-    return {"device": d["device"], "old": old, "new": new, "ts": d.get("ts") if isinstance(d.get("ts"), int) else 0}
+    return {"device": d["device"], "old": old, "new": new, "ts": d.get("ts") if isinstance(d.get("ts"), int) else 0,
+            "mid": d["mid"] if valid_monitor(d.get("mid")) else ""}
 
 
 def raise_rate(device: str, log) -> dict:
@@ -295,7 +333,8 @@ def raise_rate(device: str, log) -> dict:
     if not m or not rates or not hz_lower(m["cur"], max(rates)):
         return {"error": "same"}
     old, new = int(m["cur"]), int(max(rates))
-    err = _write(PENDING_FILE, {"device": device, "old": old, "new": new, "ts": int(time.time())})  # до зміни
+    err = _write(PENDING_FILE, {"device": device, "old": old, "new": new, "ts": int(time.time()),
+                                "mid": monitor_id(device)})  # до зміни
     if err:
         log(tr("v78g.hz_mark_fail", err=err))
         return {"error": "mark"}
@@ -314,8 +353,12 @@ def revert_pending(log) -> dict:
     if not p:
         _write(PENDING_FILE, None)
         return {"did": False}
-    rc = set_rate(p["device"], p["old"], persist=False)
-    ok = rc == DISP_CHANGE_SUCCESSFUL or reset_to_registry(p["device"])
+    dev = device_for(p["mid"], p["device"])
+    if not dev:  # монітор відключили: пробна частота не записана в реєстр — наступного разу Windows візьме свою
+        _write(PENDING_FILE, None)
+        return {"did": False, "gone": True}
+    rc = set_rate(dev, p["old"], persist=False)
+    ok = rc == DISP_CHANGE_SUCCESSFUL or reset_to_registry(dev)
     if not ok:
         log(tr("v78g.hz_back_fail", hz=p["old"], rc=rc))
         return {"did": False, "partial": 1}
@@ -324,10 +367,13 @@ def revert_pending(log) -> dict:
     return {"did": True, "ok": 1}
 
 
-def undo_ps(device: str, hz: int) -> str:
-    """PowerShell для журналу (і OptimaX-Rescue.cmd): повернути частоту екрана з записом у реєстр."""
+def undo_ps(device: str, hz: int, mid: str = "") -> str:
+    """PowerShell для журналу (і OptimaX-Rescue.cmd): повернути частоту екрана з записом у реєстр. mid (7.8) —
+    ідентифікатор монітора: відкат шукає вихід, де він зараз; монітора немає — нічого не робить (успіх)."""
     if not (valid_device(device) and isinstance(hz, int) and not isinstance(hz, bool) and 1 < hz <= MAX_HZ):
         raise ValueError("display / refresh rate")
+    if mid and not valid_monitor(mid):
+        raise ValueError("monitor id")
     return ("Add-Type -TypeDefinition @'\n"
             "using System; using System.Runtime.InteropServices;\n"
             "public static class OxHz {\n"
@@ -341,18 +387,32 @@ def undo_ps(device: str, hz: int) -> str:
             " public static extern bool EnumDisplaySettingsW(string d, int m, ref DM dm);\n"
             " [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)]\n"
             " public static extern int ChangeDisplaySettingsExW(string d, ref DM dm, IntPtr h, int f, IntPtr l);\n"
+            " [StructLayout(LayoutKind.Sequential, CharSet=CharSet.Unicode)] public struct DD { public int cb;\n"
+            "  [MarshalAs(UnmanagedType.ByValTStr, SizeConst=32)] public string name;\n"
+            "  [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string str; public int flags;\n"
+            "  [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string id;\n"
+            "  [MarshalAs(UnmanagedType.ByValTStr, SizeConst=128)] public string key; }\n"
+            " [DllImport(\"user32.dll\", CharSet=CharSet.Unicode)]\n"
+            " public static extern bool EnumDisplayDevicesW(string d, int i, ref DD dd, int f);\n"
+            " public static string Find(string d, string mid) { if (mid.Length == 0) { return d; }\n"
+            "  for (int i = 0; i < 16; i++) { DD a = new DD(); a.cb = Marshal.SizeOf(typeof(DD));\n"
+            "   if (!EnumDisplayDevicesW(null, i, ref a, 0)) { break; }\n"
+            "   DD b = new DD(); b.cb = Marshal.SizeOf(typeof(DD));\n"
+            "   if (EnumDisplayDevicesW(a.name, 0, ref b, 0) && b.id == mid) { return a.name; } }\n"
+            "  return \"\"; }\n"
             " public static int Set(string d, int hz) { DM m = new DM(); m.size = (short)Marshal.SizeOf(typeof(DM));\n"
             "  if (!EnumDisplaySettingsW(d, -1, ref m)) { return -99; }\n"
             "  m.freq = hz; m.fields = 0x400000;\n"
             "  return ChangeDisplaySettingsExW(d, ref m, IntPtr.Zero, 1, IntPtr.Zero); }\n"
             "}\n'@\n"
-            f"$r = [OxHz]::Set('{device}', {int(hz)}); if ($r -ne 0) {{ exit 1 }}")
+            f"$d = [OxHz]::Find('{device}', '{mid}'); if ($d -eq '') {{ exit 0 }}\n"
+            f"$r = [OxHz]::Set($d, {int(hz)}); if ($r -ne 0) {{ exit 1 }}")
 
 
 def keep_tweak(device: str, old: int, new: int) -> E.Tweak:
     """«Залишити»: та сама частота, тепер із записом у реєстр — через журнал (відкат — стара частота)."""
     def fn(ctx: E.Ctx) -> None:
-        rec = {"t": "ps", "c": undo_ps(device, old)}
+        rec = {"t": "ps", "c": undo_ps(device, old, monitor_id(device))}
         ctx.undo.append(rec)  # запис відкату — до зміни
         rc = set_rate(device, new, persist=True)
         if rc != DISP_CHANGE_SUCCESSFUL:

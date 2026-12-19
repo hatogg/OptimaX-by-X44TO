@@ -444,6 +444,10 @@ class OverlayController(QObject):
     def hide(self, keep_stream: bool = False) -> None:
         if self.win:
             self.win.hide()
+        if not keep_stream and self.rec is not None:
+            # 7.8 (аудит): оверлей вимкнули, гра закрилась чи змінилась посеред запису — зберегти записане (раніше потік
+            # кадрів зупинявся разом із записом, а procmon-рекордер лишався відкритим)
+            self.toggle_record()
         if not keep_stream:
             if self.stream:
                 self.stream.stop()

@@ -93,6 +93,7 @@ def _num(v, default):
         return default
     return x if x == x and abs(x) < 1e7 else default
 
+
 class FanCurve:
     """Крива з гістерезисом і запобіжниками: від FAN_FORCE_TEMP — 100 %, не нижче FAN_MIN_SAFE і меж драйвера; вгору —
     одразу, вниз — лише коли охололо на FAN_HYST °C від температури, за якої швидкість востаннє підняли."""
@@ -1161,16 +1162,26 @@ def apply_profile(cfg, t: Tuner, prof: dict, log=lambda *_: None) -> dict:
     risky = any(prof.get(k) not in (None, 0) for k in ("offset", "voltage")) or prof.get("clock") is not None
     if risky:
         mark_pending(cfg, t, "apply")
+    # 7.8 (аудит): числа профілю (settings.json — дані) — через _num: рядок чи список раніше валив застосування
+    # профілю посередині, коли частину вже змінено
     if prof.get("power") is not None and "power" in t.caps:
-        res["power"] = t.power_set(int(prof["power"]))
+        pw = _num(prof["power"], None)
+        res["power"] = pw is not None and t.power_set(int(pw))
     if "clock" in prof and ("clock" in t.caps or "maxfreq" in t.caps):
-        res["clock"] = t.clock_cap(prof.get("clock"))
+        ck = prof.get("clock")
+        ck = None if ck is None else _num(ck, None)
+        res["clock"] = (ck is not None or prof.get("clock") is None) and t.clock_cap(None if ck is None else int(ck))
     if prof.get("offset") is not None and "offset" in t.caps:
         # 7.5.1: профіль лежить у settings.json, який може переписати будь-яка програма користувача, а застосовує його
         # адміністратор під час запуску — не більше, ніж дають повзунок сторінки чи автопідбір
-        res["offset"] = t.offset_set(max(-OFFSET_LIMIT, min(OFFSET_LIMIT, int(prof["offset"]))))
+        res["offset"] = t.offset_set(max(-OFFSET_LIMIT, min(OFFSET_LIMIT, int(_num(prof["offset"], 0)))))
     if prof.get("voltage") is not None and "voltage" in t.caps:
-        res["voltage"] = t.voltage_set(int(prof["voltage"]))
+        # 7.8 (аудит): лише андервольт — не вище заводської напруги (верх діапазону драйвера AMD — уже перенапруга)
+        mv = _num(prof["voltage"], None)
+        stock = _num(((state(cfg).get("orig") or {}).get(t.key) or {}).get("voltage"), None)
+        if mv is not None and stock:
+            mv = min(mv, stock)
+        res["voltage"] = mv is not None and t.voltage_set(int(mv))
     fan = prof.get("fan") or {}
     if fan.get("mode") in ("curve", "fixed") and (t.caps.get("fan") or {}).get("mode") == "native":
         pts = fan.get("curve") if fan["mode"] == "curve" else [(40, fan.get("fixed") or 50),
