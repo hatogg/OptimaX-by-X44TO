@@ -343,7 +343,10 @@ class Main(QWidget):
         self.apply_simple(bool(F.CFG["simple_ui"]))
         # 7.8: знайомство — лише на першому запуску (оновлення зі старих версій його не показують)
         self._ob_start = False
-        if F.CFG["first_run"] and not F.CFG["onboarded"] and not start_hidden:
+        # перший запуск одразу в трей (автозапуск) — знайомство, коли вікно вперше відкриють (showEvent)
+        self._ob_pending = bool(F.CFG["first_run"] and not F.CFG["onboarded"])
+        if self._ob_pending and not start_hidden:
+            self._ob_pending = False
             QTimer.singleShot(900, self.show_onboarding)
         if native:  # минулого разу сама OptimaX закрилася аварійно — запропонувати звіт
             QTimer.singleShot(4000, lambda: PL.ask_report(self, native, True))
@@ -586,6 +589,9 @@ class Main(QWidget):
         плану «Прискорити ПК» з переглядом змін."""
         import onboarding as OB
         if self.quitting:
+            return
+        if not self.isVisible():  # вікно сховали в трей до показу — знайомство, коли його відкриють знову
+            self._ob_pending = True
             return
         if QApplication.activeModalWidget() is not None:  # інше вікно (звіт про збій тощо) — після нього
             QTimer.singleShot(1500, self.show_onboarding)
@@ -2143,6 +2149,9 @@ class Main(QWidget):
         if getattr(self, "_build_waiting", False):  # 7.1.1: фонова побудова чекала, поки вікно покажуть
             self._build_waiting = False
             QTimer.singleShot(self.BUILD_DELAY_MS, self._build_pages)
+        if getattr(self, "_ob_pending", False):  # 7.8: перший запуск був у трей — знайомство зараз
+            self._ob_pending = False
+            QTimer.singleShot(900, self.show_onboarding)
 
     def hideEvent(self, e):
         super().hideEvent(e)

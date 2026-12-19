@@ -110,4 +110,12 @@ R["full"] = {"title": home.h_title.text(), "live": home.live_box.isVisible(), "b
 n = seen.count("OnboardDialog")
 w2_first = F.CFG["first_run"]
 R["again"] = {"first_run_after": w2_first, "dialogs": n}
+# перший запуск одразу в трей: знайомство — коли вікно вперше відкриють
+w.hide()
+F.CFG["onboarded"] = False
+w.show_onboarding()  # вікно сховане — лише позначка «показати потім»
+R["tray"] = {"pending": w._ob_pending, "dialogs": seen.count("OnboardDialog")}
+w.show()
+R["tray"]["shown"] = pump(lambda: seen.count("OnboardDialog") == n + 1, 10)
+R["tray"]["onboarded"] = F.CFG["onboarded"]
 _boot.result(**R, errors=errors[:5])
