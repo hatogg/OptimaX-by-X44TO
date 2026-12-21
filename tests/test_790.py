@@ -15,8 +15,19 @@ import vibrance as VB  # noqa: E402
 import unhobblex as UX  # noqa: E402
 
 
+# демо-поведінка й на справжній Windows (CI): нічого на машині не змінюється
+PRE = """
+import sys
+sys.argv = ["x", "--dry-run", "--lang=en"]
+import optimax_path
+import engine as E
+E.IS_WIN = False
+E.DRY_RUN = True
+"""
+
+
 def _run(code: str, demo: str = "gaming") -> dict:
-    p = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=env_for(demo), capture_output=True, timeout=300)
+    p = subprocess.run([sys.executable, "-c", PRE + code], cwd=ROOT, env=env_for(demo), capture_output=True, timeout=300)
     out = (p.stdout + p.stderr).decode("utf-8", "replace")
     line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)
     assert p.returncode == 0 and line, tail(out)
