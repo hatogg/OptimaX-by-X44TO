@@ -11,6 +11,8 @@ OptimaX — допоміжний скрипт збірки релізу.
                                                        x64- і x86-бібліотеки з релізу pal1000/mesa-dist-win + mesa.json
     python packaging/release.py dxvk <папка>         — OptimaX-DXVK-<версія>.zip: бібліотеки DirectX (x64, x86) з релізу
                                                        doitsujin/dxvk + dxvk.json
+    python packaging/release.py unhobblex <папка>    — OptimaX-UnhobbleX-<версія>.zip (7.9): незмінна копія офіційного
+                                                       релізу villevu/UnhobbleX (MIT), звірена із закріпленою сумою
     python packaging/release.py winget-app <папка>   — OptimaX-WinGet-<версія>.zip: «Інсталятор програм» (winget) і його
                                                        залежності з релізу microsoft/winget-cli + winget.json
 
@@ -459,6 +461,27 @@ def build_winget(out_dir: str) -> str:
     return out
 
 
+# 7.9: UnhobbleX — версія й сума ті самі, що вписані в програму (src/games/unhobblex.py): програма прийме лише цей архів
+UNHOBBLEX_VERSION = "0.0.1"
+UNHOBBLEX_SHA256 = "46e1ce3998a229af370c0710384691eaee100159986ad80e6fffaf47052d2462"
+
+
+def build_unhobblex(out_dir: str) -> str:
+    """Офіційний реліз UnhobbleX без змін (лише інше ім'я): програма звіряє його з тією самою вписаною сумою."""
+    v = UNHOBBLEX_VERSION
+    url = f"https://github.com/villevu/UnhobbleX/releases/download/v{v}/UnhobbleX-{v}-windows.zip"
+    with _get(url) as r:
+        data = r.read(64 << 20)
+    sha = hashlib.sha256(data).hexdigest()
+    if sha != UNHOBBLEX_SHA256:
+        raise SystemExit(f"UnhobbleX {v}: sha256 {sha}, expected {UNHOBBLEX_SHA256}")
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, f"OptimaX-UnhobbleX-{v}.zip")
+    with open(out, "wb") as f:
+        f.write(data)
+    return out
+
+
 def write_checksums(paths) -> str:
     out = os.path.join(ROOT, "Output", "SHA256SUMS.txt")
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -505,6 +528,8 @@ if __name__ == "__main__":
         print(build_mesa(sys.argv[2]))
     elif cmd == "dxvk" and len(sys.argv) > 2:
         print(build_dxvk(sys.argv[2]))
+    elif cmd == "unhobblex" and len(sys.argv) > 2:
+        print(build_unhobblex(sys.argv[2]))
     elif cmd == "winget-app" and len(sys.argv) > 2:
         print(build_winget(sys.argv[2]))
     else:

@@ -289,7 +289,7 @@ class Main(QWidget):
         self.guard_timer = QTimer(self)
         self.guard_timer.timeout.connect(self._guard_tick)
         self.guard_timer.start(30 * 60 * 1000)
-        if F.CFG["timer_hold"]:
+        if F.timer_wanted():  # 7.9: і коли таймер тримає застосована оптимізація timer_resolution (після перезапуску)
             E.set_timer_resolution(True)
         # минулого разу програма закрилася з увімкненим режимом гри. 7.8: або лишився зсунутий ним період
         # активності Windows Update (wuhold.py) — stop поверне і його
@@ -1219,6 +1219,7 @@ class Main(QWidget):
             self.pages["home"].btn_an.setEnabled(True)
             return
         self.hw, self.analysis, self.checks = res["hw"], res["an"], res["checks"]
+        F.note_hw(self.hw)  # 7.9: режиму гри — Ryzen / ноутбук без власного читання заліза
         self.pages["home"].set_analysis(self.hw, self.analysis, self.checks)
         self.pages["home"].set_gpu_temp(res.get("gpu_t"))
         for key, sync in self.HW_SYNC:  # лише вже збудовані; решта отримає залізо під час побудови
@@ -1227,7 +1228,11 @@ class Main(QWidget):
         self.refresh_nav()  # «Ноутбук» ховається на настільному ПК
         self.refresh_live()
         self._guard_tick()
-        self.safety_check(prompt=self.crash_prompt)
+        if not getattr(self, "_safety_checked", False):
+            # 7.9: перевірка після змін (запис Rescue.cmd і журнал подій через PowerShell) — раз на запуск, а не після
+            # кожного «Оновити аналіз»; після нових змін її запускає саме застосування
+            self._safety_checked = True
+            self.safety_check(prompt=self.crash_prompt)
         if not getattr(self, "_crash_scanned", False):  # 7.8 (аудит): раз на запуск, а не після кожного аналізу
             self._crash_scanned = True
             QTimer.singleShot(6000, self.crash_scan)
@@ -1615,7 +1620,8 @@ class Main(QWidget):
 
     def set_timer_hold(self, on: bool):
         F.CFG["timer_hold"] = on
-        E.set_timer_resolution(on)
+        if on or not F.timer_held_by_tweak():  # 7.9: таймер оптимізації timer_resolution не знімаємо
+            E.set_timer_resolution(on)
         self.toast(tr("tm.on") if on else tr("tm.off"))
 
     def toggle_tweak(self, row, on: bool):

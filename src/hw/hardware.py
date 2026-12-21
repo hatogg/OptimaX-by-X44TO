@@ -862,8 +862,11 @@ def analyze(hw: dict) -> dict:
         neck = "cpu"
     else:
         neck = "none"
+    # 7.9: left_ids — які саме зміни ще не застосовано (плитка «Ще змін: N» на головній відкриває їх)
+    done = {t.id for t in applied}
     return dict(opt=opt, privacy=round(100 * len(priv_on) / len(priv)) if priv else 100, potential=potential,
-                left=left, neck=neck, recommended=[t.id for t in rec])
+                left=left, left_ids=[t.id for t in rec if t.id not in done], neck=neck,
+                recommended=[t.id for t in rec])
 
 
 # ───────────────────────── перевірка збірки ─────────────────────────
@@ -1827,13 +1830,93 @@ $s=(Get-Service | Where-Object {$_.Status -eq 'Running'}).Count
 """
 
 
+BOOT_SCRIPT = r"""
+$b=$null
+try {
+  $e=Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Diagnostics-Performance/Operational';Id=100} -MaxEvents 1 -ErrorAction Stop
+  $x=[xml]$e.ToXml(); $b=[int](($x.Event.EventData.Data | Where-Object {$_.Name -eq 'BootTime'}).'#text')
+} catch {}
+@{boot=$b} | ConvertTo-Json -Compress
+"""
+_BOOT_TRY = 600  # с: Windows записує час завантаження через кілька хвилин після входу — доти пробуємо не частіше
+
+
+def _boot_ms():
+    """7.9: час завантаження Windows не змінюється до наступного перезавантаження — PowerShell (журнал подій) лише
+    раз на завантаження, далі з кешу в захищеній папці. Раніше кожне «Оновити аналіз» запускало PowerShell, і
+    процесор на мить підскакував до 20–25 %."""
+    import json
+    boot = _boot_minute()
+    path = os.path.join(E.admin_dir("state"), "bootms.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = None
+    if isinstance(d, dict) and d.get("boot") == boot:
+        ms = d.get("ms")
+        if isinstance(ms, int) and not isinstance(ms, bool) and ms > 0:
+            return ms
+        tried = d.get("tried")
+        if isinstance(tried, (int, float)) and time.time() - tried < _BOOT_TRY:
+            return None
+    ms = (E.ps_json(BOOT_SCRIPT, 60) or {}).get("boot")
+    ms = ms if isinstance(ms, int) and not isinstance(ms, bool) and ms > 0 else None
+    try:
+        E._write_atomic(path, {"boot": boot, "ms": ms, "tried": int(time.time())}, durable=False)
+    except Exception:  # noqa: BLE001 — кеш лише економить запуск PowerShell
+        pass
+    return ms
+
+
+def running_services():
+    """7.9: кількість запущених служб Windows (як Get-Service, без драйверів) — напряму через диспетчер служб,
+    без процесу PowerShell. None — не вдалося прочитати."""
+    if not E.IS_WIN:
+        return None
+    import ctypes
+    from ctypes import wintypes as W
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    adv.OpenSCManagerW.restype = W.HANDLE
+    adv.OpenSCManagerW.argtypes = [W.LPCWSTR, W.LPCWSTR, W.DWORD]
+    adv.EnumServicesStatusExW.restype = W.BOOL
+    adv.EnumServicesStatusExW.argtypes = [W.HANDLE, ctypes.c_int, W.DWORD, W.DWORD, ctypes.c_void_p, W.DWORD,
+                                          ctypes.POINTER(W.DWORD), ctypes.POINTER(W.DWORD),
+                                          ctypes.POINTER(W.DWORD), W.LPCWSTR]
+    adv.CloseServiceHandle.argtypes = [W.HANDLE]
+    h = adv.OpenSCManagerW(None, None, 0x0004)  # SC_MANAGER_ENUMERATE_SERVICE
+    if not h:
+        return None
+    try:
+        total, resume = 0, W.DWORD(0)
+        size = 64 * 1024
+        for _ in range(64):
+            buf = ctypes.create_string_buffer(size)
+            need, got = W.DWORD(0), W.DWORD(0)
+            ok = adv.EnumServicesStatusExW(h, 0, 0x30, 0x1, buf, size, ctypes.byref(need), ctypes.byref(got),
+                                           ctypes.byref(resume), None)  # SC_ENUM_PROCESS_INFO, SERVICE_WIN32, ACTIVE
+            total += got.value
+            if ok:
+                return total
+            if ctypes.get_last_error() != 234:  # ERROR_MORE_DATA — читаємо далі з resume
+                return None
+            size = max(size, need.value + 1024)
+        return None
+    finally:
+        adv.CloseServiceHandle(h)
+
+
 def collect_metrics(startup_enabled: int = None) -> dict:
     if not E.IS_WIN:
         n = E.JOURNAL.count()
         return dict(boot_ms=max(9000, 21000 - 300 * n), processes=max(110, 190 - 2 * n), services=max(70, 112 - n),
                     ram_used_gb=max(2.4, 4.6 - 0.04 * n), startup=startup_enabled if startup_enabled is not None else 9,
                     disk_free_gb=30.0, ts=int(time.time()))
-    data = E.ps_json(METRICS_SCRIPT, 60) or {}
+    boot = _boot_ms()
+    services = running_services()
+    data = {"boot": boot, "services": services}
+    if services is None:  # диспетчер служб не відповів — як раніше, через PowerShell
+        data = dict(E.ps_json(METRICS_SCRIPT, 60) or {}, **({"boot": boot} if boot else {}))
     st = E.mem_status()
     try:
         u = shutil.disk_usage(os.environ.get("SystemDrive", "C:") + "\\")

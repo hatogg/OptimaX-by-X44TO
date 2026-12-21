@@ -9,6 +9,8 @@ OptimaX 7.8 — сценарії гри в профілі (gameprof.py): що з
   його сама — позначка для цього не потрібна;
 • hz — «підняти частоту на час гри»: максимальна частота основного екрана без запису в реєстр; після гри — стара,
   лише якщо за час гри частоту ніхто не змінив.
+• vivid (7.9) — насиченість кольорів NVIDIA (Digital Vibrance, vibrance.py) на час гри; після гри — та, що була,
+  лише якщо за час гри її ніхто не змінив. Кілька ігор із різною насиченістю — найбільша.
 
 Порядок подій: усе робить Manager.sync профілів (одна черга, E._serial + lock) — якщо гра впала через секунду,
 повернення однаково відбудеться ПІСЛЯ застосування. Кінець гри чекає GRACE_S: лаунчер закрився, а процес гри ще
@@ -27,7 +29,8 @@ import time
 import engine as E
 from i18n import tr
 
-SCENES = ("solo", "hz", "awake")  # порядок застосування; повернення — у зворотному
+SCENES = ("solo", "hz", "vivid", "awake")  # порядок застосування; повернення — у зворотному
+SAVED = ("solo", "hz", "vivid")  # що повертати після аварії — у позначці
 GRACE_S = 20
 STATE_FILE = "gamescene.json"
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x1, 0x2
@@ -145,7 +148,7 @@ def write_state(state) -> str:
 
 def needs_recovery() -> bool:
     st = load_state()
-    return bool(st and (st.get("solo") or st.get("hz")))
+    return bool(st and any(st.get(k) for k in SAVED))
 
 
 def _on_battery() -> bool:
@@ -158,22 +161,26 @@ class Scenes:
 
     def __init__(self):
         self.q = Queue()
-        self.applied: dict = {}  # сценарій -> що повертати (solo: топологія, hz: {device, old, new}, awake: True)
+        self.applied: dict = {}  # сценарій -> що повертати (solo: топологія, hz: {device, old, new}, awake: True,
+        # vivid: [[екран, старий, новий]])
+        self.levels: dict = {}  # 7.9: гра -> насиченість, % (сценарій vivid)
         self.err = ""
 
     def due(self, now: float = None) -> bool:
         return self.q.due(time.time() if now is None else now)
 
     def _save(self, log) -> None:
-        state = {k: v for k, v in self.applied.items() if k in ("solo", "hz") and v}
+        state = {k: v for k, v in self.applied.items() if k in SAVED and v}
         err = write_state(dict(state, ts=int(time.time())) if state else None)
         if err and err != self.err:
             log(tr("v78g.scene_state_fail", err=err))
         self.err = err
 
-    def sync(self, live: dict, log, now: float = None) -> dict:
-        """live — {ключ гри: {сценарії}} ігор із профілем, що працюють зараз. -> {ok, fail}."""
+    def sync(self, live: dict, log, now: float = None, levels: dict = None) -> dict:
+        """live — {ключ гри: {сценарії}} ігор із профілем, що працюють зараз; levels — {ключ гри: насиченість %}
+        для сценарію vivid. -> {ok, fail}."""
         res = {"ok": 0, "fail": 0}
+        self.levels.update(levels or {})
         self.q.update({k: {s for s in v if s in SCENES} for k, v in live.items()}, time.time() if now is None else now)
         want = self.q.wanted()
         for s in reversed(SCENES):  # спершу повернення (частоту — до топології)
@@ -189,6 +196,8 @@ class Scenes:
 
     def _apply(self, s: str, log):
         """-> True / False / None (не застосовне тут — не збій)."""
+        if s == "vivid":
+            return self._apply_vivid(log)
         if s == "awake":
             self.applied["awake"] = True
             ok = AWAKE.set(True)
@@ -233,6 +242,29 @@ class Scenes:
             return True
         return None
 
+    def _apply_vivid(self, log):
+        import vibrance as VB
+        pct = max((self.levels.get(k) or 0 for k, f in self.q.live.items() if "vivid" in f), default=0)
+        if pct not in VB.LEVELS:
+            self.applied["vivid"] = None
+            return None
+        items = VB.plan(pct)
+        if not items:
+            self.applied["vivid"] = None
+            log(tr("v79.vivid_same", pct=pct) if VB.available() else tr("v79.vivid_na"))
+            return None
+        self.applied["vivid"] = items
+        self._save(log)  # що повертати — до зміни
+        failed = VB.set_levels(items)
+        done = [it for it in items if it not in failed]
+        self.applied["vivid"] = done or None
+        self._save(log)
+        if not done:
+            log(tr("v79.vivid_fail"))
+            return False
+        log(tr("v79.vivid_on", pct=pct))
+        return True
+
     def _restore(self, s: str, log) -> bool:
         info = self.applied.pop(s, None)
         if s == "awake":
@@ -254,7 +286,7 @@ class Scenes:
         """Запуск після аварії посеред гри: повернути екрани й частоту з позначки."""
         st = load_state() or {}
         res = {"did": False, "fail": 0}
-        for s in ("hz", "solo"):
+        for s in ("vivid", "hz", "solo"):
             if st.get(s):
                 res["did"] = True
                 if not restore_one(s, st.get(s), log):
@@ -267,6 +299,16 @@ class Scenes:
 def restore_one(s: str, info, log) -> bool:
     import display as D
     if not info:
+        return True
+    if s == "vivid":
+        import vibrance as VB
+        items = VB.valid_items(info)
+        if not items:
+            return True  # зіпсована позначка — повертати за нею нічого
+        if VB.set_levels(items, back=True):
+            log(tr("v79.vivid_back_fail"))
+            return False
+        log(tr("v79.vivid_back"))
         return True
     if s == "solo":
         return D.restore_topology(info, log)

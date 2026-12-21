@@ -37,6 +37,8 @@ def check_66(st: dict) -> None:
     assert det[0] and det[1] == "Counter-Strike 2" and det[2] and "212" in det[3], det
     assert lib["started"] and lib["boost_on"], "Play must start the game and Game Mode before it"
     assert lib["boost_off"], "Game Mode started by Play must switch itself off when the game closes"
+    assert lib["ux"][0] and lib["ux"][1], "7.9: a PhysX game shows the UnhobbleX block"
+    assert lib["ux_other"] is False, "7.9: other games do not"
     assert lib["sessions"] == ["cs2.exe"] and "212" in lib["sub"], lib
     s = st["simple"]
     assert s["card"] and s["full_hidden"] and s["cfg"] and set(s["nav"]) == SIMPLE_NAV, s

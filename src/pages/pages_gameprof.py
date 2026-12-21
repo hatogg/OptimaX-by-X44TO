@@ -161,6 +161,18 @@ class ProfileDialog(QDialog):
             self.sw_scene[key] = sw
             v.addWidget(rv)
 
+        # 7.9: насиченість кольорів NVIDIA на час гри — лише коли є карта NVIDIA
+        _r, box, col = self._row(tr("v79.vivid_t"), tr("v79.vivid_d"))
+        seg = Segmented([tr("v79.vivid.keep") if x == "keep" else f"{x}%" for x in GP.VIBRANCE])
+        cur = p.get("vibrance", "keep") if p.get("vibrance", "keep") in GP.VIBRANCE else "keep"
+        seg.select(GP.VIBRANCE.index(cur))
+        seg.idx = GP.VIBRANCE.index(cur)
+        seg.changed.connect(lambda i, s=seg: setattr(s, "idx", i))
+        col.addWidget(seg, 0, Qt.AlignmentFlag.AlignLeft)
+        self.segs["vibrance"] = (seg, GP.VIBRANCE)
+        box.setVisible(bool((hw or {}).get("nvidia")) or cur != "keep")
+        v.addWidget(box)
+
         # FPS цієї гри — лише справжні заміри
         fh = hbox(spacing=8)
         fh.addWidget(label(tr("gprof.fps_t"), "h3"), 1)

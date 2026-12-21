@@ -173,6 +173,15 @@ if cs:
     pump(timeout=0.2)
     st_lib["boost_off"] = not F.BOOSTER.active and w.lib_boost is None
     st_lib["sessions"] = [s.get("exe") for s in LB.sessions()]
+    # 7.9: гра з PhysX — блок UnhobbleX у деталях гри; інша гра — без нього
+    g_bl2 = dict(g_cs, key="c:\\games\\borderlands 2", name="Borderlands 2", appid="49520",
+                 exes=["borderlands2.exe"], dir="C:\\Games\\Borderlands 2", main="")
+    lib.select(g_bl2)
+    pump(timeout=0.1)
+    st_lib["ux"] = [lib.ux_box.isVisibleTo(lib), lib.ux_state.text()]
+    lib.select(g_cs)
+    pump(timeout=0.1)
+    st_lib["ux_other"] = lib.ux_box.isVisibleTo(lib)
     lib.on_show()
     st_lib["sub"] = cs_tile().sub.text() if cs_tile() else ""
 steps["library"] = st_lib

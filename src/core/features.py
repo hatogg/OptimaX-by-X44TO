@@ -349,6 +349,12 @@ BOOST_KEYS = ("power", "services", "kill", "purge", "timer", "dnd", "balance", "
 BG_LOW = ("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "steamwebhelper.exe",
           "EpicGamesLauncher.exe", "EpicWebHelper.exe", "Battle.net.exe", "EADesktop.exe", "upc.exe",
           "UbisoftConnect.exe", "GalaxyClient.exe", "Spotify.exe", "Telegram.exe")
+# 7.9: стрім — поки працює програма трансляції, браузери (джерела-браузери OBS, панелі чату й донатів) і месенджери
+# не приглушуємо: інакше підвисали б оверлеї й чат стрімера. Лаунчери й Spotify — як і раніше
+STREAM_APPS = {"obs64.exe", "obs32.exe", "streamlabs obs.exe", "streamlabs desktop.exe", "xsplit.core.exe",
+               "tiktok live studio.exe", "prismlivestudio.exe", "meld studio.exe", "twitch studio.exe",
+               "streamer.bot.exe", "chatterino.exe", "mixitup.exe"}
+STREAM_KEEP = {"chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "telegram.exe"}
 BELOW_NORMAL = 0x4000
 HIGH_PRIORITY = 0x80
 # класи пріоритету Windows, які режим гри може повертати процесу: idle, below normal, normal, above normal, high.
@@ -394,6 +400,66 @@ def _boost_locked(fn):
         with _BOOST_LOCK:
             return fn(*a, **kw)
     return wrapper
+
+
+# 7.9: ознаки заліза для режиму гри (main передає їх після аналізу; без них — дешево з реєстру)
+HW_HINT: dict = {}
+
+
+def note_hw(hw: dict) -> None:
+    HW_HINT.clear()
+    HW_HINT.update({k: bool((hw or {}).get(k)) for k in ("amd_cpu", "x3d", "laptop", "nvidia")})
+
+
+def _ryzen() -> bool:
+    if "amd_cpu" in HW_HINT:
+        return HW_HINT["amd_cpu"]
+    if not E.IS_WIN:
+        return False
+    try:
+        import hwnative as HN
+        name = HN.cpu_name()[0].lower()
+    except Exception:  # noqa: BLE001
+        return False
+    return "amd" in name or "ryzen" in name
+
+
+def boost_power_skip() -> str:
+    """7.9: чому режим гри не вмикає «Максимальну продуктивність» (Ultimate Performance): "ryzen" — на AMD Ryzen
+    вона забирає запас Precision Boost (та сама причина, чому оптимізація ultimate_power не в автоматичних планах
+    на Ryzen і заблокована на X3D); "battery" — ноутбук від батареї. "" — вмикати можна."""
+    if _ryzen():
+        return "ryzen"
+    try:
+        import power as PW
+        if not PW.on_ac():
+            return "battery"
+    except Exception:  # noqa: BLE001 — стан живлення не прочитався: як настільний ПК
+        pass
+    return ""
+
+
+def timer_held_by_tweak() -> bool:
+    """7.9: оптимізація «Точний таймер 0.5 мс» (timer_resolution) застосована — таймер тримає вона, весь час, поки
+    працює OptimaX; режим гри його не вмикає й не знімає."""
+    return E.JOURNAL.has("timer_resolution")
+
+
+def timer_wanted() -> bool:
+    return bool(CFG["timer_hold"]) or timer_held_by_tweak()
+
+
+def boost_timer_useful() -> bool:
+    """7.9: чи діє таймер режиму гри на саму гру. З Windows 10 2004 запит точності таймера діє лише на процес, що
+    його зробив (тут — OptimaX), якщо на Windows 11 не ввімкнено GlobalTimerResolutionRequests (це й робить
+    оптимізація timer_resolution). На старіших Windows 10 таймер спільний для всіх."""
+    if not E.IS_WIN:
+        return True
+    build = E.win_build()
+    if 0 < build < 19041:
+        return True
+    v = E.reg_get(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests")
+    return build >= 22000 and bool(v) and v[1] == 1
 
 
 def boost_profile(game_path: str = None) -> str:
@@ -462,6 +528,10 @@ class GameBooster:
                  "wu": bool(opt.get("wu_hold"))}  # 7.8: Windows Update на час гри (wuhold.py)
         self.cfg["booster_state"] = state  # одразу зберігаємо, щоб відновити після аварійного закриття
         log(tr("g.boost_on"))
+        why = boost_power_skip() if opt.get("power") else ""
+        if why:  # 7.9: на Ryzen і від батареї «Максимальна продуктивність» лише шкодить — схему не чіпаємо
+            opt["power"] = False
+            log(tr(f"v79.power_skip_{why}"))
         if opt.get("power"):
             old = E.active_scheme()
             new, created = E.ensure_ultimate(log, known=self.cfg["ult_plan"]) if E.IS_WIN else (E.HIGH_PERF, False)
@@ -544,8 +614,13 @@ class GameBooster:
 
     def _light(self, state: dict, opt: dict, game, log) -> None:
         if opt.get("timer"):
-            state["timer"] = E.set_timer_resolution(True)
-            log(tr("g.timer"))
+            if timer_wanted():  # 7.9: таймер уже тримає оптимізація чи «Тримати таймер» — не дублюємо
+                log(tr("v79.timer_held"))
+            elif not boost_timer_useful():  # діяв би лише на OptimaX, а не на гру — чесно пропускаємо
+                log(tr("v79.timer_useless"))
+            else:
+                state["timer"] = E.set_timer_resolution(True)
+                log(tr("g.timer"))
         if opt.get("dnd"):
             cur = E.reg_get(NOTIF_KEY, NOTIF_VAL)
             state["dnd"] = cur[1] if cur else -1
@@ -574,8 +649,12 @@ class GameBooster:
         if opt.get("bg_low") and E.IS_WIN:
             import monitor as M
             names = {n.lower() for n in BG_LOW}
+            procs = E.processes()
+            if any((n or "").lower() in STREAM_APPS for _pid, n in procs):
+                names -= STREAM_KEEP
+                log(tr("v79.stream_keep"))
             state["bglow"] = []
-            for pid, n in E.processes():
+            for pid, n in procs:
                 if (n or "").lower() in names:
                     old = M._get_priority(pid)
                     if old in (0x20, 0x8000):  # лише звичайний чи вище звичайного — чужих налаштувань не чіпаємо
@@ -721,7 +800,7 @@ class GameBooster:
             # OneDrive — програма користувача з його папки: запускаємо її зі звичайними правами, а не з правами
             # адміністратора, які має OptimaX
             E.start_as_user(ONEDRIVE_EXE, "/background", log)
-        if state.get("timer") and not CFG["timer_hold"]:
+        if state.get("timer") and not timer_wanted():  # 7.9: не знімаємо таймер, який тримає оптимізація
             E.set_timer_resolution(False)
         dnd = state.get("dnd")
         if isinstance(dnd, int) and not isinstance(dnd, bool):
