@@ -299,9 +299,19 @@ class ExpertView(QWidget):
             self.clear()
             return
         self.profile = key
+        hw = getattr(self, "hw", None) or {}
+        skipped = 0
         for r in self.rows.values():
-            r.setChecked(key in r.t.p and r.state not in ("na", "block"))
+            want = key in r.t.p and r.state not in ("na", "block")
+            # 7.9: профіль вибирає лише те, що ще не діє, і те, що автоматичний план узяв би на цьому залізі
+            # (на Ryzen — без «Максимальної продуктивності» й заборони паркування ядер: E.auto_ok)
+            if want and ((r.t.reversible and E.probe(r.t)) or not E.auto_ok(r.t, hw)):
+                want = False
+                skipped += 1
+            r.setChecked(want)
         self._mark_profiles()
+        if skipped:
+            self.pdesc.setText(self.pdesc.text() + "\n" + tr("v79.prof_skipped", n=skipped))
         self._changed()
 
     def set_group(self, gid):
@@ -333,6 +343,7 @@ class ExpertView(QWidget):
             r.refresh_applied()
 
     def set_hw(self, hw: dict):
+        self.hw = hw or {}
         for r in self.rows.values():
             r.set_compat(*E.compat(r.t, hw))
         rec = hw.get("profile")
@@ -605,13 +616,22 @@ class ReviewRow(QFrame):
             n = label("⊘ " + tr("rv.conflict", other=E.entry_title(conflict)), "desc", wrap=True)
             n.setStyleSheet(f"color:{T['warn']};")
             v.addWidget(n)
+        # 7.9: уже застосовано (план майстра, режим, профіль) — видно одразу, і повторно не застосовується
+        self.done = bool(t.reversible and E.probe(t))
+        if self.done:
+            top.insertWidget(top.count() - 1, badge(tr("chip.applied"), "ok"))
+            v.addWidget(label(tr("v79.rv_done"), "desc", wrap=True))
         h.addLayout(v, 1)
         self.sw = Switch()
-        self.sw.set_quiet(not conflict)
+        self.sw.set_quiet(not conflict and not self.done)
+        self.sw.setEnabled(not self.done)
         h.addWidget(self.sw, 0, Qt.AlignmentFlag.AlignVCenter)
+        if self.done:
+            self.setCursor(Qt.CursorShape.ArrowCursor)
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()) \
+                and self.sw.isEnabled():
             self.sw.click()
         super().mouseReleaseEvent(e)
 
@@ -712,6 +732,9 @@ class ReviewView(QWidget):
         for imp in ("habits", "medium", "safe"):
             self.legend.addWidget(dot(T[IMPACT_COLOR[imp]], 8))
             self.legend.addWidget(label(f"{tr('rv.' + imp)}: {counts[imp]}", "muted"))
+        done = sum(1 for r in self.rows if r.done)
+        if done:  # 7.9: скільки з плану вже діє
+            self.legend.addWidget(label(tr("v79.rv_done_n", n=done), "muted"))
         self.legend.addStretch()
         self._count()
 
@@ -827,9 +850,12 @@ class OptimizePage(QWidget):
 
 # ───────────────────────── сторінка «Аналіз» ─────────────────────────
 class Tile(QFrame):
+    clicked = pyqtSignal()
+
     def __init__(self, caption: str, ring_color: str = None):
         super().__init__()
         self.setObjectName("card")
+        self._click = False
         h = hbox(self, (16, 14, 16, 14), 12)
         self.ring = Ring(ring_color, 62, 6, 15) if ring_color else None
         if self.ring:
@@ -853,6 +879,17 @@ class Tile(QFrame):
     def set_state(self, text: str, color: str) -> None:
         self.big.setText(text)
         self.state.setStyleSheet(f"background:{color};border-radius:4px;")
+
+    def set_clickable(self, on: bool, tip: str = "") -> None:
+        """7.9: плитку можна натиснути (наприклад, «Ще змін: 3» — показати, які саме)."""
+        self._click = on
+        self.setCursor(Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor)
+        self.setToolTip(tip if on else "")
+
+    def mouseReleaseEvent(self, e):
+        if self._click and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+            self.clicked.emit()
+        super().mouseReleaseEvent(e)
 
 
 class StatMini(QFrame):
@@ -1070,6 +1107,8 @@ class HomePage(QWidget):
         self.t_neck = Tile(tr("home.bottleneck"))
         for t in (self.t_opt, self.t_priv, self.t_pot, self.t_neck):
             tiles.addWidget(t)
+        self.t_opt.clicked.connect(self.show_left)
+        self.t_pot.clicked.connect(self.show_left)
         av.addLayout(tiles)
         v.addWidget(an)
 
@@ -1384,6 +1423,15 @@ class HomePage(QWidget):
             t.setText(t.title)
             t.set_badge(tr("dash.q.boost_on") if on else "")
             t.update()
+    def show_left(self):
+        """7.9: «Ще змін: N» — які саме зміни ще не застосовано: той самий перегляд, що й перед застосуванням
+        (там і застосувати, і зняти зайве)."""
+        ids = [i for i in getattr(self, "left_ids", []) if i in E.BY_ID]
+        if not ids:
+            return
+        self.main.go("optimize")
+        self.main.pages["optimize"].show_review(ids, "expert")
+
     # ── аналіз ──
     def set_analyzing(self):
         self.an_state.setText(tr("home.analyzing"))
@@ -1414,6 +1462,9 @@ class HomePage(QWidget):
         col = {"high": T["warn"], "mid": T["mute"], "low": T["ok"]}[an["potential"]]
         self.t_pot.set_state(tr(f"home.pot.{an['potential']}"), col)
         self.t_pot.sub.setText(tr("home.pot_sub", n=an["left"]))
+        self.left_ids = list(an.get("left_ids") or [])
+        for t in (self.t_opt, self.t_pot):
+            t.set_clickable(bool(self.left_ids), tr("v79.left_tip"))
         self.t_neck.set_state(tr(f"neck.{an['neck']}"), T["ok"] if an["neck"] == "none" else T["warn"])
         self.t_neck.sub.setText(tr(f"neck.{an['neck']}.d"))
         prof = hw.get("profile", "M")

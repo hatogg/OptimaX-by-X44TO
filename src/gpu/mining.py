@@ -1190,13 +1190,13 @@ LAYER_NAMES = {"mesa": "Mesa", "dxvk": "DXVK"}
 
 
 def find_asset(log, kind: str = "mesa") -> dict:
-    """Архів шару в одному з останніх релізів OptimaX."""
+    """Архів шару (7.9: чи UnhobbleX, unhobblex.py) в одному з останніх релізів OptimaX."""
     import updater as U
     import verify as V
+    rx, what = _ASSETS[kind] if kind in _ASSETS else (LAYERS[kind]["asset"], LAYER_NAMES[kind])
     if not U.UPDATE_REPO:
-        raise RuntimeError(tr("mg.layer_not_found", what=LAYER_NAMES[kind]))
+        raise RuntimeError(tr("mg.layer_not_found", what=what))
     rels = json.loads(U.fetch_text(f"https://api.github.com/repos/{U.UPDATE_REPO}/releases?per_page=10", 1 << 22))
-    rx = LAYERS[kind]["asset"]
     for rel in rels if isinstance(rels, list) else []:
         if rel.get("draft"):
             continue
@@ -1207,7 +1207,11 @@ def find_asset(log, kind: str = "mesa") -> dict:
             return dict(name=a["name"], url=a["browser_download_url"], size=a.get("size") or 0,
                         sha256=V.digest_of(a), sums_url=sums["browser_download_url"] if sums else "",
                         version=rx.match(a["name"]).group(1))
-    raise RuntimeError(tr("mg.layer_not_found", what=LAYER_NAMES[kind]))
+    raise RuntimeError(tr("mg.layer_not_found", what=what))
+
+
+# 7.9: інші архіви з релізу OptimaX, що завантажуються тим самим шляхом: вид -> (шаблон імені, назва для повідомлень)
+_ASSETS = {"unhobblex": (re.compile(r"^OptimaX-UnhobbleX-(\d+\.\d+\.\d+)\.zip$"), "UnhobbleX")}
 
 
 def install_layer(kind: str, log, progress=None) -> dict:

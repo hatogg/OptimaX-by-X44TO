@@ -645,7 +645,13 @@ PROTECTED = IGNORE_PROCS | {"smss.exe", "wininit.exe", "services.exe", "lsass.ex
                             "streamlabs obs.exe", "nvcontainer.exe", "nvidia share.exe", "radeonsoftware.exe",
                             "amdrsserv.exe", "vgc.exe", "vgtray.exe", "easyanticheat.exe", "easyanticheat_eos.exe",
                             "beservice.exe", "faceit.exe", "faceitclient.exe", "discord.exe", "rtsshooksloader64.exe",
-                            "msiafterburner.exe"} | AC.AC_PROCS  # 7.8: процеси античитів не приглушуємо
+                            "msiafterburner.exe",
+                            # 7.9: програми стріму та їхні процеси (джерела-браузери, запис), чат і боти
+                            "obs-browser-page.exe", "obs-ffmpeg-mux.exe", "obs-amf-test.exe", "obs-nvenc-test.exe",
+                            "streamlabs desktop.exe", "xsplit.core.exe", "tiktok live studio.exe",
+                            "prismlivestudio.exe", "meld studio.exe", "twitch studio.exe", "streamer.bot.exe",
+                            "chatterino.exe", "mixitup.exe", "vtube studio.exe", "voicemeeter.exe",
+                            "voicemeeterpro.exe", "voicemeeter8x64.exe"} | AC.AC_PROCS  # 7.8: і процеси античитів
 
 
 class Balancer:

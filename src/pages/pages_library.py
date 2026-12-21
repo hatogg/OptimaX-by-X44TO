@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from PyQt6.QtCore import Qt, QObject, QRectF, QFileInfo, pyqtSignal
 from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap, QLinearGradient, QFont
-from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider
+from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider, QFileDialog
 
 import anticheat as AC
 import engine as E
@@ -19,6 +19,7 @@ import fpstest as FT
 import gameprof as GP
 import gamepresets as GPR
 import library as LB
+import unhobblex as UX
 from i18n import tr
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, Switch, Spark, Ask,
                     make_font, Segmented)
@@ -247,6 +248,18 @@ class LibraryPage(QWidget):
         dv.addLayout(bh)
         self.det_mining = label("", "desc", wrap=True)
         dv.addWidget(self.det_mining)
+        # 7.9: UnhobbleX — PhysX старих ігор на всіх ядрах (unhobblex.py)
+        self.ux_box = QWidget()
+        uv = vbox(self.ux_box, (0, 4, 0, 4), 6)
+        uv.addWidget(label(tr("v79.ux_card"), "h3"))
+        uh = hbox(spacing=10)
+        self.ux_state = label("", "desc", wrap=True)
+        uh.addWidget(self.ux_state, 1)
+        self.btn_ux = button(tr("v79.ux_open"), "ghost", self.open_unhobblex)
+        uh.addWidget(self.btn_ux, 0, Qt.AlignmentFlag.AlignTop)
+        uv.addLayout(uh)
+        self.ux_box.hide()
+        dv.addWidget(self.ux_box)
         # 7.8: режим гри — налаштування у файлі самої гри (gamepresets); той самий вибір, що й у «Готовності до ігор»
         self.gm_box = QWidget()
         gv = vbox(self.gm_box, (0, 4, 0, 4), 6)
@@ -388,6 +401,7 @@ class LibraryPage(QWidget):
         sync_profile_badge(self.det_prof, g)
         sync_ac_badge(self.det_ac, g)
         self.gm_scan(g)
+        self.sync_ux(g)
         self.btn_profile.setEnabled(bool(GP.sane_game(g)))
         self.btn_play.setEnabled(bool(LB.launch_target(g)))
         hist = LB.fps_history(g["exes"])
@@ -530,6 +544,54 @@ class LibraryPage(QWidget):
             self.main.gameprof_tick(force=True)  # профіль змінено під час гри — одразу звіряємо
             self.on_show()
         self.main.run_quick(tr("gprof.title", game=g["name"]), job, busy=self.btn_profile, on_done=done)
+
+    # ── 7.9: UnhobbleX ──
+    def sync_ux(self, g: dict) -> None:
+        st = UX.state(g)
+        self.ux_box.setVisible(bool(st))
+        if not st:
+            return
+        text = tr(f"v79.ux_{st}")
+        if (self.main.hw or {}).get("nvidia"):
+            text += " " + tr("v79.ux_nvidia")
+        self.ux_state.setText(text)
+        self.btn_ux.setText(tr("v79.ux_open") if UX.installed() or not E.IS_WIN else tr("v79.ux_get"))
+
+    def open_unhobblex(self):
+        g = self.sel
+        if not g or not UX.supported(g):
+            return
+        if UX.installed() or not E.IS_WIN or E.DRY_RUN:
+            self._ux_launch()
+            return
+        if not Ask.ask(self, tr("v79.ux_card"), tr("v79.ux_get_q", v=UX.VERSION), tr("v79.ux_get")):
+            return
+
+        def installed(r):
+            self.sync_ux(g)
+            if isinstance(r, dict) and r.get("ok"):
+                self._ux_launch()
+
+        def done(res):
+            if isinstance(res, dict) and res.get("ok"):
+                installed(res)
+                return
+            # у релізі OptimaX архіву ще немає чи завантаження не вдалося — архів зі сторінки автора, вибраний вручну
+            if Ask.ask(self, tr("v79.ux_card"), tr("v79.ux_pick_q", url=UX.RELEASES, name=UX.UPSTREAM_ZIP),
+                       tr("v79.ux_pick")):
+                path, _ = QFileDialog.getOpenFileName(self, tr("v79.ux_pick"), "", "ZIP (*.zip)")
+                if path:
+                    self.main.run_quick("UnhobbleX", lambda log, p: {"ok": bool(UX.install_file(path, log))},
+                                        busy=self.btn_ux, on_done=installed)
+        self.main.run_quick("UnhobbleX", lambda log, p: {"ok": bool(UX.download(log, p))}, busy=self.btn_ux,
+                            silent=True, on_done=done)
+
+    def _ux_launch(self):
+        def done(r):
+            if not (isinstance(r, dict) and r.get("ok")):
+                self.main.toast(tr("v79.ux_changed"), "bad")
+        self.main.run_quick("UnhobbleX", lambda log, p: {"ok": UX.launch(log)}, busy=self.btn_ux, silent=True,
+                            on_done=done)
 
     def open_nvdrs(self):
         """7.5: «Драйвер NVIDIA» — профіль драйвера для гри; зміна й відкат — у фоні, через журнал."""

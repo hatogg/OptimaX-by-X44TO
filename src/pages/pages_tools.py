@@ -345,7 +345,15 @@ class GamesPage(QWidget):
         self.mc_status.setText(tr("mc.status", standby=f"{info['standby_mb'] / 1024:.1f}",
                                   free=f"{info['free_mb'] / 1024:.1f}", n=purges))
 
+    def sync_notes(self):
+        """7.9: чесно на плитках режиму гри — що з увімкненого на цьому ПК не діятиме і чому."""
+        why = F.boost_power_skip()
+        self.opt_sw["power"].set_stat(tr(f"v79.tile_power_{why}") if why else "", "warn" if why else "sub")
+        note = "v79.tile_timer_held" if F.timer_wanted() else "" if F.boost_timer_useful() else "v79.tile_timer_useless"
+        self.opt_sw["timer"].set_stat(tr(note) if note else "", "sub")
+
     def update_state(self):
+        self.sync_notes()
         on = F.BOOSTER.active
         style_badge(self.state, tr("g.on") if on else tr("g.off"), "ok" if on else "muted")
         self.btn.setText(tr("g.btn_off") if on else tr("g.btn_on"))

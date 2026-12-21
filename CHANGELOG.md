@@ -2,6 +2,59 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [7.9.0] — 2026-12-21
+
+### Додано
+
+- **PhysX у старих іграх на всіх ядрах (UnhobbleX).** У «Бібліотеці» для Borderlands 2, Metro 2033 і Last Light,
+  Batman: Arkham Asylum і City, Mafia II, Mirror's Edge і Cryostasis — блок «PhysX на всіх ядрах»: чи UnhobbleX уже
+  налаштовано і кнопка, що завантажує й відкриває її панель. UnhobbleX (villevu/UnhobbleX, ліцензія MIT) розкладає
+  фізику PhysX, яку ці ігри рахують на одному ядрі, на всі ядра. OptimaX бере лише незмінний офіційний архів
+  (сума вписана в програму): з релізу OptimaX або файлом, завантаженим зі сторінки автора; розпаковує в захищену
+  папку й перевіряє файли перед кожним запуском. Файли гри змінює й повертає сама панель UnhobbleX.
+- **Насиченість кольорів NVIDIA на час гри** (профіль гри): 70–100 % як «Цифрова яскравість» у NVIDIA App; після
+  виходу з гри — та, що була до неї (якщо за гру її не змінили вручну), і після збою OptimaX — під час наступного
+  запуску.
+
+### Виправлено
+
+- **«Ще змін: N» на головній** можна натиснути — відкривається перелік саме цих змін, звідки їх можна застосувати.
+- **План майстра й перегляд змін** позначають уже застосоване («Уже діє») і не застосовують його вдруге.
+- **Профілі «Експерта»** («Баланс» тощо) не вибирають уже застосоване і те, що на цьому залізі не підходить для
+  автоматичного плану (на AMD Ryzen — «Максимальна продуктивність» і заборона паркування ядер).
+- **Режим гри на AMD Ryzen і на ноутбуці від батареї** більше не вмикає «Максимальну продуктивність»: на Ryzen вона
+  забирає запас Precision Boost — та сама причина, з якої оптимізацію ultimate_power не беруть автоматичні плани.
+- **Таймер 0.5 мс.** Режим гри вимикав таймер, який тримала оптимізація «Точний таймер», а після перезапуску OptimaX
+  оптимізація його не тримала. Тепер таймер оптимізації тримається з запуском програми, режим гри його не чіпає, а
+  на Windows, де таймер діяв би лише на OptimaX (Windows 10 2004+ без GlobalTimerResolutionRequests), режим гри
+  його пропускає й чесно про це пише на плитці.
+- **Стрім.** Поки працює OBS, Streamlabs, TikTok LIVE Studio чи інша програма для стріму, режим гри не знижує
+  пріоритет браузерів і Telegram (джерела-браузери, чат, донати), а балансувальник фону не чіпає процесів OBS,
+  Streamer.bot, Chatterino, Mix It Up, VTube Studio і Voicemeeter.
+- **«Оновити аналіз»** більше не запускає PowerShell щоразу: час завантаження Windows читається раз на
+  завантаження, служби — напряму, перевірка після збою — раз на запуск програми. Короткий стрибок навантаження
+  процесора до 20–25 % зник.
+
+<details>
+<summary>English</summary>
+
+- Library: older PhysX games (Borderlands 2, Metro 2033 / Last Light, Batman: Arkham Asylum / City, Mafia II, Mirror's
+  Edge, Cryostasis) get a "PhysX on all cores" block that downloads and opens UnhobbleX (villevu/UnhobbleX, MIT). Only
+  the unchanged official archive is accepted (checksum pinned in OptimaX), from the OptimaX release or a file
+  downloaded from the author's page; files are checked before every launch; the UnhobbleX panel itself changes and
+  restores game files.
+- Game profile: NVIDIA color vibrance 70–100% while the game runs, restored afterwards (and after an OptimaX crash).
+- "N more changes" on the home page opens exactly those changes; the plan review marks what is already applied;
+  Expert profiles skip applied changes and those unsuited to this hardware (Ultimate Performance and core parking on
+  AMD Ryzen).
+- Game mode no longer turns on Ultimate Performance on AMD Ryzen or on battery; it no longer turns off the timer held
+  by the Precise timer optimization, and skips the timer where it would only affect OptimaX.
+- While OBS or another streaming app runs, game mode does not slow browsers or Telegram, and the background balancer
+  leaves streaming tools alone.
+- Refresh analysis no longer starts PowerShell every time (no CPU spike).
+
+</details>
+
 ## [7.8.0] — 2026-12-19
 
 ### Додано

@@ -54,3 +54,7 @@ Third-party components
 
 PresentMon — https://github.com/GameTechDev/PresentMon (FPS and frame times; shipped in tools\ since 7.7)
    (C) Intel Corporation. License: MIT.
+
+UnhobbleX 0.0.1 — https://github.com/villevu/UnhobbleX (multithreaded CPU PhysX for older games; since 7.9 a
+   separate download from the OptimaX release, unchanged official archive with its own LICENSE and notices)
+   (C) 2026 UnhobbleX authors. License: MIT.

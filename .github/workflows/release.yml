@@ -182,7 +182,7 @@ jobs:
           python packaging/release.py winget "Output/OptimaX-Setup-$v.exe"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $files = @("Output/OptimaX-Setup-$v.exe")
-          $files += @(Get-ChildItem Output/OptimaX-Mesa-*.zip, Output/OptimaX-DXVK-*.zip -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          $files += @(Get-ChildItem Output/OptimaX-Mesa-*.zip, Output/OptimaX-DXVK-*.zip, Output/OptimaX-UnhobbleX-*.zip -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
           python packaging/release.py checksums @files
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
@@ -193,6 +193,7 @@ jobs:
             Output/OptimaX-Rescue.cmd
             Output/OptimaX-Mesa-*.zip
             Output/OptimaX-DXVK-*.zip
+            Output/OptimaX-UnhobbleX-*.zip
             Output/SHA256SUMS.txt
             Output/winget
           if-no-files-found: error
@@ -274,7 +275,7 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then where=(--verify-tag); else where=(--target "$GITHUB_SHA"); fi
           # Mesa і DXVK для майнінгових карт (mining.py): програма завантажує їх з релізу лише на ПК з такою картою
           shopt -s nullglob
-          mesa=(dist/OptimaX-Mesa-*.zip dist/OptimaX-DXVK-*.zip)
+          mesa=(dist/OptimaX-Mesa-*.zip dist/OptimaX-DXVK-*.zip dist/OptimaX-UnhobbleX-*.zip)
           shopt -u nullglob
           gh release create "$TAG" "${where[@]}" "${pre[@]}" --title "OptimaX $v" --notes-file notes.md \
             "dist/OptimaX-Setup-$v.exe" dist/OptimaX-Rescue.cmd \

@@ -275,6 +275,15 @@ jobs:
           $zip = python packaging/release.py dxvk Output | Select-Object -Last 1
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "**DXVK**: $(Split-Path $zip -Leaf), $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB" | Add-Content $env:GITHUB_STEP_SUMMARY
+      # 7.9: UnhobbleX (PhysX старих ігор на всіх ядрах) — окремим архівом релізу, не в інсталяторі: програма
+      # завантажує його лише на прохання користувача й приймає тільки офіційний реліз із вписаною сумою
+      - name: UnhobbleX for PhysX games (official release, pinned checksum)
+        continue-on-error: true  # сторінка релізу недоступна — програма однаково збирається
+        shell: pwsh
+        run: |
+          $zip = python packaging/release.py unhobblex Output | Select-Object -Last 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "**UnhobbleX**: $(Split-Path $zip -Leaf), $([math]::Round((Get-Item $zip).Length / 1MB, 1)) MB" | Add-Content $env:GITHUB_STEP_SUMMARY
       - name: GPU test through Mesa (the runner has no GPU — Mesa d3d12 on WARP)
         if: ${{ steps.mesa.outcome == 'success' }}
         shell: pwsh
@@ -326,7 +335,7 @@ jobs:
         shell: pwsh
         run: |
           $files = @("Output/OptimaX-Setup-${{ steps.ver.outputs.v }}.exe")
-          $files += @(Get-ChildItem Output/OptimaX-Mesa-*.zip, Output/OptimaX-DXVK-*.zip -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
+          $files += @(Get-ChildItem Output/OptimaX-Mesa-*.zip, Output/OptimaX-DXVK-*.zip, Output/OptimaX-UnhobbleX-*.zip -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
           python packaging/release.py checksums @files
       - uses: actions/upload-artifact@v7
         with:
@@ -336,6 +345,7 @@ jobs:
             Output/OptimaX-Rescue.cmd
             Output/OptimaX-Mesa-*.zip
             Output/OptimaX-DXVK-*.zip
+            Output/OptimaX-UnhobbleX-*.zip
             Output/SHA256SUMS.txt
             Output/winget
           if-no-files-found: error

@@ -54,9 +54,12 @@ POWER_RANK = {"high": 1, "ultimate": 2}
 # логічного процесора 0 (на ньому більшість переривань і служб); pcores — лише P-ядра гібридного Intel (фон
 # лишається E-ядрам); vcache — лише кристал з 3D V-Cache двокристального X3D (7950X3D / 9950X3D)
 THREADS = ("keep", "no_cpu0", "pcores", "vcache")
+# 7.9: насиченість кольорів NVIDIA на час гри (vibrance.py, сценарій vivid): keep — не змінювати, інакше % як у
+# NVIDIA App; після гри повертається та, що була
+VIBRANCE = ("keep", "70", "80", "90", "100")
 MAX_DELAY = 120  # 7.6: затримка застосування після запуску гри, с (щоб не заважати завантаженню й античиту)
 DEFAULT = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False, "threads": "keep",
-           "delay": 0, "solo": False, "awake": False, "hz": False}
+           "delay": 0, "solo": False, "awake": False, "hz": False, "vibrance": "keep"}
 # 7.8: сценарії гри (gamescene.py): лише основний екран, не гасити екран, підняти частоту — так / ні
 SCENE_KEYS = ("solo", "awake", "hz")
 POWER_ID = F.PROFILE_POWER_ID
@@ -80,7 +83,7 @@ def clean(raw) -> dict:
     p = dict(DEFAULT)
     if not isinstance(raw, dict):
         return p
-    for k, allowed in (("power", POWER), ("gpu", GPU), ("prio", PRIO), ("threads", THREADS)):
+    for k, allowed in (("power", POWER), ("gpu", GPU), ("prio", PRIO), ("threads", THREADS), ("vibrance", VIBRANCE)):
         v = raw.get(k)
         if isinstance(v, str) and v in allowed:
             p[k] = v
@@ -95,7 +98,7 @@ def clean(raw) -> dict:
 
 def is_set(p: dict) -> bool:
     """Чи змінює профіль хоч щось."""
-    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost", "threads") + SCENE_KEYS)
+    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost", "threads", "vibrance") + SCENE_KEYS)
 
 
 # ───────────────────────── потоки гри (7.6) ─────────────────────────
@@ -591,7 +594,11 @@ class Manager:
             self._sync_power(log, res)
             self._sync_booster(log, res, started + boost_on)
             # 7.8: сценарії гри — у тій самій черзі (після застосування профілю; кінець — після старту)
-            r = GS.SCENE.sync({k: {s for s in SCENE_KEYS if w[k][1].get(s)} for k in live}, log)
+            r = GS.SCENE.sync({k: {s for s in SCENE_KEYS if w[k][1].get(s)} | ({"vivid"} if w[k][1].get("vibrance")
+                                                                                not in (None, "keep") else set())
+                               for k in live}, log,
+                              levels={k: int(w[k][1]["vibrance"]) for k in live
+                                      if w[k][1].get("vibrance") not in (None, "keep")})
             res["ok"] += r["ok"]
             res["fail"] += r["fail"]
             self._save_state(log)
@@ -991,6 +998,8 @@ def summary(p: dict) -> str:
     for k in SCENE_KEYS:  # 7.8
         if p.get(k):
             parts.append(tr(f"v78g.sum_{k}"))
+    if p.get("vibrance", "keep") != "keep":  # 7.9
+        parts.append(tr("v79.sum_vivid", pct=p["vibrance"]))
     if p.get("delay"):
         parts.append(tr("gprof.sum_delay", s=p["delay"]))
     text = " · ".join(parts)
