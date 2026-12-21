@@ -101,5 +101,5 @@ def test_unstable_session_survives_resume():
 
 def test_smart_ui_reverts_unexplained_by_itself():
     src = open(os.path.join(ROOT, "src", "ui", "smart_ui.py"), encoding="utf-8").read()
-    assert "self._auto_revert(auto)" in src and '"unstable": "warn"' in src
-    assert "kept=[i for i in sm[\"kept\"] if i not in auto]" in src  # анонімний звіт — після відкату
+    assert "self._auto_revert(auto, sm)" in src and '"unstable": "warn"' in src
+    assert "self._offer_stats(sm, [i for i in ids if i not in left])" in src  # анонімний звіт — після відкату

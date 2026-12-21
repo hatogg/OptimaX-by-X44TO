@@ -43,15 +43,16 @@ def perf_applied() -> list:
     return out
 
 
-def new_session(ids=(), mode: str = "new") -> AB.Session:
+def new_session(ids=(), mode: str = "new", hw: dict = None) -> AB.Session:
     pref = F.CFG["smart_pref"] or {}
     prov, game = pref.get("provider", "gpu"), pref.get("game")
     if prov == "game" and not game:
         prov = "gpu"
+    lap = bool((hw or {}).get("laptop"))
     if mode == "audit":
-        return AB.Session(perf_applied(), [], [], mode="audit", provider=prov, game=game)
+        return AB.Session(perf_applied(), [], [], mode="audit", provider=prov, game=game, laptop=lap)
     live, boot, other = AB.split_plan(ids, E.BY_ID)
-    return AB.Session(live, boot, other, mode="new", provider=prov, game=game)
+    return AB.Session(live, boot, other, mode="new", provider=prov, game=game, laptop=lap)
 
 
 def set_resume_task(on: bool, log=lambda *_: None) -> None:
@@ -618,11 +619,10 @@ class SmartDialog(QDialog):
         # ноутбуці, а 34 зміни лишались, поки людина не натисне «Відкотити»)
         # 7.8: тест не бачить різниці, а FPS скоріше впав — приросту не доведено, тож зміни продуктивності теж
         # відкочуємо (звіт i5-3570K + P106: −9,8% з похибкою ±10% лишав 11 змін під написом «без змін»)
-        lean_down = res == "blind" and (sm.get("delta") or {}).get("avg", 0) < 0
-        auto = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)] if res == "unexplained" or lean_down else []
-        tele = dict(sm, kept=[i for i in sm["kept"] if i not in auto]) if auto else sm
-        import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
-        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele))
+        auto = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)] if res == "unexplained" or AB.lean_down(sm) \
+            else []
+        if not auto:  # 7.9: з автоматичним відкатом — після нього, щоб піти зі справжнім числом відкочених
+            self._offer_stats(sm)
         F.CFG["tweak_evidence"] = AB.update_evidence(F.CFG["tweak_evidence"], sm)
         self._drop_resume_task()
         # 7.8 (аудит): з автоматичним відкатом вікно закривається лише після нього — інакше підсумок і кнопка
@@ -690,9 +690,14 @@ class SmartDialog(QDialog):
             self._finish_buttons()
         self.main.refresh_all()
         if auto:
-            self._auto_revert(auto)
+            self._auto_revert(auto, sm)
 
-    def _auto_revert(self, ids: list):
+    def _offer_stats(self, sm: dict, reverted=()):
+        import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
+        tele = dict(sm, kept=[i for i in sm["kept"] if i not in reverted], reverted=len(reverted))
+        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele))
+
+    def _auto_revert(self, ids: list, sm: dict):
         """7.7.1: відкат без запитання — після доведеного погіршення, як кнопка «Відкотити всі зміни продуктивності»."""
         self.log(tr("sm.auto_revert_log_blind" if self.s.result == "blind" else "sm.auto_revert_log", n=len(ids)))
         boot = any(getattr(E.BY_ID.get(i), "reboot", False) for i in ids)
@@ -703,6 +708,7 @@ class SmartDialog(QDialog):
                 self.log(tr("sm.auto_revert_part", n=len(left)))
                 self.btn_revert.show()
             n = len(ids) - len(left)
+            self._offer_stats(sm, [i for i in ids if i not in left])
             k = "blind" if self.s.result == "blind" else "unexplained"
             self.res_t.setText(tr(f"sm.r.{k}.auto_t", n=n))
             self.res_d.setText(tr(f"sm.r.{k}.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else ""))

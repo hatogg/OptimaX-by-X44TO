@@ -123,6 +123,6 @@ def test_whyzero_explains_blind_and_mining_ceiling():
 
 def test_smart_ui_reverts_blind_leaning_down_and_hints_gpu_test():
     src = open(os.path.join(ROOT, "src", "ui", "smart_ui.py"), encoding="utf-8").read()
-    assert 'lean_down = res == "blind"' in src and '"blind": "warn"' in src
+    assert "AB.lean_down(sm)" in src and '"blind": "warn"' in src
     assert "self.gpu_hint.setVisible(not game)" in src
     assert "sm.done_log_m" in src

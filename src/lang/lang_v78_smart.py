@@ -2,6 +2,9 @@
 
 STRINGS = {
     # заміри (abtest.Session: base_prec, blind)
+    "sm.m.settle": ("Прогрів: замір не рахується, чекаємо стабільного FPS ({n}, не більше {of})",
+                    "Warm-up: this run doesn't count, waiting for a stable FPS ({n}, up to {of})"),
+    "sm.ev_settle": ("  · прогрів {n}: {avg} FPS (не рахується)", "  · warm-up {n}: {avg} FPS (not counted)"),
     "sm.m.base_prec": ("Ще замір до змін для точності: похибка ±{m}%, потрібно до ±4% ({n} з {of})",
                        "One more measurement before changes for accuracy: margin ±{m}%, target ±4% ({n} of {of})"),
     "sm.ev_blind": ("  ⚠ підсумок: тест не бачить різниці менше ±{m}%",

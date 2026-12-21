@@ -1916,7 +1916,7 @@ class Main(QWidget):
 
     # ── розумна оптимізація ──
     def start_smart(self, ids, restore_point: bool = True):
-        s = SM.new_session(ids, "new")
+        s = SM.new_session(ids, "new", self.hw)
         if not (s.live or s.boot):
             self.toast(tr("sm.no_perf"), "warn")
             self.start_apply(ids, restore_point, False)
@@ -1927,7 +1927,7 @@ class Main(QWidget):
         self.pages["bench"].smart.sync()
 
     def smart_audit(self):
-        s = SM.new_session((), "audit")
+        s = SM.new_session((), "audit", self.hw)
         if not s.live:
             self.toast(tr("sm.audit_none"), "warn")
             return

@@ -95,6 +95,9 @@ def test_resume_after_reboot():
     assert (s2.live, s2.boot) == (["a", "b"], ["c"])
     assert s2.next()["do"] == "reboot"
     s2.ok()
+    for _ in range(AB.SETTLE_RUNS):  # 7.9: після перезавантаження спершу прогрів
+        assert s2.next()["label"] == "settle"
+        s2.feed({"avg": 100, "low1": 80})
     nxt = s2.next()
     assert nxt["do"] == "measure" and nxt["label"] == "after", nxt
 

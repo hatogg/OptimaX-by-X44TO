@@ -229,7 +229,7 @@ def test_stats_payload_is_anonymous():
     assert p["game"] == "cs2.exe" and p["gpu"] == "AMD Radeon RX 7800 XT" and p["ram"] == 32 and p["os"] == 26300
     assert p["removed"] == ["timer_res"] and p["kept"] == 2 and p["pct"] == 4.7
     assert set(p) <= {"v", "app", "os", "cpu", "gpu", "ram", "kind", "game", "mode", "before", "after", "pct",
-                      "margin", "sig", "measures", "removed", "kept"}
+                      "margin", "sig", "measures", "removed", "kept", "res", "reverted"}
     assert TM.payload("fps", hw, {"before": {"avg": 100}}) is None  # нема «після» — нічого
     assert TM.payload("evil", hw, {}) is None
     b = TM.payload("bench", hw, {"score": 12345, "delta": 2.5, "preset": "1080p"})

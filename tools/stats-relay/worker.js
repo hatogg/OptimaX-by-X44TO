@@ -81,9 +81,17 @@ function validate(p) {
     mode, pct: num(p.pct), margin: num(p.margin),
     sig: typeof p.sig === "boolean" ? p.sig : null,
     measures: Number.isInteger(p.measures) && p.measures >= 0 && p.measures < 1000 ? p.measures : 0,
+    // 7.9: висновок тесту й автоматичний відкат (старі версії їх не надсилають — тоді null / 0)
+    res: typeof p.res === "string" && Object.hasOwn(RESULTS, p.res) ? p.res : null,
+    reverted: Number.isInteger(p.reverted) && p.reverted >= 0 && p.reverted < 1000 ? p.reverted : 0,
     kept: Number.isInteger(p.kept) && p.kept >= 0 && p.kept < 1000 ? p.kept : 0, removed,
   };
 }
+
+const RESULTS = {
+  better: "✅ краще", same: "≈ без змін", fixed: "🔧 шкідливі прибрано", unexplained: "❌ гірше",
+  unstable: "〰 нестабільно", blind: "❔ тест не бачить різниці",
+};
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const f1 = (x) => (x === null || x === undefined ? "—" : (Math.round(x * 10) / 10).toString());
@@ -105,8 +113,10 @@ function message(r) {
   }
   const extra = [];
   if (r.margin !== null) extra.push(`похибка ±${f1(r.margin)}%`);
-  if (r.sig !== null) extra.push(r.sig ? "✅ значущий" : "≈ в межах похибки");
+  if (r.res) extra.push(RESULTS[r.res]);
+  else if (r.sig !== null) extra.push(r.sig ? "✅ значущий" : "≈ в межах похибки");
   if (r.measures) extra.push(`замірів ${r.measures}`);
+  if (r.reverted) extra.push(`↩ відкочено ${r.reverted}`);
   if (r.kind === "smart") extra.push(`змін лишилось ${r.kept}`);
   if (extra.length) lines.push(extra.join(" · "));
   if (r.removed.length) {

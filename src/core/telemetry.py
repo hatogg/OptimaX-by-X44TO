@@ -6,9 +6,9 @@ OptimaX 7.6 — анонімні результати тестів (лише з�
 «Налаштуваннях».
 
 Що надсилається: версія OptimaX і збірка Windows, модель процесора й відеокарти, обсяг пам'яті (ГБ), вид тесту,
-цифри до/після, похибка, ім'я exe гри та id змін OptimaX, які прибрала розумна оптимізація. Чого немає: імені
-користувача й ПК, шляхів, серійних номерів, IP (його бачить лише ретранслятор для обмеження частоти й не
-пересилає), жодного ідентифікатора встановлення — два результати з одного ПК не пов'язати між собою.
+цифри до/після, похибка, висновок тесту й скільки змін він сам відкотив (7.9), ім'я exe гри та id змін
+OptimaX, які прибрала розумна оптимізація. Чого немає: імені користувача й ПК, шляхів, серійних номерів, IP (його бачить лише
+ретранслятор для обмеження частоти й не пересилає), жодного ідентифікатора встановлення — два результати з одного ПК не пов'язати між собою.
 
 Куди: RELAY_URL — ретранслятор (Cloudflare Worker, tools/stats-relay), який перевіряє формат і пересилає
 повідомлення в Telegram автора. Токена бота в програмі немає й бути не може: з exe його витягнув би будь-хто.
@@ -104,6 +104,8 @@ def payload(kind: str, hw: dict, data: dict):
                  sig=bool(data.get("significant")) if data.get("significant") is not None else None,
                  measures=int(data.get("measures") or 0) if isinstance(data.get("measures"), int) else 0,
                  removed=[i for i in (data.get("removed") or []) if isinstance(i, str) and _ID_RE.match(i)][:20],
+                 res=_name(data.get("result"), 16),
+                 reverted=data["reverted"] if isinstance(data.get("reverted"), int) else 0,
                  kept=len([i for i in (data.get("kept") or []) if isinstance(i, str)]))
     elif kind == "fps":
         before, after = _metric(data.get("before")), _metric(data.get("after"))

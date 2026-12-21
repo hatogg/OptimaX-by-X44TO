@@ -42,7 +42,16 @@ MEDIAN_EFF = 1.57  # дисперсія медіани ≈ π/2 дисперсі
 TARGET_MARGIN = 0.04
 BLIND_MARGIN = 0.05
 BASE_RUNS_PRECISE = 8
-MEASURE_LABELS = ("base", "base_more", "base_prec", "after", "recheck", "probe", "confirm", "check")
+# 7.9: прогрів — заміри, які не рахуються. Ноутбук перші хвилини тримає турбо, а нагрівшись, осідає: «до» виходило
+# холодним, «після» гарячим, і навіть зміни без жодного ефекту давали −2…−3% (звіти 7.8: п'ять ноутбуків — і жодного
+# плюса). А після перезавантаження тест ішов, поки Windows ще довантажувала автозапуск (i7-12650H + RTX 4060: −20,5% з
+# похибкою ±37%). Тож на ноутбуці перед «до» і «після», а після перезавантаження — на будь-якому ПК, тест іде вхолосту,
+# поки SETTLE_RUNS замірів поспіль не зійдуться в межах SETTLE_SPREAD (не більше SETTLE_MAX). У грі не робимо: там
+# кожен замір просить людину.
+SETTLE_RUNS = 3
+SETTLE_MAX = 6
+SETTLE_SPREAD = 0.02
+MEASURE_LABELS = ("settle", "base", "base_more", "base_prec", "after", "recheck", "probe", "confirm", "check")
 # Двосторонній 95% квантиль Стьюдента за ступенями свободи: розкид, оцінений лише з 3 прогонів, сам неточний,
 # тож множник більший за «2 сигми» (з 3+3 замірами — 2.78, з 5+5 — 2.31).
 _T95 = {1: 12.71, 2: 4.30, 3: 3.18, 4: 2.78, 5: 2.57, 6: 2.45, 7: 2.36, 8: 2.31, 9: 2.26, 10: 2.23, 12: 2.18,
@@ -110,7 +119,8 @@ def _metric_ok(m) -> bool:
 
 
 class Session:
-    def __init__(self, live=(), boot=(), other=(), mode: str = "new", provider: str = "gpu", game: str = None):
+    def __init__(self, live=(), boot=(), other=(), mode: str = "new", provider: str = "gpu", game: str = None,
+                 laptop: bool = False):
         self.mode = mode  # new — нові зміни; audit — перевірка вже застосованих
         self.provider = provider  # gpu — GPU-тест OptimaX; game — ваша гра через PresentMon
         self.game = game
@@ -131,6 +141,9 @@ class Session:
         self.skipped = []  # 7.5.3: зміни, які не вдалося тимчасово відкотити чи повернути, — у пошуку не беруть участі
         self.events = []  # [(ключ, параметри)] — для журналу в інтерфейсі
         self.power = ""  # 7.5.1: "ac" / "battery" — від чого живився ноутбук під час першого заміру
+        self.laptop = int(bool(laptop))  # 7.9: ноутбук — прогрів перед «до» і «після»
+        self.booted = 0  # 7.9: зміни діють після перезавантаження — «після» починається з прогріву
+        self.warm = []  # 7.9: заміри прогріву поточного кроку (у порівняння не йдуть)
         self.gpu_via = ""  # 7.4.3: "mesa" — GPU-тест цієї сесії йде через Mesa (бали з Mesa — лише між собою)
         self.ts = int(time.time())
 
@@ -175,7 +188,7 @@ class Session:
         for k in ("queue", "half", "removed"):
             setattr(s, k, [i for i in getattr(s, k) if i in own])
         s.scan_halves = [[i for i in h if i in own] for h in s.scan_halves if isinstance(h, list)]
-        for k in ("base", "after", "probes", "checks", "recheck"):
+        for k in ("base", "after", "probes", "checks", "recheck", "warm"):
             setattr(s, k, [m for m in getattr(s, k) if _metric_ok(m)])
         for k in ("current", "final"):
             if getattr(s, k) is not None and not _metric_ok(getattr(s, k)):
@@ -216,6 +229,18 @@ class Session:
         if c is None:
             return MIN_NOISE
         return max(MIN_NOISE, t95(2 * n - 2) * math.sqrt(MEDIAN_EFF * 2 * c * c / n))
+
+    def settling(self) -> bool:
+        """7.9: чи потрібен ще один замір прогріву перед «до» / «після»."""
+        if self.provider != "gpu" or not (self.laptop or (self.stage == "after" and self.booted)):
+            return False
+        if len(self.warm) >= SETTLE_MAX:
+            return False
+        v = [m["avg"] for m in self.warm[-SETTLE_RUNS:]]
+        return len(v) < SETTLE_RUNS or (max(v) - min(v)) / _median(v) > SETTLE_SPREAD
+
+    def _settle(self) -> dict:
+        return self._act("measure", label="settle", n=len(self.warm) + 1, of=SETTLE_MAX)
 
     def after_runs(self) -> int:
         """Стільки ж замірів «після», скільки «до»: інакше похибка «після» не менша за ту, що вимагали від «до»."""
@@ -333,6 +358,8 @@ class Session:
             self.stage = "base"
             return self.next()
         if st == "base":
+            if not self.base and self.settling():
+                return self._settle()
             if len(self.base) < BASE_RUNS:
                 return self._act("measure", label="base", n=len(self.base) + 1)
             if self.mode == "new" and self.unstable():  # у «перевірці» зміни вже відкочено — там не зупиняємось
@@ -351,8 +378,14 @@ class Session:
         if st == "reboot":
             return self._act("reboot")
         if st == "after":
+            if not self.after and self.settling():
+                return self._settle()
             if len(self.after) < self.after_runs():  # стільки ж, скільки «до»: приріст має перевищити похибку
                 return self._act("measure", label="after", n=len(self.after) + 1, of=self.after_runs())
+            if self.provider == "gpu" and self.blind() and len(self.after) < BASE_RUNS_PRECISE:
+                # 7.9: «до» було рівним, а «після» розкидало (фонове завантаження, нагрів) — ще заміри, а не вердикт
+                # за трьома. Умова — лише похибка, а не знак результату, тож «добирати» до бажаного не можна
+                return self._act("measure", label="after", n=len(self.after) + 1, of=BASE_RUNS_PRECISE)
             v = self.after_verdict()
             self.current = self.final = mean_metric(self.after)
             self.overall = v
@@ -435,6 +468,8 @@ class Session:
         if not a:
             return
         why = a.get("why")
+        if a["do"] == "reboot" or why == "apply":
+            self.warm = []  # 7.9: «після» прогрівається заново
         if a["do"] == "undo" and why == "audit":
             self.stage = "base"
         elif a["do"] == "apply" and why == "apply":
@@ -455,6 +490,7 @@ class Session:
             self.stage = "search"
             self.queue = []  # підозра не підтвердилась — більше не шукаємо
         elif a["do"] == "reboot":
+            self.booted = 1
             self.stage = "after"
 
     def feed(self, m: dict) -> None:
@@ -466,7 +502,10 @@ class Session:
             if isinstance(src.get(k), bool):
                 m[k] = src[k]
         label_ = a["label"] if a else "base"
-        if label_ in ("base", "base_more", "base_prec"):
+        if label_ == "settle":
+            self.warm.append(m)
+            self._log("sm.ev_settle", n=len(self.warm), avg=round(m["avg"], 1))
+        elif label_ in ("base", "base_more", "base_prec"):
             self.base.append(m)
             self._log("sm.ev_base", n=len(self.base), avg=round(m["avg"], 1))
         elif label_ == "after":
@@ -556,7 +595,15 @@ _FIELDS = {"mode": str, "provider": str, "game": _OPT_STR, "live": list, "boot":
            "base": list, "after": list, "probes": list, "current": _OPT_DICT, "overall": _OPT_STR, "queue": list,
            "half": list, "removed": list, "scan_halves": list, "scan_i": int, "purpose": _OPT_STR, "rounds": int,
            "result": _OPT_STR, "final": _OPT_DICT, "pending": _OPT_DICT, "checks": list, "events": list, "ts": int,
-           "gpu_via": str, "power": str, "skipped": list, "recheck": list}
+           "gpu_via": str, "power": str, "skipped": list, "recheck": list,
+           "laptop": int, "booted": int, "warm": list}
+
+
+def lean_down(sm: dict) -> bool:
+    """7.8: тест не бачить різниці, а результат скоріше гірший — приросту не доведено, зміни відкочуємо. 7.9: і за
+    1% low, а не лише за середнім FPS (звіт i3-7100U + 940MX: FPS 0%, 1% low −15% — 25 змін лишилися)."""
+    d = sm.get("delta") or {}
+    return sm.get("result") == "blind" and min(d.get("avg") or 0, d.get("low1") or 0) < 0
 
 
 def update_evidence(ev: dict, sm: dict, now: int = None) -> dict:
