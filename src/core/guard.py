@@ -57,12 +57,39 @@ def looks_like_restore(reverted: list) -> bool:
     return len(reverted) >= 5 and len(reverted) >= 0.6 * max(total, 1)
 
 
+def _restored(rec: dict) -> bool:
+    """Чи значення цього запису відкату вже таке, як до OptimaX (не прочитати — вважаємо, що ні)."""
+    if E.DRY_RUN:
+        return True
+    t = rec.get("t")
+    if t == "live":
+        return True
+    if t == "reg":
+        cur = E.reg_get(rec["p"], rec["n"])
+        if rec.get("kv"):
+            now = E.kv_get(cur[1], rec["kv"]) if cur else None
+            return str(now or "").lower() == str(rec.get("kvold") or "").lower()
+        old = rec.get("old")
+        return cur is None if old is None else bool(cur) and E.reg_matches(cur, E._dec(old[1]))
+    if t == "svc":
+        return E.svc_get_start(rec["n"]) in (None, rec["old"])
+    if t == "pw":
+        return rec.get("old") is None or E.pw_get(rec["g"], rec["s"], rec["st"], rec.get("m") or "ac") == rec["old"]
+    return False
+
+
 def forget(ids, log=lambda *_: None) -> int:
-    """Прибирає записи з журналу, не чіпаючи систему: значення вже такі, як були до OptimaX."""
+    """Прибирає записи з журналу, не чіпаючи систему: значення вже такі, як були до OptimaX.
+    Аудит 7.9: сторож позначає зміну, щойно скинулося хоч одне її значення. Решта могла лишитися зміненою — їхні
+    записи відкату лишаємо, інакше їх уже ніщо б не повернуло."""
     n = 0
     for tid in ids:
         if E.JOURNAL.has(tid):
-            E.JOURNAL.pop(tid)
+            left = [r for r in (E.JOURNAL.get(tid) or {}).get("undo", []) if not _restored(r)]
+            if left:
+                E.JOURNAL.replace_undo(tid, left)
+            else:
+                E.JOURNAL.pop(tid)
             log(f"  · {tid}")
             n += 1
     st = dict(F.CFG["guard_state"] or {})
@@ -78,8 +105,8 @@ def check_reverted() -> list:
     out = []
     for tid in E.JOURNAL.newest_first():
         t = E.BY_ID.get(tid)
-        if not guarded(tid):
-            continue
+        if not guarded(tid) or (E.JOURNAL.get(tid) or {}).get("partial"):
+            continue  # аудит 7.9: залишок часткового відкату — зміну скасував користувач, а не оновлення Windows
         regs = [op for op in t.ops if op[0] in ("reg", "kv") and not callable(op[3])]
         # 6.14: лише значення реєстру, які оновлення Windows могло скинути. Не E.probe: той бачить і те, чого
         # повторне застосування не виправить (наприклад, нову програму Copilot) — сторож пропонував би це без кінця
@@ -160,6 +187,11 @@ def end_trial(keep: bool, log, progress=None) -> dict:
     res = {"ok": True, "kept": keep}
     if not keep and t.get("ids"):
         res.update(E.undo_ids(t["ids"], log, progress))
+        left = [i for i in t["ids"] if E.JOURNAL.has(i)]
+        if left:  # аудит 7.9: зупинено чи не все відкотилось — пробний режим лишається, щоб повторити
+            F.CFG["trial"] = dict(t, ids=left)
+            log(tr("trial.left", n=len(left)))
+            return dict(res, ok=False)
     F.CFG["trial"] = None
     if E.IS_WIN and not E.DRY_RUN:
         E.run(["schtasks", "/Delete", "/TN", TRIAL_TASK, "/F"], 20)

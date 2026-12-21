@@ -146,6 +146,8 @@ STRINGS = {
     "trial.started": ("  · пробний режим: зміни ({n}) відкотяться після перезавантаження, якщо їх не підтвердити",
         "  · trial mode: the changes ({n}) roll back after a restart unless confirmed"),
     "trial.kept": ("Зміни залишено", "Changes kept"),
+    "trial.left": ("  ⚠ не відкотилося змін: {n}. Пробний режим лишається — відкотіть їх ще раз",
+                   "  ⚠ {n} change(s) were not rolled back. Trial mode stays on — roll them back again"),
     "trial.reverted": ("Пробні зміни відкочено", "Trial changes rolled back"),
 
     # ── сторож налаштувань ──

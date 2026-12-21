@@ -275,7 +275,7 @@ class HealthCard:
         dlg = RunDialog(self.main, title, job)
         dlg.exec()
         out = dlg.res or {}
-        if rp and out.get("results"):
+        if out.get("restore_point"):  # аудит 7.9: лише справді створена точка
             self.main.restore_done = True
         new = out.get("health")
         if isinstance(new, dict) and new.get("checks"):

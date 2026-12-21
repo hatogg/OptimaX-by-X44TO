@@ -796,7 +796,14 @@ class BuildCheck:
         for c in cands:
             if os.path.isfile(c):
                 try:
-                    subprocess.Popen([c])  # 7.3: сам exe, не через обробник із реєстру (startfile)
+                    import benchtools as BT
+                    # 7.3: сам exe, не через обробник із реєстру (startfile). Аудит 7.9: з правами адміністратора —
+                    # лише з Program Files; копію OptimaX поза ним (і папку MSI поруч) може підмінити будь-яка програма —
+                    # такий exe відкриває Провідник від імені користувача (права питає UAC)
+                    if BT.trusted(c):
+                        subprocess.Popen([c])
+                    elif not SF.open_external(c):
+                        raise OSError(c)
                     self.main.toast(tr("oc.ab_start"))
                 except Exception as e:
                     Ask.info(self.page, tr("oc.ab_fail"), str(e))

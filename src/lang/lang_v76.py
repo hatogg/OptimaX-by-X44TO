@@ -250,6 +250,7 @@ STRINGS = {
     "stm.ours": ("Змінює OptimaX", "Changed by OptimaX"),
     "stm.ours_d": ("Через журнал — повертається одним кліком.",
                   "Through the journal — rolls back in one click."),
+    "stm.journal": ("Steam: без автозапуску", "Steam: no autostart"),
     "stm.autostart": ("Запускати Steam разом із Windows",
                       "Start Steam with Windows"),
     "stm.autostart_d": ("Вимкніть — Windows завантажується швидше, а Steam відкриється, коли запустите гру.",

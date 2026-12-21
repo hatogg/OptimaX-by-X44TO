@@ -224,10 +224,15 @@ class Config:
                 self.problem = "restored"
                 return d
             return None
-        try:
-            return self._read(self.path)
-        except Exception:
-            pass
+        for i in range(5):
+            try:
+                return self._read(self.path)
+            except OSError:
+                # аудит 7.9: файл на мить заблокований (антивірус, резервне копіювання) — це не пошкодження. Раніше
+                # замість нього одразу бралася старіша копія .bak, і останні налаштування губилися (як у журналі, 6.17)
+                time.sleep(0.1 * (i + 1))
+            except Exception:  # зіпсований вміст — нижче беремо копію
+                break
         try:  # пошкоджений файл не перезаписуємо типовими значеннями — відкладаємо, щоб його можна було дослідити
             os.replace(self.path, f"{self.path}.corrupt-{int(time.time())}")
         except OSError:
@@ -698,6 +703,7 @@ class GameBooster:
 
     @_boost_locked
     def _stop(self, log) -> dict:
+        bad = 0  # аудит 7.9: що не повернулося — у підсумок («частково»), а не «усе повернуто»
         state = self.cfg["booster_state"]
         if not isinstance(state, dict) or not state:
             if state:  # не словник — файл налаштувань зіпсовано чи підмінено: відновлювати за ним нічого
@@ -712,11 +718,21 @@ class GameBooster:
         # (служби зі свого списку, GUID схеми живлення), і передаємо аргументи списком — без cmd.exe.
         services = state.get("services")
         for s in services if isinstance(services, list) else []:
-            if s in BOOST_SERVICES:
-                E.run(["net", "start", s], 30, log)
+            if s in BOOST_SERVICES and E.run(["net", "start", s], 30, log)[0] != 0 and not service_running(s):
+                bad += 1
+                log(tr("g.svc_back_fail", svc=s))
         plan = state.get("plan")
         if isinstance(plan, str) and E.GUID_RE.fullmatch(plan):
-            E.run(["powercfg", "-setactive", plan], 15, log)
+            plan = plan.lower()
+            rc, _out = E.run(["powercfg", "-setactive", plan], 15, log)
+            if rc != 0 and E.active_scheme() != plan:
+                # схему видалили чи її тримає політика («Закріпити схему») — як у відкаті журналу: інакше
+                # «Максимальна продуктивність» лишалася б після гри назавжди
+                try:
+                    E._undo_powercfg("setactive", plan, log)
+                except RuntimeError as e:
+                    bad += 1
+                    log(f"  ⚠ {e}")
         if state.get("onedrive") is True and os.path.exists(ONEDRIVE_EXE) and not E.DRY_RUN:
             # OneDrive — програма користувача з його папки: запускаємо її зі звичайними правами, а не з правами
             # адміністратора, які має OptimaX
@@ -725,7 +741,9 @@ class GameBooster:
             E.set_timer_resolution(False)
         dnd = state.get("dnd")
         if isinstance(dnd, int) and not isinstance(dnd, bool):
-            _set_toasts(None if dnd == -1 else dnd)
+            if not _set_toasts(None if dnd == -1 else dnd):
+                bad += 1
+                log(tr("g.dnd_back_fail"))
         prio = state.get("prio")
         if isinstance(prio, list) and prio and E.IS_WIN:
             import monitor as M
@@ -769,6 +787,8 @@ class GameBooster:
                         and name.lower() in names and alive.get(pid) == name.lower()):
                     M.set_eco(pid, False)
         self.cfg["booster_state"] = None
+        if bad:
+            return {"ok": False, "partial": bad}
         log(tr("g.restored"))
         return {"ok": True}
 
@@ -777,10 +797,10 @@ NOTIF_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Notifications\Setti
 NOTIF_VAL = "NOC_GLOBAL_SETTING_TOASTS_ENABLED"
 
 
-def _set_toasts(value) -> None:
-    """Вмикає/вимикає спливаючі сповіщення Windows. None — повернути стандартну поведінку."""
+def _set_toasts(value) -> bool:
+    """Вмикає/вимикає спливаючі сповіщення Windows. None — повернути стандартну поведінку. -> чи вдалося."""
     if E.DRY_RUN or not E.IS_WIN:
-        return
+        return True
     try:
         if value is None:
             E.reg_del_value(NOTIF_KEY, NOTIF_VAL)
@@ -790,7 +810,8 @@ def _set_toasts(value) -> None:
         res = ctypes.c_ulong(0)
         ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Policy", 2, 2000, ctypes.byref(res))
     except OSError:
-        pass
+        return False
+    return value is not None or E.reg_get(NOTIF_KEY, NOTIF_VAL) is None
 
 
 BOOSTER = GameBooster()
@@ -1206,6 +1227,13 @@ def autostart_enabled() -> bool:
     return rc == 0
 
 
+def delete_task(name: str, log=lambda *_: None) -> bool:
+    """Прибрати задачу планувальника. Аудит 7.9: її вже немає (прибрали вручну чи чистильником) — теж успіх."""
+    if E.run(["schtasks", "/Delete", "/TN", name, "/F"], 20, log)[0] == 0:
+        return True
+    return E.run(["schtasks", "/Query", "/TN", name], 20, ro=True)[0] == 1  # тайм-аут — не «немає»
+
+
 def set_autostart(on: bool, log=lambda *_: None) -> bool:
     if not E.IS_WIN or E.DRY_RUN:
         CFG["demo_autostart"] = on
@@ -1216,9 +1244,8 @@ def set_autostart(on: bool, log=lambda *_: None) -> bool:
         tr_cmd = subprocess.list2cmdline(_self_command() + ["--tray"])
         rc, out = E.run(["schtasks", "/Create", "/TN", TASK_NAME, "/TR", tr_cmd, "/SC", "ONLOGON", "/RL", "HIGHEST",
                          "/IT", "/DELAY", "0000:20", "/F"], 20, log)
-    else:
-        rc, out = E.run(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], 20, log)
-    return rc == 0
+        return rc == 0
+    return delete_task(TASK_NAME, log)
 
 
 # ───────────────────────── експорт / імпорт ─────────────────────────
@@ -1231,21 +1258,32 @@ def export_profile(path: str, selected: list, profile: str) -> None:
         json.dump(data, f, ensure_ascii=False, indent=1)
 
 
+def typed(key: str, src: dict) -> dict:
+    """Аудит 7.9: поля налаштування-словника з чужого файлу — лише відомі й того самого типу, що типові. Файл — дані:
+    рядок замість числа ("standby_mb": "багато") інакше валив фоновий такт до перезапуску OptimaX."""
+    d = DEFAULTS[key]
+    return {k: v for k, v in src.items() if k in d and _same_type(d[k], v)}
+
+
 def import_profile(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
     if not isinstance(data, dict) or data.get("app") != E.APP_NAME:
         raise ValueError(tr("set.import_bad"))
-    data["selected"] = [i for i in data.get("selected", []) if i in E.BY_ID]
+    sel = data.get("selected")
+    data["selected"] = [i for i in (sel if isinstance(sel, list) else []) if isinstance(i, str) and i in E.BY_ID]
     for k in ("booster", "cleaner", "guard", "refresh_power"):
         if isinstance(data.get(k), dict):
-            cur = CFG[k]
-            cur.update(data[k])
-            CFG[k] = cur
+            CFG.merge(k, typed(k, data[k]))
     if isinstance(data.get("games"), list):
         known = {g["path"].lower() for g in CFG["games"]}
-        CFG["games"] = CFG["games"] + [g for g in data["games"]
-                                       if isinstance(g, dict) and g.get("path") and g["path"].lower() not in known]
+        fresh = []
+        for g in data["games"]:
+            p = g.get("path") if isinstance(g, dict) else None
+            if isinstance(p, str) and p and p.lower() not in known:
+                known.add(p.lower())
+                fresh.append(g)
+        CFG["games"] = CFG["games"] + fresh
     return data
 
 

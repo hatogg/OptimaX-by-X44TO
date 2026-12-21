@@ -131,6 +131,10 @@ STRINGS = {
                      "  · memory cache left alone: {mb} MB free — Windows hands it to the game anyway"),
     "g.purged": ("  · кешовану пам'ять очищено", "  · cached memory cleared"),
     "g.timer": ("  · таймер 0.5 мс", "  · 0.5 ms timer"),
+    "g.svc_back_fail": ("  ⚠ служба {svc} не запустилася знову — запустить перезавантаження Windows",
+                        "  ⚠ service {svc} did not start again — restarting Windows will start it"),
+    "g.dnd_back_fail": ("  ⚠ сповіщення Windows не повернулися — увімкніть їх у «Параметри → Система → Сповіщення»",
+                        "  ⚠ Windows notifications were not restored — turn them on in Settings → System → Notifications"),
     "g.restored": ("  ✓ усе повернуто як було", "  ✓ everything is back as it was"),
 
     # ── пояснення до оптимізацій ──

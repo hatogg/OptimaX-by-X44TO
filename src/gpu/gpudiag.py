@@ -445,8 +445,7 @@ def shader_backup_clear(log) -> dict:
             except OSError:
                 skipped += 1
         log(f"  · {src}")
-    os.makedirs(dest_root, exist_ok=True)
-    if old and moved:
+    if old and moved:  # аудит 7.9: нічого не перенесли — без порожньої «копії», що ховала б попередню справжню
         shutil.rmtree(old["dir"], ignore_errors=True)
     log(tr("sc.cleared", n=moved, mb=f"{size / 2**20:.0f}", skipped=skipped))
     return dict(moved=moved, size=size, skipped=skipped)

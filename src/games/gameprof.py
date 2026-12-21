@@ -721,7 +721,7 @@ class Manager:
             self.booster_ours = F.BOOSTER.active
         elif not want and self.booster_ours:
             if F.BOOSTER.active:
-                F.BOOSTER.stop(log)
+                res["fail"] += int((F.BOOSTER.stop(log) or {}).get("partial") or 0)
             self.booster_ours = False
 
     # ── закриття OptimaX і відновлення після аварії ──

@@ -327,6 +327,7 @@ def disable(cfg, log) -> dict:
     hz_left = False
     if isinstance(st.get("gpu"), dict):
         gpu_ok = _gpu_restore(cfg, log, st["gpu"])
+    gpu_left = not gpu_ok
     hz = st.get("hz")
     if isinstance(hz, int) and not isinstance(hz, bool):
         rates = PW.rates()
@@ -337,8 +338,12 @@ def disable(cfg, log) -> dict:
             log(tr("eco.hz_back_fail", hz=hz))
             hz_left = True
     if not E.JOURNAL.has(ECO_ID):
-        # 7.8 (аудит): неповернену частоту не забуваємо — фонова перевірка (_leftovers) спробує ще
-        cfg["eco_state"] = {"hz": hz, "tries": 0} if hz_left else None
+        # 7.8 (аудит): неповернену частоту не забуваємо — фонова перевірка (_leftovers) спробує ще. 7.9: і ліміт
+        # відеокарти (драйвер саме перезапускався) — інакше карта лишалася б обмеженою
+        left = {"hz": hz} if hz_left else {}
+        if gpu_left:
+            left["gpu"] = st["gpu"]
+        cfg["eco_state"] = dict(left, tries=0) if left else None
     log(tr("eco.back") if ok and gpu_ok else tr("eco.back_part"))
     out = {"undone": int((res or {}).get("undone") or 0), "eco": active(),
            "partial": int((res or {}).get("partial") or 0) + int(not gpu_ok)}
@@ -350,15 +355,16 @@ def disable(cfg, log) -> dict:
 def _leftovers(cfg, log, st: dict) -> None:
     """Запис журналу «Еко» відкотили не кнопкою «Продуктивність» («Резервні копії», «Відкотити все») — повернути
     й те, що поза журналом: ліміт відеокарти й частоту екрана."""
-    if isinstance(st.get("gpu"), dict):
-        _gpu_restore(cfg, log, st["gpu"])
+    left = {}
+    if isinstance(st.get("gpu"), dict) and not _gpu_restore(cfg, log, st["gpu"]):
+        left["gpu"] = st["gpu"]
     hz = st.get("hz")
     if isinstance(hz, int) and not isinstance(hz, bool) and hz in PW.rates():
-        tries = st.get("tries") if isinstance(st.get("tries"), int) and not isinstance(st.get("tries"), bool) else 0
-        if not PW.set_rate(hz) and PW.current_rate() != hz and tries < 3:
-            cfg["eco_state"] = {"hz": hz, "tries": tries + 1}  # 7.8 (аудит): ще кілька спроб, а не одразу забути
-            return
-    cfg["eco_state"] = None
+        if not PW.set_rate(hz) and PW.current_rate() != hz:
+            left["hz"] = hz
+    tries = st.get("tries") if isinstance(st.get("tries"), int) and not isinstance(st.get("tries"), bool) else 0
+    # 7.8 (аудит): ще кілька спроб, а не одразу забути
+    cfg["eco_state"] = dict(left, tries=tries + 1) if left and tries < 3 else None
 
 
 @E._serial
@@ -399,7 +405,9 @@ class AutoSwitch:
             return None
         if not ac and not active():
             return "eco"
-        if ac and prev is False and active() and state(cfg).get("auto"):
+        # аудит 7.9: і перший такт після запуску (prev — None): батарея сіла, ПК вимкнувся посеред «Еко», світло
+        # повернулося вже без OptimaX — інакше автоматичне «Еко» лишалося б увімкненим назавжди
+        if ac and active() and state(cfg).get("auto"):
             return "perf"
         return None
 
@@ -477,8 +485,7 @@ def remove_shortcuts(log) -> bool:
         return True
     ok = True
     for name in TASKS.values():
-        rc, _ = E.run(["schtasks", "/Delete", "/TN", name, "/F"], 20, log)
-        ok = ok and rc == 0
+        ok = F.delete_task(name, log) and ok
     remove_links(log)
     return ok
 

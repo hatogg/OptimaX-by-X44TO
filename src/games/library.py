@@ -65,7 +65,10 @@ def refresh(games: list = None) -> list:
 
 
 def games() -> list:
-    return list((F.CFG["library"] or {}).get("games") or [])
+    raw = (F.CFG["library"] or {}).get("games")
+    # аудит 7.9: settings.json пише будь-яка програма — запис не тієї форми валив сторінку й фоновий такт
+    return [g for g in (raw if isinstance(raw, list) else []) if isinstance(g, dict)
+            and all(isinstance(g.get(k), str) for k in ("key", "name", "dir")) and isinstance(g.get("exes"), list)]
 
 
 def due() -> bool:
@@ -221,8 +224,15 @@ def launch(g: dict, log) -> dict:
 # ───────────────────────── сесії ─────────────────────────
 def _play() -> dict:
     p = dict(F.CFG["play"] or {})
-    p.setdefault("sessions", [])
-    p.setdefault("totals", {})
+
+    def num(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool)
+    # аудит 7.9: сесії читаються ще до появи вікна (close_lost) — запис не тієї форми не давав OptimaX запуститися
+    ss, tt = p.get("sessions"), p.get("totals")
+    p["sessions"] = [s for s in (ss if isinstance(ss, list) else []) if isinstance(s, dict)
+                     and isinstance(s.get("exe"), str) and num(s.get("start"))
+                     and all(s.get(k) is None or num(s[k]) for k in ("last", "end"))]
+    p["totals"] = {k: v for k, v in (tt if isinstance(tt, dict) else {}).items() if num(v)}
     return p
 
 

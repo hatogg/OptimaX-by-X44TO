@@ -912,7 +912,8 @@ def run_fix(fid: str, res: dict, log, restore_point: bool = False) -> dict:
     ok = bool(r.get("ok") or r.get("already")) and not r.get("fail") and not r.get("partial") and not r.get("error")
     if ok and not E.IS_WIN:
         DEMO_FIXED.add(fid)
-    return dict(fid=fid, ok=ok, reboot=bool(fx.get("reboot")) and ok, partial=bool(r.get("partial")))
+    return dict(fid=fid, ok=ok, reboot=bool(fx.get("reboot")) and ok, partial=bool(r.get("partial")),
+                restore_point=bool(r.get("restore_point")))
 
 
 def resolved(fid: str, res: dict) -> bool:
@@ -965,6 +966,7 @@ def run_plan(fids, hw: dict, res: dict, log, progress=None, restore_point: bool 
         progress(total, total, tr("e.finished"))
     fail = sum(1 for x in out if x["outcome"] == "failed")
     return dict(results=out, health=new, ok=len(out) - fail, fail=fail,
+                restore_point=any(d.get("restore_point") for d in done),
                 reboot=any(x["outcome"] == "reboot" for x in out))
 
 

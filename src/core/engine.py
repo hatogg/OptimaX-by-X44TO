@@ -878,6 +878,13 @@ class Journal:
     # ── попередній запис (write-ahead) однієї оптимізації ──
     def begin(self, tid: str, title: str = None, group: str = None) -> None:
         with self.lock:
+            if self._wal is None:
+                # аудит 7.9: від зміни, що не відкотилася, лишився попередній запис — єдина його копія (detach: журнал
+                # не писався). Спершу переносимо його в журнал, а не затираємо новим; не вдалося — JournalError
+                left = self.interrupted()
+                undo = [r for r in (left or {}).get("undo", ()) if valid_undo(r)]
+                if undo:
+                    self.put(left["tid"], undo, left.get("title"), left.get("group"))
             self._wal = {"tid": tid, "ts": int(time.time()), "title": title, "group": group,
                          "fresh": tid not in self.data["applied"], "undo": []}
             try:
@@ -901,6 +908,10 @@ class Journal:
     def commit(self, tid: str, undo: list, title: str = None, group: str = None) -> None:
         if undo:
             self.put(tid, undo, title, group)
+            with self.lock:  # аудит 7.9: застосовано знову — запис уже не «залишок часткового відкату»
+                e = self.data["applied"].get(tid)
+                if e is not None and e.pop("partial", None):
+                    self._save()
         self.abort()
 
     def detach(self) -> None:
@@ -2383,6 +2394,8 @@ def f_pagefile(ctx: Ctx) -> None:
         # одно змінювався, а запису відкату не було: ваші значення губилися назавжди.
         ctx.log(tr("e.pf_manual") if state == "false" else
                 tr("e.skipped", why=first_line(out, 60) or "?", cmd="Win32_PageFileSetting"))
+        if state != "false":  # аудит 7.9: стан не прочитався — нічого не зроблено, тож не «готово»
+            ctx.fail("pagefile")
         return
     ctx.undo.append({"t": "ps", "c": PF_UNDO})  # запис відкату — до зміни
     rc, out = ps(PF_APPLY, 45)
@@ -2601,13 +2614,13 @@ def dyn_msi_gpu(ctx: Ctx):
     return [R(msi_key(d["id"]), "MSISupported", 1) for d in pnp_devices(("Display",))]
 
 
-@cmd_doc(r"Class\{4d36e968-...}\000X: EnableUlps=0")
 def _integrated_gpu(desc: str) -> bool:
     """7.5.3 (аудит): ULPS — режим дискретної Radeon; вбудованій графіці Ryzen його не вимикаємо."""
     import hardware as H
     return H.is_integrated(desc)
 
 
+@cmd_doc(r"Class\{4d36e968-...}\000X: EnableUlps=0")
 def dyn_amd_ulps(ctx: Ctx):
     if not IS_WIN:
         return [R(GPU_CLASS + r"\0000", "EnableUlps", 0)]
@@ -2688,8 +2701,12 @@ def _nic_run(ctx: Ctx, read_script: str, dry_note: str) -> None:
         ps(read_script, 60, ctx.log)
         ctx.undo.append({"t": "ps", "c": dry_note})
         return
-    _rc, out = ps(read_script, 60, ro=True)
+    rc, out = ps(read_script, 60, ro=True)
     plan = [s for s in as_list(parse_json_out(out)) if isinstance(s, dict) and s.get("k") and s.get("d")]
+    if not plan and rc != 0:  # аудит 7.9: читання не вдалося (тайм-аут, PowerShell) — це не «змінювати нічого»
+        ctx.log(f"  ⚠ {first_line(out, 90) or rc}")
+        ctx.fail("nic")
+        return
     if not plan:
         ctx.log(tr("e.nic_done", n=0))
         return
@@ -2890,6 +2907,11 @@ def f_memory_compression(ctx: Ctx) -> None:
         if cur.strip().lower() == str(want).lower():
             ctx.log(tr("e.mc_already", state=tr("e.on" if want else "e.off")))
             return
+        if cur.strip().lower() not in ("true", "false"):
+            # аудит 7.9: стан не прочитався — відкат записав би вигаданий «протилежний» і міг змінити те, що було
+            ctx.log(tr("e.skipped", why=first_line(cur, 60) or "?", cmd="Get-MMAgent"))
+            ctx.fail("MMAgent")
+            return
     verb, back = ("Enable", "Disable") if want else ("Disable", "Enable")
     rec = {"t": "ps", "c": f"{back}-MMAgent -MemoryCompression"}
     ctx.undo.append(rec)  # 6.17: запис — до зміни
@@ -2941,7 +2963,7 @@ def f_audio_fx(ctx: Ctx) -> None:
         ctx.fail("audio fx")  # 7.1.1: не «готово», якщо частину пристроїв не змінено
     if n:
         run("net stop Audiosrv /y", 30, log)
-        run("net start Audiosrv", 30, log)
+        start_service(ctx, "Audiosrv")
 
 
 def _utc_iso(days: int = 0) -> str:
@@ -4070,13 +4092,17 @@ def a_clear_clipboard(ctx: Ctx) -> None:
 
 
 def a_flush_dns(ctx: Ctx) -> None:
-    run("ipconfig /flushdns", 15, ctx.log)
+    if run("ipconfig /flushdns", 15, ctx.log)[0] != 0:  # аудит 7.9: чесний результат
+        ctx.fail("ipconfig /flushdns")
     run("ipconfig /registerdns", 15, ctx.log)
 
 
 def a_net_reset(ctx: Ctx) -> None:
     for c in ("netsh winsock reset", "netsh int ip reset", "arp -d *", "netsh int tcp reset"):
-        run(c, 25, ctx.log)
+        # аудит 7.9: чесний результат, як у f_dns_winsock («int ip» і порожня таблиця arp повертають помилку й тоді,
+        # коли все гаразд)
+        if run(c, 25, ctx.log)[0] != 0 and "int ip" not in c and not c.startswith("arp"):
+            ctx.fail(c)
     ctx.log(tr("e.net_reset_note"))
 
 
@@ -4143,17 +4169,32 @@ def a_reset_store(ctx: Ctx) -> None:
     run("taskkill /f /im WinStore.App.exe", 8, ctx.log)
 
 
+def start_service(ctx: Ctx, name: str) -> bool:
+    """Запустити службу після перезапуску. Аудит 7.9: не запустилася — крок не вдався («частково»), а не «готово» зі
+    зупиненою службою. net start повертає 2 і тоді, коли служба вже працює, — тож дивимося її справжній стан."""
+    rc, _ = run(["net", "start", name], 30, ctx.log, stoppable=False)
+    if rc == 0:
+        return True
+    _, out = run(["sc", "query", name], 8, ro=True)
+    if re.search(r":\s*4\s+RUNNING", out or ""):
+        return True
+    ctx.log(tr("e.skipped", why=tr("e.code", rc=rc), cmd=f"net start {name}"))
+    ctx.fail(f"net start {name}")
+    return False
+
+
 def a_fix_audio(ctx: Ctx) -> None:
-    for c in ("net stop Audiosrv /y", "net stop AudioEndpointBuilder /y", "net start AudioEndpointBuilder",
-              "net start Audiosrv"):
+    for c in ("net stop Audiosrv /y", "net stop AudioEndpointBuilder /y"):
         run(c, 30, ctx.log)
+    for s in ("AudioEndpointBuilder", "Audiosrv"):
+        start_service(ctx, s)
 
 
 def a_fix_search(ctx: Ctx) -> None:
     run("taskkill /f /im SearchHost.exe", 8, ctx.log)
     run("taskkill /f /im SearchApp.exe", 8, ctx.log)
     run("net stop WSearch /y", 30, ctx.log)
-    run("net start WSearch", 30, ctx.log)
+    start_service(ctx, "WSearch")
 
 
 def a_enable_trim(ctx: Ctx) -> None:
@@ -4389,6 +4430,7 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
     reboot = False
     step = 0
     error = None
+    rp = None  # аудит 7.9: чи справді створено точку відновлення (None — не просили)
     if header:
         log("═" * 58)
         log(f" {APP_TITLE} — {tr('e.header_run')}")
@@ -4415,7 +4457,7 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
     if restore_point:
         if progress:
             progress(0, total, tr("e.rp_step"))
-        create_restore_point(log)
+        rp = bool(create_restore_point(log).get("ok"))
         step = 1
     for i, t in enumerate(items):
         if CANCEL.is_set():
@@ -4481,6 +4523,8 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
     res = {"ok": ok, "fail": fail, "skipped": skipped + len(retired), "reboot": reboot, "conflicts": dropped,
            "partial": partial, "failed_items": [entry_title(i) for i in failed_items], "already": already,
            "status": status}
+    if rp is not None:
+        res["restore_point"] = rp
     if CANCEL.is_set():
         res["cancelled"] = True
     if error:
@@ -4593,8 +4637,8 @@ def recover_interrupted(log: Callable = lambda *_: None) -> dict:
             # лишається найперший знімок (Journal.put)
             try:
                 JOURNAL.put(tid, [r for r in w["undo"] if valid_undo(r)], title=w.get("title"), group=w.get("group"))
-            except JournalError:
-                pass
+            except JournalError:  # аудит 7.9: як і вище — журнал не записався, попередній запис не видаляємо
+                keep = True
         if not keep:
             JOURNAL.abort()
     op = JOURNAL.op()

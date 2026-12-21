@@ -155,6 +155,8 @@ BCD = {"identifier": "{current}", "nx": "OptIn"}
 TCP = {"autotuninglevel": "normal", "rss": "enabled", "ecncapability": "default", "congestionprovider": "default"}
 FS = {"disablelastaccess": "2", "disable8dot3": "2"}
 PS_LOG = []
+# аудит 7.9: стиснення пам'яті й автоматичний файл підкачки — зі станом (порожня відповідь — «не прочиталося»)
+STATE = {"mmc": os.environ.get("FAKE_HW") != "old", "pagefile_auto": True}
 
 
 def svc_start(name):
@@ -415,6 +417,17 @@ def fake_ps(code):
         if not PW.get("ac", True):
             return 2, ""
         PW["overlay"] = m.group(1)
+        return 0, ""
+    m = re.search(r"(Enable|Disable)-MMAgent -MemoryCompression", code)
+    if m:
+        STATE["mmc"] = m.group(1) == "Enable"
+        return 0, ""
+    if "(Get-MMAgent).MemoryCompression" in code:
+        return 0, str(STATE["mmc"])
+    if "(Get-CimInstance Win32_ComputerSystem).AutomaticManagedPagefile" in code:
+        return 0, str(STATE["pagefile_auto"])
+    if "AutomaticManagedPagefile=$" in code:  # PF_APPLY / PF_UNDO
+        STATE["pagefile_auto"] = "AutomaticManagedPagefile=$true" in code
         return 0, ""
     if "StartType -eq 'Automatic'" in code:
         return 0, "VendorUpdater\nMapsBroker"

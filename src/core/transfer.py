@@ -18,7 +18,8 @@ import engine as E
 import features as F
 
 FORMAT = "optimax-settings"
-BOOSTER_KEYS = ("services", "kill", "purge", "power", "timer", "auto", "dnd", "balance", "profile", "found")
+BOOSTER_KEYS = ("services", "kill", "purge", "power", "timer", "auto", "dnd", "balance", "profile", "found",
+                "balance_always", "bg_low", "winkey", "wu_hold")  # аудит 7.9: опції 7.4–7.8 губилися під час перенесення
 CLEANER_KEYS = ("enabled", "standby_mb", "free_mb")
 GAME_FLAGS = ("prio", "dgpu", "fso", "boost", "cores", "profile")
 LIB_KEYS = ("fps", "boost")
@@ -96,9 +97,7 @@ def apply_settings(data: dict) -> dict:
     for key, allowed in (("booster", BOOSTER_KEYS), ("cleaner", CLEANER_KEYS), ("library", LIB_KEYS)):
         src = data.get(key)
         if isinstance(src, dict):
-            cur = dict(F.CFG[key] or {})
-            cur.update({k: v for k, v in src.items() if k in allowed})
-            F.CFG[key] = cur
+            F.CFG.merge(key, F.typed(key, {k: v for k, v in src.items() if k in allowed}))
             changed.append(key)
     m = data.get("mining")
     if isinstance(m, dict):

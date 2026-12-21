@@ -223,6 +223,8 @@ def restore(items: list, log, progress=None) -> dict:
                     raise ValueError(tr("e.undo_bad", what=f"{it['name']}: {it['base']}"[:80]))
                 if it["base"] is None:
                     E.reg_del_value(it["path"], it["name"])
+                    if E.reg_get(it["path"], it["name"]) is not None:  # аудит 7.9: не видалилося — не «повернуто»
+                        raise RuntimeError(tr("e.reg_denied", where=what))
                 else:
                     E.reg_set(it["path"], it["name"], E._dec(it["base"][1]), it["base"][0])
             else:

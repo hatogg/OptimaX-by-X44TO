@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 
 import engine as E
+from i18n import tr
 
 RUN_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
 RUN_VALUE = "Steam"
@@ -44,7 +45,7 @@ def autostart() -> bool:
 
 def autostart_tweak() -> E.Tweak:
     t = E.Tweak(AUTOSTART_ID, "steam", [E.RD(RUN_KEY, RUN_VALUE)], custom=True)
-    t._title = "Steam: no autostart"
+    t._title = tr("stm.journal")
     return t
 
 

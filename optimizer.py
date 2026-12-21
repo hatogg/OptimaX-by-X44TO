@@ -1718,7 +1718,7 @@ class Main(QWidget):
             return res
         dlg = RunDialog(self, tr("rv.run_title"), job)
         dlg.exec()
-        if restore_point and dlg.res.get("ok") is not None:
+        if dlg.res.get("restore_point"):  # аудит 7.9: лише справді створена; інакше спробуємо перед наступними змінами
             self.restore_done = True
         self.refresh_all()
         self.run_analysis()
