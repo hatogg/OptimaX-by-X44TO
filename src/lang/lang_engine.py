@@ -134,7 +134,7 @@ STRINGS = {
     "g.svc_back_fail": ("  ⚠ служба {svc} не запустилася знову — запустить перезавантаження Windows",
                         "  ⚠ service {svc} did not start again — restarting Windows will start it"),
     "g.dnd_back_fail": ("  ⚠ сповіщення Windows не повернулися — увімкніть їх у «Параметри → Система → Сповіщення»",
-                        "  ⚠ Windows notifications were not restored — turn them on in Settings → System → Notifications"),
+                        "  ⚠ Windows notifications were not restored — turn them on in Settings → Notifications"),
     "g.restored": ("  ✓ усе повернуто як було", "  ✓ everything is back as it was"),
 
     # ── пояснення до оптимізацій ──

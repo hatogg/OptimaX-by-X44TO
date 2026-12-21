@@ -19,7 +19,7 @@ import features as F
 
 FORMAT = "optimax-settings"
 BOOSTER_KEYS = ("services", "kill", "purge", "power", "timer", "auto", "dnd", "balance", "profile", "found",
-                "balance_always", "bg_low", "winkey", "wu_hold")  # аудит 7.9: опції 7.4–7.8 губилися під час перенесення
+                "balance_always", "bg_low", "winkey", "wu_hold")  # аудит 7.9: опції 7.4–7.8 губилися
 CLEANER_KEYS = ("enabled", "standby_mb", "free_mb")
 GAME_FLAGS = ("prio", "dgpu", "fso", "boost", "cores", "profile")
 LIB_KEYS = ("fps", "boost")

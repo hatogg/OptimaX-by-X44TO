@@ -798,7 +798,7 @@ class BuildCheck:
                 try:
                     import benchtools as BT
                     # 7.3: сам exe, не через обробник із реєстру (startfile). Аудит 7.9: з правами адміністратора —
-                    # лише з Program Files; копію OptimaX поза ним (і папку MSI поруч) може підмінити будь-яка програма —
+                    # лише з Program Files; копію OptimaX поза ним (і папку MSI поруч) може підмінити будь-хто —
                     # такий exe відкриває Провідник від імені користувача (права питає UAC)
                     if BT.trusted(c):
                         subprocess.Popen([c])
