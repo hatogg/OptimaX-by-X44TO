@@ -288,8 +288,8 @@ if PH.MONITOR.running:
     st_ph["new_code"] = PH.MONITOR.token != old_token and PH.MONITOR.token in pc.url.text()
     shot(w, "phone")
     pc.sw.click()
-    pump(lambda: not PH.MONITOR.running, 30)
-    pump(timeout=0.1)
+    # 7.9: running гасне раніше, ніж stop() запише «вимкнено» й сторінка сховає адресу, — чекаємо на все разом
+    pump(lambda: not PH.MONITOR.running and not pc.body_w.isVisible() and not (F.CFG["phone"] or {}).get("enabled"), 30)
     st_ph["stopped"] = not PH.MONITOR.running and not pc.body_w.isVisible() and not (F.CFG["phone"] or {}).get("enabled")
 steps["phone"] = st_ph
 
