@@ -14,6 +14,7 @@ if "engine" not in sys.modules:
     os.environ["APPDATA"] = tempfile.mkdtemp(prefix="oxt_")
 import engine as E  # noqa: E402
 import hardware as H  # noqa: E402
+import hwtests as HT  # noqa: E402
 import storagehealth as SH  # noqa: E402
 from test_undo_guarantees import patched  # noqa: E402
 
@@ -178,3 +179,30 @@ def test_real_windows_reads_without_crashing():
     assert "OptimaX" in SH.report_text(disks)
     x = SH.disk_details_ps()
     assert isinstance(x, dict) and all("fw" in v for v in x.values())
+
+
+def test_disk_palette_matches_the_verdict():
+    """7.9: п'ять кольорів замість трьох (SSD із 33 % ресурсу був такий самий зелений, як новий). Помаранчевий і
+    червоний починаються там само, де попередження у висновках."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import pages_diskinfo as P
+    assert [P.life_tone(x) for x in (100, 71, 70, 41, 40, 33, 21)] == ["ok", "ok", "lime", "lime", "yel", "yel", "yel"]
+    assert [P.life_tone(x) for x in (20, 11, 10, 0)] == ["warn", "warn", "bad", "bad"] and P.life_tone(None) == "mute"
+    for life in range(101):
+        st = SH.assess(dict(media="SSD", ata=dict(life_left=life)))["status"]
+        want = {HT.WARN: "warn", HT.FAIL: "bad"}.get(st)
+        assert (P.life_tone(life) if P.life_tone(life) in ("warn", "bad") else None) == want, (life, st)
+    assert [P.temp_tone(t, True) for t in (38, 45, 53, 60, 70)] == list(P.TONES)
+    assert [P.temp_tone(t, False) for t in (30, 40, 45, 50, 55)] == list(P.TONES)
+    # гірше з двох: висновок «увага» не стає зеленим через добрий ресурс, і навпаки
+    assert P.health_tone(SH.CAUTION, 98) == "warn" and P.health_tone(SH.GOOD, 33) == "yel"
+    assert P.health_tone(SH.UNKNOWN, None) == "mute" and P.health_tone(SH.GOOD, None) == "ok"
+
+
+def test_palette_colors_exist_and_stay_unique():
+    from ui_kit import THEMES
+    import pages_diskinfo as P
+    for th in THEMES.values():
+        assert all(k + s in th for k in P.TONES for s in ("", "_bg", "_line"))
+    cols = [c.upper() for th in THEMES.values() for c in th.values()]
+    assert len(cols) == len(set(cols)), "перемикання теми наживо впізнає колір за його кодом"

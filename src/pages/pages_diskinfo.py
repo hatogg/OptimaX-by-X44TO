@@ -25,11 +25,32 @@ AUTO_REFRESH_MS = 5 * 60 * 1000  # як у CrystalDiskInfo — раз на кі�
 MASK = "••••••••••••"
 
 
-def temp_level(t, ssd: bool) -> str:
+# 7.9: палітра дисків — п'ять сходинок замість трьох: SSD із 33 % ресурсу був такий самий зелений, як новий.
+# Ресурс: «warn» і «bad» починаються там само, де попередження в storagehealth.assess (20 і 10 %), температура: «bad» —
+# з «диск гарячий» (70 °C SSD, 55 °C HDD). Тож колір і висновок під таблицею не суперечать один одному.
+TONES = ("ok", "lime", "yel", "warn", "bad")  # від доброго до поганого
+LIFE_SCALE = (0, 11, 21, 41, 71, 100)  # межі сходинок ресурсу, %: bad, warn, yel, lime, ok
+TEMP_SCALE = {True: (20, 45, 53, 60, 70, 80), False: (15, 40, 45, 50, 55, 65)}  # SSD / HDD, °C: ok … bad
+
+
+def life_tone(life) -> str:
+    """Колір залишку ресурсу, %."""
+    if life is None:
+        return "mute"
+    return TONES[4 - sum(life >= x for x in LIFE_SCALE[1:5])]
+
+
+def temp_tone(t, ssd: bool) -> str:
+    """Колір температури."""
     if t is None:
-        return SH.UNKNOWN
-    hot, warm = (70, 60) if ssd else (55, 50)
-    return SH.BAD if t >= hot else SH.CAUTION if t >= warm else SH.GOOD
+        return "mute"
+    return TONES[sum(t >= x for x in TEMP_SCALE[ssd][1:5])]
+
+
+def health_tone(lab: str, life) -> str:
+    """Колір стану: гірше з двох — висновок (перепризначені сектори, помилки…) чи залишок ресурсу."""
+    both = [k for k in (LEVEL_KEY[lab], life_tone(life)) if k in TONES]
+    return max(both, key=TONES.index) if both else "mute"
 
 
 def is_ssd(d: dict) -> bool:
@@ -47,11 +68,11 @@ class DiskTab(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setFixedHeight(52)
         self.setMinimumWidth(132)
-        lab, _ = SH.health_label(d)
+        lab, life = SH.health_label(d)
         t = (d.get("assess") or {}).get("temperature")
         letters = " ".join(f"{x}:" for x in d.get("letters") or []) or f"#{d.get('id', '?')}"
         self.lines = (tr(f"di.h.{lab}"), f"{t} °C" if t is not None else "-- °C", letters)
-        self.lvl, self.tl = lab, temp_level(t, is_ssd(d))
+        self.tone, self.tt = health_tone(lab, life), temp_tone(t, is_ssd(d))
         self.setToolTip(d.get("name") or "")
         self.setAccessibleName(f"{d.get('name')}: {self.lines[0]}, {self.lines[1]}")
 
@@ -86,13 +107,13 @@ class DiskTab(QWidget):
         p.setBrush(QColor(T["surf2" if self.on or self._hover else "surf"]))
         p.drawRoundedRect(r, 10, 10)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(T[LEVEL_KEY[self.lvl]]))
+        p.setBrush(QColor(T[self.tone]))
         p.drawEllipse(QRectF(12, 14, 8, 8))
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(13, QFont.Weight.Medium))
         p.drawText(QRectF(28, 7, r.width() - 36, 20), Qt.AlignmentFlag.AlignVCenter, self.lines[0])
         p.setFont(make_font(12, mono=True))
-        p.setPen(QColor(T[LEVEL_KEY[self.tl]] if self.tl in (SH.CAUTION, SH.BAD) else T["sub"]))
+        p.setPen(QColor(T[self.tt if self.tt in TONES[2:] else "sub"]))
         p.drawText(QRectF(28, 27, 60, 18), Qt.AlignmentFlag.AlignVCenter, self.lines[1])
         p.setPen(QColor(T["mute"]))
         p.drawText(QRectF(88, 27, r.width() - 96, 18), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
@@ -100,15 +121,19 @@ class DiskTab(QWidget):
 
 
 class StatBox(QWidget):
-    """Велике поле «Стан» чи «Температура»: підпис, значення, підзначення; рамка й тло — кольору рівня."""
+    """Велике поле «Стан» чи «Температура»: підпис, значення, підзначення; рамка й тло — кольору сходинки. Унизу —
+    шкала з усіх сходинок палітри з позначкою, де диск зараз."""
 
     def __init__(self, caption: str):
         super().__init__()
-        self.caption, self.value, self.sub, self.lvl = caption, "----", "", SH.UNKNOWN
-        self.setFixedSize(200, 104)
+        self.caption, self.value, self.sub, self.tone = caption, "----", "", "mute"
+        self.scale, self.tones, self.at = (), (), None
+        self.setFixedSize(200, 118)
 
-    def set(self, value: str, sub: str, lvl: str) -> None:
-        self.value, self.sub, self.lvl = value, sub, lvl
+    def set(self, value: str, sub: str, tone: str, scale=(), tones=(), at=None) -> None:
+        """scale — межі сходинок, tones — їхні кольори зліва направо, at — поточне значення (None — без шкали)."""
+        self.value, self.sub, self.tone = value, sub, tone
+        self.scale, self.tones, self.at = scale, tones, at
         self.setAccessibleName(f"{self.caption}: {value} {sub}")
         self.update()
 
@@ -116,9 +141,8 @@ class StatBox(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        key = LEVEL_KEY[self.lvl]
-        bg = {"ok": "ok_bg", "warn": "warn_bg", "bad": "bad_bg"}.get(key, "surf2")
-        ln = {"ok": "ok_line", "warn": "warn_line", "bad": "bad_line"}.get(key, "line2")
+        key = self.tone
+        bg, ln = (key + "_bg", key + "_line") if key in TONES else ("surf2", "line2")
         p.setPen(QPen(QColor(T[ln]), 1))
         p.setBrush(QColor(T[bg]))
         p.drawRoundedRect(r, 12, 12)
@@ -130,7 +154,24 @@ class StatBox(QWidget):
         p.drawText(QRectF(16, 32, r.width() - 32, 38), Qt.AlignmentFlag.AlignVCenter, self.value)
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(15, mono=True))
-        p.drawText(QRectF(16, 72, r.width() - 32, 22), Qt.AlignmentFlag.AlignVCenter, self.sub)
+        p.drawText(QRectF(16, 70, r.width() - 32, 22), Qt.AlignmentFlag.AlignVCenter, self.sub)
+        if self.at is not None:
+            self._paint_scale(p, QRectF(16, 100, r.width() - 32, 5))
+
+    def _paint_scale(self, p: QPainter, r: QRectF) -> None:
+        lo, hi = self.scale[0], self.scale[-1]
+
+        def x(v) -> float:
+            return r.left() + r.width() * (min(max(v, lo), hi) - lo) / (hi - lo)
+        p.setPen(Qt.PenStyle.NoPen)
+        for a, b, tone in zip(self.scale, self.scale[1:], self.tones):
+            c = QColor(T[tone])
+            c.setAlphaF(1.0 if a <= max(self.at, lo) < b or (b == hi and self.at >= hi) else 0.35)
+            p.setBrush(c)
+            p.drawRoundedRect(QRectF(x(a), r.top(), max(2.0, x(b) - x(a) - 2), r.height()), 2.5, 2.5)
+        p.setPen(QPen(QColor(T[self.tone + "_bg" if self.tone in TONES else "surf2"]), 2))
+        p.setBrush(QColor(T["text"]))
+        p.drawEllipse(QRectF(x(self.at) - 5.5, r.center().y() - 5.5, 11, 11))
 
 
 class SmartTable(QWidget):
@@ -323,9 +364,11 @@ class DiskInfoPanel(QWidget):
         size = f"{d['size_gb']:,}".replace(",", " ") + " GB" if d.get("size_gb") else ""
         self.title.setText(" : ".join(x for x in (d.get("name") or "?", size) if x))
         lab, life = SH.health_label(d)
-        self.health.set(tr(f"di.h.{lab}"), f"{life} %" if life is not None else "", lab)
+        self.health.set(tr(f"di.h.{lab}"), tr("v79.di_life", n=life) if life is not None else "",
+                        health_tone(lab, life), LIFE_SCALE, TONES[::-1], life)
         t = (d.get("assess") or {}).get("temperature")
-        self.temp.set(f"{t} °C" if t is not None else "-- °C", "", temp_level(t, is_ssd(d)))
+        ssd = is_ssd(d)
+        self.temp.set(f"{t} °C" if t is not None else "-- °C", "", temp_tone(t, ssd), TEMP_SCALE[ssd], TONES, t)
         clear_layout(self.grid)
         rows = SH.details(d)
         half = (len(rows) + 1) // 2

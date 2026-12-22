@@ -40,6 +40,7 @@ def asset(name: str):
 # 6.18: графіт + один червоний акцент X44TO (unslop). Поверхні, лінії й текст — нейтральні; колір мають лише акцент
 # (основна дія, вибране, ключове число) і стани ok / warn / bad. acc — заливка під білим текстом, acc_fh — її наведення,
 # acc_h — червоний як текст чи лінія на тлі теми. acc2, dim — нейтральні тони для другорядних рядів даних.
+# 7.9: lime і yel — проміжні сходинки між ok і warn для шкал стану (диски: ресурс і температура).
 THEMES = {
     "dark": {
         "bg": "#141415", "side": "#0F0F10", "surf": "#19191B", "surf2": "#202022", "hover": "#29292C",
@@ -48,6 +49,8 @@ THEMES = {
         "acc": "#D92D3A", "acc_h": "#FF6B73", "acc_fh": "#E5404C", "acc_line": "#5C2A2F",
         "acc2": "#B5B5BB",
         "ok": "#4CC38A", "ok_bg": "#12221A", "ok_line": "#24503A", "ok_hover": "#183024",
+        "lime": "#A9D158", "lime_bg": "#1B2112", "lime_line": "#3D4D22",
+        "yel": "#EBD452", "yel_bg": "#242213", "yel_line": "#504921",
         "warn": "#E5A54B", "warn_bg": "#261E12", "warn_line": "#52401F",
         "bad": "#F0606E", "bad_h": "#F47F8A", "bad_bg": "#2B1518", "bad_line": "#5A262D",
         "logbg": "#0B0B0C", "dim": "#C2C2C7", "knob": "#D6D6DA", "shade": "#050506",
@@ -59,6 +62,8 @@ THEMES = {
         "acc": "#C8202E", "acc_h": "#A51C28", "acc_fh": "#B01C29", "acc_line": "#EFB8BD",
         "acc2": "#4A4A52",
         "ok": "#16A34A", "ok_bg": "#E7F5EC", "ok_line": "#A8DBB8", "ok_hover": "#D4EDDD",
+        "lime": "#4F7D10", "lime_bg": "#F0F6E2", "lime_line": "#C6DC9A",
+        "yel": "#806A00", "yel_bg": "#FBF7DC", "yel_line": "#E3D98F",
         "warn": "#B4690E", "warn_bg": "#FBF1E0", "warn_line": "#E8CC98",
         "bad": "#DC2626", "bad_h": "#E54848", "bad_bg": "#FCE9E9", "bad_line": "#F2B6B6",
         "logbg": "#F7F7F8", "dim": "#5E5E66", "knob": "#FCFCFD", "shade": "#26262A",
