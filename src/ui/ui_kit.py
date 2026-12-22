@@ -1347,7 +1347,7 @@ class Segmented(QFrame):
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             b.clicked.connect(lambda _=False, i=i: self.select(i, True))
-            b.full = text
+            b.full, b.nat = text, 0
             h.addWidget(b)
             self.btns.append(b)
         self.shrink = shrink
@@ -1366,9 +1366,11 @@ class Segmented(QFrame):
         """Ширина кожної кнопки з повним підписом (після застосування стилю)."""
         out = []
         for b in self.btns:
-            fm = b.fontMetrics()
-            pad = max(0, b.sizeHint().width() - fm.horizontalAdvance(b.text()))
-            out.append(fm.horizontalAdvance(b.full) + pad)
+            if b.text() == b.full:
+                # 7.9: поля — лише за повним підписом. За скороченим вони виходили іншими (на піксель, а для порожнього
+                # Qt бере ширину «XXXX» — удвічі), і «Перевір…» лишалося, хоча місця вистачало
+                b.nat = b.sizeHint().width()  # sizeHint сам застосовує стиль — шрифт уже справжній
+            out.append(b.nat)
         return out
 
     def sizeHint(self):
@@ -1392,10 +1394,8 @@ class Segmented(QFrame):
                 pad = max(0, w - fm.horizontalAdvance(b.full))
                 bw = max(24, int(w * k))
                 b.setFixedWidth(bw)  # кожна кнопка — пропорційно своєму підпису, а не порівну
-                # 7.9: не порожній підпис — сторінка на мить має ширину 0, а для порожньої кнопки Qt повертає ширину
-                # «XXXX»: поля рахувалися вдвічі ширшими, і «Перевір…» лишалося, хоча місця вистачало
                 b.setText(b.full if k >= 1.0 else fm.elidedText(b.full, Qt.TextElideMode.ElideRight,
-                                                                 max(8, bw - pad - 2)) or "…")
+                                                                 max(8, bw - pad - 2)))
         super().resizeEvent(e)
 
     def select(self, i: int, emit: bool = False) -> None:

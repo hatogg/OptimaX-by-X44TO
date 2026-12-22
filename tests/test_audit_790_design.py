@@ -221,21 +221,30 @@ print("RESULT " + json.dumps({"amd": has({"amd_cpu": True}), "intel": has({"amd_
 
 def test_tab_labels_come_back_after_a_zero_width():
     """Сторінка на мить має ширину 0: підпис вкладки ставав порожнім, поля кнопки рахувалися за «XXXX», і коли місце
-    з'являлося, лишалося «Перевір…»."""
+    з'являлося, лишалося «Перевір…». Поля міряємо лише за повним підписом — на будь-якому шрифті."""
     r = run("""
 import ui_kit as UK
 from PyQt6.QtWidgets import QWidget
 app.setStyleSheet(UK.build_qss())
-box = QWidget(); box.resize(900, 100)
-seg = UK.Segmented(["Перевірка збірки", "Стрес-тести"], shrink=True); seg.setParent(box)
-box.show(); app.processEvents()
-w = seg.sizeHint().width()
-def at(x): seg.resize(x, 40); app.processEvents(); return [b.text() for b in seg.btns]
-print("RESULT " + json.dumps({"zero": at(4), "full": at(w), "tight": at(150), "again": at(w)}))
+T2 = ["Перевірка збірки", "Стрес-тести"]
+def check(px, family):
+    f = app.font(); f.setPixelSize(px)
+    if family: f.setFamily(family)
+    app.setFont(f)
+    box = QWidget(); box.resize(900, 100)
+    seg = UK.Segmented(T2, shrink=True); seg.setParent(box); box.show(); app.processEvents()
+    w = seg.sizeHint().width()
+    def at(x): seg.resize(x, 40); app.processEvents(); return [b.text() for b in seg.btns]
+    out = {"zero": at(4), "full": at(w)}
+    out["tight"] = [at(x) for x in range(130, w - 12, 9)]
+    return dict(out, again=at(w), hint=[w, seg.sizeHint().width()])
+R = [check(px, fam) for px in (11, 13, 14, 17) for fam in ("", "DejaVu Sans", "Liberation Sans")]
+print("RESULT " + json.dumps({"r": R}))
 """)
     full = ["Перевірка збірки", "Стрес-тести"]
-    assert r["full"] == r["again"] == full and all(r["zero"]), r
-    assert all(x.endswith("…") for x in r["tight"]), "а коли справді тісно — скорочуються"
+    for x in r["r"]:
+        assert x["full"] == x["again"] == full and x["hint"][0] == x["hint"][1], x
+        assert all(t != full for t in x["tight"]), "а коли справді тісно — скорочуються"
 
 
 def test_one_style_on_every_page():
