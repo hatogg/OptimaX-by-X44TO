@@ -151,7 +151,7 @@ app = QApplication([])
 import smart_ui as SU, telemetry as TM
 from i18n import tr
 sent = []
-TM.offer = lambda main, kind, data: sent.append(data)
+TM.offer = lambda main, kind, data, log=None: sent.append(data)
 from PyQt6.QtWidgets import QMainWindow
 class Main(QMainWindow):
     pages, checks, _workers = {}, [], set()

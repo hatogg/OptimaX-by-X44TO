@@ -248,7 +248,8 @@ def test_stats_79_laptop_verdict_and_worker():
     hw = {"cpu": "Intel Core Ultra 7 255HX", "gpus": [("NVIDIA GeForce RTX 5060 Laptop GPU", 8)], "ram_gb": 32,
           "build": 26100, "laptop": True}
     p = TM.payload("smart", hw, {"base": {"avg": 100, "low1": 60}, "final": {"avg": 57, "low1": 40}, "margin": 4.0,
-                                 "significant": True, "result": "unexplained", "reverted": 34, "kept": [], "measures": 6})
+                                 "significant": True, "result": "unexplained", "reverted": 34, "kept": [],
+                                 "measures": 6})
     assert p["laptop"] is True and p["ac"] is PW.on_ac() and p["res"] == "unexplained" and p["reverted"] == 34
     d = TM.payload("fps", dict(hw, laptop=False), {"before": {"avg": 100, "runs": 3}, "after": {"avg": 70, "runs": 3},
                                                    "game": "cs2.exe"})
@@ -263,7 +264,7 @@ def test_stats_79_laptop_verdict_and_worker():
     out = subprocess.run([node, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     new, desk, legacy = out.stdout.split("====")[:3]
-    assert "Ноутбук" in new and "(-43%)" in new and "відкочено 34" in new and "🔴" in new
+    assert "Ноутбук" in new and "(-43%)" in new and "відкочено 34" in new and "❌ гірше" in new
     assert "Ноутбук" not in desk and "гірше" in desk and "Ноутбук" not in legacy and "undefined" not in legacy
 
 

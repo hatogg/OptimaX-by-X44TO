@@ -10,8 +10,8 @@ from datetime import datetime
 
 from PyQt6.QtCore import Qt, QFileInfo, QRectF, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import (QWidget, QFrame, QGridLayout, QFileDialog, QFileIconProvider, QLabel, QMenu, QScrollArea, QSpinBox,
-                             QStackedWidget, QComboBox)
+from PyQt6.QtWidgets import (QWidget, QFrame, QGridLayout, QFileDialog, QFileIconProvider, QLabel, QMenu, QScrollArea,
+                             QSpinBox, QStackedWidget, QComboBox)
 
 import engine as E
 import features as F

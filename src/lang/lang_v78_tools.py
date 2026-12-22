@@ -15,7 +15,7 @@ STRINGS = {
     "v78t.d.overlay": ("FPS поверх гри або на телефоні", "FPS over the game or on your phone"),
     "v78t.d.overview": ("Стан ПК і повний перелік заліза", "Your PC at a glance, full hardware list"),
     "v78t.d.gpu": ("Як GPU-Z, перевірка відеопам'яті", "Like GPU-Z, video memory test"),
-    "v78t.d.devices": ("Миша, клавіатура, звук, переривання", "Mouse, keyboard, audio, interrupts"),
+    "v78t.d.devices": ("Миша, клавіатура, звук", "Mouse, keyboard, audio"),
     "v78t.d.build": ("Налаштування збірки й стабільність", "Build setup and stability"),
     "v78t.d.apps": ("Встановлення, оновлення, автозапуск", "Install, update, startup"),
     "v78t.d.windiag": ("Системні файли, журнал, завантаження", "System files, event log, boot"),

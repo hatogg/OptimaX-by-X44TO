@@ -73,6 +73,9 @@
   на Windows, де таймер діяв би лише на OptimaX (Windows 10 2004+ без GlobalTimerResolutionRequests), режим гри
   його пропускає, а над плитками пише чому: Windows враховує запит лише для програми, яка його зробила, — для OptimaX,
   а не для гри. На Windows 11 там само названо оптимізацію, що поширює таймер на всю систему.
+- **«FPS за останні заміри» в «Бібліотеці»** — замість двох ліній без пояснень: на кожен замір два стовпці (середній
+  FPS і 1% low) із числами, датою й позначкою, чи діяв профіль гри. Шкала від нуля з круглими поділками, нижче — зміна
+  до попереднього заміру. Заміри з генерацією кадрів і без неї більше не змішуються.
 - **Стрім.** Поки працює OBS, Streamlabs, TikTok LIVE Studio чи інша програма для стріму, режим гри не знижує
   пріоритет браузерів і Telegram (джерела-браузери, чат, донати), а балансувальник фону не чіпає процесів OBS,
   Streamer.bot, Chatterino, Mix It Up, VTube Studio і Voicemeeter.
@@ -106,12 +109,14 @@
   Group Policy is skipped with an explanation instead of an error. Game mode no longer turns off the timer held
   by the Precise timer optimization, and skips the timer where it would only affect OptimaX and
   explains why above the tiles.
+- Library: "FPS over recent measurements" now shows labeled bars (average FPS and 1% low) with dates, a profile mark, a
+  scale from zero and the change since the previous measurement; frame-generation measurements are kept separate.
 - While OBS or another streaming app runs, game mode does not slow browsers or Telegram, and the background balancer
   leaves streaming tools alone.
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
 - New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
   the header) and Tools (four groups in even rows). Disks use a five-step color scale for life left and temperature.
-- Interrupts for shooters (Device control, Games): the graphics card and mouse controller each get their own core with
+- Interrupts for shooters and MSI mode, now in Games: the graphics card and mouse controller each get their own core with
   one click and a rollback. P-cores only on hybrid Intel, the die without 3D V-Cache on dual-die X3D, dedicated graphics
   and mouse only on laptops; nothing is changed below 6 cores.
 - The dashboard matches Games: the score sits in a header with a 0–100 scale, zones and how far the score would go after

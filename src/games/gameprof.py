@@ -925,6 +925,14 @@ def fps_info(g: dict) -> dict:
     return out
 
 
+def fps_rows(g: dict) -> tuple:
+    """7.9: записи FPS для графіка «Бібліотеки»: лише того виду, що й останній, — з генерацією кадрів або без неї (FPS
+    на екрані з нею й без неї не порівнюють). -> (записи від старого до нового, скільки записів іншого виду)"""
+    rows = _bg_rows(sane_game(g) or {"key": "", "exes": g.get("exes") or []})
+    same = [r for r in rows if r["fg"] == rows[-1]["fg"]]
+    return same, len(rows) - len(same)
+
+
 def _bg_rows(s: dict) -> list:
     """Фонові записи FPS бібліотеки (звичайна гра, не тест) з позначкою «з профілем»."""
     import library as LB

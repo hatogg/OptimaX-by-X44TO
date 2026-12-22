@@ -8,9 +8,10 @@ from datetime import datetime
 
 from concurrent.futures import ThreadPoolExecutor
 
-from PyQt6.QtCore import Qt, QObject, QRectF, QFileInfo, pyqtSignal
-from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider, QFileDialog, QLineEdit
+from PyQt6.QtCore import Qt, QEvent, QObject, QPointF, QRectF, QFileInfo, pyqtSignal
+from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPixmap
+from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider, QFileDialog, QLineEdit,
+                             QSizePolicy, QToolTip)
 
 import anticheat as AC
 import engine as E
@@ -23,7 +24,7 @@ import library as LB
 import unhobblex as UX
 from i18n import tr
 from ui_kit import (MONO_CSS, T, label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, Switch,
-                    Spark, Ask, Segmented)
+                    Ask, Segmented, make_font)
 
 TILE_W, TILE_H = 150, 225
 _COVERS: dict = {}
@@ -208,6 +209,131 @@ class GameTile(QFrame):
         super().mouseReleaseEvent(e)
 
 
+def fps_scale(top: float) -> tuple:
+    """7.9: шкала FPS від нуля: круглий крок, 3–5 поділок. -> (крок, верх шкали)"""
+    step = next((s * k for k in (1, 10, 100, 1000) for s in (5, 10, 20, 25) if top <= s * k * 4), 25000)
+    return step, step * max(1, -int(-top // step))
+
+
+def fps_change(rows: list) -> str:
+    """7.9: останній замір проти попереднього — числами. Сцени в грі різні, про це пише сусідній рядок."""
+    if len(rows) < 2:
+        return ""
+    old, new = rows[-2], rows[-1]
+    parts = []
+    for key, name in (("avg", "v79.fps_avg"), ("low1", "v79.fps_low")):
+        a, b = old.get(key), new.get(key)
+        if a and b:
+            d = round(b) - round(a)
+            parts.append(f"{tr(name)} " + (tr("v79.fps_same") if not d else
+                                           f"{'+' if d > 0 else '−'}{abs(d)} ({abs(d) / a * 100:.0f}%)"))
+    return tr("v79.fps_change", what=", ".join(parts)) if parts else ""
+
+
+class FpsBars(QWidget):
+    """7.9: FPS за останні заміри — пара стовпців на кожен запис (середній FPS і 1% low) з числами, датою й позначкою
+    профілю. Стовпці завжди від нуля: зрізана шкала роздувала б різницю між 160 і 164 (до 7.9 тут були дві лінії)."""
+    COL, BAR, LEFT, TOP = 78, 24, 44, 52
+
+    def __init__(self):
+        super().__init__()
+        self.rows, self.marks = [], False
+        self.setFixedHeight(236)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_rows(self, rows: list) -> None:
+        self.rows = list(rows)
+        self.marks = any(r["prof"] for r in rows)  # профілю ще не було — рядка «без профілю» під кожним не пишемо
+        self.setAccessibleName(tr("lib.fps_title"))
+        self.setAccessibleDescription("; ".join(self.tip(r).replace("\n", ", ") for r in self.rows[-8:]))
+        self.setVisible(bool(rows))
+        self.update()
+
+    def shown(self) -> list:
+        """Скільки останніх замірів влазить так, щоб підписи не злилися (не більше 8)."""
+        return self.rows[-max(1, min(8, int((self.width() - self.LEFT - 12) // self.COL))):]
+
+    def tip(self, r: dict) -> str:
+        out = [datetime.fromtimestamp(r["ts"]).strftime("%d.%m.%Y %H:%M"), f"{tr('v79.fps_avg')}: {r['avg']:.0f} FPS"]
+        if r.get("low1"):
+            out.append(f"{tr('v79.fps_low')}: {r['low1']:.0f} FPS")
+        if self.marks:
+            out.append(tr("v79.fps_prof" if r["prof"] else "v79.fps_noprof"))
+        return "\n".join(out)
+
+    def event(self, e):
+        if e.type() == QEvent.Type.ToolTip:
+            rows = self.shown()
+            i = int((e.pos().x() - self.LEFT) // self.COL)
+            QToolTip.showText(e.globalPos(), self.tip(rows[i]) if 0 <= i < len(rows) else "", self)
+            return True
+        return super().event(e)
+
+    def paintEvent(self, _e):
+        rows = self.shown()
+        if not rows:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        w = float(self.width())
+        p.setPen(QPen(QColor(T["line"]), 1))
+        p.setBrush(QColor(T["logbg"]))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10, 10)
+        left, mid = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, Qt.AlignmentFlag.AlignCenter
+        # легенда
+        p.setFont(make_font(11))
+        x = 14.0
+        for col, key in (("acc", "v79.fps_avg"), ("mute", "v79.fps_low")):
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(T[col]))
+            p.drawRoundedRect(QRectF(x, 13, 10, 10), 2, 2)
+            p.setPen(QColor(T["sub"]))
+            p.drawText(QRectF(x + 16, 8, 200, 20), left, tr(key))
+            x += 16 + p.fontMetrics().horizontalAdvance(tr(key)) + 20
+        # шкала від нуля
+        base = self.height() - (56.0 if self.marks else 42.0)
+        step, top = fps_scale(max(max(r["avg"], r.get("low1") or 0) for r in rows))
+        h = base - self.TOP
+        p.setFont(make_font(10, mono=True))
+        for v in range(0, int(top) + 1, int(step)):
+            y = base - h * v / top
+            p.setPen(QPen(QColor(T["line3" if not v else "line"]), 1))
+            p.drawLine(QPointF(self.LEFT, y), QPointF(w - 12, y))
+            p.setPen(QColor(T["mute"]))
+            p.drawText(QRectF(4, y - 8, self.LEFT - 12, 16),
+                       Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(v))
+        for i, r in enumerate(rows):
+            cx = self.LEFT + self.COL * (i + 0.5)
+            for dx, key, col, ink in ((-self.BAR - 2, "avg", "acc", "text"), (2, "low1", "mute", "sub")):
+                v = r.get(key)
+                if not v:
+                    continue
+                bh = max(2.0, h * v / top)
+                box = QRectF(cx + dx, base - bh, self.BAR, bh)
+                path = QPainterPath()  # заокруглений лише верх: низ стоїть на нулі
+                path.setFillRule(Qt.FillRule.WindingFill)
+                path.addRoundedRect(box, min(4.0, bh / 2), min(4.0, bh / 2))
+                path.addRect(box.adjusted(0, bh / 2, 0, 0))
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(T[col]))
+                p.drawPath(path)
+                p.setPen(QColor(T[ink]))
+                p.setFont(make_font(12, QFont.Weight.DemiBold if key == "avg" else QFont.Weight.Normal, mono=True))
+                p.drawText(QRectF(box.x() - 8, box.y() - 18, self.BAR + 16, 16), mid, f"{v:.0f}")
+            when = datetime.fromtimestamp(r["ts"])
+            cell = QRectF(cx - self.COL / 2, base + 5, self.COL, 15)
+            p.setFont(make_font(10, mono=True))
+            p.setPen(QColor(T["sub"]))
+            p.drawText(cell, mid, when.strftime("%d.%m"))
+            p.setPen(QColor(T["mute"]))
+            p.drawText(cell.translated(0, 14), mid, when.strftime("%H:%M"))
+            if self.marks:
+                p.setFont(make_font(10))
+                p.setPen(QColor(T["text" if r["prof"] else "mute"]))
+                p.drawText(cell.translated(0, 29), mid, tr("v79.fps_prof" if r["prof"] else "v79.fps_noprof"))
+        p.end()
+
+
 class LibraryPage(QWidget):
     def __init__(self, main):
         super().__init__()
@@ -304,7 +430,7 @@ class LibraryPage(QWidget):
         dv.addWidget(self.gm_box)
         self.gm = {}
         dv.addWidget(label(tr("lib.fps_title"), "h3"))
-        self.chart = Spark(110, "FPS")
+        self.chart = FpsBars()
         dv.addWidget(self.chart)
         self.det_fps = label("", "desc", wrap=True)
         dv.addWidget(self.det_fps)
@@ -458,8 +584,8 @@ class LibraryPage(QWidget):
         for k, src in (("fps", "avg"), ("low", "low1")):
             val = hist[-1].get(src) if hist else None
             self.stat[k].set(f"{val:.0f}" if val else "—")
-        self.chart.set_series([([r["avg"] for r in hist if r.get("avg")], T["acc"]),
-                               ([r["low1"] for r in hist if r.get("low1")], T["warn"])])
+        rows, other = GP.fps_rows(g)
+        self.chart.set_rows(rows)
         if hist:
             r = hist[-1]
             text = tr("lib.fps_last", avg=f"{r.get('avg') or 0:.0f}", low=f"{r.get('low1') or 0:.0f}",
@@ -467,7 +593,11 @@ class LibraryPage(QWidget):
                       when=datetime.fromtimestamp(r["ts"]).strftime("%d.%m %H:%M"))
             if r.get("fg") and r.get("game_avg"):  # 7.8: генерація кадрів — і FPS самої гри
                 text += " · " + tr("v78f.lib_fg", game=f"{r['game_avg']:.0f}")
-            self.det_fps.setText(text)
+            # 7.9: зміна до попереднього — словами й числами; записи іншого виду (генерація кадрів) не порівнюємо
+            more = [fps_change(rows), tr("v79.fps_scenes") if len(rows) > 1 else ""]
+            if other:
+                more.append(tr("v79.fps_other_nofg" if rows[-1]["fg"] else "v79.fps_other_fg", n=other))
+            self.det_fps.setText("\n".join([text] + [x for x in more if x]))
         else:
             self.det_fps.setText(tr("lib.fps_none") if FT.find_presentmon() else tr("lib.fps_need_pm"))
         import pages_nvdrs as PNV

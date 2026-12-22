@@ -356,7 +356,7 @@ STRINGS = {
     "wn.760.ready": ("«Готовність до ігор»: DirectX, Visual C++, .NET і підкачка з кнопкою «Встановити», плюс XMP, "
                      "Resizable BAR і частота монітора. «Оптимізація Steam» — поруч.",
                      "Game readiness: DirectX, Visual C++, .NET and the pagefile with an Install button, plus XMP, "
-                     "Resizable BAR and refresh rate. Steam optimization and Device control are next to it."),
+                     "Resizable BAR and refresh rate. Steam optimization is next to it."),
     "wn.760.fps": ("«Що обмежує FPS»: поміряйте під час гри — OptimaX скаже, що впирається (відеокарта, процесор чи "
                    "ліміт кадрів) і що з цим робити.",
                    "What limits FPS: measure while you play — OptimaX tells you whether the GPU, the CPU or a frame "
@@ -382,12 +382,12 @@ STRINGS = {
                   "Share the result anonymously?"),
     "stats.q": ("Так автор OptimaX бачить, які зміни реально дають приріст на якому залізі, і робить програму "
                 "точнішою. "
-                "Надсилаються лише результат тесту, моделі заліза й живлення ноутбука — без імені, шляхів, серійних номерів і "
-                "будь-якого "
+                "Надсилаються лише результат тесту, моделі заліза й живлення ноутбука — без імені, шляхів, "
+                "серійних номерів і будь-якого "
                 "ідентифікатора. Без вашого «так» нічого не піде; вимкнути можна в «Налаштуваннях». Дослівно:",
                 "This shows the OptimaX author which changes really help on which hardware, so the program gets more "
-                "accurate. Only the test result, hardware models and laptop power state are sent — no name, paths, serial numbers or "
-                "any "
+                "accurate. Only the test result, hardware models and laptop power state are sent — no name, paths, "
+                "serial numbers or any "
                 "identifier. Nothing is sent without your yes; you can turn it off in Settings. Exactly this:"),
     "stats.yes": ("Надсилати", "Send"),
     "stats.set": ("Анонімно ділитися результатами тестів",

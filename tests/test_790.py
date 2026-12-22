@@ -150,6 +150,34 @@ print("RESULT " + json.dumps(out))
     assert not (r["answer"][3] or r["locked"][3] or r["other"][3])
 
 
+def test_fps_chart_scale_change_and_frame_generation():
+    r = _run("""
+import json, optimax_path
+from PyQt6.QtWidgets import QApplication
+app = QApplication(sys.argv)
+import features as F, gameprof as GP, pages_library as PL
+g = {"exes": ["cs2.exe"]}
+def row(ts, avg, low, fg=False):
+    return dict(ts=ts, avg=avg, low1=low, fg=fg)
+F.CFG["game_fps"] = {"cs2.exe": [row(1, 90, 60), row(2, 170, 120, True), row(3, 100, 60), row(4, "x", None)]}
+rows, other = GP.fps_rows(g)
+w = PL.FpsBars()
+w.set_rows([dict(r, ts=r["ts"] * 90000) for r in rows] * 6)
+w.resize(700, 236)
+n = len(w.shown())
+w.resize(200, 236)
+F.CFG["game_fps"] = {}
+print("RESULT " + json.dumps({
+    "scale": [PL.fps_scale(x) for x in (0.5, 60, 164, 300, 1000)], "avg": [x["avg"] for x in rows], "other": other,
+    "change": PL.fps_change(rows), "one": PL.fps_change(rows[:1]), "n": [n, len(w.shown())],
+    "ok": not w.grab().isNull(), "empty": GP.fps_rows(g)}))
+""")
+    assert r["scale"] == [[5, 5], [20, 60], [50, 200], [100, 300], [250, 1000]]
+    assert r["avg"] == [90, 100] and r["other"] == 1, "генерація кадрів — окремо, зіпсований запис пропущено"
+    assert "average FPS +10 (11%)" in r["change"] and "1% low unchanged" in r["change"] and r["one"] == ""
+    assert r["n"] == [8, 1] and r["ok"] and r["empty"] == [[], 0]
+
+
 # ── 6. таймер 0.5 мс: оптимізація й режим гри не конфліктують ──
 def test_game_mode_does_not_release_timer_held_by_optimization():
     r = _run("""

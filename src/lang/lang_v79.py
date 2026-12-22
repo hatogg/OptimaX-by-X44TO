@@ -187,6 +187,19 @@ STRINGS = {
                                                                "game"),
     "v79.vivid_back_fail": ("  ⚠ не вдалося повернути насиченість кольорів — спробую ще раз",
                             "  ⚠ could not restore color vibrance, will try again"),
+    # ── «Бібліотека»: FPS за останні заміри ──
+    "v79.fps_avg": ("середній FPS", "average FPS"),
+    "v79.fps_low": ("1% low", "1% low"),
+    "v79.fps_prof": ("з профілем", "profile on"),
+    "v79.fps_noprof": ("без профілю", "no profile"),
+    "v79.fps_same": ("без змін", "unchanged"),
+    "v79.fps_change": ("До попереднього заміру: {what}.", "Since the previous measurement: {what}."),
+    "v79.fps_scenes": ("Сцени в грі щоразу різні, тож невелика різниця ще нічого не доводить.",
+                       "Game scenes differ every time, so a small difference proves nothing yet."),
+    "v79.fps_other_fg": ("Не показано замірів із генерацією кадрів: {n} — їх не порівнюють зі звичайними.",
+                         "Measurements with frame generation not shown: {n}. They don't compare with regular ones."),
+    "v79.fps_other_nofg": ("Показано лише заміри з генерацією кадрів; без неї — ще {n}, їх не порівнюють.",
+                           "Only measurements with frame generation are shown; {n} more without it can't be compared."),
     # ── UnhobbleX ──
     "v79.ux_card": ("PhysX на всіх ядрах (UnhobbleX)", "PhysX on all cores (UnhobbleX)"),
     "v79.ux_off": ("Ця гра рахує фізику PhysX на одному ядрі, і у важких сценах воно тримає всю гру. UnhobbleX "
@@ -244,9 +257,10 @@ STRINGS = {
                      "фізику на всі ядра.",
                      "Library: older PhysX games (Borderlands 2, Metro, Batman, Mafia II) can use UnhobbleX to spread "
                      "physics across all cores."),
-    "wn.790.irq": ("«Керування пристроями»: переривання для шутерів однією кнопкою — окремо для P-ядер Intel, X3D і "
+    "wn.790.irq": ("«Ігри»: переривання для шутерів і MSI Mode — тут, однією кнопкою, окремо для P-ядер Intel, X3D і "
                    "ноутбуків.",
-                   "Device control: one-click interrupts for shooters, tailored to Intel P-cores, X3D and laptops."),
+                   "Games: one-click interrupts for shooters and MSI mode, tailored to Intel P-cores, X3D and "
+                   "laptops."),
     "wn.790.cpu": ("«Оновити аналіз» більше не запускає PowerShell щоразу — без стрибка навантаження процесора.",
                    "Refresh analysis no longer starts PowerShell every time, so there is no CPU spike."),
 }
