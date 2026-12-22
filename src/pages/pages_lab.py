@@ -456,7 +456,7 @@ class BenchPage(QWidget):
             self.main.toast(tr("gb.toast_score", score=num(res["score"])))
             if res.get("delta") is not None:  # 7.6: є з чим порівняти — анонімно, лише за згодою
                 import telemetry as TM
-                TM.offer(self.main, "bench", res)
+                TM.offer(self.main, "bench", res, LOG.write)
         else:
             LOG.write(tr(f"gb.v.{v}.t", **self._kw(res)))
             self.main.toast(tr(f"gb.v.{v}.t", **self._kw(res)), "ok" if v == "stable" else "warn")

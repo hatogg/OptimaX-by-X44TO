@@ -383,14 +383,15 @@ STRINGS = {
                   "Share the result anonymously?"),
     "stats.q": ("Так автор OptimaX бачить, які зміни реально дають приріст на якому залізі, і робить програму "
                 "точнішою. "
-                "Надсилаються лише цифри тесту й моделі заліза — без імені, шляхів, серійних номерів і будь-якого "
+                "Надсилаються лише результат тесту, моделі заліза й живлення ноутбука — без імені, шляхів, серійних номерів і будь-якого "
                 "ідентифікатора. Без вашого «так» нічого не піде; вимкнути можна в «Налаштуваннях». Дослівно:",
                 "This shows the OptimaX author which changes really help on which hardware, so the program gets more "
-                "accurate. Only the test numbers and hardware models are sent — no name, paths, serial numbers or any "
+                "accurate. Only the test result, hardware models and laptop power state are sent — no name, paths, serial numbers or any "
                 "identifier. Nothing is sent without your yes; you can turn it off in Settings. Exactly this:"),
     "stats.yes": ("Надсилати", "Send"),
     "stats.set": ("Анонімно ділитися результатами тестів",
                   "Share test results anonymously"),
-    "stats.set_d": ("Цифри до/після й моделі заліза — без імені, шляхів і ідентифікаторів.",
-                    "Before/after numbers and hardware models — no name, paths or identifiers."),
+    "stats.set_d": ("Автоматично після кожного тесту: цифри до/після, моделі заліза, живлення ноутбука — без "
+                    "імені, шляхів і ідентифікаторів.",
+                    "Automatically after each test: before/after numbers, hardware models, laptop power state — no name, paths or identifiers."),
 }

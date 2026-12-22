@@ -620,9 +620,9 @@ class SmartDialog(QDialog):
         # відкочуємо (звіт i5-3570K + P106: −9,8% з похибкою ±10% лишав 11 змін під написом «без змін»)
         lean_down = res == "blind" and (sm.get("delta") or {}).get("avg", 0) < 0
         auto = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)] if res == "unexplained" or lean_down else []
-        tele = dict(sm, kept=[i for i in sm["kept"] if i not in auto]) if auto else sm
+        tele = dict(sm, kept=[i for i in sm["kept"] if i not in auto], undone=len(auto)) if auto else sm
         import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
-        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele))
+        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele, LOG.write))
         F.CFG["tweak_evidence"] = AB.update_evidence(F.CFG["tweak_evidence"], sm)
         self._drop_resume_task()
         # 7.8 (аудит): з автоматичним відкатом вікно закривається лише після нього — інакше підсумок і кнопка

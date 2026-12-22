@@ -11,6 +11,13 @@ const PER_ISOLATE_HOUR = 400;
 const hits = new Map(); // ip -> [мітки часу]
 let total = [];
 
+// 7.9: вердикт тесту (telemetry.RESULTS)
+const RESULTS = {
+  better: "🟢 краще", fixed: "🟢 краще після прибирання шкідливих", same: "⚪ без змін", worse: "🔴 гірше",
+  unexplained: "🔴 гірше, причину не знайдено", blind: "🟡 тест не бачить різниці",
+  mismatch: "🟡 заміри несумісні (генерація кадрів)",
+};
+
 function limited(ip, now) {
   const hour = now - 3600_000;
   total = total.filter((t) => t > hour);
@@ -82,6 +89,10 @@ function validate(p) {
     sig: typeof p.sig === "boolean" ? p.sig : null,
     measures: Number.isInteger(p.measures) && p.measures >= 0 && p.measures < 1000 ? p.measures : 0,
     kept: Number.isInteger(p.kept) && p.kept >= 0 && p.kept < 1000 ? p.kept : 0, removed,
+    // 7.9: полів немає в записах старіших версій — тоді рядки просто не показуємо
+    res: typeof p.res === "string" && Object.hasOwn(RESULTS, p.res) ? p.res : "",
+    undone: Number.isInteger(p.undone) && p.undone >= 0 && p.undone < 1000 ? p.undone : 0,
+    laptop: typeof p.laptop === "boolean" ? p.laptop : null, ac: typeof p.ac === "boolean" ? p.ac : null,
   };
 }
 
@@ -93,6 +104,7 @@ function message(r) {
   // у <code> Telegram не робить посилань із тексту на кшталт «site.example»
   lines.push(`🖥 <code>${esc(r.cpu || "?")}</code> · <code>${esc(r.gpu || "?")}</code> · ` +
     `${r.ram} ГБ · Windows ${r.os || "?"}`);
+  if (r.laptop) lines.push(`💻 Ноутбук${r.ac === null ? "" : r.ac ? " · від мережі" : " · 🔋 від батареї"}`);
   if (r.game) lines.push(`🎮 <code>${esc(r.game)}</code>`);  // аудит: у <code> — без посилань із «evil.co.exe»
   const key = "score" in r.after ? "score" : "avg";
   const unit = key === "score" ? "балів" : "FPS";
@@ -103,12 +115,14 @@ function message(r) {
   if (r.before.low1 !== undefined && r.after.low1 !== undefined) {
     lines.push(`1% low: ${f1(r.before.low1)} → ${f1(r.after.low1)}`);
   }
+  if (r.res) lines.push(RESULTS[r.res]);
   const extra = [];
   if (r.margin !== null) extra.push(`похибка ±${f1(r.margin)}%`);
   if (r.sig !== null) extra.push(r.sig ? "✅ значущий" : "≈ в межах похибки");
   if (r.measures) extra.push(`замірів ${r.measures}`);
   if (r.kind === "smart") extra.push(`змін лишилось ${r.kept}`);
   if (extra.length) lines.push(extra.join(" · "));
+  if (r.undone) lines.push(`↩️ OptimaX сам відкотив змін: ${r.undone}`);
   if (r.removed.length) {
     lines.push(`🗑 прибрано як шкідливі: ${r.removed.map((x) => `<code>${esc(x)}</code>`).join(", ")}`);
   }

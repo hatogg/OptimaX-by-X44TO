@@ -6,7 +6,8 @@ OptimaX 7.6 — анонімні результати тестів (лише з�
 «Налаштуваннях».
 
 Що надсилається: версія OptimaX і збірка Windows, модель процесора й відеокарти, обсяг пам'яті (ГБ), вид тесту,
-цифри до/після, похибка, ім'я exe гри та id змін OptimaX, які прибрала розумна оптимізація. Чого немає: імені
+цифри до/після, похибка, ім'я exe гри та id змін OptimaX, які прибрала розумна оптимізація; з 7.9 — ще вердикт
+тесту, скільки змін OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі. Чого немає: імені
 користувача й ПК, шляхів, серійних номерів, IP (його бачить лише ретранслятор для обмеження частоти й не
 пересилає), жодного ідентифікатора встановлення — два результати з одного ПК не пов'язати між собою.
 
@@ -20,6 +21,8 @@ from __future__ import annotations
 import json
 import re
 import threading
+import time
+import urllib.error
 import urllib.request
 
 import engine as E
@@ -30,6 +33,8 @@ SCHEMA = 1
 KINDS = ("smart", "fps", "bench")
 MAX_BYTES = 2048
 TIMEOUT = 10
+RETRY_S = (15, 120)  # 7.9: паузи перед повторними спробами, якщо мережі чи ретранслятора тимчасово немає
+RESULTS = ("better", "same", "worse", "fixed", "unexplained", "blind", "mismatch")
 _NAME_RE = re.compile(r"[^\w .,()+\-@®™]", re.UNICODE)
 _GAME_RE = re.compile(r"^[\w.\- ()]{1,36}\.exe$", re.I | re.ASCII)  # 7.8 (аудит): як у worker.js (40 символів, ASCII)
 _ID_RE = re.compile(r"^[a-z0-9_:.\-]{1,48}$")
@@ -88,7 +93,15 @@ def _base(hw: dict) -> dict:
     return {"v": SCHEMA, "app": str(E.VERSION)[:16], "os": int(build) if isinstance(build, int) and 0 < build < 10**6
             else 0,
             "cpu": _name(hw.get("cpu")), "gpu": _name(H.main_gpu(hw)),
-            "ram": int(round(float(hw.get("ram_gb") or 0))) if _num(hw.get("ram_gb")) else 0}
+            "ram": int(round(float(hw.get("ram_gb") or 0))) if _num(hw.get("ram_gb")) else 0, **_power(hw)}
+
+
+def _power(hw: dict) -> dict:
+    """7.9: ноутбук чи ні й живлення: без цього не видно, чи FPS впав від змін, чи від батареї."""
+    if not hw.get("laptop"):
+        return {"laptop": False}
+    import power as PW
+    return {"laptop": True, "ac": bool(PW.on_ac())}
 
 
 def payload(kind: str, hw: dict, data: dict):
@@ -104,10 +117,21 @@ def payload(kind: str, hw: dict, data: dict):
                  sig=bool(data.get("significant")) if data.get("significant") is not None else None,
                  measures=int(data.get("measures") or 0) if isinstance(data.get("measures"), int) else 0,
                  removed=[i for i in (data.get("removed") or []) if isinstance(i, str) and _ID_RE.match(i)][:20],
-                 kept=len([i for i in (data.get("kept") or []) if isinstance(i, str)]))
+                 kept=len([i for i in (data.get("kept") or []) if isinstance(i, str)]),
+                 res=data.get("result") if data.get("result") in RESULTS else "",
+                 undone=data["undone"] if isinstance(data.get("undone"), int) else 0)
     elif kind == "fps":
         before, after = _metric(data.get("before")), _metric(data.get("after"))
         p.update(game=_game(data.get("game")), before=before, after=after, pct=_pct(before, after))
+        if before.get("avg") and after.get("avg"):
+            import fpstest as FT
+            c = FT.compare_runs(data["before"], data["after"])
+            p["res"] = c.get("verdict", "")
+            if c.get("incompatible"):  # 7.9: один замір із генерацією кадрів, інший без — відсоток нічого не означає
+                p["pct"] = None
+            else:
+                avg = c["metrics"]["avg"]
+                p.update(margin=_num(avg["margin"]), sig=bool(avg["sig"]))
     else:
         after = _metric(data)
         p.update(mode=_name(data.get("preset") or data.get("mode"), 16), after=after, pct=_num(data.get("delta")))
@@ -123,30 +147,42 @@ def preview(p: dict) -> str:
 
 
 def send(p: dict, log=None) -> threading.Thread:
-    """Надіслати у фоні; помилка мережі — лише рядок у журналі, без вікон."""
-    def job():
+    """Надіслати у фоні; помилка мережі — лише рядок у журналі, без вікон. 7.9: тимчасову помилку повторюємо."""
+    def attempt() -> bool:
+        """True — ще раз має сенс. Згоду перевіряємо щоразу: її могли забрати між спробами."""
         try:
             if not enabled() or consent() is not True:
-                return
+                return False
             body = json.dumps(p, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             if E.DRY_RUN or not E.IS_WIN:
                 if log:
                     log(f"[stats] (демо) {body.decode('utf-8')}")
-                return
+                return False
             req = urllib.request.Request(RELAY_URL, data=body, method="POST",
                                          headers={"Content-Type": "application/json",
                                                   "User-Agent": f"OptimaX/{E.VERSION}"})
             with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310 — https-константа
                 r.read(256)
+            return False
         except (OSError, ValueError) as e:
             if log:
                 log(f"[stats] {type(e).__name__}: {e}")
+            if isinstance(e, urllib.error.HTTPError):
+                return e.code == 429 or e.code >= 500
+            # відповідь не дочекались — запис міг дійти, повтор дав би дубль; інша помилка — з'єднання не було
+            return isinstance(e, urllib.error.URLError) and not isinstance(e.reason, TimeoutError)
+
+    def job():
+        for pause in (*RETRY_S, None):
+            if not attempt() or pause is None:
+                return
+            time.sleep(pause)
     t = threading.Thread(target=job, daemon=True, name="optimax-stats")
     t.start()
     return t
 
 
-def offer(main, kind: str, data: dict) -> None:
+def offer(main, kind: str, data: dict, log=None) -> None:
     """Викликати в головному потоці, щойно з'явився результат. Перший раз — питання зі змістом; далі за згодою."""
     if not enabled():
         return
@@ -160,4 +196,4 @@ def offer(main, kind: str, data: dict) -> None:
         c = Ask.ask(main, tr("stats.q_t"), tr("stats.q") + "\n\n" + preview(p), tr("stats.yes"))
         set_consent(bool(c))
     if c:
-        send(p)
+        send(p, log)

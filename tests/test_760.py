@@ -229,11 +229,75 @@ def test_stats_payload_is_anonymous():
     assert p["game"] == "cs2.exe" and p["gpu"] == "AMD Radeon RX 7800 XT" and p["ram"] == 32 and p["os"] == 26300
     assert p["removed"] == ["timer_res"] and p["kept"] == 2 and p["pct"] == 4.7
     assert set(p) <= {"v", "app", "os", "cpu", "gpu", "ram", "kind", "game", "mode", "before", "after", "pct",
-                      "margin", "sig", "measures", "removed", "kept"}
+                      "margin", "sig", "measures", "removed", "kept", "res", "undone", "laptop", "ac"}
     assert TM.payload("fps", hw, {"before": {"avg": 100}}) is None  # нема «після» — нічого
     assert TM.payload("evil", hw, {}) is None
     b = TM.payload("bench", hw, {"score": 12345, "delta": 2.5, "preset": "1080p"})
     assert b["after"] == {"score": 12345.0} and b["pct"] == 2.5
+
+
+
+def test_stats_79_laptop_verdict_and_worker():
+    """7.9: ноутбук і живлення, вердикт, відкочені зміни; записи нової й старої версій проходять ретранслятор."""
+    import json
+    import shutil
+    import subprocess
+    import telemetry as TM
+    import power as PW
+    from pathlib import Path
+    hw = {"cpu": "Intel Core Ultra 7 255HX", "gpus": [("NVIDIA GeForce RTX 5060 Laptop GPU", 8)], "ram_gb": 32,
+          "build": 26100, "laptop": True}
+    p = TM.payload("smart", hw, {"base": {"avg": 100, "low1": 60}, "final": {"avg": 57, "low1": 40}, "margin": 4.0,
+                                 "significant": True, "result": "unexplained", "undone": 34, "kept": [], "measures": 6})
+    assert p["laptop"] is True and p["ac"] is PW.on_ac() and p["res"] == "unexplained" and p["undone"] == 34
+    d = TM.payload("fps", dict(hw, laptop=False), {"before": {"avg": 100, "runs": 3}, "after": {"avg": 70, "runs": 3},
+                                                   "game": "cs2.exe"})
+    assert d["laptop"] is False and "ac" not in d and d["res"] == "worse" and d["sig"] is True and d["pct"] == -30.0
+    node = shutil.which("node")
+    if not node:
+        return
+    src = (Path(__file__).resolve().parents[1] / "tools/stats-relay/worker.js").read_text(encoding="utf-8")
+    old = {k: v for k, v in p.items() if k not in ("res", "undone", "laptop", "ac")}
+    js = src.replace("export default", "const worker =") + (
+        "\nfor (const p of " + json.dumps([p, d, old]) + ") console.log(message(validate(p)) + '\\n====');")
+    out = subprocess.run([node, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr
+    new, desk, legacy = out.stdout.split("====")[:3]
+    assert "Ноутбук" in new and "(-43%)" in new and "відкотив змін: 34" in new and "🔴" in new
+    assert "Ноутбук" not in desk and "гірше" in desk and "Ноутбук" not in legacy and "undefined" not in legacy
+
+
+def test_stats_send_retries_only_temporary_errors(monkeypatch):
+    import urllib.error
+    import telemetry as TM
+    calls = []
+    todo = []
+
+    def fake(req, timeout=0):
+        calls.append(1)
+        raise todo.pop(0)
+    monkeypatch.setattr(TM, "RETRY_S", (0, 0))
+    monkeypatch.setattr(TM.E, "IS_WIN", True)
+    monkeypatch.setattr(TM.E, "DRY_RUN", False)
+    monkeypatch.setattr(TM.urllib.request, "urlopen", fake)
+
+    def tries(*errors):
+        calls.clear()
+        todo[:] = errors
+        TM.send({"v": 1}).join(10)
+        return len(calls)
+
+    def http(code):
+        return urllib.error.HTTPError(TM.RELAY_URL, code, "x", {}, None)
+    try:
+        TM.set_consent(False)
+        assert tries(OSError()) == 0  # без згоди — жодного запиту
+        TM.set_consent(True)
+        assert tries(*[urllib.error.URLError("no net")] * 3) == 3
+        assert tries(http(502), http(422)) == 2  # формат відхилено — далі не пробуємо
+        assert tries(TimeoutError()) == 1  # запис міг дійти — без дубля
+    finally:
+        F.CFG["share_results"] = None
 
 
 def test_fn_lights_from_media_keys():

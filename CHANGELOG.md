@@ -12,6 +12,10 @@
   фізику PhysX, яку ці ігри рахують на одному ядрі, на всі ядра. OptimaX бере лише незмінний офіційний архів
   (сума вписана в програму): з релізу OptimaX або файлом, завантаженим зі сторінки автора; розпаковує в захищену
   папку й перевіряє файли перед кожним запуском. Файли гри змінює й повертає сама панель UnhobbleX.
+- **Анонімні результати тестів — повніші й надійніші.** Хто дозволив, у того результат іде автору сам після кожного
+  тесту з відсотком: «Розумна оптимізація», пара замірів FPS, GPU-тест. Тепер у ньому ще вердикт, скільки змін
+  OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі. Немає мережі — ще дві спроби, а не втрата запису.
+  Без згоди, як і раніше, нічого не надсилається.
 - **Насиченість кольорів NVIDIA на час гри** (профіль гри): 70–100 % як «Цифрова яскравість» у NVIDIA App; після
   виходу з гри — та, що була до неї (якщо за гру її не змінили вручну), і після збою OptimaX — під час наступного
   запуску.
@@ -43,6 +47,8 @@
   the unchanged official archive is accepted (checksum pinned in OptimaX), from the OptimaX release or a file
   downloaded from the author's page; files are checked before every launch; the UnhobbleX panel itself changes and
   restores game files.
+- Anonymous test results (still opt-in) are sent after every test that shows a percentage and now include the verdict,
+  how many changes OptimaX rolled back itself, and whether it is a laptop on mains or battery. Two retries when offline.
 - Game profile: NVIDIA color vibrance 70–100% while the game runs, restored afterwards (and after an OptimaX crash).
 - "N more changes" on the home page opens exactly those changes; the plan review marks what is already applied;
   Expert profiles skip applied changes and those unsuited to this hardware (Ultimate Performance and core parking on
