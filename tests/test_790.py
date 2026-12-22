@@ -244,6 +244,8 @@ def test_game_mode_notes_are_not_drawn_under_the_switch():
     t.set_note("")
     assert not t.idle and t.desc_line()[0] == "План на час гри."
     m = QFontMetrics(make_font(12))
+    if m.horizontalAdvance("i") == m.horizontalAdvance("W"):
+        return  # Windows без екрана (CI): шрифтів немає, кожна літера — квадрат, ширину не перевірити
     for k in ("v79.tile_power_ryzen", "v79.tile_power_battery", "v79.tile_timer_held", "v79.tile_timer_useless"):
         for s in i18n.STR[k]:  # найвужча плитка: примітка влазить без «…»
             assert m.horizontalAdvance(s) <= TH.TILE_W - 32, (k, s, m.horizontalAdvance(s))
