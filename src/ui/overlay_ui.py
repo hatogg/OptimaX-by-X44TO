@@ -20,7 +20,7 @@ import engine as E
 import features as F
 import overlay as OV
 from i18n import tr
-from ui_kit import LOG
+from ui_kit import LOG, even_spacing
 
 COLORS = {"main": QColor("#FFFFFF"), "dim": QColor("#C9D1E3"), "warn": QColor("#FFC24D")}
 WS_EX = 0x00080000 | 0x00000020 | 0x00000008 | 0x00000080 | 0x08000000  # LAYERED|TRANSPARENT|TOPMOST|TOOLWINDOW|NOACTIVATE
@@ -145,7 +145,7 @@ class OverlayWindow(QWidget):
         pad = 10 * self.scale
         y = pad
         for i, (text, kind) in enumerate(self.lines):
-            f = QFont("Segoe UI")
+            f = even_spacing(QFont("Segoe UI"))
             f.setPixelSize(int((17 if i == 0 else 12) * self.scale))
             if i == 0:
                 f.setWeight(QFont.Weight.Bold)

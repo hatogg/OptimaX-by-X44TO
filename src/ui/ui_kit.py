@@ -369,13 +369,22 @@ def set_theme(name: str, app=None) -> bool:
     return True
 
 
+def even_spacing(f: QFont) -> QFont:
+    """7.9: рівні проміжки між літерами. На масштабі Windows 100 % Qt малює текст у режимі GDI й округлює ширину кожної
+    літери до цілого пікселя — дрібний текст «плив» («Pro gram Fail Co unt», фото з Ryzen 5 5600). На 125 % і більше
+    Qt сам переходить на дробові ширини; просимо те саме завжди. Шрифти зі стилів (QSS)
+    беруть це від шрифту програми."""
+    f.setHintingPreference(QFont.HintingPreference.PreferVerticalHinting)
+    return f
+
+
 def make_font(px: int, weight=QFont.Weight.Normal, mono=False) -> QFont:
     f = QFont()
     f.setFamilies(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "monospace"] if mono else
                   ["Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans"])
     f.setPixelSize(px)
     f.setWeight(weight)
-    return f
+    return even_spacing(f)
 
 
 def mix(a: QColor, b: QColor, k: float) -> QColor:
