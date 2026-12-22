@@ -217,3 +217,50 @@ has = lambda hw: any(l.text() == tr("v79.prof_ryzen") for l in ProfileDialog(Non
 print("RESULT " + json.dumps({"amd": has({"amd_cpu": True}), "intel": has({"amd_cpu": False})}))
 """)
     assert r == {"amd": True, "intel": False}, r
+
+
+def test_tab_labels_come_back_after_a_zero_width():
+    """Сторінка на мить має ширину 0: підпис вкладки ставав порожнім, поля кнопки рахувалися за «XXXX», і коли місце
+    з'являлося, лишалося «Перевір…»."""
+    r = run("""
+import ui_kit as UK
+from PyQt6.QtWidgets import QWidget
+app.setStyleSheet(UK.build_qss())
+box = QWidget(); box.resize(900, 100)
+seg = UK.Segmented(["Перевірка збірки", "Стрес-тести"], shrink=True); seg.setParent(box)
+box.show(); app.processEvents()
+w = seg.sizeHint().width()
+def at(x): seg.resize(x, 40); app.processEvents(); return [b.text() for b in seg.btns]
+print("RESULT " + json.dumps({"zero": at(4), "full": at(w), "tight": at(150), "again": at(w)}))
+""")
+    full = ["Перевірка збірки", "Стрес-тести"]
+    assert r["full"] == r["again"] == full and all(r["zero"]), r
+    assert all(x.endswith("…") for x in r["tight"]), "а коли справді тісно — скорочуються"
+
+
+def test_one_style_on_every_page():
+    """Перемикачі, значки карток, шапки й підписи груп — зі спільних віджетів, а не свої на кожній сторінці."""
+    import glob
+    import re
+    src = {os.path.basename(p): open(p, encoding="utf-8").read()
+           for p in glob.glob(os.path.join(ROOT, "src/pages/*.py"))}
+    for name, s in src.items():
+        for ln in s.splitlines():
+            if re.search(r"= section_card\(tr\(", ln):
+                assert re.search(r'"[a-z]+"\)$|INFO_ICON|,$', ln.split("  #")[0].rstrip()), (name, ln)
+        assert '"micro"))' not in s or name in ("pages_mouse.py", "pages_memory.py", "pages_optimize.py"), name
+        assert 'label(tr("log.title")' not in s, name
+    r = run("""
+import ui_kit as UK, game_ui as GU
+sw = UK.Switch(); sw.set_quiet(True); sw.resize(42, 24)
+c = sw.grab().toImage().pixelColor(8, 12)
+hero = GU.HeroCard(); hero.resize(800, 120)
+lit = lambda: sum(hero.grab().toImage().pixelColor(x, 103).red() > 180 for x in range(800))
+UK.MOTION["on"] = False
+a = lit(); hero.set_level(0.5); app.processEvents(); time.sleep(.05); app.processEvents(); b = lit()
+hero.set_level(0); hero.set_on(True); app.processEvents(); time.sleep(.05); app.processEvents(); d = lit()
+print("RESULT " + json.dumps({"on": c.name(), "acc": UK.T["acc"].lower(), "ticks": [a, b, d]}))
+""")
+    assert r["on"] == r["acc"], r
+    a, b, d = r["ticks"]
+    assert a == 0 and 0 < b < d, "шкала світиться лише тоді, коли є що показати"

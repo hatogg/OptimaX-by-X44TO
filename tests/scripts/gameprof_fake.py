@@ -15,6 +15,8 @@ import features as F  # noqa: E402
 import gameprof as GP  # noqa: E402
 import rescue as RS  # noqa: E402
 
+F.note_hw({"laptop": False})  # FAKE_HW=gaming: на ноутбуці режим гри схему живлення не чіпає (7.9)
+
 import types  # noqa: E402
 
 FW = types.SimpleNamespace(**E.run.__globals__)  # стан фальшивої Windows (E.run підмінено її fake_run)

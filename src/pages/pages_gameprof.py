@@ -123,10 +123,10 @@ class ProfileDialog(QDialog):
             self.segs[key] = (seg, values)
             if key == "prio":
                 self._ac_off(seg, col)
-            if key == "power" and (hw or {}).get("amd_cpu"):
+            if key == "power" and ((hw or {}).get("amd_cpu") or (hw or {}).get("laptop")):
                 # 7.9 (аудит): режим гри на Ryzen «Максимальну продуктивність» не вмикає, а профіль гри мовчки вмикав.
                 # Вибір лишається за людиною, але причину видно
-                note = label(tr("v79.prof_ryzen"), "desc", wrap=True)
+                note = label(tr("v79.prof_laptop" if hw.get("laptop") else "v79.prof_ryzen"), "desc", wrap=True)
                 note.setStyleSheet(f"color:{T['warn']};")
                 col.addWidget(note)
             v.addWidget(box)

@@ -13,7 +13,8 @@ import features as F
 import hotkeys as HK
 import power as PW
 from i18n import tr
-from ui_kit import (label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, section_card,
+from game_ui import HeroCard, keycaps
+from ui_kit import (label, button, card, card_head, vbox, hbox, badge, style_badge, scroller, page_header, section_card,
                     Switch)
 
 
@@ -51,10 +52,10 @@ class EcoPage(QWidget):
         v = vbox(body, (32, 4, 32, 24), 14)
 
         # стан і головна кнопка
-        top = card("cardAccent")
+        top = self.hero = HeroCard()
         tv = vbox(top, (24, 20, 24, 20), 10)
         th = hbox(spacing=10)
-        self.state_t = label("", "display")
+        self.state_t = label("", "h1")
         th.addWidget(self.state_t)
         self.state_b = badge("")
         th.addWidget(self.state_b, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -74,7 +75,7 @@ class EcoPage(QWidget):
 
         # що робить Еко
         s = ECO.settings()
-        sc, sv = section_card(tr("eco.set_t"), tr("eco.set_d"))
+        sc, sv = section_card(tr("eco.set_t"), tr("eco.set_d"), "sliders")
         r = hbox(margins=(14, 4, 14, 4), spacing=12)
         r.addWidget(label(tr("eco.cpu_max"), "rowTitle"), 1)
         self.sp_cpu = _spin(ECO.CPU_MIN, ECO.CPU_MAX, s["cpu_max"])
@@ -101,11 +102,9 @@ class EcoPage(QWidget):
         v.addWidget(sc)
 
         # швидке перемикання
-        qc, qv = section_card(tr("eco.quick_t"), tr("eco.quick_d"))
+        qc, qv = section_card(tr("eco.quick_t"), tr("eco.quick_d"), "bolt")
         kr = hbox(margins=(14, 4, 14, 4), spacing=12)
-        kb = label(HK.label("eco"), "mono")
-        kb.setFixedWidth(150)
-        kr.addWidget(kb)
+        kr.addWidget(keycaps(tuple(HK.label("eco").split("+"))))
         self.hk_note = label("", "desc", wrap=True)
         kr.addWidget(self.hk_note, 1)
         qv.addLayout(kr)
@@ -127,9 +126,8 @@ class EcoPage(QWidget):
         v.addWidget(qc)
 
         tip = card()
-        tpv = vbox(tip, (22, 16, 22, 16), 6)
-        tpv.addWidget(label(tr("eco.tip_t"), "h3"))
-        tpv.addWidget(label(tr("eco.tip_d"), "desc", wrap=True))
+        tpv = vbox(tip, (22, 14, 22, 14), 6)
+        tpv.addLayout(card_head(tr("eco.tip_t"), tr("eco.tip_d"), "leaf"))
         v.addWidget(tip)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
@@ -168,6 +166,7 @@ class EcoPage(QWidget):
     def sync(self):
         on = F.eco_active()
         st = ECO.state()
+        self.hero.set_on(on)
         self.state_t.setText(tr("eco.state_on") if on else tr("eco.state_off"))
         style_badge(self.state_b, tr("eco.b_auto") if on and st.get("auto") else tr("eco.b_on") if on
                     else tr("eco.b_off"), "ok" if on else "muted")

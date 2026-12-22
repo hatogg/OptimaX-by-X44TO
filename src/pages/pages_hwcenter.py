@@ -25,12 +25,19 @@ import hwtests as HT
 import pages_toolhub as TH
 from i18n import tr
 from pages_extra import page_body, log_strip
-from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
+from ui_kit import (T, label, button, card, IconChip,
+                     vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
                     section_card, Segmented, Ask, Spark, Worker, LOG, chip, FlowLayout)
 
 SECTIONS = ("overview", "info", "sensors", "build", "cpu", "gpu", "vram", "ram", "storage", "display", "laptop",
             "peripherals", "stress", "latency", "gputune", "procs", "windiag", "boot", "inspect", "reports",
             "overlay")
+# 7.9: значки плиток «Огляду» — ті самі, що й у плиток «Інструментів»
+SEC_ICON = {"info": "hwc", "cpu": "chip", "gpu": "gpu", "vram": "ram", "ram": "ram", "storage": "disk",
+            "display": "monitor", "laptop": "laptop", "peripherals": "mouse", "stress": "bolt", "latency": "timer",
+            "windiag": "pulse"}
+INFO_ICON = {"hwc.i.cpu": "chip", "hwc.i.gpu": "gpu", "hwc.i.ram": "ram", "hwc.i.board": "cores", "hwc.i.disk": "disk",
+             "hwc.i.net": "globe", "hwc.i.monitor": "monitor", "hwc.i.battery": "power", "hwc.i.os": "grid"}
 # 7.4: 21 розділ одним рядком — забагато. Угорі — 6 груп, під ними — розділи вибраної групи
 GROUPS = (("overview", ("overview", "info", "sensors", "build")),
           ("parts", ("cpu", "gpu", "vram", "ram", "storage", "display", "laptop")),
@@ -363,8 +370,8 @@ class HwCenterPage(QWidget):
     def last(self, test: str) -> dict:
         return (F.CFG["hwc_last"] or {}).get(test) or {}
 
-    def section(self, v, title: str, sub: str = None):
-        c, cv = section_card(title, sub)
+    def section(self, v, title: str, sub: str = None, icon: str = None):
+        c, cv = section_card(title, sub, icon)
         v.addWidget(c)
         return c, cv
 
@@ -420,7 +427,7 @@ class HwCenterPage(QWidget):
                 ("stress", ("stress_combined",)), ("latency", ("latency",)), ("windiag", ("windiag",)))
 
     def _build_overview(self, v):
-        c, cv = self.section(v, tr("hwc.ov.title"), tr("hwc.ov.sub"))
+        c, cv = self.section(v, tr("hwc.ov.title"), tr("hwc.ov.sub"), "hwc")
         self.ov_grid = QGridLayout()
         self.ov_grid.setContentsMargins(14, 4, 14, 8)
         self.ov_grid.setHorizontalSpacing(10)
@@ -442,7 +449,8 @@ class HwCenterPage(QWidget):
             st = HT.worst([r["status"] for r in res]) if res else None
             tile = card("cardAccent" if st in (HT.FAIL, HT.WARN) else "card")
             tv = vbox(tile, (14, 12, 14, 12), 6)
-            th = hbox(spacing=8)
+            th = hbox(spacing=10)
+            th.addWidget(IconChip(SEC_ICON[sec], st in (HT.FAIL, HT.WARN), 32))
             th.addWidget(label(tr(f"hwc.sec.{sec}"), "h3"), 1)
             th.addWidget(status_badge(st) if st else badge(tr("hwc.ov.not_run"), "muted"))
             tv.addLayout(th)
@@ -488,12 +496,12 @@ class HwCenterPage(QWidget):
         mhz = f"{cpu['mhz']} {tr('hwc.u.mhz')}" if cpu.get("mhz") else None
         cores = f"{cpu.get('cores')} / {cpu.get('threads')}" if cpu.get("cores") else None
         hybrid = f"{cpu['p_cores']}P + {cpu['e_cores']}E" if cpu.get("e_cores") else None
-        self._info_card(tr("hwc.i.cpu"), [("hwc.i.model", cpu.get("name")), ("hwc.i.arch", cpu.get("arch")),
+        self._info_card("hwc.i.cpu", [("hwc.i.model", cpu.get("name")), ("hwc.i.arch", cpu.get("arch")),
                                           ("hwc.i.cores", cores), ("hwc.i.hybrid", hybrid), ("hwc.i.base", mhz),
                                           ("hwc.i.sockets", cpu.get("sockets")),
                                           ("hwc.i.features", ", ".join(cpu.get("features") or []))])
         for g in d.get("gpus") or []:
-            self._info_card(tr("hwc.i.gpu"), [
+            self._info_card("hwc.i.gpu", [
                 ("hwc.i.model", g.get("name")), ("hwc.i.vendor", (g.get("vendor") or "").upper() or None),
                 ("hwc.i.kind", tr(f"gs.kind.{g['kind']}") if g.get("kind") else None),
                 ("hwc.i.vram", H.vram_text(g["vram_gb"]) if g.get("vram_gb") else None),
@@ -511,8 +519,8 @@ class HwCenterPage(QWidget):
                 f"{m['mb'] // 1024} GB" if m.get("mb") else tr("hwc.i.empty"), m.get("type"), m.get("form"),
                 f"{m['conf'] or m['speed']} MT/s" if (m.get("conf") or m.get("speed")) else "", m.get("vendor"),
                 m.get("part")) if x)))
-        self._info_card(tr("hwc.i.ram"), rows)
-        self._info_card(tr("hwc.i.board"), [
+        self._info_card("hwc.i.ram", rows)
+        self._info_card("hwc.i.board", [
             ("hwc.i.vendor", board.get("vendor")), ("hwc.i.model", board.get("model")),
             ("hwc.i.system", board.get("system")), ("hwc.i.bios", " ".join(x for x in (bios.get("vendor"),
                                                                                        bios.get("version")) if x) or None),
@@ -520,24 +528,24 @@ class HwCenterPage(QWidget):
             ("hwc.i.secure_boot", tr("hwc.yes") if bios.get("secure_boot") else tr("hwc.no")
              if bios.get("secure_boot") is False else None)])
         for dk in d.get("disks") or []:
-            self._info_card(tr("hwc.i.disk"), [
+            self._info_card("hwc.i.disk", [
                 ("hwc.i.model", dk.get("name")), ("hwc.i.type", dk.get("media")), ("hwc.i.bus", dk.get("bus")),
                 ("hwc.i.size", f"{dk['size_gb']} GB" if dk.get("size_gb") else None),
                 ("hwc.i.letters", ", ".join(f"{x}:" for x in dk.get("letters") or []) or None),
                 ("hwc.i.health", dk.get("health"))])
         for n in d.get("net") or []:
-            self._info_card(tr("hwc.i.net"), [("hwc.i.model", n.get("name")), ("hwc.i.status", n.get("status")),
+            self._info_card("hwc.i.net", [("hwc.i.model", n.get("name")), ("hwc.i.status", n.get("status")),
                                               ("hwc.i.link", n.get("speed")), ("hwc.i.media", n.get("media")),
                                               ("hwc.i.driver", n.get("driver"))])
         for mo in d.get("monitors") or []:
-            self._info_card(tr("hwc.i.monitor"), self.monitor_rows(mo))
+            self._info_card("hwc.i.monitor", self.monitor_rows(mo))
         for b in d.get("battery") or []:
-            self._info_card(tr("hwc.i.battery"), self.battery_rows(b))
+            self._info_card("hwc.i.battery", self.battery_rows(b))
         os_ = d.get("os") or {}
-        self._info_card(tr("hwc.i.os"), [("hwc.i.model", os_.get("name")), ("hwc.i.build", os_.get("build"))])
+        self._info_card("hwc.i.os", [("hwc.i.model", os_.get("name")), ("hwc.i.build", os_.get("build"))])
 
-    def _info_card(self, title: str, rows):
-        c, cv = section_card(title)
+    def _info_card(self, key: str, rows):
+        c, cv = section_card(tr(key), None, INFO_ICON[key])
         kv = KV(2)
         kv.set(rows)
         cv.addWidget(kv)
@@ -582,7 +590,7 @@ class HwCenterPage(QWidget):
         self.cpuz = CpuzPanel(self)
         v.addWidget(self.cpuz)
         QTimer.singleShot(0, self.cpuz.load)
-        c, cv = self.section(v, tr("hwc.cpu.title"), tr("hwc.cpu.sub"))
+        c, cv = self.section(v, tr("hwc.cpu.title"), tr("hwc.cpu.sub"), "chip")
         r1 = hbox(margins=(14, 4, 14, 4), spacing=10)
         r1.addWidget(label(tr("gb.mode"), "desc"))
         self.cpu_mode = Segmented([tr("hwc.cpu.single"), tr("hwc.cpu.multi"), tr("hwc.cpu.stress")])
@@ -671,7 +679,7 @@ class HwCenterPage(QWidget):
         self.gpuz = GpuzPanel(self)
         v.addWidget(self.gpuz)
         QTimer.singleShot(0, self.gpuz.load)
-        c, cv = self.section(v, tr("hwc.gpu.title"), tr("hwc.gpu.sub"))
+        c, cv = self.section(v, tr("hwc.gpu.title"), tr("hwc.gpu.sub"), "gpu")
         self.gpu_kv = KV(1)
         cv.addWidget(self.gpu_kv)
         bh = hbox(margins=(14, 4, 14, 8), spacing=8)
@@ -717,7 +725,7 @@ class HwCenterPage(QWidget):
     # ───────────────────────── Відеопам'ять ─────────────────────────
     def _build_vram(self, v):
         import vramtest as VT
-        c, cv = self.section(v, tr("hwc.vram.title"), tr("hwc.vram.sub"))
+        c, cv = self.section(v, tr("hwc.vram.title"), tr("hwc.vram.sub"), "ram")
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
         r.addWidget(label(tr("hwc.vram.size"), "desc"))
         self.vram_pct = Segmented([f"{p}%" for p in VT.CHOICES])
@@ -770,7 +778,7 @@ class HwCenterPage(QWidget):
 
     # ───────────────────────── Оперативна пам'ять ─────────────────────────
     def _build_ram(self, v):
-        c, cv = self.section(v, tr("hwc.ram.title"), tr("hwc.ram.sub"))
+        c, cv = self.section(v, tr("hwc.ram.title"), tr("hwc.ram.sub"), "ram")
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
         r.addWidget(label(tr("hwc.ram.size"), "desc"))
         self.ram_pct = Segmented([f"{p}%" for p in HT.RAM_CHOICES])
@@ -834,7 +842,7 @@ class HwCenterPage(QWidget):
         self.diskinfo = DiskInfoPanel(self)
         v.addWidget(self.diskinfo)
         QTimer.singleShot(0, self.diskinfo.load)
-        c, cv = self.section(v, tr("hwc.db.title"), tr("hwc.db.sub"))
+        c, cv = self.section(v, tr("hwc.db.title"), tr("hwc.db.sub"), "disk")
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
         r.addWidget(label(tr("hwc.db.disk"), "desc"))
         self.db_disk_btn = button("", None, self._disk_menu)
@@ -954,7 +962,7 @@ class HwCenterPage(QWidget):
 
     # ───────────────────────── Монітор ─────────────────────────
     def _build_display(self, v):
-        c, cv = self.section(v, tr("hwc.disp.title"), tr("hwc.disp.sub"))
+        c, cv = self.section(v, tr("hwc.disp.title"), tr("hwc.disp.sub"), "monitor")
         self.disp_kv = KV(2)
         cv.addWidget(self.disp_kv)
         bh = hbox(margins=(14, 4, 14, 8), spacing=8)
@@ -988,7 +996,7 @@ class HwCenterPage(QWidget):
             self.cache["monitors"] = mons
             clear_layout(self.edid_box)
             for mo in mons:
-                c, cv = section_card(mo.get("name") or tr("hwc.i.monitor"), tr("hwc.disp.edid"))
+                c, cv = section_card(mo.get("name") or tr("hwc.i.monitor"), tr("hwc.disp.edid"), "monitor")
                 kv = KV(2)
                 kv.set(self.monitor_rows(mo))
                 cv.addWidget(kv)
@@ -1014,7 +1022,7 @@ class HwCenterPage(QWidget):
 
     # ───────────────────────── Ноутбук ─────────────────────────
     def _build_laptop(self, v):
-        c, cv = self.section(v, tr("hwc.lap.title"), tr("hwc.lap.sub"))
+        c, cv = self.section(v, tr("hwc.lap.title"), tr("hwc.lap.sub"), "laptop")
         self.lap_kv = KV(2)
         cv.addWidget(self.lap_kv)
         bh = hbox(margins=(14, 4, 14, 8), spacing=8)
@@ -1071,7 +1079,7 @@ class HwCenterPage(QWidget):
     PERIPH = ("keyboard", "mouse", "speakers", "camera", "mic")
 
     def _build_peripherals(self, v):
-        c, cv = self.section(v, tr("hwc.per.title"), tr("hwc.per.sub"))
+        c, cv = self.section(v, tr("hwc.per.title"), tr("hwc.per.sub"), "mouse")
         self.per_views = {}
         for key in self.PERIPH:
             row = QFrame()
@@ -1093,7 +1101,7 @@ class HwCenterPage(QWidget):
                 view.set(self.last(f"periph_{key}"))
             self.per_views[key] = view
             cv.addWidget(row)
-        nc, ncv = self.section(v, tr("hwc.per.net"))
+        nc, ncv = self.section(v, tr("hwc.per.net"), icon="globe")
         self.net_kv = KV(1)
         ncv.addWidget(self.net_kv)
 
@@ -1127,7 +1135,7 @@ class HwCenterPage(QWidget):
     STRESS_MODES = ("cpu", "gpu", "cpu_gpu", "ram", "vram", "storage")
 
     def _build_stress(self, v):
-        c, cv = self.section(v, tr("hwc.st.title"), tr("hwc.st.sub"))
+        c, cv = self.section(v, tr("hwc.st.title"), tr("hwc.st.sub"), "bolt")
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
         r.addWidget(label(tr("gb.mode"), "desc"))
         self.st_mode = Segmented([tr(f"hwc.sm.{m}") for m in self.STRESS_MODES])
@@ -1145,7 +1153,7 @@ class HwCenterPage(QWidget):
         self.st_min.changed.connect(lambda i: setattr(self, "st_min_i", i))
         r2.addWidget(self.st_min)
         r2.addStretch()
-        self.st_btn = button(tr("hwc.start"), "danger", self.start_stress)
+        self.st_btn = button(tr("hwc.start"), "primary", self.start_stress)
         r2.addWidget(self.st_btn)
         cv.addLayout(r2)
         cv.addWidget(self._note(tr("hwc.st.note", c=int(HT.CPU_TEMP_STOP), g=int(HT.GPU_TEMP_STOP))))
@@ -1157,7 +1165,7 @@ class HwCenterPage(QWidget):
     # ── 7.5: профілі стабільності — набір тестів одним запуском (stability.py) ──
     def _build_profiles(self, v):
         import stability as STB
-        c, cv = self.section(v, tr("stb.title"), tr("stb.sub"))
+        c, cv = self.section(v, tr("stb.title"), tr("stb.sub"), "check")
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
         r.addWidget(label(tr("stb.profile"), "desc"))
         self.sp_seg = Segmented([tr(f"stb.p.{p}") for p in STB.ORDER])
@@ -1166,7 +1174,7 @@ class HwCenterPage(QWidget):
         self.sp_seg.changed.connect(lambda i: setattr(self, "sp_i", i))
         r.addWidget(self.sp_seg)
         r.addStretch()
-        self.sp_btn = button(tr("hwc.start"), "danger", self.start_profile)
+        self.sp_btn = button(tr("hwc.start"), "primary", self.start_profile)
         r.addWidget(self.sp_btn)
         cv.addLayout(r)
         cv.addWidget(self._note(tr("stb.note", c=int(HT.CPU_TEMP_STOP), g=int(HT.GPU_TEMP_STOP))))
@@ -1305,7 +1313,7 @@ class HwCenterPage(QWidget):
     # ───────────────────────── Затримки ─────────────────────────
     def _build_latency(self, v):
         import latencytest as LT
-        c, cv = self.section(v, tr("lat.title"), tr("lat.sub"))
+        c, cv = self.section(v, tr("lat.title"), tr("lat.sub"), "timer")
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
         r.addWidget(label(tr("lat.dur"), "desc"))
         self.lat_dur = Segmented([tr("u.min_n", n=s // 60) for s in LT.SECONDS_CHOICES])
@@ -1377,7 +1385,7 @@ class HwCenterPage(QWidget):
 
     # ───────────────────────── Діагностика Windows ─────────────────────────
     def _build_windiag(self, v):
-        c, cv = self.section(v, tr("hwc.wd.title"), tr("hwc.wd.sub"))
+        c, cv = self.section(v, tr("hwc.wd.title"), tr("hwc.wd.sub"), "pulse")
         bh = hbox(margins=(14, 4, 14, 8), spacing=8)
         self.wd_btn = button(tr("hwc.wd.analyze"), "primary", self.analyze_windows)
         bh.addWidget(self.wd_btn)
@@ -1389,7 +1397,7 @@ class HwCenterPage(QWidget):
         cv.addWidget(self.wd_view)
         if self.last("windiag"):
             self.wd_view.set(self.last("windiag"))
-        dc, dcv = self.section(v, tr("hwc.wd.dumps"), tr("hwc.wd.dumps_sub"))
+        dc, dcv = self.section(v, tr("hwc.wd.dumps"), tr("hwc.wd.dumps_sub"), "doc")
         self.dump_box = vbox(spacing=4)
         dcv.addLayout(self.dump_box)
         db = hbox(margins=(14, 4, 14, 8), spacing=8)
@@ -1397,7 +1405,7 @@ class HwCenterPage(QWidget):
         db.addWidget(self.dump_btn)
         db.addStretch()
         dcv.addLayout(db)
-        rc, rcv = self.section(v, tr("hwc.wd.repair"), tr("hwc.wd.repair_sub"))
+        rc, rcv = self.section(v, tr("hwc.wd.repair"), tr("hwc.wd.repair_sub"), "gear")
         rb = hbox(margins=(14, 4, 14, 8), spacing=8)
         self.repair_btns = []
         for key in ("sfc", "dism_check", "dism_restore"):

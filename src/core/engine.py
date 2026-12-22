@@ -3312,22 +3312,26 @@ NONE_SUB, STANDBY_NET = "fea3413e-7e05-4911-9a71-700331f1c294", "f15576e8-98b7-4
 X3D = ("x3d_dual",)
 LAP = ("laptop",)
 RYZEN = ("amd_cpu",)
+# 7.9: auto_off=LAP — «максимум процесора» на ноутбуці лише вручну. Процесор і відеокарта ділять живлення й
+# охолодження: зайві вати процесора забираються у відеокарти (звіт 7.7.0: 385 → 219 FPS). У 7.7.1 ці зміни прибрали
+# тільки з build_plan, і вони поверталися через «Ще змін: N», профіль «Ноутбук», майстер і режим гри. Правило — у
+# каталозі, тож діє для кожного автоматичного шляху
 
 # ── Продуктивність процесора і пам'яті ──
 # 7.5.1: на Ryzen — не в автоматичних планах. AMD радить звичайний «Збалансований»: Precision Boost / CPPC піднімають
 # частоту ядер, що працюють, за рахунок тих, що сплять. Ultimate, заборона паркування й мінімум 100% тримають усі ядра
 # активними — гра отримує нижчий буст і рвані кадри (9800X3D + RTX 5070 у CS2: frametime 1.9 → 5–6 мс)
 tw("ultimate_power", "perf", [F(f_ultimate)], off=[C(f"powercfg -setactive {BALANCED}")], p="FMX",
-   warn_on=LAP, block_on=X3D, auto_off=RYZEN, min_build=17134)
+   block_on=X3D, auto_off=RYZEN + LAP, min_build=17134)
 # 6.17: не в профілях — на CPU з Turbo / PBO і SMT заборона простою знижує частоту під навантаженням.
 # 7.5.1: на Ryzen заблоковано — простій замість сну крутиться в циклі й забирає ресурси сусіднього потоку SMT
-tw("processor_idle", "perf", [P("IDLEDISABLE", 1)], impact="medium", warn_on=LAP, block_on=X3D + RYZEN)
-tw("core_parking", "perf", [P("CPMINCORES", 100), P("CPMAXCORES", 100)], p="FMX", warn_on=LAP + ("hybrid",),
-   block_on=X3D, auto_off=RYZEN)
+tw("processor_idle", "perf", [P("IDLEDISABLE", 1)], impact="medium", auto_off=LAP, block_on=X3D + RYZEN)
+tw("core_parking", "perf", [P("CPMINCORES", 100), P("CPMAXCORES", 100)], p="FMX", warn_on=("hybrid",),
+   block_on=X3D, auto_off=RYZEN + LAP)
 tw("power_throttling", "perf", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\Power\PowerThrottling",
-                                  "PowerThrottlingOff", 1), P("PROCTHROTTLEMAX", 100)], p="FMX", warn_on=LAP)
-tw("turbo_aggressive", "perf", [P("PERFBOOSTMODE", 2)], p="FX", warn_on=LAP, conflicts=("cool_mode", "laptop_ac_max"))
-tw("min_cpu_state", "perf", [P("PROCTHROTTLEMIN", 100)], p="X", impact="medium", warn_on=LAP, auto_off=RYZEN)
+                                  "PowerThrottlingOff", 1), P("PROCTHROTTLEMAX", 100)], p="FMX", auto_off=LAP)
+tw("turbo_aggressive", "perf", [P("PERFBOOSTMODE", 2)], p="FX", auto_off=LAP, conflicts=("cool_mode", "laptop_ac_max"))
+tw("min_cpu_state", "perf", [P("PROCTHROTTLEMIN", 100)], p="X", impact="medium", auto_off=RYZEN + LAP)
 tw("lock_power", "perf", [R(LOCK_KEY, "ActivePowerScheme", active_scheme, "sz")], p="FMX", block_on=LAP)
 tw("cpu_scheduling", "perf", [R(PRIO, "Win32PrioritySeparation", 38)], p="FMX")
 # 6.9: те саме, що cpu_scheduling + system_responsiveness разом, — дві зміни одного значення плутали відкат
@@ -3388,8 +3392,8 @@ tw("keyboard_fast", "gaming", [R(KBD, "KeyboardDelay", "0", "sz"), R(KBD, "Keybo
    impact="medium")
 
 # ── Залізо і драйвери ──
-tw("hybrid_cores", "hw", [P("SCHEDPOLICY", 2), P("SHORTSCHEDPOLICY", 2), P("CPMINCORES1", 100)], p="FMT",
-   needs="hybrid")
+tw("hybrid_cores", "hw", [P("SCHEDPOLICY", 2), P("SHORTSCHEDPOLICY", 2), P("CPMINCORES1", 100)], p="FM",
+   needs="hybrid", auto_off=LAP)
 tw("msi_gpu", "hw", [D(dyn_msi_gpu)], p="F", reboot=True, impact="medium")
 tw("nvidia_telemetry", "hw", [S("NvTelemetryContainer"), D(dyn_nvidia_tasks),
                               R(r"HKLM\SOFTWARE\NVIDIA Corporation\NvControlPanel2\Client", "OptInOrOutPreference", 0),
@@ -3404,7 +3408,7 @@ tw("disable_vbs", "hw", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard",
                          R(r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios"
                            r"\HypervisorEnforcedCodeIntegrity", "Enabled", 0)],
    reboot=True, impact="habits", risky="security")  # 6.7: лише вручну — вимикає захист ядра (Memory Integrity)
-tw("pcie_aspm", "hw", [P("ASPM", 0, "SUB_PCIEXPRESS")], p="FMX", warn_on=LAP)
+tw("pcie_aspm", "hw", [P("ASPM", 0, "SUB_PCIEXPRESS")], p="FMX", auto_off=LAP)
 tw("usb_suspend", "hw", [P(USB_SET, 0, USB_SUB)], p="FMTX")
 
 # ── Мережа ──
@@ -3440,8 +3444,8 @@ tw("ethernet_latency", "net", [F(f_eth_latency)], p="F", needs="ethernet", reboo
 # ── Ноутбук ──
 # 7.7: повзунок «Режим живлення» Windows («Найкраща продуктивність») — накладка на «Збалансовану» схему. Виробники
 # ставлять «Рекомендовано» чи «Краща батарея», і навіть від розетки ноутбук тримає нижчі ліміти процесора
-tw("laptop_power_mode", "laptop", [F(f_power_mode)], p="T", needs="battery", min_build=16299)
-tw("laptop_ac_max", "laptop", [P("PERFEPP", 0), P("PERFBOOSTMODE", 2)], p="T", needs="battery",
+tw("laptop_power_mode", "laptop", [F(f_power_mode)], p="TO", needs="battery", min_build=16299)
+tw("laptop_ac_max", "laptop", [P("PERFEPP", 0), P("PERFBOOSTMODE", 2)], needs="battery", auto_off=LAP,
    conflicts=("cool_mode", "turbo_aggressive"))
 tw("laptop_dc_save", "laptop", [P("PERFBOOSTMODE", 0, mode="dc"), P("PERFEPP", 80, mode="dc"),
                                 P("ESBATTTHRESHOLD", 30, "SUB_ENERGYSAVER", "dc")], p="TO", needs="battery",
@@ -3727,6 +3731,7 @@ tw("sel_text_color", "visual", custom=True)
 BY_ID = {t.id: t for t in TWEAKS}
 # 7.5.1: зміни, що на AMD Ryzen забирають буст (перевірка збірки радить їх відкотити, якщо вони вже діють)
 RYZEN_HARM = tuple(t.id for t in TWEAKS if set(RYZEN) & set(t.auto_off + t.block_on))
+LAPTOP_HARM = tuple(t.id for t in TWEAKS if set(LAP) & set(t.auto_off))  # 7.9: те саме для ноутбуків
 
 
 def _conflict_map() -> dict:

@@ -54,7 +54,7 @@ class CrashCard:
 
     def __init__(self, main, lay):
         self.main = main
-        self.card, v = section_card(tr("crash.title"), tr("crash.sub"))
+        self.card, v = section_card(tr("crash.title"), tr("crash.sub"), "power")
         bh = hbox(margins=(14, 2, 14, 6), spacing=8)
         self.btn = button(tr("crash.check"), "primary", self.check)
         bh.addWidget(self.btn)
@@ -179,7 +179,7 @@ class FreezeCard:
 
     def __init__(self, main, lay):
         self.main = main
-        self.card, v = section_card(tr("fz.title"), tr("fz.sub"))
+        self.card, v = section_card(tr("fz.title"), tr("fz.sub"), "timer")
         r = hbox(margins=(14, 4, 14, 2), spacing=12)
         self.sw = Switch()
         self.sw.set_quiet(FZ.CATCHER.running)
@@ -326,7 +326,7 @@ def qr_pixmap(text: str, px: int = 200) -> QPixmap:
 class PhoneCard:
     def __init__(self, main, lay):
         self.main = main
-        self.card, v = section_card(tr("ph.card"), tr("ph.card_d"))
+        self.card, v = section_card(tr("ph.card"), tr("ph.card_d"), "phone")
         r = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw = Switch()
         self.sw.set_quiet(PH.MONITOR.running)
@@ -419,7 +419,7 @@ class PhonePage(QWidget):
 class TransferCard:
     def __init__(self, main, lay):
         self.main = main
-        self.card, v = section_card(tr("tr.title"), tr("tr.sub"))
+        self.card, v = section_card(tr("tr.title"), tr("tr.sub"), "download")
         bh = hbox(margins=(14, 4, 14, 10), spacing=8)
         self.btn_exp = button(tr("tr.export"), None, self.export)
         bh.addWidget(self.btn_exp)

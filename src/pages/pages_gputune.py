@@ -23,7 +23,7 @@ VERIFY_SECONDS = 300
 
 def build(page, v):
     page.gt = dict(run=None, kind="", tune=None, loading=False, started=0.0)
-    c, cv = page.section(v, tr("gt.title"), tr("gt.sub"))
+    c, cv = page.section(v, tr("gt.title"), tr("gt.sub"), "gauge")
     # 6.15: тестовий режим — що це означає, і перемикач; поки вимкнено, драйвер відеокарти не чіпаємо взагалі
     page.gt_test = QWidget()
     tv = vbox(page.gt_test, (14, 2, 14, 6), 6)
@@ -59,7 +59,7 @@ def build(page, v):
     cv.addWidget(page._note(tr("gt.safety")))
 
     # ── вентилятори ──
-    page.gt_fan_card, fcv = page.section(v, tr("gt.fan.title"), tr("gt.fan.sub"))
+    page.gt_fan_card, fcv = page.section(v, tr("gt.fan.title"), tr("gt.fan.sub"), "sliders")
     r = hbox(margins=(14, 4, 14, 4), spacing=10)
     r.addWidget(label(tr("gt.fan.mode"), "desc"))
     page.gt_fan_mode = Segmented([tr(f"gt.fan.{m}") for m in FAN_MODES])
@@ -115,7 +115,7 @@ def build(page, v):
     fcv.addWidget(page.gt_fan_note)
 
     # ── потужність і андервольт ──
-    page.gt_uv_card, ucv = page.section(v, tr("gt.uv.title"), tr("gt.uv.sub"))
+    page.gt_uv_card, ucv = page.section(v, tr("gt.uv.title"), tr("gt.uv.sub"), "bolt")
     g = QGridLayout()
     g.setContentsMargins(14, 4, 14, 4)
     g.setHorizontalSpacing(12)

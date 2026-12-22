@@ -20,7 +20,7 @@ import gpudiag as GD
 import gpuinfo as GI
 import mining as MG
 from i18n import tr
-from ui_kit import T, label, button, vbox, hbox, badge, dot, clear_layout, Switch, Segmented, Ask
+from ui_kit import T, label, button, card_head, vbox, hbox, badge, dot, clear_layout, Switch, Segmented, Ask
 
 API_NAMES = {"dx9": "DX9", "dx10": "DX10", "dx11": "DX11", "dx12": "DX12", "gl": "OpenGL", "vulkan": "Vulkan",
              "other": "?"}
@@ -163,10 +163,7 @@ class MiningCard(QFrame):
         self.games = []
         self.setObjectName("card")
         v = vbox(self, (8, 14, 8, 10), 4)
-        head = vbox(margins=(14, 0, 14, 6), spacing=2)
-        head.addWidget(label(tr("mg.title", gpu=self.gpu), "h2"))
-        head.addWidget(label(tr("mg.sub", gpu=self.gpu), "desc", wrap=True))
-        v.addLayout(head)
+        v.addLayout(card_head(tr("mg.title", gpu=self.gpu), tr("mg.sub", gpu=self.gpu), "gpu", (14, 0, 14, 8)))
 
         # Universal GPU Renderer: що бачать DirectX і Vulkan
         rh = hbox(margins=(14, 4, 14, 2), spacing=10)

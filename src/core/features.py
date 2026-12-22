@@ -432,7 +432,8 @@ def _ryzen() -> bool:
 def boost_power_skip() -> str:
     """7.9: чому режим гри не вмикає «Максимальну продуктивність» (Ultimate Performance): "ryzen" — на AMD Ryzen
     вона забирає запас Precision Boost (та сама причина, чому оптимізація ultimate_power не в автоматичних планах
-    на Ryzen і заблокована на X3D); "battery" — ноутбук від батареї. "" — вмикати можна."""
+    на Ryzen і заблокована на X3D); "battery" — ноутбук від батареї; "laptop" — ноутбук від зарядки: процесор забирає
+    вати у відеокарти (engine.LAPTOP_HARM), досить «Режиму живлення» Windows. "" — вмикати можна."""
     if _ryzen():
         return "ryzen"
     try:
@@ -441,7 +442,20 @@ def boost_power_skip() -> str:
             return "battery"
     except Exception:  # noqa: BLE001 — стан живлення не прочитався: як настільний ПК
         pass
-    return ""
+    return "laptop" if _laptop() else ""
+
+
+def _laptop() -> bool:
+    """7.9: ноутбук — за аналізом заліза, а до нього — за батареєю (ДБЖ не рахується)."""
+    if "laptop" in HW_HINT:
+        return HW_HINT["laptop"]
+    if not E.IS_WIN:
+        return False
+    try:
+        import hardware as H
+        return H._battery()
+    except Exception:  # noqa: BLE001 — батарея не прочиталась: як настільний ПК
+        return False
 
 
 def timer_held_by_tweak() -> bool:
@@ -1392,7 +1406,7 @@ HANDHELD_ADD = ["windowed_opt"]
 LATENCY = ["timer_resolution", "msi_gpu", "turbo_aggressive", "disable_mouse_accel"]
 FPS = ["msi_gpu", "turbo_aggressive"]  # 6.7: без disable_vbs — захист ядра вимикають лише вручну
 HOT = ["ultimate_power", "processor_idle", "power_throttling", "turbo_aggressive", "core_parking", "min_cpu_state",
-       "laptop_ac_max", "pcie_aspm"]
+       "laptop_ac_max", "pcie_aspm", "hybrid_cores"]  # 7.9: + усі P-ядра без сну
 AI_FEATURES = ["ai_copilot", "ai_recall", "ai_click_to_do", "ai_apps", "ai_edge", "search_no_bing"]
 GAME_ONLY = ["disable_mouse_accel", "timer_resolution", "dynamic_tick", "msi_gpu"]
 
@@ -1404,6 +1418,10 @@ def wizard_defaults(hw: dict) -> dict:
 
 
 def build_plan(ans: dict, hw: dict) -> list:
+    if (hw or {}).get("laptop") and ans.get("device") in ("gaming", "xeon"):
+        # 7.9: «Ігровий ПК» у майстрі вибирають і власники ігрових ноутбуків — план усе одно ноутбука: без «максимуму
+        # процесора» і з «Режимом живлення»
+        ans = dict(ans, device="handheld" if hw.get("handheld") else "laptop")
     prof = DEVICE_PROFILE.get(ans.get("device"), "M")
     ids = {t.id for t in E.TWEAKS if prof in t.p}
     usage, goal = ans.get("usage"), ans.get("goal")

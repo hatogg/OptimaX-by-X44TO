@@ -39,7 +39,7 @@ def _row(parent_layout, title: str, sub: str = "", right=()):
 
 # ───────────────────────── Фонові процеси ─────────────────────────
 def build_procs(page, v):
-    c, cv = page.section(v, tr("pm.title"), tr("pm.sub"))
+    c, cv = page.section(v, tr("pm.title"), tr("pm.sub"), "cores")
     r = hbox(margins=(14, 4, 14, 4), spacing=10)
     page.pm_auto = Switch()
     page.pm_auto.setChecked(bool(F.CFG["pm_auto"]))
@@ -53,16 +53,16 @@ def build_procs(page, v):
     prog, view = page.test_area(cv, ("procs",))
     page.pm_box = page.make_box(prog, view, page.pm_rec_btn)
     page.pm_view = view
-    hc, hcv = page.section(v, tr("pm.hist"), tr("pm.hist_sub"))
+    hc, hcv = page.section(v, tr("pm.hist"), tr("pm.hist_sub"), "list")
     page.pm_list = vbox(spacing=0)
     hcv.addLayout(page.pm_list)
-    ac, acv = page.section(v, tr("pm.adv"), tr("pm.adv_sub"))
+    ac, acv = page.section(v, tr("pm.adv"), tr("pm.adv_sub"), "wand")
     page.pm_adv = vbox(spacing=0)
     acv.addLayout(page.pm_adv)
-    dc, dcv = page.section(v, tr("pd.title"), tr("pd.sub"))
+    dc, dcv = page.section(v, tr("pd.title"), tr("pd.sub"), "gauge")
     page.pd_box = vbox(spacing=6)
     dcv.addLayout(page.pd_box)
-    uc, ucv = page.section(v, tr("uv.title"), tr("uv.sub"))
+    uc, ucv = page.section(v, tr("uv.title"), tr("uv.sub"), "bolt")
     page.uv_box = vbox(margins=(14, 2, 14, 8), spacing=6)
     ucv.addLayout(page.uv_box)
 
@@ -238,7 +238,7 @@ def fill_undervolt(page):
 # ───────────────────────── Перевірка перед покупкою ─────────────────────────
 def build_inspect(page, v):
     import inspection as IN
-    c, cv = page.section(v, tr("insp.title"), tr("insp.sub"))
+    c, cv = page.section(v, tr("insp.title"), tr("insp.sub"), "search")
     top = hbox(margins=(14, 4, 14, 6), spacing=8)
     page.insp_state = label("", "desc", wrap=True)
     top.addWidget(page.insp_state, 1)
@@ -247,7 +247,7 @@ def build_inspect(page, v):
     cv.addLayout(top)
     page.insp_rows = vbox(spacing=0)
     cv.addLayout(page.insp_rows)
-    cc, ccv = page.section(v, tr("insp.claimed"), tr("insp.claimed_sub"))
+    cc, ccv = page.section(v, tr("insp.claimed"), tr("insp.claimed_sub"), "doc")
     page.claim_edits = {}
     sess = F.CFG["inspect"] or {}
     for key in ("cpu", "gpu", "ram", "disk"):
@@ -388,7 +388,7 @@ def skip_step(page, sid: str):
 
 # ───────────────────────── Звіти ─────────────────────────
 def build_reports(page, v):
-    c, cv = page.section(v, tr("hwrep.title"), tr("rep.sub"))
+    c, cv = page.section(v, tr("hwrep.title"), tr("rep.sub"), "doc")
     r = hbox(margins=(14, 4, 14, 4), spacing=10)
     page.rep_name = Check()
     r.addWidget(page.rep_name)
@@ -402,7 +402,7 @@ def build_reports(page, v):
     bh.addStretch()
     cv.addLayout(bh)
     cv.addWidget(page._note(tr("rep.privacy")))
-    hc, hcv = page.section(v, tr("rep.hist"), tr("rep.hist_sub"))
+    hc, hcv = page.section(v, tr("rep.hist"), tr("rep.hist_sub"), "list")
     page.rep_list = vbox(spacing=0)
     hcv.addLayout(page.rep_list)
     cb = hbox(margins=(14, 4, 14, 8), spacing=8)
@@ -537,7 +537,7 @@ def open_file(path: str):
 # ───────────────────────── FPS-оверлей ─────────────────────────
 def build_overlay(page, v):
     import overlay as OV
-    c, cv = page.section(v, tr("ov.title"), tr("ov.sub"))
+    c, cv = page.section(v, tr("ov.title"), tr("ov.sub"), "gauge")
     cfg = dict(F.CFG["overlay"] or {})
     r = hbox(margins=(14, 4, 14, 4), spacing=10)
     page.ov_on = Switch()
@@ -592,7 +592,7 @@ def build_overlay(page, v):
     bh.addWidget(page.ov_pm_btn)
     bh.addStretch()
     cv.addLayout(bh)
-    sc, scv = page.section(v, tr("ov.sessions"), tr("ov.sessions_sub"))
+    sc, scv = page.section(v, tr("ov.sessions"), tr("ov.sessions_sub"), "bars")
     page.ov_list = vbox(spacing=0)
     scv.addLayout(page.ov_list)
     page._show_overlay = lambda: sync_overlay(page)
@@ -755,7 +755,7 @@ def _sec(ms) -> str:
 
 
 def build_boot(page, v):
-    c, cv = page.section(v, tr("boot.title"), tr("boot.sub"))
+    c, cv = page.section(v, tr("boot.title"), tr("boot.sub"), "rocket")
     page.boot_sum = label("", "sub", wrap=True)
     page.boot_sum.setContentsMargins(14, 2, 14, 2)
     cv.addWidget(page.boot_sum)
@@ -769,7 +769,7 @@ def build_boot(page, v):
     bh.addWidget(page.boot_btn)
     bh.addStretch()
     cv.addLayout(bh)
-    sc, scv = page.section(v, tr("boot.slow"), tr("boot.slow_sub"))
+    sc, scv = page.section(v, tr("boot.slow"), tr("boot.slow_sub"), "timer")
     page.boot_slow = vbox(spacing=0)
     scv.addLayout(page.boot_slow)
     page.boot_loaded = False

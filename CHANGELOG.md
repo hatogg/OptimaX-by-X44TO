@@ -20,12 +20,24 @@
 - **«Бібліотека».** Шапка вибраної гри з часом у грі, FPS і 1% low, пошук гри, усі ігри одразу під нею; ігри без
   обкладинки — в одному стилі.
 - **«Інструменти»** — чотирма групами, рівними рядами; у кожної плитки свій значок.
+- **Усі вкладки — в одному стилі.** Однакові шапки зі шкалою, підписи груп і значки карток. Червоним — лише дія й
+  увімкнене: перемикачі, вибраний профіль, шкала. Різнокольорові позначки й зелені кнопки прибрано.
 - **Диски: п'ять кольорів і шкала** ресурсу й температури (SSD із 33 % ресурсу був такий самий зелений, як новий).
 - **Розумна оптимізація: прогрів** перед замірами на ноутбуках і після перезавантаження: холодні заміри «до» давали
   хибне «стало гірше».
 
 ### Виправлено
 
+- **Ноутбуки: мінус FPS.** «Максимум процесора» (Ultimate Performance, агресивний Turbo, EPP 0, усі ядра без сну)
+  забирає на ноутбуці вати у відеокарти. З 7.7.1 його не було в плані «Ігровий», але він повертався через «Ще змін: N»,
+  профіль «Ноутбук», відповідь «Ігровий ПК» у майстрі, режим гри й пораду «Чому лагає?». Тепер це правило каталогу:
+  на ноутбуці такі зміни — лише вручну й з попередженням.
+- **«Режим живлення» Windows** лишається в плані ноутбука, що б не обмежувало FPS: раніше він випадав, щойно це
+  виміряно. На слабкому ноутбуці він теж є.
+- **Перевірка збірки на ноутбуці** показує зміни від старих версій, які й досі забирають FPS, і веде їх відкотити.
+- **Розумна оптимізація не лишає мінуса.** Різниця «в межах похибки», але в мінус (від 1,5 % FPS чи 3 % 1% low), —
+  зміни продуктивності відкочуються самі, а в підсумку видно, що заміряно і що повернуто.
+- Підписи вкладок в «Інструментах» не скорочуються («Перевір…»), коли місця вистачає.
 - **Аудит 7.9.** Відкат після перерваних змін, чесне «не вдалося» замість «готово» (файл підкачки, стиснення пам'яті,
   служби звуку й пошуку, DNS), точка відновлення, пробний режим, перенесення налаштувань.
 - **Рівний шрифт на масштабі 100 %.** Дрібний текст «плив»: Windows округлювала ширину кожної літери.
@@ -39,7 +51,7 @@
 - **План майстра й перегляд змін** позначають уже застосоване («Уже діє») і не застосовують його вдруге.
 - **Профілі «Експерта»** («Баланс» тощо) не вибирають уже застосоване і те, що на цьому залізі не підходить для
   автоматичного плану (на AMD Ryzen — «Максимальна продуктивність» і заборона паркування ядер).
-- **Режим гри на AMD Ryzen і на ноутбуці від батареї** більше не вмикає «Максимальну продуктивність»: на Ryzen вона
+- **Режим гри на AMD Ryzen і на ноутбуці** більше не вмикає «Максимальну продуктивність»: на Ryzen вона
   забирає запас Precision Boost — та сама причина, з якої оптимізацію ultimate_power не беруть автоматичні плани.
 - **Таймер 0.5 мс.** Режим гри вимикав таймер, який тримала оптимізація «Точний таймер», а після перезапуску OptimaX
   оптимізація його не тримала. Тепер таймер оптимізації тримається з запуском програми, режим гри його не чіпає, а
@@ -64,7 +76,15 @@
 - "N more changes" on the home page opens exactly those changes; the plan review marks what is already applied;
   Expert profiles skip applied changes and those unsuited to this hardware (Ultimate Performance and core parking on
   AMD Ryzen).
-- Game mode no longer turns on Ultimate Performance on AMD Ryzen or on battery; it no longer turns off the timer held
+- Laptops losing FPS: maxing out the CPU (Ultimate Performance, aggressive Turbo, EPP 0, no core parking) takes watts
+  from the GPU. It left the Gaming plan in 7.7.1 but came back through "N more changes", the Laptop profile, the "Gaming
+  PC" wizard answer, game mode and diagnostics advice. It is now a catalog rule: on laptops these changes are manual
+  only, with a warning; the build check lists the ones left by older versions. The Windows power mode always stays in
+  the plan.
+- Smart optimization never leaves a loss: a result within the margin but leaning lower (from 1.5% FPS or 3% 1% low) is
+  rolled back automatically, and the summary says what was measured.
+- Every page uses one style: headers with a scale, group captions, card icons; red only for actions and what is on.
+- Game mode no longer turns on Ultimate Performance on AMD Ryzen or on laptops; it no longer turns off the timer held
   by the Precise timer optimization, and skips the timer where it would only affect OptimaX.
 - While OBS or another streaming app runs, game mode does not slow browsers or Telegram, and the background balancer
   leaves streaming tools alone.

@@ -13,7 +13,9 @@ import modes as MD
 from i18n import tr
 import ui_kit as UKX
 import ui_motion as UM
-from ui_kit import (T, IMPACT_COLOR, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header,
+from game_ui import GroupHead, HeroCard
+from ui_kit import (T, IMPACT_COLOR, IconChip, card_head, label, button, card, vbox, hbox, badge, style_badge, dot,
+                     scroller, page_header,
                     section_card, bottom_bar, clear_layout, Switch, Ring, ProfileCard, OptionCard, Segmented, chip,
                     Ask, icon_pixmap, FlowLayout)
 
@@ -102,6 +104,11 @@ class TweakRow(QFrame):
             self.sw.setChecked(on)
 
 
+GROUP_ICON = {"perf": "bolt", "gaming": "gamepad", "hw": "chip", "net": "globe", "laptop": "laptop", "lite": "leaf",
+              "svc": "gear", "ai": "sparkle", "privacy": "shield", "explorer": "library", "visual": "palette",
+              "wu": "download", "audio": "pulse", "system": "hwc", "space": "disk", "maint": "broom", "metro": "box"}
+
+
 class Section(QFrame):
     changed = pyqtSignal()
 
@@ -110,17 +117,12 @@ class Section(QFrame):
         self.gid = gid
         self.setObjectName("card")
         v = vbox(self, (8, 14, 8, 8), 2)
-        h = hbox(margins=(14, 0, 8, 2), spacing=8)
-        h.addWidget(label(tr(f"grp.{gid}"), "h2"))
-        self.cnt = label("", "muted")
+        h = card_head(tr(f"grp.{gid}"), tr(f"grp.{gid}.d"), GROUP_ICON.get(gid, "sliders"), (14, 0, 8, 8))
+        self.cnt = label("", "gcount")
         h.addWidget(self.cnt)
-        h.addStretch()
         self.btn = button(tr("opt.select_all"), "ghost", self._bulk)
         h.addWidget(self.btn)
         v.addLayout(h)
-        sub = label(tr(f"grp.{gid}.d"), "desc", wrap=True)
-        sub.setContentsMargins(14, 0, 14, 6)
-        v.addWidget(sub)
         self.rows = [TweakRow(t) for t in tweaks]
         for r in self.rows:
             r.toggled.connect(self._row_changed)
@@ -287,9 +289,8 @@ class ExpertView(QWidget):
         for k, c in self.pcards.items():
             c.set_active(k == self.profile)
         if self.profile:
-            pd = next(p for p in E.PROFILES if p["key"] == self.profile)
             self.pdesc.setText(tr(f"prof.{self.profile}.desc"))
-            self.pdesc.setStyleSheet(f"border-left:3px solid {pd['color']};")
+            self.pdesc.setStyleSheet(f"border-left:3px solid {T['acc']};")
         else:
             self.pdesc.setText(tr("opt.profile_hint"))
             self.pdesc.setStyleSheet("")
@@ -355,7 +356,7 @@ class ExpertView(QWidget):
 
 
 # ───────────────────────── режими ─────────────────────────
-MODE_COLOR = {"safe": "ok", "gaming": "acc", "lowend": "warn", "manual": "sub"}
+MODE_ICON = {"safe": "shield", "gaming": "gamepad", "lowend": "chip", "manual": "sliders"}
 
 
 class ModeCard(QFrame):
@@ -366,8 +367,9 @@ class ModeCard(QFrame):
         self.view, self.mode = view, mode
         self.setObjectName("card")
         v = vbox(self, (22, 18, 22, 18), 8)
-        top = hbox(spacing=8)
-        top.addWidget(dot(T[MODE_COLOR[mode]], 10), 0, Qt.AlignmentFlag.AlignVCenter)
+        top = hbox(spacing=10)
+        self.chip = IconChip(MODE_ICON[mode])
+        top.addWidget(self.chip)
         top.addWidget(label(tr(f"mode.{mode}.t"), "h2"))
         self.rec = badge(tr("mode.rec"), "ok")
         self.rec.hide()
@@ -391,6 +393,7 @@ class ModeCard(QFrame):
 
     def set_plan(self, p: dict, recommended: bool):
         self.rec.setVisible(recommended)
+        self.chip.set_on(recommended)
         # 6.18: одна основна (червона) кнопка на екрані — у рекомендованого режиму, решта — звичайні
         self.btn.setObjectName("primary" if recommended and self.mode != "manual" else "")
         self.btn.style().unpolish(self.btn)
@@ -433,12 +436,12 @@ class ModesView(QWidget):
             self.cards[m] = c
             grid.addWidget(c, i // 2, i % 2)
         v.addLayout(grid)
-        self.why_card, wv = section_card(tr("mode.why_t"), tr("mode.why_sub"))
+        self.why_card, wv = section_card(tr("mode.why_t"), tr("mode.why_sub"), "search")
         self.why_box = vbox(spacing=2)
         wv.addLayout(self.why_box)
         self.why_card.hide()
         v.addWidget(self.why_card)
-        v.addStretch()
+        v.addStretch(1)  # 7.9: увесь запас висоти — вниз; без ваги картки режимів розтягувалися порожнечею
         outer.addWidget(scroller(body), 1)
 
     def refresh(self, hw: dict = None):
@@ -1011,7 +1014,7 @@ class HomePage(QWidget):
         v.addWidget(self.banner)
 
         # простий вигляд: оцінка, одна кнопка і проблеми з «Виправити»
-        self.simple = card("cardAccent")
+        self.simple = HeroCard()
         sv = vbox(self.simple, (24, 20, 24, 20), 14)
         sh = hbox(spacing=18)
         self.s_ring = Ring(T["acc"], 96, 8, 20)
@@ -1042,7 +1045,7 @@ class HomePage(QWidget):
         # 7.8: проста головна — що ще можна зробити (три великі плитки) і чому нічого не зламається
         self.s_next = QWidget()
         nv = vbox(self.s_next, spacing=10)
-        nv.addWidget(label(tr("home.s.next"), "micro"))
+        nv.addWidget(GroupHead(tr("home.s.next")))
         self.s_tiles = hbox(spacing=12)
         nv.addLayout(self.s_tiles)
         self.s_next.hide()
@@ -1128,7 +1131,7 @@ class HomePage(QWidget):
         # швидкі дії
         self.quick_box = QWidget()
         qv = vbox(self.quick_box, spacing=10)
-        qv.addWidget(label(tr("dash.quick"), "micro"))
+        qv.addWidget(GroupHead(tr("dash.quick")))
         qh = hbox(spacing=12)
         self.q_mem = UM.ActionTile("ram", tr("dash.q.mem"), tr("dash.q.mem_d"))
         self.q_mem.clicked.connect(lambda: main.free_memory())
@@ -1147,13 +1150,11 @@ class HomePage(QWidget):
         # живі показники (7.8: у простому вигляді — ні: відсотки й градуси новачкові нічого не кажуть)
         self.live_box = QWidget()
         lv = vbox(self.live_box, spacing=10)
-        live = hbox(spacing=8)
         self.live_dot = QLabel()
         self.live_dot.setFixedSize(8, 8)
-        live.addWidget(self.live_dot)
-        live.addWidget(label(tr("dash.live"), "micro"))
-        live.addStretch()
-        lv.addLayout(live)
+        live = GroupHead(tr("dash.live"))
+        live.layout().addWidget(self.live_dot)
+        lv.addWidget(live)
         stats = hbox(spacing=12)
         self.s_cpu = UM.MetricTile("chip", tr("home.cpu"))
         self.s_ram = UM.MetricTile("ram", tr("home.ram"))
@@ -1169,19 +1170,14 @@ class HomePage(QWidget):
         av2 = vbox(self.adv, spacing=16)
         v.addWidget(self.adv)
         v = av2
-        v.addWidget(label(tr("home.choose_path"), "micro"))
+        v.addWidget(GroupHead(tr("home.choose_path")))
         paths = hbox(spacing=14)
-        self.path_icons = []
         for key, ico, cb, obj in (("wizard", "wand", main.open_wizard, "primary"),
                                   ("expert", "sliders", main.open_expert, None)):
             c = card()
             cv = vbox(c, (22, 18, 22, 18), 8)
             top = hbox(spacing=12)
-            ic = QLabel()
-            ic.setFixedSize(40, 40)
-            ic.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            self.path_icons.append((ic, ico))
-            top.addWidget(ic)
+            top.addWidget(IconChip(ico, key == "wizard"))
             top.addWidget(label(tr(f"home.{key}.t"), "h2"), 1)
             cv.addLayout(top)
             cv.addWidget(label(tr(f"home.{key}.d"), "sub", wrap=True))
@@ -1202,10 +1198,12 @@ class HomePage(QWidget):
         v.addLayout(self.rec_line)
 
         # пристрій і перевірка збірки
+        v.addWidget(GroupHead(tr("v79g.g_pc")))
         two = hbox(spacing=14)
         dev = card()
         dv = vbox(dev, (22, 18, 22, 18), 8)
         dh = hbox(spacing=10)
+        dh.addWidget(IconChip("monitor"))
         dh.addWidget(label(tr("home.device"), "h2"))
         self.dev_badge = badge("…", "acc")
         dh.addWidget(self.dev_badge)
@@ -1220,6 +1218,7 @@ class HomePage(QWidget):
         chk = card()
         cv = vbox(chk, (22, 18, 22, 18), 8)
         ch = hbox(spacing=10)
+        ch.addWidget(IconChip("check"))
         ch.addWidget(label(tr("home.build_check"), "h2"))
         self.chk_badge = badge("…", "muted")
         ch.addWidget(self.chk_badge)
@@ -1237,6 +1236,7 @@ class HomePage(QWidget):
         ba = card()
         bv = vbox(ba, (22, 18, 22, 18), 10)
         bh = hbox(spacing=10)
+        bh.addWidget(IconChip("bars"))
         bh.addWidget(label(tr("ba.title"), "h2"))
         bh.addStretch()
         bh.addWidget(button(tr("ba.refresh"), "ghost", self.refresh_metrics))
@@ -1255,7 +1255,7 @@ class HomePage(QWidget):
         outer.addWidget(scroller(body), 1)
 
         bar, bbh = bottom_bar()
-        self.btn_rp = button(tr("home.restore_point"), "good", lambda: main.create_restore_point(self.btn_rp))
+        self.btn_rp = button(tr("home.restore_point"), None, lambda: main.create_restore_point(self.btn_rp))
         bbh.addWidget(self.btn_rp)
         bbh.addStretch()
         self.btn_boost = button(tr("g.btn_on"), None, main.toggle_booster)
@@ -1289,9 +1289,6 @@ class HomePage(QWidget):
     def retheme(self):
         self.s_safe_ic.setPixmap(icon_pixmap("shield", T["ok"], 20))
         self.s_safe_ic.setStyleSheet(f"background:{T['surf2']};border:1px solid {T['line']};border-radius:8px;")
-        for ic, name in self.path_icons:
-            ic.setPixmap(icon_pixmap(name, T["sub"], 20))
-            ic.setStyleSheet(f"background:{T['surf2']};border:1px solid {T['line']};border-radius:8px;")
         self.radar_dot.setStyleSheet(f"background:{T['acc_h']};border-radius:4px;")
         self.live_dot.setStyleSheet(f"background:{T['ok']};border-radius:4px;")
 
@@ -1342,6 +1339,7 @@ class HomePage(QWidget):
 
     def fill_simple(self, an: dict, checks: list):
         self.s_ring.set_value(an["opt"] / 100)
+        self.simple.set_level(an["opt"] / 100)
         self.s_state.setText(tr("home.s.state2", n=an["opt"], left=an["left"]) if an["left"] else
                              tr("home.s.state_done"))
         clear_layout(self.s_box)

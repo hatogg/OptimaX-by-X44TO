@@ -22,6 +22,7 @@ import mining as MG
 import rescue as RS
 import whyzero as WZ
 from i18n import tr
+from game_ui import HeroCard
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Worker, LOG, append_log, make_font,
                     dark_titlebar, card, Segmented, outcome)
 
@@ -684,7 +685,7 @@ class SmartDialog(QDialog):
         self.btn_revert.setVisible(res in ("unexplained", "blind") and not auto)
         # доведеного приросту немає — можна прибрати зміни продуктивності, які нічого не дали
         no_effect = [i for i in sm.get("measured") or [] if E.JOURNAL.has(i)]
-        self.btn_noeffect.setVisible(res == "same" and bool(no_effect))
+        self.btn_noeffect.setVisible(res == "same" and bool(no_effect) and not auto)
         self.btn_noeffect.setText(tr("sm.no_effect_btn_n", n=len(no_effect)))
         if not auto:
             self._finish_buttons()
@@ -699,7 +700,8 @@ class SmartDialog(QDialog):
 
     def _auto_revert(self, ids: list, sm: dict):
         """7.7.1: відкат без запитання — після доведеного погіршення, як кнопка «Відкотити всі зміни продуктивності»."""
-        self.log(tr("sm.auto_revert_log_blind" if self.s.result == "blind" else "sm.auto_revert_log", n=len(ids)))
+        k = self.s.result if self.s.result in ("blind", "same") else "unexplained"
+        self.log(tr("sm.auto_revert_log" if k == "unexplained" else "sm.auto_revert_log_blind", n=len(ids)))
         boot = any(getattr(E.BY_ID.get(i), "reboot", False) for i in ids)
 
         def done(_r):
@@ -709,9 +711,20 @@ class SmartDialog(QDialog):
                 self.btn_revert.show()
             n = len(ids) - len(left)
             self._offer_stats(sm, [i for i in ids if i not in left])
-            k = "blind" if self.s.result == "blind" else "unexplained"
+            F.CFG["smart_last"] = dict(sm, reverted=n)
             self.res_t.setText(tr(f"sm.r.{k}.auto_t", n=n))
-            self.res_d.setText(tr(f"sm.r.{k}.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else ""))
+            text = tr(f"sm.r.{k}.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else "")
+            if n and not left:
+                # 7.9: усе повернуто — великим показуємо, що є зараз (0%), а заміряний мінус — словами: «−2,9%» поруч із
+                # «відкочено» читали як «OptimaX забрала FPS»
+                d = sm.get("delta") or {}
+                self.res_big.setText("0%")
+                self.res_big.setStyleSheet(f"color:{T['text']};")
+                text = tr("v79.sm_was", avg0=f"{(sm.get('base') or {}).get('avg', 0):.0f}",
+                          avg1=f"{(sm.get('final') or {}).get('avg', 0):.0f}", d=f"{d.get('avg', 0):+.1f}",
+                          low=f"{d.get('low1', 0):+.1f}") + " " + text
+            self.res_d.setText(text)
+            self.status.setText(tr("sm.done_status", kept=max(0, len(sm["kept"]) - n)))
             self.main.refresh_all()
             self.finished_ok = True
             self._finish_buttons()
@@ -836,7 +849,7 @@ class SmartCard(QWidget):
     def __init__(self, main):
         super().__init__()
         self.main = main
-        c = card("cardAccent")
+        c = HeroCard()
         outer = vbox(self)
         outer.addWidget(c)
         v = vbox(c, (24, 20, 24, 20), 10)
@@ -912,10 +925,12 @@ class SmartCard(QWidget):
         self.btn_game.setText(tr("fps.game", name=F.game_name(pref["game"])) if pref.get("game") else tr("fps.pick_game"))
         self.btn_audit.setEnabled(bool(perf_applied()))
         sm = F.CFG["smart_last"] or {}
-        if sm.get("result"):
+        when = time.strftime("%d.%m %H:%M", time.localtime(sm.get("ts", 0)))
+        if sm.get("result") and sm.get("reverted"):
+            self.last.setText(tr("v79.sm_last_rev", when=when, n=sm["reverted"]))
+        elif sm.get("result"):
             d = sm.get("delta") or {}
-            self.last.setText(tr("sm.last", when=time.strftime("%d.%m %H:%M", time.localtime(sm.get("ts", 0))),
-                                 res=tr(f"sm.r.{sm['result']}.badge"), d=f"{d.get('avg', 0):+.1f}",
-                                 n=len(sm.get("removed") or [])))
+            self.last.setText(tr("sm.last", when=when, res=tr(f"sm.r.{sm['result']}.badge"),
+                                 d=f"{d.get('avg', 0):+.1f}", n=len(sm.get("removed") or [])))
         else:
             self.last.setText(tr("sm.never"))

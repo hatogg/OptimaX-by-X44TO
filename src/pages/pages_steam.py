@@ -24,7 +24,7 @@ class SteamPage(QWidget):
         body = QWidget()
         v = vbox(body, (32, 4, 32, 24), 14)
 
-        c, cv = section_card(tr("stm.ours"), tr("stm.ours_d"))
+        c, cv = section_card(tr("stm.ours"), tr("stm.ours_d"), "wand")
         r = hbox(margins=(14, 6, 14, 6), spacing=10)
         self.sw = Switch()
         self.sw.clicked.connect(self._autostart)
@@ -40,7 +40,7 @@ class SteamPage(QWidget):
         cv.addLayout(g)
         v.addWidget(c)
 
-        c2, cv2 = section_card(tr("stm.in_steam"), tr("stm.in_steam_d"))
+        c2, cv2 = section_card(tr("stm.in_steam"), tr("stm.in_steam_d"), "library")
         for key, page in ST.ITEMS:
             f = QFrame()
             f.setObjectName("row")

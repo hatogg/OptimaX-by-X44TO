@@ -15,6 +15,7 @@ import memtools as MT
 import ui_kit as UK
 import ui_motion as UM
 from i18n import tr
+from game_ui import HeroCard
 from ui_kit import (T, label, button, card, vbox, hbox, scroller, page_header, make_font, Switch, Worker, LOG)
 
 
@@ -323,7 +324,7 @@ class MemoryPage(QWidget):
         v.itemAt(0).widget().layout().setContentsMargins(0, 24, 0, 0)
 
         # головна картка: кільце, живий графік, кнопка
-        hero = card("cardAccent")
+        hero = self.hero = HeroCard()
         hh = hbox(hero, (26, 22, 26, 22), 26)
         left = vbox(spacing=10)
         self.gauge = UM.Gauge(184, tr("mem.in_use"))
@@ -377,6 +378,7 @@ class MemoryPage(QWidget):
         cons = card()
         cv = vbox(cons, (22, 18, 22, 16), 6)
         ch = hbox(spacing=10)
+        ch.addWidget(UK.IconChip("ram"), 0, Qt.AlignmentFlag.AlignTop)
         chv = vbox(spacing=2)
         chv.addWidget(label(tr("mem.who"), "h2"))
         self.who_sub = label("", "desc")
@@ -452,6 +454,7 @@ class MemoryPage(QWidget):
         s = MT.snapshot()
         frac = s["used"] / s["total"] if s["total"] else 0.0
         self.gauge.set_value(frac, ms=800)
+        self.hero.set_level(frac)
         if not self.graph.vals:  # перший замір — лінія одразу на всю ширину, далі вона «їде»
             self.graph.set_values([frac] * (self.graph.n + 1))
         self.graph.push(frac)

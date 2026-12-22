@@ -111,6 +111,9 @@ QLabel#sub { color: @sub; font-size: 13px; }
 QLabel#desc { color: @sub; font-size: 12px; }
 QLabel#muted { color: @mute; font-size: 12px; }
 QLabel#micro { color: @mute; font-size: 12px; }
+QLabel#gcount { font-family: 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; color: @mute;
+                font-size: 12px; }
+QFrame#gline { background: @line; border: none; }
 QLabel#navcap { color: @mute; font-size: 11px; padding: 8px 14px 3px 14px; }
 QLabel#rowTitle { font-size: 14px; }
 QLabel#value { font-size: 15px; font-weight: 500; }
@@ -150,10 +153,8 @@ QPushButton#primary:disabled { background: @surf2; color: @mute; }
 QPushButton#danger { background: @bad; border: 1px solid @bad; color: #FFFFFF; font-weight: 500; padding: 10px 22px;
                      border-radius: 10px; }
 QPushButton#danger:hover { background: @bad_h; border-color: @bad_h; }
-QPushButton#good { background: @ok_bg; border: 1px solid @ok_line; color: @ok; padding: 10px 20px;
-                   border-radius: 10px; }
-QPushButton#good:hover { background: @ok_hover; border-color: @ok; }
-QPushButton#good:disabled { color: @mute; background: @surf; border-color: @line; }
+/* 7.9: «спокійна» дія (точка відновлення, поділитися) — звичайна кнопка більшого розміру: зелений — лише для стану */
+QPushButton#good { padding: 10px 20px; }
 QPushButton#ghost { background: transparent; border: none; color: @sub; padding: 4px 8px; }
 QPushButton#ghost:hover { color: @text; }
 QPushButton#ghost:disabled { color: @mute; }
@@ -829,14 +830,51 @@ def clear_layout(lay) -> None:
             clear_layout(it.layout())
 
 
-def section_card(title: str, sub: str = None) -> tuple:
+class IconChip(QWidget):
+    """7.9: значок у квадраті — однаковий на всіх сторінках. on — червоний: дія чи рекомендоване, інакше — графіт.
+    Кольори беруться під час малювання, тож зміна теми не потребує перебудови."""
+
+    def __init__(self, icon: str, on: bool = False, size: int = 36):
+        super().__init__()
+        self.icon, self.on = icon, on
+        self.setFixedSize(size, size)
+
+    def set_on(self, on: bool) -> None:
+        self.on = on
+        self.update()
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        p.setPen(Qt.PenStyle.NoPen if self.on else QPen(QColor(T["line"]), 1))
+        p.setBrush(qc("acc", 34) if self.on else QColor(T["surf2"]))
+        p.drawRoundedRect(r, 10, 10)
+        s = 20
+        p.drawPixmap(QPointF((self.width() - s) / 2, (self.height() - s) / 2),
+                     icon_pixmap(self.icon, T["acc" if self.on else "sub"], s))
+        p.end()
+
+
+def card_head(title: str, sub: str = None, icon: str = None, margins=(0, 0, 0, 0)) -> QHBoxLayout:
+    """7.9: заголовок картки: значок, назва, опис. Справа можна додати кнопку чи позначку."""
+    h = hbox(margins=margins, spacing=12)
+    if icon:
+        h.addWidget(IconChip(icon), 0, Qt.AlignmentFlag.AlignTop)
+    v = vbox(spacing=2)
+    v.addWidget(label(title, "h2"))
+    if sub:
+        v.addWidget(label(sub, "desc", wrap=True))
+    else:
+        v.setAlignment(Qt.AlignmentFlag.AlignVCenter)
+    h.addLayout(v, 1)
+    return h
+
+
+def section_card(title: str, sub: str = None, icon: str = None) -> tuple:
     c = card()
     v = vbox(c, (8, 14, 8, 8), 2)
-    head = vbox(margins=(14, 0, 14, 6), spacing=2)
-    head.addWidget(label(title, "h2"))
-    if sub:
-        head.addWidget(label(sub, "desc", wrap=True))
-    v.addLayout(head)
+    v.addLayout(card_head(title, sub, icon, (14, 0, 14, 8 if icon else 6)))
     return c, v
 
 
@@ -915,7 +953,8 @@ class Switch(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setFixedSize(42, 24)
         self._k = 0.0
-        self._c = QColor(color or T["text"])  # 6.18: увімкнено — світла доріжка з темною кулькою, без акценту
+        # 7.9: увімкнено — червона доріжка, як у плитках «Ігор» (у 6.18 тут була біла): стан усюди одного кольору
+        self._color = color
         self._a = QPropertyAnimation(self, b"knob", self)
         self._a.setDuration(150)
         self._a.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -955,14 +994,14 @@ class Switch(QAbstractButton):
             p.setOpacity(0.4)
         r = QRectF(1, 1, self.width() - 2, self.height() - 2)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(mix(QColor(T["line2"]), self._c, self._k))
+        p.setBrush(mix(QColor(T["line2"]), QColor(self._color or T["acc"]), self._k))
         p.drawRoundedRect(r, r.height() / 2, r.height() / 2)
         d = r.height() - 6
         x = r.left() + 3 + (r.width() - 6 - d) * self._k
         if not is_dark():  # на світлому тлі біла кулька без тіні губиться
             p.setBrush(QColor(0, 0, 0, 28))
             p.drawEllipse(QRectF(x, r.top() + 3.8, d, d))
-        p.setBrush(mix(QColor(T["knob"]), QColor(T["bg"]), self._k))
+        p.setBrush(mix(QColor(T["knob"]), QColor("#FFFFFF"), self._k))
         p.drawEllipse(QRectF(x, r.top() + 3, d, d))
         if self.hasFocus():
             p.setPen(QPen(QColor(T["acc_h"]), 1.4))
@@ -1173,7 +1212,6 @@ class ProfileCard(QAbstractButton):
     def __init__(self, pd: dict):
         super().__init__()
         self.pd = pd
-        self.c = QColor(pd["color"])
         self.active = False
         self.recommended = False
         self._hover = False
@@ -1207,7 +1245,7 @@ class ProfileCard(QAbstractButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         r = QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
         bg = QColor(T["surf2"] if self._hover else T["surf"])
-        if self.active:  # 6.18: вибране — акцентна рамка; колір профілю лишається лише в рисці зліва
+        if self.active:  # 6.18: вибране — акцентна рамка
             bg = QColor(T["surf2"])
             p.setPen(QPen(QColor(T["acc_h"]), 1.5))
         else:
@@ -1215,7 +1253,7 @@ class ProfileCard(QAbstractButton):
         p.setBrush(bg)
         p.drawRoundedRect(r, 12, 12)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(self.c)
+        p.setBrush(QColor(T["acc" if self.active else "line3"]))  # 7.9: один акцент — шість кольорів нічого не казали
         p.drawRoundedRect(QRectF(14, 16, 4, r.height() - 32), 2, 2)
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(14, QFont.Weight.Medium))
@@ -1354,8 +1392,10 @@ class Segmented(QFrame):
                 pad = max(0, w - fm.horizontalAdvance(b.full))
                 bw = max(24, int(w * k))
                 b.setFixedWidth(bw)  # кожна кнопка — пропорційно своєму підпису, а не порівну
+                # 7.9: не порожній підпис — сторінка на мить має ширину 0, а для порожньої кнопки Qt повертає ширину
+                # «XXXX»: поля рахувалися вдвічі ширшими, і «Перевір…» лишалося, хоча місця вистачало
                 b.setText(b.full if k >= 1.0 else fm.elidedText(b.full, Qt.TextElideMode.ElideRight,
-                                                                 max(8, bw - pad - 2)))
+                                                                 max(8, bw - pad - 2)) or "…")
         super().resizeEvent(e)
 
     def select(self, i: int, emit: bool = False) -> None:

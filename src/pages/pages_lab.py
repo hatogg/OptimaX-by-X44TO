@@ -21,6 +21,7 @@ import mining as MG
 import wingetfix as WF
 from i18n import tr
 from pages_extra import page_body, log_strip, stat_cell, PickRow
+from game_ui import HeroCard
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
                     section_card, Switch, Segmented, Ask, RunDialog, Spark, Bars, LOG, asset)
 
@@ -39,7 +40,6 @@ def when(ts) -> str:
 
 
 # ───────────────────────── Бенчмарки ─────────────────────────
-KIND_BADGE = {"gpu": "acc", "cpu": "warn", "stab": "bad", "disk": "ok"}
 VERDICT_KIND = {"bench": "acc", "stable": "ok", "errors": "bad", "hot": "warn", "throttle": "warn", "crash": "bad"}
 PRESET_KEYS = ("1080p", "1440p", "4k")
 
@@ -62,7 +62,7 @@ class BenchPage(QWidget):
         v.addWidget(self.smart)
 
         # ── власний тест ──
-        hc = card("cardAccent")
+        hc = HeroCard()
         hv = vbox(hc, (24, 20, 24, 20), 14)
         top = hbox(spacing=22)
         tv = vbox(spacing=8)
@@ -146,7 +146,7 @@ class BenchPage(QWidget):
         v.addWidget(hc)
 
         # ── результат ──
-        self.res_card, rv = section_card(tr("gb.result"))
+        self.res_card, rv = section_card(tr("gb.result"), icon="gauge")
         rt = hbox(margins=(14, 4, 14, 8), spacing=26)
         sb = vbox(spacing=0)
         self.score = label("—", "display")
@@ -191,7 +191,7 @@ class BenchPage(QWidget):
         v.addWidget(self.res_card)
 
         # ── історія ──
-        self.hist_card, hv2 = section_card(tr("gb.hist"), tr("gb.hist_d"))
+        self.hist_card, hv2 = section_card(tr("gb.hist"), tr("gb.hist_d"), "bars")
         self.hist_box = vbox(spacing=0)
         hv2.addLayout(self.hist_box)
         hb = hbox(margins=(14, 4, 14, 4))
@@ -201,7 +201,7 @@ class BenchPage(QWidget):
         v.addWidget(self.hist_card)
 
         # ── сторонні бенчмарки ──
-        tc, tv2 = section_card(tr("gb.tools"), tr("gb.tools_d"))
+        tc, tv2 = section_card(tr("gb.tools"), tr("gb.tools_d"), "bolt")
         self.tool_rows = {}
         for item in BT.CATALOG:
             row = QFrame()
@@ -210,7 +210,7 @@ class BenchPage(QWidget):
             col = vbox(spacing=2)
             th = hbox(spacing=8)
             th.addWidget(label(item["name"], "rowTitle"))
-            th.addWidget(badge(tr(f"gb.kind.{item['kind']}"), KIND_BADGE[item["kind"]]))
+            th.addWidget(badge(tr(f"gb.kind.{item['kind']}"), "muted"))
             st = badge(tr("apps.installed"), "ok")
             st.hide()
             th.addWidget(st)
@@ -665,7 +665,7 @@ class AdblockPage(QWidget):
         body, v = page_body()
 
         # ── стан ──
-        hc = card("cardAccent")
+        hc = self.hero = HeroCard()
         hv = vbox(hc, (24, 20, 24, 20), 14)
         top = hbox(spacing=14)
         self.st_dot = dot(T["mute"], 12)
@@ -719,7 +719,7 @@ class AdblockPage(QWidget):
         v.addWidget(hc)
 
         # ── легкий режим ──
-        self.light_card, lv = section_card(tr("ab.light_t"), tr("ab.light_d"))
+        self.light_card, lv = section_card(tr("ab.light_t"), tr("ab.light_d"), "leaf")
         self.light_rows = {}
         for prov in AB.LIGHT:
             row = QFrame()
@@ -749,7 +749,7 @@ class AdblockPage(QWidget):
         v.addWidget(self.light_card)
 
         # ── графік ──
-        self.chart_card, cv = section_card(tr("ab.chart_t"))
+        self.chart_card, cv = section_card(tr("ab.chart_t"), icon="bars")
         bw = hbox(margins=(14, 2, 14, 2))
         self.bars = Bars(160)
         bw.addWidget(self.bars)
@@ -773,7 +773,7 @@ class AdblockPage(QWidget):
         # ── топи ──
         self.tops = QWidget()
         th2 = hbox(self.tops, spacing=14)
-        c1, v1 = section_card(tr("ab.top_blocked"))
+        c1, v1 = section_card(tr("ab.top_blocked"), icon="block")
         self.top_blk = vbox(spacing=0)
         v1.addLayout(self.top_blk)
         v1.addStretch()
@@ -790,7 +790,7 @@ class AdblockPage(QWidget):
         v.addWidget(self.tops)
 
         # ── журнал запитів ──
-        self.log_card, lgv = section_card(tr("ab.log_t"), tr("ab.log_d"))
+        self.log_card, lgv = section_card(tr("ab.log_t"), tr("ab.log_d"), "list")
         fr = hbox(margins=(14, 0, 14, 6), spacing=10)
         self.search = QLineEdit()
         self.search.setPlaceholderText(tr("ab.search"))
@@ -808,7 +808,7 @@ class AdblockPage(QWidget):
         v.addWidget(self.log_card)
 
         # ── списки ──
-        self.lists_card, lsv = section_card(tr("ab.lists_t"), tr("ab.lists_d"))
+        self.lists_card, lsv = section_card(tr("ab.lists_t"), tr("ab.lists_d"), "doc")
         self.list_rows = {}
         cols = hbox(margins=(6, 0, 6, 0), spacing=10)
         col_l, col_r = vbox(spacing=2), vbox(spacing=2)
@@ -839,7 +839,7 @@ class AdblockPage(QWidget):
         v.addWidget(self.lists_card)
 
         # ── власні правила ──
-        self.rules_card, rv = section_card(tr("ab.rules_t"), tr("ab.rules_d"))
+        self.rules_card, rv = section_card(tr("ab.rules_t"), tr("ab.rules_d"), "sliders")
         rc = hbox(margins=(14, 0, 14, 4), spacing=14)
         self.rule_edit = {}
         for kind in ("allow", "block"):
@@ -860,7 +860,7 @@ class AdblockPage(QWidget):
         v.addWidget(self.rules_card)
 
         # ── налаштування ──
-        self.set_card, sv = section_card(tr("ab.set_t"))
+        self.set_card, sv = section_card(tr("ab.set_t"), icon="gear")
         ur = hbox(margins=(14, 4, 14, 4), spacing=12)
         uc = vbox(spacing=1)
         uc.addWidget(label(tr("ab.upstream"), "rowTitle"))
@@ -927,6 +927,7 @@ class AdblockPage(QWidget):
         self.light_card.setVisible(show_light)
         for w in (self.lists_card, self.rules_card, self.set_card):
             w.setVisible(not show_light)
+        self.hero.set_on(on or light)
         self.btn_pause.setVisible(on)
         self.btn_off.setVisible(on or light)
         self.btn_on.setVisible(mode == "off" and self.seg_i == 0)

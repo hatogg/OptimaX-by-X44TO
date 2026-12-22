@@ -104,7 +104,7 @@ class HealthCard:
         self.page = page
         self.res = None
         self.show_ok = False
-        self.card, v = section_card(tr("hc.title"), tr("hc.sub"))
+        self.card, v = section_card(tr("hc.title"), tr("hc.sub"), "pulse")
         top = hbox(margins=(14, 4, 14, 6), spacing=16)
         self.ring = Ring(T["acc"], 84, 8, 22)
         self.ring.text = "—"

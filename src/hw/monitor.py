@@ -564,8 +564,11 @@ def summarize(samples: list, hw: dict, game_exe: str, bg: dict, extra: dict = No
     if (mx["gpu_t"] or 0) >= 87:
         add("gpu_hot", "bad", ("hint", "thermal"), t=round(mx["gpu_t"]))
     if not hot_cpu and av["limit"] is not None and av["limit"] < 90:
-        fix = ("tweak", "laptop_ac_max") if hw.get("laptop") else \
-            ("settings", "ms-settings:powersleep") if hw.get("amd_cpu") else ("tweak", "ultimate_power")  # 7.5.1
+        # 7.9: на ноутбуці — «Режим живлення», а не laptop_ac_max (той забирає вати у відеокарти); уже ввімкнено чи не
+        # застосовно (своя схема виробника) — підказка про зарядку й утиліту виробника
+        fix = (("tweak", "laptop_power_mode") if E.power_mode_state() is False else ("hint", "laptop_ac")) \
+            if hw.get("laptop") else ("settings", "ms-settings:powersleep") if hw.get("amd_cpu") \
+            else ("tweak", "ultimate_power")  # 7.5.1
         add("power_limit", "warn", fix, pct=round(av["limit"]))
     # 6.14: лише коли вільної пам'яті справді мало І Windows підкачує (ram_short) — не від самого Pages Input/sec
     short = ram_short(av["avail_mb"], total_mb, av["pages_in"], av["commit_pct"])

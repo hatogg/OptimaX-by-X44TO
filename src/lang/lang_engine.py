@@ -204,6 +204,15 @@ STRINGS = {
                          "AMD Ryzen: OptimaX keeps this out of automatic plans. Precision Boost raises the clock of "
                          "busy cores while the rest sleep — with this change boost is lower and frame pacing may "
                          "suffer. AMD recommends the regular Balanced plan."),
+    "auto_off.laptop": ("Ноутбук: процесор забирає вати у відеокарти, і FPS падає. Не входить в автоматичні плани — "
+                        "вистачає «Режиму живлення» Windows.",
+                        "Laptop: the CPU takes watts from the GPU and FPS drops. Not part of automatic plans — the "
+                        "Windows power mode is enough."),
+    "bc.laptop_cpu.warn.t": ("Ноутбук: ці зміни забирають FPS", "Laptop: these changes cost FPS"),
+    "bc.laptop_cpu.warn.d": ("Застосовано: {list}. Процесор бере більше ват, а відеокарті лишається менше. "
+                             "Відкотіть їх у «Резервних копіях».",
+                             "Applied: {list}. The CPU draws more power and leaves less for the GPU. Roll them back in "
+                             "Backups."),
     "warn.laptop": ("Ноутбук: сильніше гріється і швидше сідає батарея.",
                     "Laptop: runs hotter and drains the battery faster."),
     "warn.hybrid": ("Для процесорів з P/E-ядрами краще підходить «Ігри на P-ядрах».",

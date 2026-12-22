@@ -30,7 +30,8 @@ import updater as U
 from i18n import tr
 from pages_optimize import TweakRow
 import ui_kit as UK
-from ui_kit import (T, label, button, card, vbox, hbox, badge, make_font, dot, scroller, page_header, bottom_bar,
+from ui_kit import (T, label, button, card, card_head,
+                     vbox, hbox, badge, make_font, dot, scroller, page_header, bottom_bar,
                     clear_layout, section_card, Switch, Check, Ring, OptionCard, Segmented, chip, Ask, RunDialog,
                     LogView, png_icon, APP_DIR, LOG)
 
@@ -246,7 +247,7 @@ class GamesPage(QWidget):
         # мої ігри
         self.my_head = GU.GroupHead(tr("v79g.g_my"))
         v.addWidget(self.my_head)
-        gc, gv = section_card(tr("games.my"), tr("games.my_d"))
+        gc, gv = section_card(tr("games.my"), tr("games.my_d"), "gamepad")
         self.games_box = vbox(spacing=2)
         gv.addLayout(self.games_box)
         self.games_empty = label(tr("games.empty"), "sub", wrap=True)
@@ -263,7 +264,7 @@ class GamesPage(QWidget):
         # чистильник пам'яті і таймер
         v.addWidget(GU.GroupHead(tr("v79g.g_always")))
         two = hbox(spacing=14)
-        mc, mv = section_card(tr("mc.title"), tr("mc.sub"))
+        mc, mv = section_card(tr("mc.title"), tr("mc.sub"), "ram")
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
         self.mc_sw = Switch()
         self.mc_sw.set_quiet(bool(F.CFG["cleaner"].get("enabled")))
@@ -291,7 +292,7 @@ class GamesPage(QWidget):
         self.mc_status.setContentsMargins(14, 4, 14, 8)
         mv.addWidget(self.mc_status)
         two.addWidget(mc, 1)
-        tc, tv3 = section_card(tr("tm.title"), tr("tm.sub"))
+        tc, tv3 = section_card(tr("tm.title"), tr("tm.sub"), "timer")
         r2 = hbox(margins=(14, 4, 14, 10), spacing=10)
         self.tm_sw = Switch()
         self.tm_sw.set_quiet(bool(F.CFG["timer_hold"]))
@@ -311,7 +312,7 @@ class GamesPage(QWidget):
         outer.addWidget(scroller(body), 1)
         lw = QWidget()
         lv = vbox(lw, (32, 4, 32, 16), 6)
-        lv.addWidget(label(tr("log.title"), "muted"))
+        lv.addWidget(GU.GroupHead(tr("log.title")))
         lv.addWidget(LogView(76))  # 7.9: нижчий — більше місця плиткам на малому екрані
         outer.addWidget(lw)
         self.rows = []
@@ -407,6 +408,7 @@ class GamesPage(QWidget):
     def sync_notes(self):
         """7.9: чесно на плитках режиму гри — що з увімкненого на цьому ПК не діятиме і чому."""
         why = F.boost_power_skip()
+        self.hero.sub.setText(tr("v79g.sub_nopower") if why else tr("g.sub"))
         self.opt_sw["power"].set_note(tr(f"v79.tile_power_{why}") if why else "", "warn", idle=True)
         # 7.9 (аудит): «Тримати таймер» увімкнено, а Windows обмежує його самою OptimaX — це не «уже діє»
         useless = not F.boost_timer_useful()
@@ -657,12 +659,12 @@ class BuildCheck:
         if "checks" in parts:
             self.notes = vbox(spacing=10)
             v.addLayout(self.notes)
-            cc, cv = section_card(tr("hw.checks"), tr("hw.checks_d"))
+            cc, cv = section_card(tr("hw.checks"), tr("hw.checks_d"), "check")
             self.check_box = vbox(spacing=2)
             cv.addLayout(self.check_box)
             v.addWidget(cc)
         if "msi" in parts:
-            mc, mv = section_card(tr("msi.title"), tr("msi.sub"))
+            mc, mv = section_card(tr("msi.title"), tr("msi.sub"), "chip")
             self.msi_box = vbox(spacing=2)
             mv.addLayout(self.msi_box)
             self.msi_load = button(tr("msi.load"), "ghost", self.load_msi)
@@ -680,9 +682,8 @@ class BuildCheck:
 
     def _build_oc(self, v):
         oc = card()
-        ov = vbox(oc, (22, 18, 22, 18), 8)
-        ov.addWidget(label(tr("oc.title"), "h2"))
-        ov.addWidget(label(tr("oc.sub"), "sub", wrap=True))
+        ov = vbox(oc, (22, 14, 22, 18), 8)
+        ov.addLayout(card_head(tr("oc.title"), tr("oc.sub"), "gauge"))
         steps = vbox(spacing=4)
         for i in (1, 2, 3, 4):
             steps.addWidget(label(f"{i}. " + tr(f"oc.step{i}"), "desc", wrap=True))
@@ -704,6 +705,9 @@ class BuildCheck:
         clear_layout(self.notes)
         for key in ("x3d_dual", "amd_cpu", "hybrid", "xeon", "old", "handheld", "laptop"):
             if key == "amd_cpu" and hw.get("x3d_dual"):  # у двокристальних X3D своя картка
+                continue
+            if key in ("hybrid", "xeon") and hw.get("laptop"):
+                # 7.9: «Ігри на P-ядрах» і агресивний Turbo на ноутбуці забирають вати у відеокарти
                 continue
             if hw.get(key) and not (key == "laptop" and hw.get("handheld")):
                 f = QFrame()
@@ -926,13 +930,13 @@ class LaptopPage(QWidget):
         bt.addLayout(br)
         bh.addLayout(bt, 1)
         v.addWidget(bc)
-        pc, pv = section_card(tr("lp.power"), tr("lp.power_d"))
+        pc, pv = section_card(tr("lp.power"), tr("lp.power_d"), "bolt")
         for t in E.TWEAKS:
             if t.group == "laptop":
                 pv.addWidget(toggle_row(main, t, self.rows))
         pv.addWidget(toggle_row(main, E.BY_ID["hybrid_cores"], self.rows))
         v.addWidget(pc)
-        self.rfp_card, rv = section_card(tr("rfp.title"), tr("rfp.sub"))
+        self.rfp_card, rv = section_card(tr("rfp.title"), tr("rfp.sub"), "monitor")
         r = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw_rfp = Switch()
         self.sw_rfp.set_quiet(bool(F.CFG["refresh_power"].get("enabled")))
@@ -952,14 +956,13 @@ class LaptopPage(QWidget):
         self.rfp_state.setContentsMargins(14, 2, 14, 8)
         rv.addWidget(self.rfp_state)
         v.addWidget(self.rfp_card)
-        self.chg_card, cv = section_card(tr("chg.title"), tr("chg.sub"))
+        self.chg_card, cv = section_card(tr("chg.title"), tr("chg.sub"), "power")
         self.chg_box = vbox(margins=(14, 2, 14, 8), spacing=8)
         cv.addLayout(self.chg_box)
         v.addWidget(self.chg_card)
         tip = card()
-        tv = vbox(tip, (22, 16, 22, 16), 6)
-        tv.addWidget(label(tr("lp.dgpu_t"), "h3"))
-        tv.addWidget(label(tr("lp.dgpu_d"), "desc", wrap=True))
+        tv = vbox(tip, (22, 14, 22, 14), 6)
+        tv.addLayout(card_head(tr("lp.dgpu_t"), tr("lp.dgpu_d"), "gpu"))
         tv.addWidget(button(tr("lp.dgpu_btn"), "ghost", lambda: main.go("games")), 0, Qt.AlignmentFlag.AlignLeft)
         v.addWidget(tip)
         v.addStretch()
@@ -1095,14 +1098,14 @@ class CleanupPage(QWidget):
         cols = hbox(spacing=14)
         left = vbox(spacing=14)
         right = vbox(spacing=14)
-        c1, c1v = section_card(tr("cl.clean"), tr("cl.clean_d"))
-        c2, c2v = section_card(tr("cl.fix"), tr("cl.fix_d"))
+        c1, c1v = section_card(tr("cl.clean"), tr("cl.clean_d"), "broom")
+        c2, c2v = section_card(tr("cl.fix"), tr("cl.fix_d"), "gear")
         for a in E.ACTIONS:
             row = ActionRow(a.title, a.desc, lambda b, a=a: main.run_action(a, b))
             (c1v if a.kind == "clean" else c2v).addWidget(row)
         left.addWidget(c1)
         right.addWidget(c2)
-        c3, c3v = section_card(tr("cl.space"), tr("cl.space_d"))
+        c3, c3v = section_card(tr("cl.space"), tr("cl.space_d"), "disk")
         self.hib = label("", "desc", wrap=True)
         self.hib.setContentsMargins(14, 0, 14, 4)
         c3v.addWidget(self.hib)
@@ -1110,7 +1113,7 @@ class CleanupPage(QWidget):
             if t.group == "space":
                 c3v.addWidget(toggle_row(main, t, self.rows))
         left.addWidget(c3)
-        c4, c4v = section_card(tr("cl.maint"), tr("cl.maint_d"))
+        c4, c4v = section_card(tr("cl.maint"), tr("cl.maint_d"), "check")
         have = {a.title for a in E.ACTIONS}
         for t in E.TWEAKS:
             # 7.9 (аудит): «Очистити оперативну пам'ять» і «Глибоке очищення сміття» вже є в «Очищенні» ліворуч
@@ -1130,8 +1133,8 @@ class CleanupPage(QWidget):
         outer.addWidget(self.stack, 1)
         lw = QWidget()
         lv = vbox(lw, (32, 4, 32, 16), 6)
-        lv.addWidget(label(tr("log.title"), "muted"))
-        lv.addWidget(LogView(110))
+        lv.addWidget(GU.GroupHead(tr("log.title")))
+        lv.addWidget(LogView(100))
         outer.addWidget(lw)
         self.sync()
 
@@ -1298,7 +1301,8 @@ class BackupPage(QWidget):
         tb.addWidget(self.btn_drop, 0, Qt.AlignmentFlag.AlignVCenter)
         self.trial_banner.hide()
         v.addWidget(self.trial_banner)
-        gc, gv = section_card(tr("guard.title"), tr("guard.sub"))
+        v.addWidget(GU.GroupHead(tr("v79g.g_safe")))
+        gc, gv = section_card(tr("guard.title"), tr("guard.sub"), "shield")
         gr = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw_guard = Switch()
         self.sw_guard.set_quiet(bool(F.CFG["guard"].get("enabled", True)))
@@ -1321,20 +1325,20 @@ class BackupPage(QWidget):
         v.addWidget(gc)
         two = hbox(spacing=14)
         rp = card()
-        rv = vbox(rp, (22, 18, 22, 18), 8)
-        rv.addWidget(label(tr("bk.rp"), "h2"))
-        rv.addWidget(label(tr("bk.rp_d"), "desc", wrap=True))
+        rv = vbox(rp, (22, 14, 22, 18), 10)
+        rv.addLayout(card_head(tr("bk.rp"), tr("bk.rp_d"), "shield"))
+        rv.addStretch()
         rh = hbox(spacing=8)
-        self.btn_rp = button(tr("home.restore_point"), "good", lambda: main.create_restore_point(self.btn_rp))
+        self.btn_rp = button(tr("home.restore_point"), None, lambda: main.create_restore_point(self.btn_rp))
         rh.addWidget(self.btn_rp)
         rh.addWidget(button(tr("bk.rstrui"), None, self.open_rstrui))
         rh.addStretch()
         rv.addLayout(rh)
         two.addWidget(rp, 1)
         pf = card()
-        pv = vbox(pf, (22, 18, 22, 18), 8)
-        pv.addWidget(label(tr("bk.profiles"), "h2"))
-        pv.addWidget(label(tr("bk.profiles_d"), "desc", wrap=True))
+        pv = vbox(pf, (22, 14, 22, 18), 10)
+        pv.addLayout(card_head(tr("bk.profiles"), tr("bk.profiles_d"), "doc"))
+        pv.addStretch()
         ph = hbox(spacing=8)
         ph.addWidget(button(tr("bk.export"), None, main.export_profile))
         ph.addWidget(button(tr("bk.import"), None, main.import_profile))
@@ -1343,9 +1347,8 @@ class BackupPage(QWidget):
         two.addWidget(pf, 1)
         v.addLayout(two)
         rc = card()
-        rcv = vbox(rc, (22, 18, 22, 18), 8)
-        rcv.addWidget(label(tr("rs.title"), "h2"))
-        rcv.addWidget(label(tr("rs.card_d"), "desc", wrap=True))
+        rcv = vbox(rc, (22, 14, 22, 18), 8)
+        rcv.addLayout(card_head(tr("rs.title"), tr("rs.card_d"), "back"))
         self.rescue_state = label("", "muted", wrap=True)
         rcv.addWidget(self.rescue_state)
         rch = hbox(spacing=8)
@@ -1358,9 +1361,8 @@ class BackupPage(QWidget):
         v.addWidget(rc)
         # знімок початкових налаштувань: запасний відкат, якщо журнал загубився
         bc = card()
-        bcv = vbox(bc, (22, 18, 22, 18), 8)
-        bcv.addWidget(label(tr("bl.title"), "h2"))
-        bcv.addWidget(label(tr("bl.card_d"), "desc", wrap=True))
+        bcv = vbox(bc, (22, 14, 22, 18), 8)
+        bcv.addLayout(card_head(tr("bl.title"), tr("bl.card_d"), "search"))
         self.bl_state = label("", "muted", wrap=True)
         bcv.addWidget(self.bl_state)
         self.bl_box = vbox(spacing=2)
@@ -1375,7 +1377,8 @@ class BackupPage(QWidget):
         bcv.addLayout(bch)
         v.addWidget(bc)
         self.orphans = []
-        v.addWidget(label(tr("bk.journal"), "h2"))
+        self.j_head = GU.GroupHead(tr("bk.journal"))
+        v.addWidget(self.j_head)
         v.addWidget(label(tr("bk.journal_d"), "desc", wrap=True))
         self.list_card = card()
         self.list_lay = vbox(self.list_card, (8, 8, 8, 8), 2)
@@ -1385,7 +1388,7 @@ class BackupPage(QWidget):
         ev.addWidget(label(tr("bk.empty_t"), "h2"))
         ev.addWidget(label(tr("bk.empty_d"), "sub", wrap=True))
         v.addWidget(self.empty)
-        v.addStretch()
+        v.addStretch(1)
         outer.addWidget(scroller(body), 1)
         bar, bh = bottom_bar()
         self.count = label("", "sub")
@@ -1453,6 +1456,7 @@ class BackupPage(QWidget):
             r.check.setChecked(tid in keep)
             self.rows.append(r)
             self.list_lay.addWidget(r)
+        self.j_head.set_count(str(len(self.rows)) if self.rows else "")
         self.list_card.setVisible(bool(self.rows))
         self.empty.setVisible(not self.rows)
         self.update_count()
@@ -1549,7 +1553,8 @@ class SettingsPage(QWidget):
         outer = vbox(self)
         outer.addWidget(page_header(tr("nav.settings"), tr("set.sub")))
         body, v = page_body()
-        lc, lv = section_card(tr("set.lang"), tr("set.lang_d"))
+        v.addWidget(GU.GroupHead(tr("v79g.g_look")))
+        lc, lv = section_card(tr("set.lang"), tr("set.lang_d"), "globe")
         self.lang_cards = []
         box = hbox(margins=(14, 4, 14, 8), spacing=10)
         for code, name in i18n.LANGS:
@@ -1572,7 +1577,7 @@ class SettingsPage(QWidget):
         v.addWidget(lc)
 
         # вигляд (6.13): тема, анімації, бічне меню, заставка
-        ac, avl = section_card(tr("set.look"), tr("set.look_d"))
+        ac, avl = section_card(tr("set.look"), tr("set.look_d"), "palette")
         box = hbox(margins=(14, 4, 14, 8), spacing=12)
         self.theme_cards = []
         for name in ("system", "dark", "light"):
@@ -1620,7 +1625,8 @@ class SettingsPage(QWidget):
         v.addWidget(ac)
         self.sync_theme()
 
-        bc, bv = section_card(tr("set.bg"), tr("set.bg_d"))
+        v.addWidget(GU.GroupHead(tr("v79g.g_work")))
+        bc, bv = section_card(tr("set.bg"), tr("set.bg_d"), "power")
         for key, cb, state in (("tray", self.set_tray, bool(F.CFG["close_to_tray"])),
                                ("autostart", self.set_autostart, False)):
             r = hbox(margins=(14, 4, 14, 4), spacing=12)
@@ -1635,7 +1641,7 @@ class SettingsPage(QWidget):
             bv.addLayout(r)
             setattr(self, f"sw_{key}", sw)
         v.addWidget(bc)
-        sc, sv = section_card(tr("sched.title"), tr("sched.sub"))
+        sc, sv = section_card(tr("sched.title"), tr("sched.sub"), "timer")
         sch = F.CFG["schedule"]
         r = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw_sched = Switch()
@@ -1668,7 +1674,7 @@ class SettingsPage(QWidget):
         r3.addWidget(self.btn_maint)
         sv.addLayout(r3)
         v.addWidget(sc)
-        hc, hv = section_card(tr("hk.title"), tr("hk.sub"))
+        hc, hv = section_card(tr("hk.title"), tr("hk.sub"), "sliders")
         r = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw_hk = Switch()
         self.sw_hk.set_quiet(bool(F.CFG["hotkeys"]))
@@ -1678,8 +1684,8 @@ class SettingsPage(QWidget):
         hv.addLayout(r)
         for action in ("boost", "clean", "eco"):
             kr = hbox(margins=(14, 2, 14, 2), spacing=12)
-            kb = label(HK.label(action), "mono")
-            kb.setFixedWidth(150)  # 7.6: «Ctrl+Alt+Shift+E»
+            kb = GU.keycaps(tuple(HK.label(action).split("+")))  # 7.9: клавішами, як у «Іграх»
+            kb.setMinimumWidth(170)
             kr.addWidget(kb)
             kr.addWidget(label(tr(f"hk.{action}"), "desc"), 1)
             hv.addLayout(kr)
@@ -1687,7 +1693,8 @@ class SettingsPage(QWidget):
         self.hk_state.hide()
         hv.addWidget(self.hk_state)
         v.addWidget(hc)
-        self.upd_card, uv = section_card(tr("upd.title"), tr("upd.sub"))
+        v.addWidget(GU.GroupHead(tr("v79g.g_app")))
+        self.upd_card, uv = section_card(tr("upd.title"), tr("upd.sub"), "download")
         ur = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw_upd = Switch()
         self.sw_upd.set_quiet(bool((F.CFG["updates"] or {}).get("auto", True)))
@@ -1737,7 +1744,7 @@ class SettingsPage(QWidget):
         v.addWidget(self.upd_card)
         # вигляд, «Що нового», перенесення налаштувань, звіт про проблему
         import pages_life as PL
-        xc, xv = section_card(tr("set.more"), tr("set.more_d"))
+        xc, xv = section_card(tr("set.more"), tr("set.more_d"), "sparkle")
         r = hbox(margins=(14, 4, 14, 4), spacing=12)
         self.sw_simple = Switch()
         self.sw_simple.set_quiet(bool(F.CFG["simple_ui"]))
@@ -1757,8 +1764,8 @@ class SettingsPage(QWidget):
         v.addWidget(xc)
         self.transfer = PL.TransferCard(main, v)
         ac = card()
-        av = vbox(ac, (22, 18, 22, 18), 6)
-        av.addWidget(label(E.APP_TITLE, "h2"))
+        av = vbox(ac, (22, 14, 22, 18), 8)
+        av.addLayout(card_head(E.APP_TITLE, None, "hwc"))
         avr = hbox(spacing=8)
         avr.addWidget(label(tr("set.version", v=E.VERSION) + " · "
                             + tr("lc.installed" if L.is_installed() else "lc.portable"), "desc"))

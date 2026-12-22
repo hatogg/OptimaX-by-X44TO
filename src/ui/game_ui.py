@@ -1,6 +1,7 @@
 """
-OptimaX 7.9 — вигляд розділів «Ігри» й «Бібліотека»: шапка режиму гри, шапка вибраної гри, заголовки груп, заглушка
-обкладинки. Графіт і один червоний акцент: червоним — лише те, що справді ввімкнено, цифри — моноширинні, як на приладі.
+OptimaX 7.9 — спільний вигляд сторінок: шапка зі шкалою (HeroCard), заголовки груп, показники; для «Ігор» і
+«Бібліотеки» — шапка режиму гри, шапка вибраної гри, заглушка обкладинки. Графіт і один червоний акцент: червоним —
+лише дія й те, що справді ввімкнено, цифри — моноширинні, як на приладі.
 Лише малювання й розкладка; що робити — вирішують сторінки (pages_tools.GamesPage, pages_library.LibraryPage).
 """
 from __future__ import annotations
@@ -88,14 +89,13 @@ class GroupHead(QWidget):
     def __init__(self, title: str, count: str = ""):
         super().__init__()
         h = hbox(self, (0, 8, 0, 0), 12)
-        h.addWidget(label(title, "micro"))
+        h.addWidget(label(title.upper(), "micro"))
         ln = QFrame()
+        ln.setObjectName("gline")
         ln.setFixedHeight(1)
-        ln.setStyleSheet(f"background:{T['line']};")
         h.addWidget(ln, 1)
-        self.count = QLabel(count)
+        self.count = label(count, "gcount")
         self.count.setVisible(bool(count))
-        self.count.setStyleSheet(f"{MONO_CSS} color:{T['mute']}; font-size:12px;")
         h.addWidget(self.count)
 
     def set_count(self, text: str) -> None:
@@ -137,20 +137,71 @@ def keycaps(keys: tuple) -> QWidget:
                         f"border:1px solid {T['line2']}; border-bottom:2px solid {T['line2']}; border-radius:5px; "
                         "padding:2px 6px;")
         h.addWidget(c)
+    h.addStretch()
     return w
 
 
-class GameHero(QFrame):
-    """Шапка режиму гри. Увімкнено — поділки внизу загоряються червоним зліва направо, рамка й світіння — акцентні."""
+class HeroCard(QFrame):
+    """Головна картка сторінки: поділки шкали внизу. Червоним вони світяться, лише коли є що показати: set_on — щось
+    увімкнено (рамка й світіння теж акцентні), set_level — рівень 0…1 (наприклад, зайнята пам'ять)."""
     TICKS = 72
+    FOOT = 14  # місце під шкалу
 
     def __init__(self):
         super().__init__()
-        self._k = 0.0
+        self._k = self._glow = 0.0
         self.anim = UM.Anim(self, self._set_k, 700)
+        self.lit = False
+        self.setContentsMargins(0, 0, 0, self.FOOT)
+
+    def _set_k(self, v: float) -> None:
+        self._k = v
+        self._glow = v if self.lit else 0.0
+        self.update()
+
+    def set_on(self, on: bool) -> None:
+        if on != self.lit:
+            self.lit = on
+            self.anim.to(1.0 if on else 0.0)
+
+    def set_level(self, v: float) -> None:
+        v = min(1.0, max(0.0, float(v or 0)))
+        if abs(v - self._k) > 0.002:
+            self.anim.to(v)
+
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(r, RADIUS, RADIUS)
+        p.fillPath(path, QColor(T["surf"]))
+        if self._glow > 0.01:
+            g = QRadialGradient(QPointF(r.left() + 40, r.bottom()), r.width() * 0.6)
+            g.setColorAt(0, qc("acc", int(56 * self._glow)))
+            g.setColorAt(1, qc("acc", 0))
+            p.fillPath(path, g)
+        p.setPen(QPen(QColor(T["acc_line" if self._glow > 0.01 else "line2"]), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(path)
+        x0, x1, y = 26.0, r.width() - 26.0, r.bottom() - 13
+        lit = self._k * self.TICKS
+        for i in range(self.TICKS + 1):
+            x = x0 + (x1 - x0) * i / self.TICKS
+            big = i % 6 == 0
+            p.setPen(QPen(QColor(T["acc"]) if i < lit else QColor(T["line3" if big else "line2"]), 1.6))
+            p.drawLine(QPointF(x, y), QPointF(x, y - (11 if big else 6)))
+        p.end()
+
+
+class GameHero(HeroCard):
+    """Шапка режиму гри. Увімкнено — поділки внизу загоряються червоним зліва направо, рамка й світіння — акцентні."""
+
+    def __init__(self):
+        super().__init__()
         self.on = False
         self.since = 0
-        self.body = vbox(self, (26, 22, 26, 34), 16)
+        self.body = vbox(self, (26, 22, 26, 20), 16)
         top = hbox(spacing=24)
         tv = vbox(spacing=4)
         self.title = label(tr("v79g.off"), "h1")
@@ -170,18 +221,12 @@ class GameHero(QFrame):
         self.clock.setInterval(1000)
         self.clock.timeout.connect(self._tick)
 
-    def _set_k(self, v: float) -> None:
-        self._k = v
-        self.update()
-
     def set_state(self, on: bool, since: int = 0, game: str = "") -> None:
-        first = self.on != on
         self.on, self.since = on, since if on else 0
         self.title.setText(tr("v79g.on") if on else tr("v79g.off"))
         self.r_game.set(game or "—", 190)
         self._tick()
-        if first:
-            self.anim.to(1.0 if on else 0.0)
+        self.set_on(on)
         self._sync_clock()
 
     def _tick(self) -> None:
@@ -201,33 +246,6 @@ class GameHero(QFrame):
     def hideEvent(self, e):
         super().hideEvent(e)
         self.clock.stop()  # згорнуто чи інша сторінка — секунди не рахуємо
-
-    def paintEvent(self, _e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
-        path = QPainterPath()
-        path.addRoundedRect(r, RADIUS, RADIUS)
-        p.fillPath(path, QColor(T["surf"]))
-        if self._k > 0.01:
-            g = QRadialGradient(QPointF(r.left() + 40, r.bottom()), r.width() * 0.6)
-            g.setColorAt(0, qc("acc", int(56 * self._k)))
-            g.setColorAt(1, qc("acc", 0))
-            p.fillPath(path, g)
-        edge = QColor(T["line2"])
-        if self._k > 0.01:
-            edge = QColor(T["acc_line"])
-        p.setPen(QPen(edge, 1))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        p.drawPath(path)
-        x0, x1, y = 26.0, r.width() - 26.0, r.bottom() - 13
-        lit = self._k * self.TICKS
-        for i in range(self.TICKS + 1):
-            x = x0 + (x1 - x0) * i / self.TICKS
-            big = i % 6 == 0
-            p.setPen(QPen(QColor(T["acc"]) if i < lit else QColor(T["line3" if big else "line2"]), 1.6))
-            p.drawLine(QPointF(x, y), QPointF(x, y - (11 if big else 6)))
-        p.end()
 
 
 class CoverHero(QFrame):

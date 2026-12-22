@@ -1216,12 +1216,12 @@ def build(page, v) -> None:
 
 def _build_test(page, v) -> None:
     ms = page.ms
-    c, cv = page.section(v, tr("mouse.ui.trail"), tr("mouse.ui.trail_d"))
+    c, cv = page.section(v, tr("mouse.ui.trail"), tr("mouse.ui.trail_d"), "mouse")
     pad = hbox(margins=(14, 4, 14, 10))
     pad.addWidget(TrailPad(lambda vid, pid, hz: _pad_rate(page, vid, pid, hz)), 1)
     cv.addLayout(pad)
     # частота опитування
-    c, cv = page.section(v, tr("mouse.poll.title"), tr("mouse.poll.sub"))
+    c, cv = page.section(v, tr("mouse.poll.title"), tr("mouse.poll.sub"), "timer")
     head = hbox(margins=(14, 4, 14, 4), spacing=14)
     ms["poll_ring"] = Ring(T["acc"], 64, 6, 14)
     ms["poll_ring"].hide()
@@ -1245,7 +1245,7 @@ def _build_test(page, v) -> None:
 
 def _build_win(page, v) -> None:
     ms = page.ms
-    c, cv = page.section(v, tr("mouse.win.title"), tr("mouse.win.sub"))
+    c, cv = page.section(v, tr("mouse.win.title"), tr("mouse.win.sub"), "monitor")
     for key in ("speed", "accel"):
         row = vbox(margins=(14, 4, 14, 4), spacing=2)
         h = hbox(spacing=10)
@@ -1273,7 +1273,7 @@ def _build_win(page, v) -> None:
 
 def _build_conv(page, v) -> None:
     ms = page.ms
-    c, cv = page.section(v, tr("mouse.conv.title"), tr("mouse.conv.sub"))
+    c, cv = page.section(v, tr("mouse.conv.title"), tr("mouse.conv.sub"), "gamepad")
     g = _grid()
     ms["dpi"] = QSpinBox()
     ms["dpi"].setRange(50, 64000)
@@ -1324,8 +1324,8 @@ class MousePage(QWidget):
         v.addStretch()
         outer.addWidget(scroller(body), 1)
 
-    def section(self, v, title: str, sub: str = None):
-        c, cv = section_card(title, sub)
+    def section(self, v, title: str, sub: str = None, icon: str = None):
+        c, cv = section_card(title, sub, icon)
         v.addWidget(c)
         return c, cv
 

@@ -38,7 +38,8 @@ FOR_LIMIT = {
     "thermal": set(),
 }
 # Корисні за будь-якого обмеження: менше фонової роботи, режим гри Windows.
-UNIVERSAL = {"game_mode_on", "windowed_opt", "nvidia_telemetry", "edge_bg_off", "startup_delay", "sysmain_smart"}
+UNIVERSAL = {"game_mode_on", "windowed_opt", "nvidia_telemetry", "edge_bg_off", "startup_delay", "sysmain_smart",
+             "laptop_power_mode"}  # 7.9: ліміти ноутбука заважають і процесору, і відеокарті
 # Те, що підвищує температуру й споживання, — не для перегрітого ПК і не для ноутбука
 HOT = set(F.HOT)
 CONFIDENT = 50  # % часу, після якого обмеження вважаємо головним і фільтруємо за ним

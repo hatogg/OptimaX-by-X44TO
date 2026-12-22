@@ -328,7 +328,7 @@ def _finish(hw: dict) -> dict:
     hw["old"] = hw["ram_gb"] <= 4.5 or weak_cpu or (hw["hdd"] and hw["ram_gb"] <= 8 and hw["cores"] <= 4)
     if hw["old"]:
         hw["profile"] = "O"
-    elif hw["xeon"]:
+    elif hw["xeon"] and not hw["laptop"]:  # 7.9: мобільний Xeon (W-11955M) — ноутбук, а не сервер
         hw["profile"] = "X"
     elif hw["laptop"]:
         hw["profile"] = "T"
@@ -1063,6 +1063,12 @@ def build_check(hw: dict, games=None) -> list:
         # 7.5.1: на Ryzen — назад до «Збалансованого» (у налаштуваннях Windows), а не Ultimate
         fix = ("settings", "ms-settings:powersleep") if hw.get("amd_cpu") else ("tweak", "ultimate_power")
         add("power", "warn", fix)
+    if hw.get("laptop"):
+        # 7.9: «максимум процесора», застосований раніше (до 7.7.1 — розумною оптимізацією), лишається й після
+        # оновлення OptimaX: заміри «до» вже з ним, і FPS не повертається
+        bad = [E.BY_ID[i].title for i in E.LAPTOP_HARM if E.JOURNAL.has(i)]
+        if bad:
+            add("laptop_cpu", "warn", ("page", "backup"), list=", ".join(bad))
     if hw.get("laptop") and hw.get("battery"):
         _laptop_checks(hw, add)
     _cpu_checks(hw, add)

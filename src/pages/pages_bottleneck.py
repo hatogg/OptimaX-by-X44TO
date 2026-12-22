@@ -6,13 +6,14 @@ from __future__ import annotations
 import time
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QWidget, QFrame
+from PyQt6.QtWidgets import QWidget
 
 import bottleneck as BN
 import features as F
 from i18n import tr
+from game_ui import HeroCard
 from ui_kit import label, button, vbox, hbox, badge, style_badge, clear_layout, section_card, page_header, scroller, \
-    card, Segmented
+    Segmented
 
 TONE = {"gpu": "ok", "cpu": "warn", "cap": "acc", "mixed": "muted", "idle": "muted"}
 
@@ -26,7 +27,7 @@ class BottleneckPage(QWidget):
         body = QWidget()
         v = vbox(body, (32, 4, 32, 24), 14)
 
-        c = card("cardAccent")
+        c = HeroCard()
         cv = vbox(c, (24, 20, 24, 20), 10)
         head = hbox(spacing=10)
         self.title = label(tr("bn.never_t"), "h1")
@@ -50,13 +51,13 @@ class BottleneckPage(QWidget):
         cv.addWidget(label(tr("bn.how"), "desc", wrap=True))
         v.addWidget(c)
 
-        tc, tv = section_card(tr("bn.advice"), tr("bn.advice_d"))
+        tc, tv = section_card(tr("bn.advice"), tr("bn.advice_d"), "wand")
         self.adv = vbox(spacing=4)
         self.adv.setContentsMargins(14, 4, 14, 10)
         tv.addLayout(self.adv)
         v.addWidget(tc)
 
-        kc, kv = section_card(tr("bn.cores"), tr("bn.cores_d"))
+        kc, kv = section_card(tr("bn.cores"), tr("bn.cores_d"), "cores")
         self.cores = vbox(spacing=4)
         self.cores.setContentsMargins(14, 4, 14, 10)
         kv.addLayout(self.cores)

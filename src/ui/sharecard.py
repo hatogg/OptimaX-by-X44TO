@@ -67,7 +67,7 @@ def hero_candidates() -> list:
     except (ImportError, KeyError, TypeError, ValueError):
         pass
     sm = F.CFG["smart_last"] or {}
-    if sm.get("base") and sm.get("final"):
+    if sm.get("base") and sm.get("final") and not sm.get("reverted"):  # 7.9: зміни відкочено — ділитися нічим
         out.append(dict(kind="smart", title=tr("sc.hero_smart"), before=sm["base"]["avg"], after=sm["final"]["avg"],
                         unit="FPS", pct=_pct(sm["base"]["avg"], sm["final"]["avg"]),
                         sub=tr("sc.hero_smart_d", n=sm.get("measures", 0), r=len(sm.get("removed") or [])),

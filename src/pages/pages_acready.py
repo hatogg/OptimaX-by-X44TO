@@ -27,7 +27,7 @@ class AnticheatCard:
     def __init__(self, main, lay):
         self.main = main
         self.res = None
-        self.card, v = section_card(tr("ac.title"), tr("ac.sub"))
+        self.card, v = section_card(tr("ac.title"), tr("ac.sub"), "shield")
         top = hbox(margins=(14, 4, 14, 6), spacing=8)
         self.summary = label(tr("ac.never"), "desc", wrap=True)
         top.addWidget(self.summary, 1)

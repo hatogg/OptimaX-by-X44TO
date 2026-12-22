@@ -82,7 +82,12 @@ def draw_gauge(p: QPainter, box: QRectF, frac: float, color: QColor, value: str,
     p.drawText(QRectF(c.x() - r, c.y() + size * 0.08, 2 * r, size * 0.16), AL_C, unit)
     p.setPen(QColor(T["sub"]))
     p.setFont(make_font(12))
-    p.drawText(QRectF(box.left() - 6, box.top() + size - 2, box.width() + 12, 16), AL_C, caption)
+    w = box.width() + 12
+    if p.fontMetrics().horizontalAdvance(caption) > w:  # 7.9: «Теплова зона ACPI» обрізалася з обох боків
+        p.setFont(make_font(11))
+        w = box.width() + 24
+        caption = p.fontMetrics().elidedText(caption, Qt.TextElideMode.ElideRight, int(w))
+    p.drawText(QRectF(box.center().x() - w / 2, box.top() + size - 2, w, 16), AL_C, caption)
     if note:
         p.setPen(QColor(T["mute"]))
         p.setFont(make_font(11))
@@ -450,7 +455,7 @@ class SensorsPanel(QWidget):
         self._win = None
         self.got.connect(self._consume)
         v = vbox(self, spacing=12)
-        c, cv = section_card(tr("sn.title"), tr("sn.sub"))
+        c, cv = section_card(tr("sn.title"), tr("sn.sub"), "thermo")
         bar = hbox(margins=(14, 4, 14, 6), spacing=8)
         self.btn_reset = button(tr("sn.reset"), None, self.reset)
         bar.addWidget(self.btn_reset)
@@ -502,7 +507,7 @@ class SensorsPanel(QWidget):
         return lb
 
     def _alerts_card(self):
-        c, cv = section_card(tr("sn.al.title"), tr("sn.al.sub", h=f"{S.HYSTERESIS:.0f}", n=S.HOLD))
+        c, cv = section_card(tr("sn.al.title"), tr("sn.al.sub", h=f"{S.HYSTERESIS:.0f}", n=S.HOLD), "pulse")
         row = hbox(margins=(14, 4, 14, 4), spacing=10)
         self.al_on = Switch()
         self.al_on.setChecked(self.limits["on"])

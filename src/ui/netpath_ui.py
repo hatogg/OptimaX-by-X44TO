@@ -646,10 +646,7 @@ class NetPathCard(QFrame):
         self._watching = None
         v = vbox(self, (8, 14, 8, 12), 2)
         head = hbox(margins=(14, 0, 14, 6), spacing=12)
-        tv = vbox(spacing=2)
-        tv.addWidget(label(tr("v78np.title"), "h2"))
-        tv.addWidget(label(tr("v78np.sub"), "desc", wrap=True))
-        head.addLayout(tv, 1)
+        head.addLayout(UK.card_head(tr("v78np.title"), tr("v78np.sub"), "globe"), 1)
         self.badge = badge(tr("v78np.st.wait"), "muted")
         head.addWidget(self.badge, 0, Qt.AlignmentFlag.AlignTop)
         v.addLayout(head)

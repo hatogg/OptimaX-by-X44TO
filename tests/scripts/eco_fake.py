@@ -13,6 +13,8 @@ import features as F  # noqa: E402
 import ecomode as ECO  # noqa: E402
 import rescue as RS  # noqa: E402
 
+F.note_hw({"laptop": False})  # FAKE_HW=gaming: на ноутбуці режим гри схему живлення не чіпає (7.9)
+
 G = E.run.__globals__
 assert "PW" in G, "run me via tests/scripts/fake_windows.py"
 FW = types.SimpleNamespace(**G)

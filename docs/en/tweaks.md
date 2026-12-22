@@ -53,7 +53,7 @@ For your CPU and GPU: P/E-cores, MSI Mode, NVIDIA, AMD, VBS, PCIe, USB.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
-| 🔵 | Games on P-cores (Intel 12th–14th gen, Core Ultra) | Windows sends games to performance cores instead of efficiency cores; P-cores never park. | Full, Medium, Laptop | yes |
+| 🔵 | Games on P-cores (Intel 12th–14th gen, Core Ultra) | Windows sends games to performance cores instead of efficiency cores; P-cores never park. | Full, Medium | yes |
 | 🟡 | MSI Mode for the graphics card <sub>(restart)</sub> | Message-signaled interrupts for the GPU — lower latency. Other devices are under Hardware. | Full | yes |
 | 🔵 | Turn off NVIDIA telemetry | The NVIDIA driver's data collection service and tasks. Doesn't affect the GPU. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Turn off AMD ULPS <sub>(restart)</sub> | Radeon ultra-low power state sometimes causes stutter and black screens — turning it off. | Full, Medium, Xeon / X99 | yes |
@@ -81,8 +81,8 @@ Plugged-in and battery power, heat, sleep that doesn't drain the battery.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
-| 🔵 | Power mode: Best performance | The Windows power mode slider on the charger set to maximum. Vendors ship Recommended, and the laptop keeps lower CPU limits even when plugged in. | Laptop | yes |
-| 🔵 | Full speed when plugged in | On the charger — maximum performance and aggressive Turbo. | Laptop | yes |
+| 🔵 | Power mode: Best performance | The Windows power mode slider on the charger set to maximum. Vendors ship Recommended, and the laptop keeps lower CPU limits even when plugged in. | Laptop, Old PC | yes |
+| 🔵 | Full speed when plugged in | On the charger — maximum performance and aggressive Turbo. | — | yes |
 | 🔵 | Save power on battery | On battery — no Turbo, efficiency mode, battery saver from 30%. An extra 1–2 hours. | Laptop, Old PC | yes |
 | 🟡 | Cool mode | Turns off Turbo Boost and spins fans up earlier — 10–20 °C cooler with almost no FPS loss. | — | yes |
 | 🔵 | No network during sleep | Stops the laptop draining in your bag: network turns off in Modern Standby. | Laptop, Old PC | yes |

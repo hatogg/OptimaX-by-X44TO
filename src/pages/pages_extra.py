@@ -24,7 +24,9 @@ import report as RP
 import secfs as SF
 import wingetfix as WF
 from i18n import tr
-from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
+from game_ui import GroupHead, HeroCard
+from ui_kit import (T, label, button, card, card_head,
+                     vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
                     section_card, Switch, Check, Segmented, chip, Ask, RunDialog, LogView, Spark, Worker, LOG)
 
 LEVEL_COLOR = {"bad": "bad", "warn": "warn", "info": "acc2", "ok": "ok"}
@@ -38,7 +40,7 @@ def page_body(margins=(32, 4, 32, 24), spacing=14):
 def log_strip(outer, height: int = 100):
     lw = QWidget()
     lv = vbox(lw, (32, 4, 32, 16), 6)
-    lv.addWidget(label(tr("log.title"), "muted"))
+    lv.addWidget(GroupHead(tr("log.title")))
     lv.addWidget(LogView(height))
     outer.addWidget(lw)
 
@@ -140,14 +142,16 @@ class DiagnosePage(QWidget):
         outer.addWidget(page_header(tr("nav.diagnose"), tr("diag.sub")))
         body, v = page_body()
 
+        v.addWidget(GroupHead(tr("v79g.g_health")))
         # 6.16: «Здоров'я ПК» — загальна перевірка Windows з оцінкою; далі «Чому лагає?» — про продуктивність
         import pages_health as PHC
         self.health = PHC.HealthCard(main, v, page=self)
         # 7.5: чи пустять античити (FACEIT, Vanguard, RICOCHET, Javelin, EAC, BattlEye) — лише читання
         import pages_acready as PAC
         self.anticheat = PAC.AnticheatCard(main, v)
+        v.addWidget(GroupHead(tr("v79g.g_ingame")))
         # «Чому лагає?» — головний інструмент продуктивності
-        dc = card("cardAccent")
+        dc = HeroCard()
         dv = vbox(dc, (24, 20, 24, 20), 12)
         dv.addWidget(label(tr("diag.title"), "h1"))
         dv.addWidget(label(tr("diag.text"), "sub", wrap=True))
@@ -174,7 +178,7 @@ class DiagnosePage(QWidget):
         dv.addLayout(row)
         self.busy_diag = Busy(main, dv, (0, 4, 0, 0))
         v.addWidget(dc)
-        self.res_card, rv = section_card(tr("diag.result"), "")
+        self.res_card, rv = section_card(tr("diag.result"), "", "gauge")
         self.res_head = label("", "desc", wrap=True)
         self.res_head.setContentsMargins(14, 0, 14, 4)
         rv.addWidget(self.res_head)
@@ -204,7 +208,7 @@ class DiagnosePage(QWidget):
         v.addWidget(self.res_card)
 
         # тест FPS
-        fc, fv = section_card(tr("fps.title"), tr("fps.sub"))
+        fc, fv = section_card(tr("fps.title"), tr("fps.sub"), "bars")
         self.pm_line = hbox(margins=(14, 0, 14, 4), spacing=10)
         self.pm_state = label("", "desc", wrap=True)
         self.pm_line.addWidget(self.pm_state, 1)
@@ -256,10 +260,10 @@ class DiagnosePage(QWidget):
         v.addWidget(fc)
 
         # звіт
+        v.addWidget(GroupHead(tr("v79g.g_crash")))
         rc = card()
-        rcv = vbox(rc, (22, 18, 22, 18), 8)
-        rcv.addWidget(label(tr("rep.card"), "h2"))
-        rcv.addWidget(label(tr("rep.card_d"), "desc", wrap=True))
+        rcv = vbox(rc, (22, 14, 22, 18), 10)
+        rcv.addLayout(card_head(tr("rep.card"), tr("rep.card_d"), "doc"))
         rh = hbox(spacing=8)
         rh.addWidget(button(tr("rep.save"), None, self.save_report))
         rh.addWidget(button(tr("rep.copy"), None, self.copy_report))
@@ -594,9 +598,10 @@ class NetworkPage(QWidget):
         import netpath_ui as NPUI
         self._netpath = NPUI.NetPathCard(main)
         v.addWidget(self._netpath)
+        v.addWidget(GroupHead(tr("v79g.g_net")))
 
         # DNS
-        dc, dv = section_card(tr("net.dns.title"), tr("net.dns.sub"))
+        dc, dv = section_card(tr("net.dns.title"), tr("net.dns.sub"), "search")
         r = hbox(margins=(14, 0, 14, 4), spacing=12)
         self.btn_dns = button(tr("net.dns.test"), "primary", self.test_dns)
         r.addWidget(self.btn_dns)
@@ -613,7 +618,7 @@ class NetworkPage(QWidget):
         v.addWidget(dc)
 
         # пінг
-        pc, pv = section_card(tr("net.ping.title"), tr("net.ping.sub"))
+        pc, pv = section_card(tr("net.ping.title"), tr("net.ping.sub"), "pulse")
         self.region_chips = {}
         rows = [N.REGIONS[:6], N.REGIONS[6:]]
         for part in rows:
@@ -642,7 +647,7 @@ class NetworkPage(QWidget):
         self._build_servers(v)  # 7.8: сервери ігор і пінг до них (gameserver)
 
         # bufferbloat
-        bc, bv = section_card(tr("net.bb.title"), tr("net.bb.sub"))
+        bc, bv = section_card(tr("net.bb.title"), tr("net.bb.sub"), "gauge")
         br = hbox(margins=(14, 0, 14, 4), spacing=10)
         self.btn_bb = button(tr("net.bb.run"), "primary", self.run_bb)
         br.addWidget(self.btn_bb)
@@ -808,7 +813,7 @@ class NetworkPage(QWidget):
     # ── сервери ігор (7.8, gameserver) ──
     def _build_servers(self, v):
         import gameserver as GS
-        sc, sv = section_card(tr("v78n.title"), tr("v78n.sub"))
+        sc, sv = section_card(tr("v78n.title"), tr("v78n.sub"), "gamepad")
         r = hbox(margins=(14, 0, 14, 4), spacing=10)
         self.sw_srv = Switch()
         self.sw_srv.set_quiet(GS.enabled())
@@ -1031,7 +1036,7 @@ class AppsPage(QWidget):
                        on_done=lambda r: self.no_wg.setVisible(not (isinstance(r, str) and r)))
         v.addWidget(self.no_wg)
 
-        uc, uv = section_card(tr("apps.upd"), tr("apps.upd_d"))
+        uc, uv = section_card(tr("apps.upd"), tr("apps.upd_d"), "download")
         ur = hbox(margins=(14, 0, 14, 4), spacing=10)
         self.btn_check = button(tr("apps.check"), "primary", self.check_updates)
         ur.addWidget(self.btn_check)
@@ -1049,7 +1054,7 @@ class AppsPage(QWidget):
         uv.addLayout(self.upd_box)
         v.addWidget(uc)
 
-        ic, iv = section_card(tr("apps.inst"), tr("apps.inst_d"))
+        ic, iv = section_card(tr("apps.inst"), tr("apps.inst_d"), "box")
         self.inst_rows = []
         cols = hbox(margins=(6, 0, 6, 0), spacing=10)
         col_l, col_r = vbox(spacing=2), vbox(spacing=2)
@@ -1186,7 +1191,7 @@ class DiskView(QWidget):
         self.scan = None
         self.path = None
         v = vbox(self, (32, 4, 32, 24), 14)
-        c, cv = section_card(tr("disk.title"), tr("disk.sub"))
+        c, cv = section_card(tr("disk.title"), tr("disk.sub"), "disk")
         r = hbox(margins=(14, 0, 14, 4), spacing=10)
         self.root = QLineEdit(os.environ.get("SystemDrive", "C:") + "\\")
         self.root.setFixedWidth(260)
@@ -1210,7 +1215,7 @@ class DiskView(QWidget):
         self.list = vbox(spacing=2)
         cv.addLayout(self.list)
         v.addWidget(c)
-        fc, fv = section_card(tr("disk.files"), tr("disk.files_d"))
+        fc, fv = section_card(tr("disk.files"), tr("disk.files_d"), "doc")
         self.files = vbox(spacing=2)
         fv.addLayout(self.files)
         v.addWidget(fc)
@@ -1309,7 +1314,7 @@ class DriversView(QWidget):
         self.main = main
         self.rows = []
         v = vbox(self, (32, 4, 32, 24), 14)
-        c, cv = section_card(tr("drv.title"), tr("drv.sub"))
+        c, cv = section_card(tr("drv.title"), tr("drv.sub"), "chip")
         r = hbox(margins=(14, 0, 14, 4), spacing=10)
         self.btn_find = button(tr("drv.find"), "primary", self.find)
         r.addWidget(self.btn_find)

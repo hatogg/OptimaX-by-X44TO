@@ -1111,7 +1111,7 @@ class Spinner(QWidget):
 
 # ───────────────────────── картки головної ─────────────────────────
 class ActionTile(QAbstractButton):
-    """Швидка дія: іконка в нейтральному квадраті, назва, пояснення; при наведенні — сходинка поверхні й підйом."""
+    """Швидка дія: іконка в червоному квадраті (як плитки «Інструментів»), назва, пояснення; при наведенні — підйом."""
 
     def __init__(self, icon: str, title: str, desc: str):
         super().__init__()
@@ -1152,12 +1152,19 @@ class ActionTile(QAbstractButton):
         p.setBrush(mix(QColor(T["surf"]), QColor(T["surf2"]), h))
         p.drawRoundedRect(r, 14, 14)
         box = QRectF(r.left() + 14, r.center().y() - 18, 36, 36)
-        p.setPen(QPen(QColor(T["line"]), 1))
-        p.setBrush(QColor(T["surf2"]))
-        p.drawRoundedRect(box, 8, 8)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(qc("acc", 34 + int(30 * h)))
+        p.drawRoundedRect(box, 10, 10)
         p.drawPixmap(QPointF(box.center().x() - 9, box.center().y() - 9),
-                     icon_pixmap(self.icon_name, mix(QColor(T["sub"]), QColor(T["text"]), h).name(), 18))
+                     icon_pixmap(self.icon_name, T["acc_h"] if h else T["acc"], 18))
         x = box.right() + 12
+        # 7.9: на вужчій плитці «УВІМК.» налазило на назву («Вимкнути режим гри») — тоді лишається сама крапка
+        tight = False
+        if self.badge:
+            p.setFont(make_font(14, QFont.Weight.Medium))
+            tw = p.fontMetrics().horizontalAdvance(self.title)
+            p.setFont(make_font(11))
+            tight = x + tw + 24 > r.right() - 14 - p.fontMetrics().horizontalAdvance(self.badge)
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(14, QFont.Weight.Medium))
         p.drawText(QRectF(x, r.top() + 13, r.width() - x - 16, 20), Qt.AlignmentFlag.AlignVCenter, self.title)
@@ -1168,13 +1175,14 @@ class ActionTile(QAbstractButton):
                    fm.elidedText(self.desc, Qt.TextElideMode.ElideRight, int(r.width() - x + r.left() - 16)))
         if self.badge:  # стан (наприклад, режим гри увімкнено): крапка ok і тихий текст
             p.setFont(make_font(11))
-            bw = p.fontMetrics().horizontalAdvance(self.badge)
+            bw = 0 if tight else p.fontMetrics().horizontalAdvance(self.badge)
             bx = r.right() - bw - 14
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(T["ok"]))
             p.drawEllipse(QPointF(bx - 8, r.top() + 19), 3, 3)
-            p.setPen(QColor(T["sub"]))
-            p.drawText(QRectF(bx, r.top() + 10, bw + 2, 18), Qt.AlignmentFlag.AlignVCenter, self.badge)
+            if not tight:
+                p.setPen(QColor(T["sub"]))
+                p.drawText(QRectF(bx, r.top() + 10, bw + 2, 18), Qt.AlignmentFlag.AlignVCenter, self.badge)
         if self.hasFocus():
             p.setPen(QPen(QColor(T["acc_h"]), 1.4))
             p.setBrush(Qt.BrushStyle.NoBrush)

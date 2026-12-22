@@ -16,17 +16,26 @@ STRINGS = {
                              "Boost headroom"),
     "v79.power_skip_battery": ("  · план живлення не змінюється: ноутбук працює від батареї",
                                "  · power plan unchanged: the laptop is on battery"),
+    "v79.power_skip_laptop": ("  · план живлення не змінюється: на ноутбуці «Максимальна продуктивність» забирає вати "
+                              "у відеокарти. Досить «Режиму живлення» Windows (Інструменти → Ноутбук)",
+                              "  · power plan unchanged: on a laptop, Ultimate Performance takes watts from the GPU. "
+                              "The Windows power mode is enough (Tools → Laptop)"),
     "v79.timer_held": ("  · таймер 0.5 мс уже тримає оптимізація «Точний таймер» — без змін",
                        "  · the 0.5 ms timer is already held by the Precise timer optimization, no change"),
     "v79.timer_useless": ("  · таймер 0.5 мс пропущено: на цій Windows він діяв би лише на OptimaX, а не на гру",
                           "  · 0.5 ms timer skipped: on this Windows it would only affect OptimaX, not the game"),
     "v79.tile_power_ryzen": ("На Ryzen не вмикається", "Not used on Ryzen"),
+    "v79.tile_power_laptop": ("На ноутбуці не вмикається", "Not used on laptops"),
     "v79.tile_power_battery": ("Від батареї не вмикається", "Not used on battery"),
     "v79.tile_timer_held": ("Уже діє через оптимізацію", "Already on via optimization"),
     "v79.tile_timer_useless": ("На цій Windows не діє на ігри", "No effect on games here"),
     # ── вигляд розділів «Ігри», «Бібліотека», «Інструменти» ──
     "v79g.on": ("Режим гри працює", "Game mode is on"),
     "v79g.off": ("Режим гри вимкнено", "Game mode is off"),
+    "v79g.sub_nopower": ("На час гри OptimaX тимчасово зупиняє фонові служби, закриває зайві програми й чистить "
+                         "пам'ять. Після вимкнення все повертається як було.",
+                         "While you play, OptimaX pauses background services, closes extra apps and clears memory. "
+                         "Turning it off puts everything back."),
     "v79g.r_opts": ("Діє опцій", "Options active"),
     "v79g.r_game": ("Гра", "Game"),
     "v79g.r_time": ("Триває", "Running for"),
@@ -37,6 +46,15 @@ STRINGS = {
     "v79g.g_auto": ("КОЛИ ВМИКАТИ", "WHEN TO TURN ON"),
     "v79g.g_my": ("ОКРЕМО ДЛЯ КОЖНОЇ ГРИ", "PER GAME"),
     "v79g.g_always": ("І ПОЗА ГРОЮ", "OUTSIDE GAMES TOO"),
+    "v79g.g_health": ("Стан ПК", "PC health"),
+    "v79g.g_ingame": ("У грі", "In game"),
+    "v79g.g_crash": ("Збої та звіт", "Crashes & report"),
+    "v79g.g_net": ("Перевірка з'єднання", "Connection tests"),
+    "v79g.g_safe": ("Захист", "Protection"),
+    "v79g.g_look": ("Вигляд", "Appearance"),
+    "v79g.g_work": ("Робота", "Behavior"),
+    "v79g.g_app": ("Програма", "App"),
+    "v79g.g_pc": ("Комп'ютер", "Computer"),
     "v79g.g_tune": ("ПЕРЕВІРКА Й НАЛАШТУВАННЯ", "TESTS & TUNING"),
     # короткий опис на плитці (два рядки); повний — у підказці
     "v79g.o.prio_all": ("Ставить сама Windows. FPS не додає — рятує від важкого фону.",
@@ -63,6 +81,21 @@ STRINGS = {
     "v79g.s_last": ("Востаннє", "Last played"),
     "v79g.s_fps": ("Середній FPS", "Average FPS"),
     "v79g.s_low": ("1% low", "1% low"),
+    "v79.prof_laptop": ("На ноутбуці це зазвичай шкодить: процесор забирає вати у відеокарти, і FPS падає. Краще "
+                        "«Не змінювати» й «Режим живлення» Windows від зарядки.",
+                        "On a laptop this usually hurts: the CPU takes watts from the GPU and FPS drops. Better keep "
+                        "it unchanged and use the Windows power mode on the charger."),
+    # ── розумна оптимізація: мінус не лишаємо ──
+    "sm.r.same.auto_t": ("Приросту немає — зміни продуктивності відкочено ({n})",
+                         "No gain — performance changes rolled back ({n})"),
+    "sm.r.same.auto_d": ("Різниця в межах похибки, але не на користь змін, тож OptimaX повернув ваші початкові "
+                         "значення. Зміни приватності, реклами й мережі лишились.",
+                         "The difference is within the margin but not in favor of the changes, so OptimaX restored "
+                         "your original values. Privacy, ads and network changes stay applied."),
+    "v79.sm_was": ("Зі змінами було: FPS {avg0} → {avg1} ({d}%), 1% low {low}%.",
+                   "With the changes: FPS {avg0} → {avg1} ({d}%), 1% low {low}%."),
+    "v79.sm_last_rev": ("Останній раз ({when}): приросту не було, відкочено змін: {n}",
+                        "Last run ({when}): no gain, changes rolled back: {n}"),
     "v79.prof_ryzen": ("На AMD Ryzen «Максимальна продуктивність» зазвичай лише шкодить: ядра не засинають, і гра "
                        "отримує нижчу частоту. Краще «Не змінювати».",
                        "On AMD Ryzen, Ultimate Performance usually hurts: idle cores stay awake, so the game gets a "
@@ -123,10 +156,16 @@ STRINGS = {
     # ── що нового ──
     "wn.790.left": ("«Ще змін: N» на головній тепер можна натиснути — видно, які саме зміни ще не застосовано.",
                     "«N more changes» on the home page is now clickable and shows which changes are not applied."),
+    "wn.790.laptop": ("Ноутбуки: OptimaX більше ніде сама не вмикає «максимум процесора» — він забирав вати у "
+                      "відеокарти й FPS. А якщо заміри показали мінус, зміни відкочуються самі.",
+                      "Laptops: OptimaX no longer maxes out the CPU on its own anywhere — that took watts from the GPU "
+                      "and cost FPS. If measurements show a loss, the changes roll back automatically."),
+    "wn.790.look": ("Новий вигляд: «Ігри», «Бібліотека», «Інструменти» й усі інші вкладки — в одному стилі.",
+                    "New look: Games, Library, Tools and every other page share one style."),
     "wn.790.plan": ("План майстра й профілі «Експерта» позначають уже застосоване й не вибирають його вдруге.",
                     "The wizard plan and Expert profiles mark what is already applied and don't select it again."),
-    "wn.790.ryzen": ("Режим гри на AMD Ryzen і на ноутбуці від батареї більше не вмикає «Максимальну продуктивність».",
-                     "Game mode no longer turns on Ultimate Performance on AMD Ryzen or on a laptop on battery."),
+    "wn.790.ryzen": ("Режим гри на AMD Ryzen і на ноутбуці більше не вмикає «Максимальну продуктивність».",
+                     "Game mode no longer turns on Ultimate Performance on AMD Ryzen or on laptops."),
     "wn.790.timer": ("Таймер 0.5 мс: режим гри не вимикає таймер оптимізації й не вмикає його там, де він не діє "
                      "на гру.",
                      "0.5 ms timer: game mode no longer turns off the optimization's timer or turns it on where it "

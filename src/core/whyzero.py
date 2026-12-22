@@ -32,8 +32,9 @@ GAIN = {
     "rebar": "2–10",
     "refresh": None,
 }
-# рівні знахідок, що означають «є що виправити» (VBS, Resizable BAR і Windows 10 на Ryzen — як «info»)
-LEVELS = {"warn": None, "info": ("vbs", "rebar", "zen_bp", "mining")}
+# рівні знахідок, що означають «є що виправити» (VBS, Resizable BAR, Windows 10 на Ryzen і одна планка
+# пам'яті в ноутбуці — як «info»)
+LEVELS = {"warn": None, "info": ("vbs", "rebar", "zen_bp", "mining", "channel")}
 MAX_ITEMS = 3
 SMALL_GAIN = 3.0  # приріст, менший за це (%), теж пояснюємо: «+1,5%» сприймається як нуль
 CPU_SIDE = ("perf", "svc", "lite", "visual")  # групи змін, що діють на процесор і Windows, а не на відеокарту

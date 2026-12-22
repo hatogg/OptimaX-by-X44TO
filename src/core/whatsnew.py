@@ -13,7 +13,8 @@ TELEGRAM_URL = "https://t.me/OptimaX_by_X44TO"
 
 NOTES = {
     # 7.9.0 — відгуки користувачів і UnhobbleX
-    "7.9.0": ["wn.790.left", "wn.790.plan", "wn.790.ryzen", "wn.790.timer", "wn.790.stream", "wn.790.vivid",
+    "7.9.0": ["wn.790.laptop", "wn.790.look", "wn.790.left", "wn.790.plan", "wn.790.ryzen",
+              "wn.790.timer", "wn.790.stream", "wn.790.vivid",
               "wn.790.physx", "wn.790.cpu"],
     # 7.8.0 — ігри: FPS з генерацією кадрів, чесні фризи, античит, сервер гри, монітор, Windows Update, графіка ігор
     "7.8.0": ["wn.780.fg", "wn.780.stutter", "wn.780.ac", "wn.780.ping", "wn.780.wu", "wn.780.screen",
