@@ -184,6 +184,10 @@ class HeroCard(QFrame):
         p.setPen(QPen(QColor(T["acc_line" if self._glow > 0.01 else "line2"]), 1))
         p.setBrush(Qt.BrushStyle.NoBrush)
         p.drawPath(path)
+        self._paint_ticks(p, r)
+        p.end()
+
+    def _paint_ticks(self, p: QPainter, r: QRectF) -> None:
         x0, x1, y = 26.0, r.width() - 26.0, r.bottom() - 13
         lit = self._k * self.TICKS
         for i in range(self.TICKS + 1):
@@ -191,7 +195,76 @@ class HeroCard(QFrame):
             big = i % 6 == 0
             p.setPen(QPen(QColor(T["acc"]) if i < lit else QColor(T["line3" if big else "line2"]), 1.6))
             p.drawLine(QPointF(x, y), QPointF(x, y - (11 if big else 6)))
-        p.end()
+
+
+class ScoreHero(HeroCard):
+    """Шапка дашборда — та сама, що й у «Режиму гри»: одна поділка — один бал. Червоні — ваша оцінка, бліді — куди
+    вона дійде після оптимізації; під шкалою — зони оцінки, поточна підсвічена. zones: [(з якого бала, назва)]."""
+    FOOT = 74
+
+    def __init__(self, zones):
+        super().__init__()
+        self.zones = list(zones)
+        self.score = self.after = None
+        self.anim.ms = 1300
+        self.body = vbox(self, (26, 22, 26, 14), 16)
+        self.top = hbox(spacing=24)
+        self.body.addLayout(self.top)
+        self.row = hbox(spacing=12)
+        self.body.addLayout(self.row)
+
+    def _set_k(self, v: float) -> None:
+        self._k = v
+        self._glow = min(1.0, v * 100 / self.score) if self.score else 0.0
+        self.update()
+
+    def set_score(self, score: int, after: int = None) -> None:
+        """after — оцінка після оптимізації (None або не більша за score — без блідих поділок)."""
+        self.score = max(0, min(100, int(score)))
+        self.after = min(100, after) if after is not None and after > self.score else None
+        self.anim.to(self.score / 100, 0.0)
+
+    def zone(self) -> int:
+        """Номер зони, у якій оцінка (-1 — оцінки ще немає)."""
+        if self.score is None:
+            return -1
+        return max(i for i, (start, _) in enumerate(self.zones) if self.score >= start)
+
+    def _paint_ticks(self, p: QPainter, r: QRectF) -> None:
+        x0, step, y = 26.0, (r.width() - 52.0) / 100, r.bottom() - 30
+        lit = self._k * 100
+        done = self.score is not None and lit >= self.score - 0.01  # заповнилась — видно й прогноз
+        for i in range(101):
+            x, big = x0 + step * i, i % 10 == 0
+            h, wide, col = 20 if big else 12, 1.8, T["line3" if big else "line2"]
+            if i <= lit and lit > 0:
+                col = T["acc"]
+                if done and i == self.score:
+                    h, wide, col = 28, 2.6, T["acc_h"]
+            elif done and self.after is not None and i <= self.after:
+                col = T["acc_line"]
+                if i == self.after:
+                    h, wide, col = 28, 2.2, T["acc_h"]
+            p.setPen(QPen(QColor(col), wide))
+            p.drawLine(QPointF(x, y), QPointF(x, y - h))
+        num, word, cur = make_font(11, mono=True), make_font(12), self.zone()
+        if done and self.after is not None:
+            p.setFont(num)
+            p.setPen(QColor(T["acc_h"]))
+            p.drawText(QRectF(x0 + step * self.after - 20, y - 44, 40, 14), Qt.AlignmentFlag.AlignCenter,
+                       str(self.after))
+        for i, (start, name) in enumerate(self.zones):
+            x = x0 + step * start
+            end = self.zones[i + 1][0] if i + 1 < len(self.zones) else 100
+            nw = QFontMetricsF(num).horizontalAdvance(str(start)) + 6
+            p.setFont(num)
+            p.setPen(QColor(T["mute"]))
+            p.drawText(QRectF(x, y + 6, nw, 16), Qt.AlignmentFlag.AlignVCenter, str(start))
+            room = step * (end - start) - nw - 6
+            p.setFont(word)
+            p.setPen(QColor(T["text" if i == cur else "mute"]))
+            p.drawText(QRectF(x + nw, y + 6, room, 16), Qt.AlignmentFlag.AlignVCenter,
+                       QFontMetricsF(word).elidedText(name, Qt.TextElideMode.ElideRight, room))
 
 
 class GameHero(HeroCard):

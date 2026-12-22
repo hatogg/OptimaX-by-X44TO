@@ -101,7 +101,7 @@ QFrame#side { background: @side; border-right: 1px solid @line; }
 QWidget#sideNav { background: transparent; }
 QLabel { background: transparent; }
 QLabel#display { font-size: 28px; font-weight: 500; }
-QLabel#hero { font-family: 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; font-size: 46px;
+QLabel#hero { font-family: 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace; font-size: 60px;
               font-weight: 500; }
 QLabel#h1 { font-size: 26px; font-weight: 500; }
 QLabel#h2 { font-size: 16px; font-weight: 500; }

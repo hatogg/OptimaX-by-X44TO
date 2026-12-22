@@ -22,6 +22,10 @@
 - **«Інструменти»** — чотирма групами, рівними рядами; у кожної плитки свій значок.
 - **Усі вкладки — в одному стилі.** Однакові шапки зі шкалою, підписи груп і значки карток. Червоним — лише дія й
   увімкнене: перемикачі, вибраний профіль, шкала. Різнокольорові позначки й зелені кнопки прибрано.
+- **Дашборд у стилі «Ігор».** Оцінка — у шапці зі шкалою: одна поділка — один бал, під нею зони (від 65 «непогано»,
+  від 85 «чудово»), бліді поділки показують, до скількох оцінка дійде після оптимізації. Рахує це OptimaX лише з тих
+  змін, яких ще немає; це оцінка налаштувань, а не обіцянка FPS. Складові оцінки — плитками замість павутинки:
+  червоні там, де є що покращити, натискання веде туди, де це роблять.
 - **Диски: п'ять кольорів і шкала** ресурсу й температури (SSD із 33 % ресурсу був такий самий зелений, як новий).
 - **Розумна оптимізація: прогрів** перед замірами на ноутбуках і після перезавантаження: холодні заміри «до» давали
   хибне «стало гірше».
@@ -91,6 +95,8 @@
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
 - New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
   the header) and Tools (four groups in even rows). Disks use a five-step color scale for life left and temperature.
+- The dashboard matches Games: the score sits in a header with a 0–100 scale, zones and how far the score would go after
+  optimization (it rates your settings, not an FPS gain); the parts of the score are clickable tiles.
 - Smart optimization warms up before measuring on laptops and after a restart, so cold "before" runs no longer cause a
   false "got worse".
 - 7.9 audit: rollback after interrupted changes, honest failures instead of "done", restore point, trial mode, settings

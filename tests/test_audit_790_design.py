@@ -195,13 +195,13 @@ p = OptimizePage(Main())
 ids = [t.id for t in E.TWEAKS if t.reversible][:3]
 p.show_review(ids, "home"); p.back_from_review()
 p.show_review(ids, "modes"); p.back_from_review()
-from pages_optimize import Tile
+from pages_optimize import AxisTile
 from PyQt6.QtCore import Qt
 from PyQt6.QtTest import QTest
-t, hits = Tile("x", "#fff"), []
-t.clicked.connect(lambda: hits.append(1))
-QTest.keyClick(t, Qt.Key.Key_Return)
-t.set_clickable(True, "tip"); QTest.keyClick(t, Qt.Key.Key_Return); QTest.keyClick(t, Qt.Key.Key_Space)
+t, hits = AxisTile("bolt", "x"), []
+QTest.keyClick(t, Qt.Key.Key_Space); QTest.mouseClick(t, Qt.MouseButton.LeftButton)
+t.set_axis(0.5, "d", lambda: hits.append(1), "tip")
+QTest.keyClick(t, Qt.Key.Key_Space); QTest.mouseClick(t, Qt.MouseButton.LeftButton)
 print("RESULT " + json.dumps({"went": went, "hits": len(hits)}))
 """)
     assert r == {"went": ["home"], "hits": 2}, r
@@ -273,3 +273,71 @@ print("RESULT " + json.dumps({"on": c.name(), "acc": UK.T["acc"].lower(), "ticks
     assert r["on"] == r["acc"], r
     a, b, d = r["ticks"]
     assert a == 0 and 0 < b < d, "шкала світиться лише тоді, коли є що показати"
+
+
+def test_score_after_counts_only_what_the_changes_really_touch():
+    """Прогноз оцінки: оптимізація — повна, приватність — на частку змін приватності, решта — як є; без змін — немає."""
+    r = run("""
+import pages_optimize as PO
+priv = [t.id for t in E.TWEAKS if t.group == "privacy"]
+axes = [("opt", 0.0), ("privacy", 0.0), ("build", 0.5), ("balance", 1.0), ("memory", 1.0), ("disk", 1.0)]
+print("RESULT " + json.dumps({"now": PO.perf_score(axes), "none": PO.score_after(axes, []),
+                              "opt": PO.score_after(axes, ["not_privacy"]), "all": PO.score_after(axes, priv)}))
+""")
+    assert r == {"now": 45, "none": None, "opt": 80, "all": 90}, r
+
+
+def test_score_header_zone_and_forecast():
+    """Шапка оцінки: зона за оцінкою; прогноз — лише коли він справді більший; малюється і до першого аналізу, і
+    вузькою, і без анімацій."""
+    r = run("""
+import ui_kit as UK, game_ui as GU
+UK.MOTION["on"] = False
+b = GU.ScoreHero([(0, "a"), (65, "b"), (85, "c")])
+out = {"wait": b.zone()}
+b.resize(900, 220); b.grab()
+for name, v in (("low", 45), ("edge", 65), ("great", 97), ("zero", 0)):
+    b.set_score(v); out[name] = b.zone(); b.grab()
+b.set_score(45, 90); out["after"] = b.after; full = b.grab().toImage()
+b.set_score(45); out["differs"] = full != b.grab().toImage()
+b.set_score(90, 90); out["same"] = b.after
+b.set_score(100); b.resize(300, 220); b.grab()
+print("RESULT " + json.dumps(out))
+""")
+    assert r == {"wait": -1, "low": 0, "edge": 1, "great": 2, "zero": 0, "after": 90, "differs": True, "same": None}, r
+
+
+def test_dashboard_tiles_lead_where_the_fix_is():
+    """Дашборд: червоні лише слабкі складові; плитка веде туди, де це роблять, а де робити нічого — не натискається;
+    шапка влазить у найменше вікно обома мовами з довгими назвами заліза."""
+    r = run("""
+import hardware as H
+from i18n import set_language
+import ui_kit as UK, pages_optimize as PO
+UK.MOTION["on"] = False
+class Main:
+    hw, went = {}, []
+    def go(self, k): self.went.append(k)
+    def open_hwc(self, k): self.went.append("hwc:" + k)
+    def __getattr__(self, k): return lambda *a, **kw: None
+out = {"width": 0}
+for lang in ("uk", "en"):
+    set_language(lang)
+    m = Main(); h = PO.HomePage(m)
+    hw = dict(H.detect_hw(), cpu="13th Gen Intel(R) Core(TM) i9-13900HX", ram_gb=64,
+              gpus=[("NVIDIA GeForce RTX 4080 SUPER", 16, "")])
+    an = dict(H.analyze(hw), neck="none")
+    h.set_analysis(hw, an, [dict(level="warn", title="t", detail="d", fix=None)] * 3)
+    out["width"] = max(out["width"], h.an_card.minimumSizeHint().width())
+out["weak"] = [k for k, t in h.ax_tiles.items() if t.weak]
+for k in ("build", "balance", "memory", "disk"):
+    h.ax_tiles[k].click()
+out["went"] = list(m.went)
+h.set_analysis(hw, dict(an, left=0, left_ids=[], opt=100, privacy=100), [])
+out["idle"] = [h.ax_tiles[k].go is None for k in ("opt", "privacy")] + [h.score_hero.after]
+print("RESULT " + json.dumps(out))
+""")
+    assert r["width"] <= 940, r
+    assert r["weak"][:3] == ["opt", "privacy", "build"], r
+    assert r["went"] == ["hwc:build", "bottleneck", "memory", "cleanup"], r
+    assert r["idle"] == [True, True, None], r

@@ -3,17 +3,21 @@ OptimaX — сторінки «Аналіз» і «Оптимізація» (м�
 """
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer
-from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QLineEdit, QStackedWidget, QGridLayout, QProgressBar)
+from PyQt6.QtCore import Qt, pyqtSignal, QRectF, QTimer
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen
+from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QLineEdit, QStackedWidget, QGridLayout, QProgressBar,
+                             QSizePolicy)
 
 import engine as E
 import features as F
 import hardware as H
 import modes as MD
+import sharecard as SC
 from i18n import tr
 import ui_kit as UKX
 import ui_motion as UM
-from game_ui import GroupHead, HeroCard
+from game_ui import GroupHead, HeroCard, Readout, ScoreHero
+from pages_toolhub import TILE_H, Tile
 from ui_kit import (T, IMPACT_COLOR, IconChip, card_head, label, button, card, vbox, hbox, badge, style_badge, dot,
                      scroller, page_header,
                     section_card, bottom_bar, clear_layout, Switch, Ring, ProfileCard, OptionCard, Segmented, chip,
@@ -856,56 +860,64 @@ class OptimizePage(QWidget):
 
 
 # ───────────────────────── сторінка «Аналіз» ─────────────────────────
-class Tile(QFrame):
-    clicked = pyqtSignal()
+class AxisTile(Tile):
+    """7.9: складова оцінки плиткою, як в «Іграх»: значок, бали праворуч, назва, що саме. Червоні значок і риска зліва —
+    лише там, де є що покращити; натискання веде туди, де це роблять (go), а без go плитка не натискається."""
 
-    def __init__(self, caption: str, ring_color: str = None):
-        super().__init__()
-        self.setObjectName("card")
-        self._click = False
-        h = hbox(self, (16, 14, 16, 14), 12)
-        self.ring = Ring(ring_color, 62, 6, 15) if ring_color else None
-        if self.ring:
-            h.addWidget(self.ring)
-        v = vbox(spacing=3)
-        v.addStretch()
-        self.big = label("—", "big") if not ring_color else None
-        if self.big:  # 6.18: значення — основним кольором, стан — крапкою поруч (а не жирним кольоровим словом)
-            bh = hbox(spacing=8)
-            self.state = QLabel()
-            self.state.setFixedSize(8, 8)
-            bh.addWidget(self.state, 0, Qt.AlignmentFlag.AlignVCenter)
-            bh.addWidget(self.big, 1)
-            v.addLayout(bh)
-        v.addWidget(label(caption, "h3", wrap=True))
-        self.sub = label("", "desc", wrap=True)
-        v.addWidget(self.sub)
-        v.addStretch()
-        h.addLayout(v, 1)
+    def __init__(self, icon: str, title: str):
+        super().__init__("", icon, title, "")
+        self.go, self.v, self.weak = None, 0.0, False
+        self._k = 0.0
+        self._ka = UM.Anim(self, self._set_k, 1000, UM.OUT)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.setFixedHeight(TILE_H)
+        self.setMinimumWidth(120)
+        self.clicked.connect(lambda: self.go and self.go())
+        self.set_axis(None, "")
 
-    def set_state(self, text: str, color: str) -> None:
-        self.big.setText(text)
-        self.state.setStyleSheet(f"background:{color};border-radius:4px;")
+    def _set_k(self, k: float) -> None:
+        self._k = k
+        self.update()
 
-    def set_clickable(self, on: bool, tip: str = "") -> None:
-        """7.9: плитку можна натиснути (наприклад, «Ще змін: 3» — показати, які саме)."""
-        self._click = on
-        self.setCursor(Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor)
-        self.setToolTip(tip if on else "")
-        # 7.9 (аудит): і з клавіатури — Tab, Enter чи пробіл
-        self.setFocusPolicy(Qt.FocusPolicy.TabFocus if on else Qt.FocusPolicy.NoFocus)
-        self.setAccessibleName(tip if on else "")
+    def set_axis(self, v, desc: str, go=None, tip: str = "") -> None:
+        """v — частка 0…1 (None — ще рахуємо)."""
+        self.v, self.desc, self.go = v, desc, go
+        self.weak = v is not None and v * 100 < SCORE_ZONES[1][0]
+        self.setCursor(Qt.CursorShape.PointingHandCursor if go else Qt.CursorShape.ArrowCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus if go else Qt.FocusPolicy.NoFocus)
+        self.setToolTip(tip or desc)
+        self.setAccessibleName(self.title if v is None else f"{self.title}: {round(v * 100)}")
+        self.setAccessibleDescription(tip or desc)
+        self._ka.to(1.0, 0.0) if v is not None else self.update()
 
-    def keyPressEvent(self, e):
-        if self._click and e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
-            self.clicked.emit()
-        else:
-            super().keyPressEvent(e)
-
-    def mouseReleaseEvent(self, e):
-        if self._click and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.clicked.emit()
-        super().mouseReleaseEvent(e)
+    def paintEvent(self, _e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        k, hov = self._k if self.weak else 0.0, self.hov if self.go else 0.0
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        edge = UKX.mix(QColor(T["line"]), QColor(T["line3"]), max(hov, 0.45 * k))
+        p.setPen(QPen(QColor(T["acc"]) if self.hasFocus() else edge, 1.2))
+        p.setBrush(UKX.mix(QColor(T["surf"]), QColor(T["hover"]), max(hov * 0.6, 0.18 * k)))
+        p.drawRoundedRect(r, 14, 14)
+        p.setPen(Qt.PenStyle.NoPen)
+        if k > 0.01:
+            p.setBrush(QColor(T["acc"]))
+            p.drawRoundedRect(QRectF(1, r.center().y() - 14 * k, 3, 28 * k), 1.5, 1.5)
+        ib = QRectF(18, 18, 40, 40)
+        p.setBrush(QColor(T["surf2"]))
+        p.drawRoundedRect(ib, 10, 10)
+        p.setBrush(UKX.qc("acc", int(38 * k)))
+        p.drawRoundedRect(ib, 10, 10)
+        p.drawPixmap(27, 27, icon_pixmap(self.icon_name, T["acc_h"] if k > 0.5 else T["sub"], 22))
+        p.setPen(QColor(T["text"]))
+        p.setFont(UKX.make_font(22, mono=True))
+        p.drawText(QRectF(60, 18, r.width() - 76, 40), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                   "—" if self.v is None else f"{self.v * 100 * self._k:.0f}")
+        p.setFont(UKX.make_font(15, QFont.Weight.DemiBold))
+        p.drawText(QRectF(18, 66, r.width() - 30, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(r.width() - 30)))
+        self._paint_desc(p, r)
+        p.end()
 
 
 class StatMini(QFrame):
@@ -939,7 +951,7 @@ def fmt_metric(key: str, v) -> str:
 
 
 def perf_axes(hw: dict, an: dict, checks: list, stats: dict) -> list:
-    """Складові оцінки продуктивності (радар на головній): [(ключ, частка 0…1)]. Лише те, що OptimaX справді
+    """Складові оцінки продуктивності (плитки на головній): [(ключ, частка 0…1)]. Лише те, що OptimaX справді
     перевірив: застосовані рекомендовані оптимізації, приватність, перевірка збірки, баланс заліза, пам'ять, диск."""
     warns = len([c for c in checks if c["level"] == "warn"])
     infos = len([c for c in checks if c["level"] == "info"])
@@ -958,11 +970,26 @@ def perf_axes(hw: dict, an: dict, checks: list, stats: dict) -> list:
             ("memory", mem), ("disk", disk)]
 
 
+AXIS_ICONS = {"opt": "bolt", "privacy": "shield", "build": "check", "balance": "sliders", "memory": "ram",
+              "disk": "disk"}
 SCORE_WEIGHTS = {"opt": 0.35, "privacy": 0.10, "build": 0.20, "balance": 0.15, "memory": 0.10, "disk": 0.10}
+
+
+SCORE_ZONES = ((0, "low"), (65, "good"), (85, "great"))  # від якої оцінки який висновок
 
 
 def perf_score(axes: list) -> int:
     return round(100 * sum(SCORE_WEIGHTS[k] * v for k, v in axes))
+
+
+def score_after(axes: list, left_ids: list):
+    """7.9: якою стане оцінка, якщо застосувати решту рекомендованих змін (None — змін не лишилося). Рахує лише те, що
+    вони справді змінюють: оптимізацію й свою частку приватності; збірка, баланс, пам'ять і диск — як є."""
+    if not left_ids:
+        return None
+    priv = [t.id for t in E.TWEAKS if t.group == "privacy"]
+    gain = len(set(priv) & set(left_ids)) / len(priv) if priv else 0.0
+    return perf_score([(k, 1.0 if k == "opt" else min(1.0, v + gain) if k == "privacy" else v) for k, v in axes])
 
 
 class HomePage(QWidget):
@@ -1065,68 +1092,46 @@ class HomePage(QWidget):
         self.s_safe.hide()
         v.addWidget(self.s_safe)
 
-        # оцінка продуктивності й радар
-        an = card("cardAccent")
-        self.an_card = an
-        av = vbox(an, (26, 22, 26, 22), 16)
-        top = hbox(spacing=26)
-        sc = vbox(spacing=6)
-        cap = hbox(spacing=8)
-        cap.addWidget(label(tr("dash.score"), "micro"))
-        cap.addStretch()
-        self.btn_how = button(tr("dash.how"), "ghost", self.explain_score)
-        cap.addWidget(self.btn_how)
-        sc.addLayout(cap)
+        # 7.9: оцінка — у шапці, як у «Режиму гри»: число, поділки 0…100 і прогноз; складові — плитками під нею
+        self.an_card = QWidget()
+        av = vbox(self.an_card, spacing=12)
+        hero = self.score_hero = ScoreHero([(n, tr(f"v79.zone.{z}")) for n, z in SCORE_ZONES])
         num = hbox(spacing=6)
         self.score_lbl = UM.CountLabel(lambda x: f"{x:.0f}", "hero", 1300)
         self.score_lbl.setText("—")
         num.addWidget(self.score_lbl, 0, Qt.AlignmentFlag.AlignBottom)
         of = label(tr("dash.of100"), "muted")
-        of.setContentsMargins(0, 0, 0, 10)
+        of.setContentsMargins(0, 0, 0, 12)
         num.addWidget(of, 0, Qt.AlignmentFlag.AlignBottom)
-        num.addSpacing(10)
-        stv2 = vbox(spacing=2)
-        stv2.addStretch()
-        self.score_verdict = label(tr("home.analyzing"), "h3", wrap=True)
-        stv2.addWidget(self.score_verdict)
-        self.an_state = label(tr("home.analyzing"), "desc", wrap=True)
-        stv2.addWidget(self.an_state)
-        stv2.addSpacing(8)
-        num.addLayout(stv2, 1)
-        sc.addLayout(num)
-        self.bars = UM.ScoreBars(46, 88)
-        sc.addWidget(self.bars)
-        act = hbox(spacing=10)
-        self.hw_line = label("", "desc")
-        act.addWidget(self.hw_line, 1)
+        hero.top.addLayout(num)
+        tv = vbox(spacing=4)
+        self.score_verdict = label(tr("home.analyzing"), "h1", wrap=True)
+        tv.addWidget(self.score_verdict)
+        self.an_state = label(tr("home.analyzing"), "sub", wrap=True)
+        tv.addWidget(self.an_state)
+        tv.addStretch()
+        hero.top.addLayout(tv, 1)
+        self.r_after = Readout(tr("v79.score_after"))
+        self.r_left = Readout(tr("v79.score_left"))
+        self.r_neck = Readout(tr("home.bottleneck"), mono=False)
+        for rd in (self.r_after, self.r_left, self.r_neck):
+            hero.top.addWidget(rd, 0, Qt.AlignmentFlag.AlignTop)
         self.btn_all = button(tr("dash.optimize_all"), "primary", main.quick_optimize)
-        act.addWidget(self.btn_all)
-        sc.addLayout(act)
-        top.addLayout(sc, 3)
-        rd = vbox(spacing=4)
-        rcap = hbox(spacing=8)
-        rcap.addWidget(label(tr("dash.profile"), "micro"))
-        rcap.addStretch()
-        self.radar_dot = QLabel()
-        self.radar_dot.setFixedSize(8, 8)
-        rcap.addWidget(self.radar_dot)
-        rcap.addWidget(label(tr("dash.your_pc"), "muted"))
-        rd.addLayout(rcap)
-        self.radar = UM.Radar(230)
-        rd.addWidget(self.radar, 1)
-        top.addLayout(rd, 2)
-        av.addLayout(top)
-        tiles = hbox(spacing=12)
-        self.t_opt = Tile(tr("home.opt_level"), T["acc"])
-        self.t_priv = Tile(tr("home.privacy_level"), T["ok"])
-        self.t_pot = Tile(tr("home.potential"))
-        self.t_neck = Tile(tr("home.bottleneck"))
-        for t in (self.t_opt, self.t_priv, self.t_pot, self.t_neck):
-            tiles.addWidget(t)
-        self.t_opt.clicked.connect(self.show_left)
-        self.t_pot.clicked.connect(self.show_left)
-        av.addLayout(tiles)
-        v.addWidget(an)
+        self.btn_all.setMinimumWidth(190)
+        hero.row.addWidget(self.btn_all)
+        self.btn_how = button(tr("dash.how"), "ghost", self.explain_score)
+        hero.row.addWidget(self.btn_how)
+        hero.row.addStretch()
+        self.hw_line = label("", "desc")
+        hero.row.addWidget(self.hw_line)
+        av.addWidget(hero)
+        av.addWidget(GroupHead(tr("v79.score_parts")))
+        ax = hbox(spacing=12)
+        self.ax_tiles = {k: AxisTile(ic, tr(f"dash.ax.{k}")) for k, ic in AXIS_ICONS.items()}
+        for t in self.ax_tiles.values():
+            ax.addWidget(t, 1)
+        av.addLayout(ax)
+        v.addWidget(self.an_card)
 
         # швидкі дії
         self.quick_box = QWidget()
@@ -1289,7 +1294,6 @@ class HomePage(QWidget):
     def retheme(self):
         self.s_safe_ic.setPixmap(icon_pixmap("shield", T["ok"], 20))
         self.s_safe_ic.setStyleSheet(f"background:{T['surf2']};border:1px solid {T['line']};border-radius:8px;")
-        self.radar_dot.setStyleSheet(f"background:{T['acc_h']};border-radius:4px;")
         self.live_dot.setStyleSheet(f"background:{T['ok']};border-radius:4px;")
 
     def explain_score(self):
@@ -1435,16 +1439,38 @@ class HomePage(QWidget):
             t.set_badge(tr("dash.q.boost_on") if on else "")
             t.update()
 
-    def show_left(self):
+    def show_left(self, only: list = None):
         """7.9: «Ще змін: N» — які саме зміни ще не застосовано: той самий перегляд, що й перед застосуванням
         (там і застосувати, і зняти зайве)."""
-        ids = [i for i in getattr(self, "left_ids", []) if i in E.BY_ID]
+        ids = [i for i in (only or getattr(self, "left_ids", [])) if i in E.BY_ID]
         if not ids:
             return
         self.main.go("optimize")
         self.main.pages["optimize"].show_review(ids, "home")
 
     # ── аналіз ──
+    def fill_axes(self, an: dict, checks: list):
+        """Плитки складових: бали, що саме і куди веде натискання."""
+        s = getattr(self, "stats", None) or H.sys_stats()
+        warns = len([c for c in checks if c["level"] == "warn"])
+        tips = len([c for c in checks if c["level"] == "info"])
+        priv = [i for i in self.left_ids if i in E.BY_ID and E.BY_ID[i].group == "privacy"]
+        go = self.main.go
+        about = {
+            "opt": (tr("home.opt_sub", n=an["left"]), self.show_left if self.left_ids else None, tr("v79.left_tip")),
+            "privacy": (tr("home.privacy_sub"), (lambda: self.show_left(priv)) if priv else None, tr("v79.left_tip")),
+            "build": (tr("home.warns", n=warns) if warns else tr("home.tips", n=tips) if tips else tr("home.all_ok"),
+                      lambda: self.main.open_hwc("build"), ""),
+            "balance": (tr(f"neck.{an['neck']}.d"), lambda: go("bottleneck"), ""),
+            "memory": (tr("home.ram_d", used=f"{s['ram'] * s['ram_total']:.1f}", total=f"{s['ram_total']:.0f}")
+                       if s.get("ram_total") else "", lambda: go("memory"), ""),
+            "disk": (tr("home.disk_d", free=f"{s['disk_free']:.0f}") if s.get("disk_total") else "",
+                     lambda: go("cleanup"), ""),
+        }
+        for k, val in self.axes:
+            desc, act, tip = about[k]
+            self.ax_tiles[k].set_axis(val, desc, act, tip if act else "")
+
     def set_analyzing(self):
         self.an_state.setText(tr("home.analyzing"))
         self.score_verdict.setText(tr("dash.v.wait"))
@@ -1457,28 +1483,22 @@ class HomePage(QWidget):
         self.axes = perf_axes(hw, an, checks, getattr(self, "stats", None) or H.sys_stats())
         self.score = perf_score(self.axes)
         self.score_lbl.set_value(self.score)
-        self.bars.set_value(self.score / 100)
-        self.radar.set_axes([(tr(f"dash.ax.{k}"), val) for k, val in self.axes])
-        self.score_verdict.setText(tr("dash.v.great" if self.score >= 85 else "dash.v.good" if self.score >= 65
-                                      else "dash.v.low"))
-        parts = [hw.get("cpu", "")]
+        after = score_after(self.axes, an.get("left_ids") or [])
+        self.score_hero.set_score(self.score, after)
+        tip = "" if after is None else tr("v79.score_after_tip", n=len(an["left_ids"]))
+        self.score_hero.setToolTip(tip)
+        self.r_after.set("—" if after is None else tr("v79.score_upto", n=after))
+        self.r_left.set(str(an["left"]))
+        self.r_neck.set(tr(f"neck.{an['neck']}"), 150)
+        self.score_verdict.setText(tr("dash.v." + [z for n, z in SCORE_ZONES if self.score >= n][-1]))
+        parts = [SC.short_cpu(hw.get("cpu", ""))]
         if hw.get("gpus"):
-            parts.append(H.main_gpu(hw))
+            parts.append(SC.short_gpu(H.main_gpu(hw)))
         if hw.get("ram_gb"):
             parts.append(tr("u.gb", v=int(round(hw["ram_gb"]))) + " RAM")
         self.hw_line.setText("  ·  ".join(x for x in parts if x))
-        self.t_opt.ring.set_value(an["opt"] / 100)
-        self.t_opt.sub.setText(tr("home.opt_sub", n=an["left"]))
-        self.t_priv.ring.set_value(an["privacy"] / 100)
-        self.t_priv.sub.setText(tr("home.privacy_sub"))
-        col = {"high": T["warn"], "mid": T["mute"], "low": T["ok"]}[an["potential"]]
-        self.t_pot.set_state(tr(f"home.pot.{an['potential']}"), col)
-        self.t_pot.sub.setText(tr("home.pot_sub", n=an["left"]))
         self.left_ids = list(an.get("left_ids") or [])
-        for t in (self.t_opt, self.t_pot):
-            t.set_clickable(bool(self.left_ids), tr("v79.left_tip"))
-        self.t_neck.set_state(tr(f"neck.{an['neck']}"), T["ok"] if an["neck"] == "none" else T["warn"])
-        self.t_neck.sub.setText(tr(f"neck.{an['neck']}.d"))
+        self.fill_axes(an, checks)
         prof = hw.get("profile", "M")
         self.rec_label.setText(tr("home.rec", prof=E.profile_name(prof)))
         style_badge(self.dev_badge, tr(f"dev.{hw.get('device', 'gaming')}"), "acc")

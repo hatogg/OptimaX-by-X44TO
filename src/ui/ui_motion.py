@@ -1,6 +1,6 @@
 """
 OptimaX — рух і нові елементи інтерфейсу (6.13): плавні переходи між сторінками, бічне меню, що розгортається при
-наведенні, скляні вікна дій поверх програми, заставка, кругове перемикання теми, живі графіки, радар оцінки,
+наведенні, скляні вікна дій поверх програми, заставка, кругове перемикання теми, живі графіки,
 кільце-шкала, анімована галочка й лічильники, що «набігають».
 
 Усе малюється QPainter-ом і бере кольори з ui_kit.T під час малювання — тож і світла, і темна теми працюють без
@@ -904,119 +904,6 @@ class LiveGraph(QWidget):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(T[self.color_key]))
             p.drawEllipse(last, 3, 3)
-
-
-# ───────────────────────── оцінка: стовпчики й радар ─────────────────────────
-class ScoreBars(QWidget):
-    """Сходинки від 0 до 100, як поділки шкали: до оцінки — акцентом, заповнюються хвилею."""
-
-    def __init__(self, bars: int = 44, height: int = 92):
-        super().__init__()
-        self.setMinimumHeight(height)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.bars = bars
-        self.v = 0.0
-        self.anim = Anim(self, self._set, 1300, OUT)
-
-    def _set(self, v):
-        self.v = v
-        self.update()
-
-    def set_value(self, frac: float) -> None:
-        self.anim.to(max(0.0, min(1.0, frac)), 0.0)
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        r = QRectF(self.rect()).adjusted(0, 0, 0, -16)
-        n = self.bars
-        gap = 3.0
-        bw = (r.width() - gap * (n - 1)) / n
-        lit = self.v * n
-        p.setPen(Qt.PenStyle.NoPen)
-        for i in range(n):
-            h = r.height() * (0.12 + 0.88 * (i + 1) / n)
-            x = r.left() + i * (bw + gap)
-            rect = QRectF(x, r.bottom() - h, bw, h)
-            if i < lit:
-                col = QColor(T["acc"])
-                col.setAlpha(int(255 * min(1.0, 0.4 + (lit - i))))
-            else:
-                col = QColor(T["line"])
-            p.setBrush(col)
-            p.drawRoundedRect(rect, min(2.0, bw / 2), min(2.0, bw / 2))
-        p.setPen(QColor(T["mute"]))
-        p.setFont(make_font(11, mono=True))
-        for k, lab in ((0, "0"), (0.5, "50"), (1.0, "100")):
-            x = r.left() + (r.width() - 24) * k
-            p.drawText(QRectF(x, r.bottom() + 3, 24, 13),
-                       Qt.AlignmentFlag.AlignLeft if k == 0 else Qt.AlignmentFlag.AlignCenter if k == 0.5
-                       else Qt.AlignmentFlag.AlignRight, lab)
-
-
-class Radar(QWidget):
-    """Радар оцінки: осі — складові, багатокутник — ваш ПК. axes: [(підпис, частка 0…1)]."""
-
-    def __init__(self, size: int = 220):
-        super().__init__()
-        self.setMinimumSize(size, size)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.axes = []
-        self.t = 0.0
-        self.anim = Anim(self, self._set, 1000, QEasingCurve.Type.OutBack)
-
-    def _set(self, t):
-        self.t = t
-        self.update()
-
-    def set_axes(self, axes) -> None:
-        self.axes = list(axes)
-        self.anim.to(1.0, 0.0)
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        n = len(self.axes)
-        if n < 3:
-            return
-        c = QPointF(self.width() / 2, self.height() / 2 + 4)
-        rad = min(self.width() / 2 - 64, self.height() / 2 - 24)
-
-        def pt(i, k):
-            a = -math.pi / 2 + 2 * math.pi * i / n
-            return QPointF(c.x() + rad * k * math.cos(a), c.y() + rad * k * math.sin(a))
-        p.setBrush(Qt.BrushStyle.NoBrush)
-        for ring in (0.25, 0.5, 0.75, 1.0):
-            path = QPainterPath(pt(0, ring))
-            for i in range(1, n):
-                path.lineTo(pt(i, ring))
-            path.closeSubpath()
-            p.setPen(QPen(QColor(T["line2"] if ring == 1.0 else T["line"]), 1))
-            p.drawPath(path)
-        for i in range(n):
-            p.setPen(QPen(QColor(T["line"]), 1))
-            p.drawLine(c, pt(i, 1.0))
-        shape = QPainterPath()
-        for i, (_, v) in enumerate(self.axes):
-            q = pt(i, max(0.04, min(1.0, v)) * self.t)
-            shape.moveTo(q) if i == 0 else shape.lineTo(q)
-        shape.closeSubpath()
-        p.setBrush(qc("acc", 46 if UK.is_dark() else 34))
-        p.setPen(QPen(QColor(T["acc_h"]), 1.6))
-        p.drawPath(shape)
-        p.setPen(Qt.PenStyle.NoPen)
-        for i, (_, v) in enumerate(self.axes):
-            q = pt(i, max(0.04, min(1.0, v)) * self.t)
-            p.setBrush(QColor(T["acc_h"]))
-            p.drawEllipse(q, 3, 3)
-        p.setFont(make_font(11))
-        for i, (lab, v) in enumerate(self.axes):
-            q = pt(i, 1.0)
-            a = -math.pi / 2 + 2 * math.pi * i / n
-            dx, dy = math.cos(a), math.sin(a)
-            box = QRectF(q.x() - 60 + dx * 44, q.y() - 9 + dy * 14, 120, 18)
-            p.setPen(QColor(T["sub"]))
-            p.drawText(box, Qt.AlignmentFlag.AlignCenter, lab)
 
 
 # ───────────────────────── галочка успіху ─────────────────────────

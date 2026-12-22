@@ -4,6 +4,18 @@
 STRINGS = {
     # ── головна: «Ще змін: N» ──
     "v79.left_tip": ("Показати, які саме зміни ще не застосовано", "Show which changes are not applied yet"),
+    # ── шкала оцінки на головній ──
+    "v79.zone.low": ("є що прискорити", "room to speed up"),
+    "v79.zone.good": ("непогано", "not bad"),
+    "v79.zone.great": ("чудово", "great"),
+    "v79.score_after": ("Після оптимізації", "After optimization"),
+    "v79.score_upto": ("до {n}", "up to {n}"),
+    "v79.score_left": ("Ще змін", "Changes left"),
+    "v79.score_parts": ("З чого складається оцінка", "What the score is made of"),
+    "v79.score_after_tip": ("Якою стане оцінка, якщо застосувати всі рекомендовані зміни, яких ще немає ({n}). Це "
+                            "оцінка налаштувань, а не приріст FPS: його показує лише замір до й після.",
+                            "What the score becomes if you apply every recommended change still missing ({n}). It "
+                            "rates your settings, not an FPS gain: only a before/after measurement shows that."),
     # ── перегляд плану ──
     "v79.rv_done": ("Уже діє — повторно не застосовується.", "Already in effect, so it is not applied again."),
     "v79.rv_done_n": ("уже діє: {n}", "already in effect: {n}"),
