@@ -458,9 +458,9 @@ for key in PHC.SECTIONS:
     shot(w, f"hwc-{key}")
 # перевірка збірки (колишня сторінка «Залізо»): висновки з кнопками й список пристроїв для MSI Mode
 hc.show_section("build")
-# 7.6: MSI Mode — у плитці «Керування пристроями»
+# 7.6: MSI Mode — у розділі «Ігри» (7.9)
 w.go("devices")
-dev = w.pages["devices"].ctl
+dev = w.pages["games"].irq.ctl
 pump(lambda: dev.msi_load.isEnabled() and dev.msi_loaded, 30)
 hwc["build"] = [hc.buildcheck.check_box.count(), len(dev.msi_rows), dev.msi_box.count()]
 w.go("hwcenter")

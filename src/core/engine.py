@@ -2218,6 +2218,15 @@ def set_scheme(guid: str, log=None):
     return rc, out
 
 
+def scheme_locked(out: str = "") -> str:
+    """7.9: GUID схеми, на якій живлення тримає групова політика («Закріпити схему живлення» в OptimaX чи чужа);
+    "?" — значення в реєстрі немає, але powercfg відмовив через політику; "" — не закріплено."""
+    pol = reg_get(LOCK_KEY, "ActivePowerScheme")
+    if pol:
+        return str(pol[1]).strip("{} ").lower() or "?"
+    return "?" if "policy" in (out or "").lower() else ""
+
+
 def gp_block_msg(guid: str) -> str:
     """7.6: зрозуміла причина, коли схему не дає ввімкнути закріплення політикою, — замість обрізаного рядка
     powercfg. Закріплення OptimaX уже вказує на потрібну схему — Windows увімкне її після перезавантаження, а запис
@@ -4271,6 +4280,11 @@ def run_action(a: Action, log: Callable, hw: dict = None):
 
 
 # ───────────────────────── запуск, відкат, перевірка цілісності ─────────────────────────
+class SkipTweak(Exception):
+    """7.9: крок сам визначив, що змінювати не треба чи не можна (схему живлення тримає групова політика): це
+    пропуск із поясненням, а не помилка. Записане до цього в журнал run_tweak відкочує, як і після помилки."""
+
+
 def run_tweak(t: Tweak, ctx: Ctx):
     """-> True — застосовано, "partial" — частина кроків не вдалася (ctx.failed), False — помилка або не вдався
     жоден крок, None — пропущено (не підходить цьому залізу чи Windows), "already" — уже діє, нічого не змінено."""
@@ -4305,10 +4319,12 @@ def run_tweak(t: Tweak, ctx: Ctx):
         # Оптимізація або вся, або ніяк: те, що встигло змінитися до помилки, одразу повертаємо — інакше в системі
         # лишився б «напівзастосований» пункт. Записи відкату вже на диску, тож навіть аварія під час цього
         # відкату не загубить їх (recover_interrupted доверне під час наступного запуску).
-        ctx.log(tr("e.err", err=f"{type(e).__name__}: {e}"))
+        skip = isinstance(e, SkipTweak)
+        ctx.log(str(e) if skip else tr("e.err", err=f"{type(e).__name__}: {e}"))
         keep_wal = False
         if track and ctx.undo:
             failed = _rollback(list(ctx.undo), ctx.log)
+            skip = skip and not failed
             if failed:  # що не повернулося — у журнал, щоб можна було повторити відкат
                 try:
                     ctx.journal.put(t.id, failed, title=title, group=t.group)
@@ -4328,7 +4344,7 @@ def run_tweak(t: Tweak, ctx: Ctx):
                 ctx.journal.abort()
             if isinstance(e, JournalError):
                 raise
-        return False
+        return None if skip else False
     if ctx.failed:  # 6.14: не «✓ готово», якщо щось не вдалося
         return "partial" if ctx.undo or len(ctx.failed) < len(t.ops) else False
     return True

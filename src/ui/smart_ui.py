@@ -696,7 +696,7 @@ class SmartDialog(QDialog):
     def _offer_stats(self, sm: dict, reverted=()):
         import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
         tele = dict(sm, kept=[i for i in sm["kept"] if i not in reverted], reverted=len(reverted))
-        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele))
+        QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele, LOG.write))
 
     def _auto_revert(self, ids: list, sm: dict):
         """7.7.1: відкат без запитання — після доведеного погіршення, як кнопка «Відкотити всі зміни продуктивності»."""

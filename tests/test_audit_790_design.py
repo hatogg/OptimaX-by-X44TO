@@ -55,7 +55,7 @@ def test_timer_note_is_honest_when_windows_limits_it():
     """«Тримати таймер» увімкнено, а Windows обмежує його самою OptimaX: не «уже діє», а «не діє на ігри»."""
     r = run("""
 F.CFG["timer_hold"] = True
-F.boost_timer_useful = lambda: False
+F.boost_timer_why = lambda: "win11"
 from pages_tools import GamesPage
 class Main:
     hw, pages = {}, {}
@@ -63,7 +63,7 @@ class Main:
 g = GamesPage(Main())
 t = g.opt_sw["timer"]
 a = [t.note, t.idle, not g.tm_note.isHidden(), t.works()]
-F.boost_timer_useful = lambda: True
+F.boost_timer_why = lambda: ""
 g.sync_notes()
 logs = []
 F.BOOSTER._light({}, {"timer": True}, None, logs.append)

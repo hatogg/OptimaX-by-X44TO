@@ -1,5 +1,5 @@
 """
-OptimaX 7.6 — плитка «Керування пристроями»: MSI Mode, прив'язка переривань до ядра й пріоритет переривань для
+OptimaX 7.6 — керування пристроями (7.9: у розділі «Ігри»): MSI Mode, прив'язка переривань до ядра й пріоритет переривань для
 відеокарти, мережі, звуку й USB. Раніше MSI Mode жив у «Перевірці збірки»; логіка та сама (pages_tools.BuildCheck,
 hardware.set_msi / set_irq / set_irq_prio) — усе через журнал відкату, діє після перезавантаження.
 """
@@ -12,32 +12,42 @@ import engine as E
 import hardware as H
 import pages_tools as PT
 from i18n import tr
-from ui_kit import T, badge, button, clear_layout, dot, hbox, label, section_card, vbox, page_header, scroller
+from ui_kit import T, badge, button, clear_layout, dot, hbox, label, section_card, vbox
 
 
-class DevicesPage(QWidget):
+class IrqPanel(QWidget):
+    """7.9: «Переривання для шутерів» і MSI Mode прямо в розділі «Ігри» (до того — «Інструменти → Пристрої»). Пристрої
+    читаємо лише після «Налаштувати»: це запит до Windows, у розділі «Ігри» щоразу він зайвий."""
+
     def __init__(self, main):
         super().__init__()
         self.main = main
-        outer = vbox(self)
-        outer.addWidget(page_header(tr("tools.t.devices"), tr("dev.sub")))
-        body = QWidget()
-        v = vbox(body, (32, 4, 32, 24), 14)
+        v = vbox(self, (0, 0, 0, 0), 14)
+        sc, sv = section_card(tr("v79.sh_t"), tr("v79.sh_d"), "chip")
+        self.shooter = vbox(margins=(14, 2, 14, 10), spacing=8)
+        self.btn_open = button(tr("v79.sh_open"), None, self.open)
+        self.shooter.addWidget(self.btn_open, 0, Qt.AlignmentFlag.AlignLeft)
+        sv.addLayout(self.shooter)
+        v.addWidget(sc)
+        self.more = QWidget()
+        mv = vbox(self.more, (0, 0, 0, 0), 14)
+        self.ctl = PT.BuildCheck(main, mv, parts=("msi",))
+        self.ctl.on_devices = self.fill_shooter
         note = QFrame()
         note.setObjectName("bannerInfo")
         nv = vbox(note, (18, 12, 18, 12), 3)
         nv.addWidget(label(tr("dev.note_t"), "h3"))
         nv.addWidget(label(tr("dev.note_d"), "desc", wrap=True))
-        v.addWidget(note)
-        sc, sv = section_card(tr("v79.sh_t"), tr("v79.sh_d"), "chip")
-        self.shooter = vbox(margins=(14, 2, 14, 10), spacing=8)
-        self.shooter.addWidget(label(tr("hw.detecting"), "muted"))
-        sv.addLayout(self.shooter)
-        v.addWidget(sc)
-        self.ctl = PT.BuildCheck(main, v, parts=("msi",))
-        self.ctl.on_devices = self.fill_shooter
-        v.addStretch()
-        outer.addWidget(scroller(body), 1)
+        mv.addWidget(note)
+        self.more.hide()
+        v.addWidget(self.more)
+
+    def open(self) -> None:
+        if self.more.isHidden():
+            self.btn_open.setEnabled(False)
+            self.btn_open.setText(tr("hw.detecting"))
+            self.more.show()
+        self.ctl.on_show()
 
     def fill_shooter(self, devs: list, cpus: list) -> None:
         """7.9: «Переривання для шутерів» — що і на яке ядро переїде саме на цьому процесорі, і одна кнопка."""
@@ -75,6 +85,3 @@ class DevicesPage(QWidget):
     def _irq(self, pairs: list, btn) -> None:
         self.main.run_quick(tr("v79.sh_t"), lambda log, p: H.set_irq_many(pairs, log), busy=btn,
                             ok_msg=tr("irq.changed"), on_done=lambda _r: self.ctl.load_msi())
-
-    def on_show(self):
-        self.ctl.on_show()

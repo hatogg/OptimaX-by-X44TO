@@ -73,8 +73,8 @@ STRINGS = {
                    "затримки». Ядро 0 і E-ядра OptimaX не пропонує.",
                    "Interrupt binding and priority don't guarantee a gain — check with the latency test afterwards. "
                    "OptimaX never offers core 0 or E-cores."),
-    "dev.moved": ("MSI Mode і прив'язка переривань тепер — у плитці «Керування пристроями».",
-                  "MSI mode and interrupt binding now live in the Device control tile."),
+    "dev.moved": ("MSI Mode і прив'язка переривань тепер — у розділі «Ігри».",
+                  "MSI mode and interrupt binding now live in the Games section."),
     "dev.open": ("Відкрити", "Open"),
     "dev.prio": ("Пріоритет:", "Priority:"),
     "dev.prio.0": ("Авто", "Auto"),
@@ -354,7 +354,7 @@ STRINGS = {
                      "Tools as tiles: Hardware Center, mouse, cleanup, network and the new tools on one page. A tile "
                      "opens its tool, ← takes you back."),
     "wn.760.ready": ("«Готовність до ігор»: DirectX, Visual C++, .NET і підкачка з кнопкою «Встановити», плюс XMP, "
-                     "Resizable BAR і частота монітора. «Оптимізація Steam» і «Керування пристроями» — поруч.",
+                     "Resizable BAR і частота монітора. «Оптимізація Steam» — поруч.",
                      "Game readiness: DirectX, Visual C++, .NET and the pagefile with an Install button, plus XMP, "
                      "Resizable BAR and refresh rate. Steam optimization and Device control are next to it."),
     "wn.760.fps": ("«Що обмежує FPS»: поміряйте під час гри — OptimaX скаже, що впирається (відеокарта, процесор чи "
@@ -382,14 +382,18 @@ STRINGS = {
                   "Share the result anonymously?"),
     "stats.q": ("Так автор OptimaX бачить, які зміни реально дають приріст на якому залізі, і робить програму "
                 "точнішою. "
-                "Надсилаються лише цифри тесту й моделі заліза — без імені, шляхів, серійних номерів і будь-якого "
+                "Надсилаються лише результат тесту, моделі заліза й живлення ноутбука — без імені, шляхів, серійних номерів і "
+                "будь-якого "
                 "ідентифікатора. Без вашого «так» нічого не піде; вимкнути можна в «Налаштуваннях». Дослівно:",
                 "This shows the OptimaX author which changes really help on which hardware, so the program gets more "
-                "accurate. Only the test numbers and hardware models are sent — no name, paths, serial numbers or any "
+                "accurate. Only the test result, hardware models and laptop power state are sent — no name, paths, serial numbers or "
+                "any "
                 "identifier. Nothing is sent without your yes; you can turn it off in Settings. Exactly this:"),
     "stats.yes": ("Надсилати", "Send"),
     "stats.set": ("Анонімно ділитися результатами тестів",
                   "Share test results anonymously"),
-    "stats.set_d": ("Цифри до/після й моделі заліза — без імені, шляхів і ідентифікаторів.",
-                    "Before/after numbers and hardware models — no name, paths or identifiers."),
+    "stats.set_d": ("Автоматично після кожного тесту: цифри до/після, моделі заліза, живлення ноутбука — без "
+                    "імені, шляхів і ідентифікаторів.",
+                    "Automatically after each test: before/after numbers, hardware models, laptop power state — "
+                    "no name, paths or identifiers."),
 }

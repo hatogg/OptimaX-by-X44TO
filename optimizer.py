@@ -86,7 +86,6 @@ from pages_hwcenter import HwCenterPage
 from pages_mouse import MousePage
 from pages_toolhub import ToolsPage, TOOL_PAGES, PAGE_ALIASES, sync_tabs
 from pages_gameready import GameReadyPage
-from pages_devctl import DevicesPage
 from pages_steam import SteamPage
 from pages_bottleneck import BottleneckPage
 from pages_life import PhonePage
@@ -254,7 +253,7 @@ class Main(QWidget):
             ("library", LibraryPage),
             ("games", GamesPage),
             ("diagnose", DiagnosePage), ("bench", BenchPage), ("tools", ToolsPage), ("hwcenter", HwCenterPage),
-            ("gameready", GameReadyPage), ("devices", DevicesPage), ("steam", SteamPage),
+            ("gameready", GameReadyPage), ("steam", SteamPage),
             ("bottleneck", BottleneckPage), ("phone", PhonePage),
             ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),

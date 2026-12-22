@@ -51,8 +51,7 @@ TABS = {
     "overlay": ((("hwc", "overlay"), "hwc.sec.overlay"), (("page", "phone"), "ph.title")),
     "overview": ((("hwc", "overview"), "hwc.sec.overview"), (("hwc", "info"), "hwc.sec.info")),
     "gpu": ((("hwc", "gpu"), "hwc.sec.gpu"), (("hwc", "vram"), "hwc.sec.vram")),
-    "devices": ((("page", "mouse"), "nav.mouse"), (("hwc", "peripherals"), "hwc.sec.peripherals"),
-                (("page", "devices"), "tools.t.devices")),
+    "devices": ((("page", "mouse"), "nav.mouse"), (("hwc", "peripherals"), "hwc.sec.peripherals")),
     "build": ((("hwc", "build"), "hwc.sec.build"), (("hwc", "stress"), "hwc.sec.stress")),
     "apps": ((("page", "apps"), "nav.apps"), (("page", "startup"), "nav.startup")),
     "windiag": ((("hwc", "windiag"), "hwc.sec.windiag"), (("hwc", "boot"), "hwc.sec.boot")),
@@ -61,7 +60,8 @@ GROUP_TITLE = {"games": "tools.g.games", "hw": "tools.g.hw", "tune": "v79g.g_tun
 TAB_OF = {tg: (tid, i) for tid, tabs in TABS.items() for i, (tg, _k) in enumerate(tabs)}
 # 7.8: сторінки, яких більше немає окремо: ключ -> (сторінка, вкладка). Main.go("adblock") відкриває «Мережу» на
 # вкладці «Блок реклами», Main.pages["adblock"] — вбудована сторінка блоку реклами (трей, фонові дії)
-PAGE_ALIASES = {"adblock": ("network", "adblock")}
+PAGE_ALIASES = {"adblock": ("network", "adblock"),
+                "devices": ("games", "irq")}  # 7.9: MSI Mode і переривання — у розділі «Ігри»
 # сторінки, що живуть під «Інструментами»: у меню їх немає, у шапці — «←» назад до плиток
 TOOL_PAGES = {"hwcenter"} | {t[2][1] for _, tiles in GROUPS for t in tiles if t[2][0] == "page"} | \
     {tg[1] for tg in TAB_OF if tg[0] == "page"}

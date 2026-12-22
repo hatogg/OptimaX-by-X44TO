@@ -10,7 +10,7 @@ from datetime import datetime
 
 from PyQt6.QtCore import Qt, QFileInfo, QRectF, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import (QWidget, QFrame, QGridLayout, QFileDialog, QFileIconProvider, QLabel, QMenu, QSpinBox,
+from PyQt6.QtWidgets import (QWidget, QFrame, QGridLayout, QFileDialog, QFileIconProvider, QLabel, QMenu, QScrollArea, QSpinBox,
                              QStackedWidget, QComboBox)
 
 import engine as E
@@ -229,6 +229,9 @@ class GamesPage(QWidget):
         self.wu_sw.clicked.connect(lambda on: self._set_opt("wu_hold", bool(on)))
         self.all_sw = dict(self.opt_sw, found=self.found_sw, balance_always=self.always_sw, prio_all=self.prio_all_sw,
                            wu_hold=self.wu_sw)
+        self.opt_note = label("", "desc", wrap=True)
+        self.opt_note.hide()
+        v.addWidget(self.opt_note)
         self.groups = {}
         for gid, keys in BOOST_GROUPS:
             head = GU.GroupHead(tr(f"v79g.g_{gid}"))
@@ -238,12 +241,10 @@ class GamesPage(QWidget):
         for t in self.all_sw.values():
             t.toggled.connect(lambda _on: self._count())
         self._sync_profile()
-        # 7.9: переривання діють після перезавантаження, тож це не перемикач режиму гри, а перехід до налаштування
-        irq = card()
-        irq_h = card_head(tr("v79.sh_t"), tr("v79.sh_d"), "chip", (22, 14, 18, 14))
-        irq_h.addWidget(button(tr("v79.sh_open"), None, lambda: main.go("devices")), 0, Qt.AlignmentFlag.AlignVCenter)
-        irq.setLayout(irq_h)
-        v.addWidget(irq)
+        # 7.9: переривання й MSI Mode — тут, а не в «Інструментах → Пристрої»
+        from pages_devctl import IrqPanel
+        self.irq = IrqPanel(main)
+        v.addWidget(self.irq)
 
         # майнінгова карта без відеовиходів: розділ з'являється, щойно залізо визначено (set_hw)
         self.mining = None
@@ -411,6 +412,15 @@ class GamesPage(QWidget):
         self.mc_status.setText(tr("mc.status", standby=f"{info['standby_mb'] / 1024:.1f}",
                                   free=f"{info['free_mb'] / 1024:.1f}", n=purges))
 
+    def show_tab(self, key: str) -> None:
+        """7.9: Main.go("devices") — відкрити тут переривання й прокрутити до них."""
+        if key != "irq":
+            return
+        self.irq.open()
+        area = self.findChild(QScrollArea)
+        if area is not None:
+            QTimer.singleShot(0, lambda: area.ensureWidgetVisible(self.irq, 0, 24))
+
     def sync_notes(self):
         """7.9: чесно на плитках режиму гри — що з увімкненого на цьому ПК не діятиме і чому."""
         why = F.boost_power_skip()
@@ -422,6 +432,10 @@ class GamesPage(QWidget):
         note = "v79.tile_timer_held" if held else "v79.tile_timer_useless" if useless else ""
         self.opt_sw["timer"].set_note(tr(note) if note else "", "ok" if held else "warn", idle=useless)
         self.tm_note.setVisible(useless)
+        timer = F.boost_timer_why()  # а чому саме — повним текстом над плитками
+        full = ([tr(f"v79.why_power_{why}")] if why else []) + ([tr(f"v79.why_timer_{timer}")] if timer else [])
+        self.opt_note.setText("\n".join(full))
+        self.opt_note.setVisible(bool(full))
 
     @staticmethod
     def _game_title(path: str) -> str:

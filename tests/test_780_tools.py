@@ -8,7 +8,7 @@ from _util import env_for, has_qt, ROOT, skip, tail
 
 # старі плитки (до 7.8), що злились або пішли з «Інструментів»: куди вели
 OLD = {"info": ("hwc", "info"), "vram": ("hwc", "vram"), "peripherals": ("hwc", "peripherals"),
-       "devices": ("page", "devices"), "mouse": ("page", "mouse"), "stress": ("hwc", "stress"),
+       "mouse": ("page", "mouse"), "stress": ("hwc", "stress"),
        "phone": ("page", "phone"), "procs": ("hwc", "procs"), "startup": ("page", "startup"),
        "boot": ("hwc", "boot"), "overview": ("hwc", "overview"), "gpu": ("hwc", "gpu"),
        "build": ("hwc", "build"), "overlay": ("hwc", "overlay"), "bottleneck": ("page", "bottleneck"),
@@ -30,8 +30,9 @@ def test_tiles_and_tabs_static():
         assert target in TH.TAB_OF, old
     assert len(TH.TAB_OF) == sum(len(t) for t in TH.TABS.values())
     # сторінки вкладок живуть під «Інструментами» («←» у шапці)
-    assert {"mouse", "devices", "phone", "startup", "apps", "bottleneck"} <= TH.TOOL_PAGES
+    assert {"mouse", "phone", "startup", "apps", "bottleneck"} <= TH.TOOL_PAGES
     assert TH.PAGE_ALIASES["adblock"] == ("network", "adblock")
+    assert TH.PAGE_ALIASES["devices"] == ("games", "irq") and "devices" not in TH.TOOL_PAGES
 
 
 def test_strings_exist():

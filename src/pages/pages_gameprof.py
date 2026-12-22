@@ -9,6 +9,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QDialog, QFrame, QSpinBox, QWidget, QScrollArea
 
 import anticheat as AC
+import features as F
 import gameprof as GP
 from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Switch, Segmented, Ask, dark_titlebar,
@@ -111,7 +112,10 @@ class ProfileDialog(QDialog):
                 gpu_d += " " + tr("gprof.gpu_d_mining", gpu=MG.model(hw))
         except Exception:  # noqa: BLE001 — підказка про майнінгову карту не обов'язкова
             pass
-        for key, values, title, desc in (("power", GP.POWER, "gprof.power_t", tr("gprof.power_d")),
+        power_d = tr("gprof.power_d")
+        if F.boost_power_skip() == "ryzen":  # 7.9: чому вибране тут «Максимальна» нічого не змінить
+            power_d += " " + tr("v79.why_power_ryzen")
+        for key, values, title, desc in (("power", GP.POWER, "gprof.power_t", power_d),
                                          ("gpu", GP.GPU, "gprof.gpu_t", gpu_d),
                                          ("prio", GP.PRIO, "gprof.prio_t", tr("gprof.prio_d"))):
             _r, box, col = self._row(tr(title), desc)

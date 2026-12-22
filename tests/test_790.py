@@ -75,6 +75,81 @@ print("RESULT " + json.dumps(out))
     assert "Ryzen" in r["log"]
 
 
+def test_timer_reason_matches_windows_version():
+    r = _run("""
+import json, optimax_path
+import engine as E, features as F
+from i18n import tr
+E.IS_WIN = True
+def why(build, reg):
+    E.win_build, E.reg_get = lambda: build, lambda *a: reg
+    return F.boost_timer_why()
+out = [why(18363, None), why(19045, None), why(19045, ("dword", 1)), why(22631, None), why(22631, ("dword", 0)),
+       why(26100, ("dword", 1))]
+print("RESULT " + json.dumps({"why": out, "t": [tr("v79.why_timer_win10"), tr("v79.why_timer_win11")]}))
+""")
+    assert r["why"] == ["", "win10", "win10", "win11", "win11", ""]
+    assert "Precise 0.5 ms timer" in r["t"][1] and "optimization" not in r["t"][0], "на Windows 10 її не пропонуємо"
+
+
+def test_game_profile_skips_ultimate_on_ryzen_and_battery():
+    r = _run("""
+import json, optimax_path
+import engine as E, features as F, gameprof as GP, power as PW
+out, applied = {}, []
+E.apply_tweaks = lambda items, log, **k: applied.append(items[0].title) or {"ok": 1}
+M = GP.MANAGER
+def go(amd, ac, *powers):
+    F.note_hw({"amd_cpu": amd})
+    PW._demo["ac"] = ac
+    M.active = {str(i): {"power": p} for i, p in enumerate(powers)}
+    logs, n = [], len(applied)
+    for _ in range(2):
+        M._sync_power(logs.append, {"ok": 0, "fail": 0})
+    return [applied[n:], M.power, logs]
+out["ryzen"] = go(True, True, "ultimate")
+out["ryzen_high"] = go(True, True, "ultimate", "high")
+out["battery"] = go(False, False, "ultimate")
+out["intel"] = go(False, True, "ultimate")
+print("RESULT " + json.dumps(out))
+""")
+    assert r["ryzen"][:2] == [[], None] and len(r["ryzen"][2]) == 1 and "Ryzen" in r["ryzen"][2][0]
+    assert len(r["ryzen_high"][0]) == 1 and r["ryzen_high"][1] == "high", "«Висока» іншої гри лишається чинною"
+    assert r["battery"][:2] == [[], None] and "battery" in r["battery"][2][0]
+    assert len(r["intel"][0]) == 1 and r["intel"][1] == "ultimate"
+
+
+def test_group_policy_power_lock_is_a_skip_not_a_failure():
+    r = _run("""
+import json, optimax_path
+import engine as E, gameprof as GP
+E.DRY_RUN, E.is_admin = False, lambda: True
+E.active_scheme = lambda: E.BALANCED
+MSG = "Group policy override settings exist for this power scheme or power setting."
+cmds, out, pol = [], {}, [None]
+E.reg_get = lambda *a: pol[0]
+def run(c, *a, **k):
+    cmds.append(c)
+    return (1, MSG) if "-setactive" in c else (0, "")
+E.run = run
+def go(target):
+    cmds.clear()
+    logs = []
+    x = E.run_tweak(GP.power_tweak(target), E.Ctx(logs.append))
+    return [x, list(cmds), logs, E.JOURNAL.has(GP.POWER_ID)]
+out["answer"] = go("high")
+pol[0] = ("REG_SZ", E.BALANCED)
+out["locked"] = go("ultimate")
+MSG, pol[0] = "Access denied", None
+out["other"] = go("high")
+print("RESULT " + json.dumps(out))
+""")
+    assert r["answer"][0] is None and len(r["answer"][1]) == 1 and "Group Policy" in r["answer"][2][-1]
+    assert r["locked"][0] is None and r["locked"][1] == [], "закріплено — схему навіть не створюємо"
+    assert r["other"][0] is False, "інша відмова powercfg — і далі помилка"
+    assert not (r["answer"][3] or r["locked"][3] or r["other"][3])
+
+
 # ── 6. таймер 0.5 мс: оптимізація й режим гри не конфліктують ──
 def test_game_mode_does_not_release_timer_held_by_optimization():
     r = _run("""

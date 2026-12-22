@@ -85,12 +85,14 @@ function validate(p) {
     res: typeof p.res === "string" && Object.hasOwn(RESULTS, p.res) ? p.res : null,
     reverted: Number.isInteger(p.reverted) && p.reverted >= 0 && p.reverted < 1000 ? p.reverted : 0,
     kept: Number.isInteger(p.kept) && p.kept >= 0 && p.kept < 1000 ? p.kept : 0, removed,
+    laptop: typeof p.laptop === "boolean" ? p.laptop : null, ac: typeof p.ac === "boolean" ? p.ac : null,
   };
 }
 
 const RESULTS = {
   better: "✅ краще", same: "≈ без змін", fixed: "🔧 шкідливі прибрано", unexplained: "❌ гірше",
-  unstable: "〰 нестабільно", blind: "❔ тест не бачить різниці",
+  worse: "❌ гірше", mismatch: "❔ заміри несумісні (генерація кадрів)", unstable: "〰 нестабільно",
+  blind: "❔ тест не бачить різниці",
 };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -101,6 +103,7 @@ function message(r) {
   // у <code> Telegram не робить посилань із тексту на кшталт «site.example»
   lines.push(`🖥 <code>${esc(r.cpu || "?")}</code> · <code>${esc(r.gpu || "?")}</code> · ` +
     `${r.ram} ГБ · Windows ${r.os || "?"}`);
+  if (r.laptop) lines.push(`💻 Ноутбук${r.ac === null ? "" : r.ac ? " · від мережі" : " · 🔋 від батареї"}`);
   if (r.game) lines.push(`🎮 <code>${esc(r.game)}</code>`);  // аудит: у <code> — без посилань із «evil.co.exe»
   const key = "score" in r.after ? "score" : "avg";
   const unit = key === "score" ? "балів" : "FPS";

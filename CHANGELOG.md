@@ -12,6 +12,10 @@
   фізику PhysX, яку ці ігри рахують на одному ядрі, на всі ядра. OptimaX бере лише незмінний офіційний архів
   (сума вписана в програму): з релізу OptimaX або файлом, завантаженим зі сторінки автора; розпаковує в захищену
   папку й перевіряє файли перед кожним запуском. Файли гри змінює й повертає сама панель UnhobbleX.
+- **Анонімні результати тестів — повніші й надійніші.** Хто дозволив, у того результат іде автору сам після кожного
+  тесту з відсотком: «Розумна оптимізація», пара замірів FPS, GPU-тест. Тепер у ньому ще вердикт, скільки змін
+  OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі. Немає мережі — ще дві спроби, а не втрата запису.
+  Без згоди, як і раніше, нічого не надсилається.
 - **Насиченість кольорів NVIDIA на час гри** (профіль гри): 70–100 % як «Цифрова яскравість» у NVIDIA App; після
   виходу з гри — та, що була до неї (якщо за гру її не змінили вручну), і після збою OptimaX — під час наступного
   запуску.
@@ -22,7 +26,7 @@
 - **«Інструменти»** — чотирма групами, рівними рядами; у кожної плитки свій значок.
 - **Усі вкладки — в одному стилі.** Однакові шапки зі шкалою, підписи груп і значки карток. Червоним — лише дія й
   увімкнене: перемикачі, вибраний профіль, шкала. Різнокольорові позначки й зелені кнопки прибрано.
-- **Переривання для шутерів** («Керування пристроями» й «Ігри»): відеокарта й контролер миші — на окремих ядрах однією
+- **Переривання для шутерів і MSI Mode** — тепер прямо в розділі «Ігри», а не в «Інструментах»: відеокарта й контролер миші — на окремих ядрах однією
   кнопкою, з відкатом. Гібридні Intel — лише P-ядра; двокристальні X3D (7950X3D, 9950X3D) — кристал без 3D V-Cache,
   щоб кристал, де грає гра, лишився вільним; ноутбуки — лише дискретна карта й миша. Найшвидші ядра (за журналом
   Windows) лишаються грі. Менше 6 ядер — OptimaX нічого не чіпає.
@@ -61,10 +65,14 @@
   автоматичного плану (на AMD Ryzen — «Максимальна продуктивність» і заборона паркування ядер).
 - **Режим гри на AMD Ryzen і на ноутбуці** більше не вмикає «Максимальну продуктивність»: на Ryzen вона
   забирає запас Precision Boost — та сама причина, з якої оптимізацію ultimate_power не беруть автоматичні плани.
+  Те саме для **профілю гри**, у якому її вибрано: раніше він цю перевірку обходив.
+- **Схему живлення тримає групова політика** (зокрема «Закріпити план живлення»): профіль гри її не чіпає й пише
+  чому, а не «жоден крок не вдався».
 - **Таймер 0.5 мс.** Режим гри вимикав таймер, який тримала оптимізація «Точний таймер», а після перезапуску OptimaX
   оптимізація його не тримала. Тепер таймер оптимізації тримається з запуском програми, режим гри його не чіпає, а
   на Windows, де таймер діяв би лише на OptimaX (Windows 10 2004+ без GlobalTimerResolutionRequests), режим гри
-  його пропускає й чесно про це пише на плитці.
+  його пропускає, а над плитками пише чому: Windows враховує запит лише для програми, яка його зробила, — для OptimaX,
+  а не для гри. На Windows 11 там само названо оптимізацію, що поширює таймер на всю систему.
 - **Стрім.** Поки працює OBS, Streamlabs, TikTok LIVE Studio чи інша програма для стріму, режим гри не знижує
   пріоритет браузерів і Telegram (джерела-браузери, чат, донати), а балансувальник фону не чіпає процесів OBS,
   Streamer.bot, Chatterino, Mix It Up, VTube Studio і Voicemeeter.
@@ -80,6 +88,8 @@
   the unchanged official archive is accepted (checksum pinned in OptimaX), from the OptimaX release or a file
   downloaded from the author's page; files are checked before every launch; the UnhobbleX panel itself changes and
   restores game files.
+- Anonymous test results (still opt-in) are sent after every test that shows a percentage and now include the verdict,
+  how many changes OptimaX rolled back itself, and whether it is a laptop on mains or battery. Two retries when offline.
 - Game profile: NVIDIA color vibrance 70–100% while the game runs, restored afterwards (and after an OptimaX crash).
 - "N more changes" on the home page opens exactly those changes; the plan review marks what is already applied;
   Expert profiles skip applied changes and those unsuited to this hardware (Ultimate Performance and core parking on
@@ -92,8 +102,10 @@
 - Smart optimization never leaves a loss: a result within the margin but leaning lower (from 1.5% FPS or 3% 1% low) is
   rolled back automatically, and the summary says what was measured.
 - Every page uses one style: headers with a scale, group captions, card icons; red only for actions and what is on.
-- Game mode no longer turns on Ultimate Performance on AMD Ryzen or on laptops; it no longer turns off the timer held
-  by the Precise timer optimization, and skips the timer where it would only affect OptimaX.
+- Game mode and game profiles no longer turn on Ultimate Performance on AMD Ryzen or on laptops; a power plan held by
+  Group Policy is skipped with an explanation instead of an error. Game mode no longer turns off the timer held
+  by the Precise timer optimization, and skips the timer where it would only affect OptimaX and
+  explains why above the tiles.
 - While OBS or another streaming app runs, game mode does not slow browsers or Telegram, and the background balancer
   leaves streaming tools alone.
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
