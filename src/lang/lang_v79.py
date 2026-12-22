@@ -4,6 +4,33 @@
 STRINGS = {
     # ── головна: «Ще змін: N» ──
     "v79.left_tip": ("Показати, які саме зміни ще не застосовано", "Show which changes are not applied yet"),
+    # ── переривання для шутерів ──
+    "v79.sh_t": ("Переривання для шутерів", "Interrupts for shooters"),
+    "v79.sh_d": ("Відеокарта й миша — кожна на своєму ядрі, окремо від ядра 0 і найшвидших ядер, де працює гра. Мета — "
+                 "рівніший frametime, а не вищий FPS; чи допомогло вам, покаже замір.",
+                 "The graphics card and mouse each get their own core, away from core 0 and the fastest cores the game "
+                 "uses. The goal is steadier frame times, not higher FPS; measure to see if it helped you."),
+    "v79.sh_open": ("Налаштувати", "Set up"),
+    "v79.sh_x3d2": ("Двокристальний X3D: переривання переїдуть на кристал без 3D V-Cache, а кристал із кешем, де грає "
+                    "гра, лишиться вільним.",
+                    "Dual-die X3D: interrupts move to the die without 3D V-Cache, leaving the cache die, where the "
+                    "game runs, free."),
+    "v79.sh_hybrid": ("Процесор із P- і E-ядрами: лише P-ядра. E-ядра обробляють переривання повільніше.",
+                      "A CPU with P- and E-cores: P-cores only. E-cores handle interrupts more slowly."),
+    "v79.sh_plain": ("Усі ядра однакові: беремо повільніші з них і не чіпаємо ядро 0, де й так більшість переривань "
+                     "Windows.",
+                     "All cores are alike: the slower ones are used, and core 0, which already has most Windows "
+                     "interrupts, is left alone."),
+    "v79.sh_few": ("На цьому процесорі менше {n} ядер: шутер займає їх усі, і окреме ядро під переривання забрало б "
+                   "FPS. Лишаємо, як вирішує Windows.",
+                   "This CPU has fewer than {n} cores: a shooter uses all of them, so a core set aside for interrupts "
+                   "would cost FPS. Windows stays in charge."),
+    "v79.sh_none": ("Дискретної відеокарти чи миші на окремому USB-контролері не знайдено — прив'язувати нічого.",
+                    "No dedicated graphics card or mouse on a USB controller was found, so there is nothing to bind."),
+    "v79.sh_apply": ("Налаштувати для шутерів", "Set up for shooters"),
+    "v79.sh_undo": ("Повернути як було", "Restore"),
+    "v79.sh_done": ("Налаштовано", "Set up"),
+    "v79.sh_test": ("Тест затримки", "Latency test"),
     # ── шкала оцінки на головній ──
     "v79.zone.low": ("є що прискорити", "room to speed up"),
     "v79.zone.good": ("непогано", "not bad"),
@@ -192,6 +219,9 @@ STRINGS = {
                      "фізику на всі ядра.",
                      "Library: older PhysX games (Borderlands 2, Metro, Batman, Mafia II) can use UnhobbleX to spread "
                      "physics across all cores."),
+    "wn.790.irq": ("«Керування пристроями»: переривання для шутерів однією кнопкою — окремо для P-ядер Intel, X3D і "
+                   "ноутбуків.",
+                   "Device control: one-click interrupts for shooters, tailored to Intel P-cores, X3D and laptops."),
     "wn.790.cpu": ("«Оновити аналіз» більше не запускає PowerShell щоразу — без стрибка навантаження процесора.",
                    "Refresh analysis no longer starts PowerShell every time, so there is no CPU spike."),
 }

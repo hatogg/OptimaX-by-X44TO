@@ -376,3 +376,64 @@ def test_irq_few_cores_keeps_auto():
     r = _run(FEW, demo="old")
     assert list(r["plan"].values()) == [None] and r["items"] == [None] and r["pick"] is False
     assert r["set"] == {"ok": 0, "fail": 1}
+
+
+SHOOTER = r"""
+import json, sys
+sys.argv = ["x", "--dry-run", "--lang=uk"]
+import engine as E
+E.IS_WIN = False
+import hardware as H
+log = lambda *a: None
+devs, cpus = H.msi_devices(), H.irq_cpus()
+s = H.irq_shooter(devs, cpus)
+R = {"kind": s["kind"], "why": s["why"], "plan": [[d["cls"], c] for d, c in s["plan"]]}
+igpu = dict(id="PCI\\\\IGPU", name="Intel(R) Iris(R) Xe Graphics", cls="Display", irq=[2])
+R["igpu"] = [[d["name"], c] for d, c in H.irq_shooter([igpu] + devs, cpus)["plan"]]
+fast = H.irq_cpus({c["cpu"]: 110 - i for i, c in enumerate(cpus)})  # перші ядра — найшвидші
+R["fast"] = [c for _d, c in H.irq_shooter(devs, fast)["plan"]]
+R["rank"] = [r["cpu"] for r in H.irq_rank(cpus, [dict(cpu=c["cpu"], sum=float(c["cpu"])) for c in cpus], 10)["rank"]]
+if s["plan"]:
+    R["set"] = H.set_irq_many(s["plan"], log)
+    now = H.msi_devices()
+    R["again"] = all(d["irq"] == [c] for d, c in H.irq_shooter(now, cpus)["plan"])
+    R["undo"] = H.set_irq_many([(d, None) for d in now if E.JOURNAL.has("irq:" + d["id"])], log)
+    R["left"] = [d["irq"] for d in H.msi_devices() if d["irq"]] + [i for i in E.JOURNAL.newest_first() if "irq:" in i]
+print("RESULT " + json.dumps(R, ensure_ascii=False))
+"""
+
+
+def test_irq_for_shooters_fits_each_cpu():
+    """7.9: «Переривання для шутерів» — ядра під процесор: гібридний Intel — P-ядра, двокристальний X3D — кристал без
+    3D V-Cache, один кристал — будь-яке, крім ядра 0; 4 ядра — нічого. Застосування й відкат — через журнал."""
+    r = _run(SHOOTER, demo="gaming")
+    assert r["kind"] == "hybrid" and r["plan"] == [["Display", 2], ["USB", 4]], r
+    assert r["fast"] == [14, 12], "найшвидші ядра — грі, перериванням — найповільніші з P-ядер"
+    assert r["set"]["ok"] == 2 and not r["set"]["fail"] and r["again"], r
+    assert r["undo"]["ok"] == 2 and r["left"] == [], r
+    r = _run(SHOOTER, demo="laptop")  # 4 P-ядра + 8 E: вбудовану графіку не чіпаємо і її ядро не займаємо
+    assert r["plan"] == [["Display", 2], ["USB", 4]] and [c for _n, c in r["igpu"]] == [4, 6], r
+    assert not any("Iris" in n for n, _c in r["igpu"]), r
+    r = _run(SHOOTER, demo="x3d")
+    assert r["kind"] == "x3d2" and r["plan"] == [["Display", 16], ["USB", 18]], r
+    assert r["fast"] == [30, 28] and min(r["rank"]) == 16, "і за виміром DPC/ISR — не на кристалі з V-Cache"
+    r = _run(SHOOTER, demo="ryzen")  # 9800X3D — один кристал
+    assert r["kind"] == "plain" and r["plan"] == [["Display", 2], ["USB", 4]], r
+    for demo in ("mining", "old"):
+        r = _run(SHOOTER, demo=demo)
+        assert r["why"] == "few" and r["plan"] == [], r
+
+
+def test_core_perf_reads_the_real_event_log():
+    """Подія 55 є в журналі — отже, і продуктивність ядер прочитано (назви полів події ті самі)."""
+    if sys.platform != "win32":
+        skip("лише Windows")
+    n = subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "@(Get-WinEvent -FilterHashtable @{LogName='System';ProviderName="
+                        "'Microsoft-Windows-Kernel-Processor-Power';Id=55} -EA SilentlyContinue).Count"],
+                       capture_output=True, text=True, timeout=120).stdout.strip()
+    if not n.isdigit() or int(n) == 0:
+        skip("у журналі немає події 55")
+    r = _run("import sys, json; sys.argv = ['x', '--dry-run']\nimport hardware as H\n"
+             "print('RESULT ' + json.dumps(H.core_perf()))")
+    assert r and all(1 <= v <= 9999 for v in r.values()), (n, r)

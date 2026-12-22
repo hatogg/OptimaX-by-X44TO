@@ -1314,11 +1314,11 @@ def affinity_key(instance_id: str) -> str:
 
 def _demo_cores() -> list:
     """-> [(клас ефективності, маска)] для демо-заліза."""
-    if E.DEMO == "old":
-        return [(0, 1), (0, 2)]
-    p, e = (4, 8) if E.DEMO == "laptop" else (8, 8)
-    cores = [(1, 3 << (2 * i)) for i in range(p)]
-    return cores + [(0, 1 << (2 * p + i)) for i in range(e)]
+    hw = DEMO_HW.get(E.DEMO) or DEMO_HW["gaming"]
+    p, e = hw["p_cores"], hw["e_cores"]
+    w = 2 if hw["threads"] - e >= 2 * p else 1  # потоків на P-ядро (SMT)
+    cores = [(1 if e else 0, ((1 << w) - 1) << (w * i)) for i in range(p)]
+    return cores + [(0, 1 << (w * p + i)) for i in range(e)]
 
 
 def _cores() -> list:
@@ -1347,13 +1347,43 @@ def _cores() -> list:
 IRQ_MIN_CORES = 4  # 7.4.1: менше фізичних P-ядер — прив'язку не радимо й не ставимо (ядро під 100 % — вузьке місце)
 
 
-def irq_cpus() -> list:
-    """Фізичні ядра, до яких можна прив'язати переривання: [{cpu, core, kind, mask, ok}].
+_PERF: dict = {}
+
+
+def core_perf() -> dict:
+    """7.9: {логічний процесор: найвища продуктивність, %} — її Windows пише в журнал під час завантаження (подія 55
+    Kernel-Processor-Power). Найшвидші ядра Windows дає головному потоку гри, тож переривання на них не ставимо.
+    Немає подій (віртуальна машина, вичищений журнал) — {}: тоді ядра за порядком."""
+    if E.IS_WIN and "p" not in _PERF:
+        data = E.ps_json(
+            "Get-WinEvent -FilterHashtable @{LogName='System';ProviderName='Microsoft-Windows-Kernel-Processor-Power';"
+            "Id=55} -MaxEvents 256 -ErrorAction SilentlyContinue | ForEach-Object { $h=@{}; "
+            "([xml]$_.ToXml()).Event.EventData.Data | ForEach-Object { $h[$_.Name]=$_.'#text' }; "
+            "'{0} {1} {2}' -f $h.Group,$h.Number,$h.MaximumPerformancePercent } | ConvertTo-Json -Compress", 40)
+        out = {}
+        for line in E.as_list(data):
+            m = re.fullmatch(r"0 (\d{1,2}) (\d{2,4})", str(line))
+            if m and int(m[1]) < 64:
+                out.setdefault(int(m[1]), int(m[2]))  # події — від найновішої
+        _PERF["p"] = out
+    return dict(_PERF.get("p") or {})
+
+
+def _vcache_mask() -> int:
+    """Логічні процесори кристала з 3D V-Cache (0 — кристал один або без V-Cache)."""
+    topo = cpu_topology() if E.IS_WIN else (DEMO_HW.get(E.DEMO) or {}).get("topo", {})
+    return topo.get("vcache_mask") or 0
+
+
+def irq_cpus(perf: dict = None) -> list:
+    """Фізичні ядра, до яких можна прив'язати переривання: [{cpu, core, kind, mask, ok, cache, perf}].
     cpu — перший логічний процесор ядра (без другого потоку SMT); kind — 'P', 'E' або '' (не гібрид);
     ok — 7.4.1: ядро годиться для переривань: не ядро 0 (воно й так обслуговує більшість переривань і служб
-    Windows; обидва його потоки SMT) і не енергоощадне E-ядро."""
+    Windows; обидва його потоки SMT) і не енергоощадне E-ядро; cache — 7.9: ядро на кристалі з 3D V-Cache
+    двокристального X3D (там грає гра); perf — core_perf()."""
     try:
         cores = sorted((c for c in _cores() if c[1]), key=lambda c: c[1] & -c[1])
+        vmask = _vcache_mask()
     except (OSError, ValueError, AttributeError):
         return []
     hybrid = len({e for e, _ in cores}) > 1
@@ -1361,7 +1391,9 @@ def irq_cpus() -> list:
     out = []
     for i, (e, m) in enumerate(cores):
         kind = ("P" if e == top else "E") if hybrid else ""
-        out.append(dict(cpu=(m & -m).bit_length() - 1, core=i, kind=kind, mask=m, ok=kind != "E" and not m & 1))
+        cpu = (m & -m).bit_length() - 1
+        out.append(dict(cpu=cpu, core=i, kind=kind, mask=m, ok=kind != "E" and not m & 1, cache=bool(m & vmask),
+                        perf=(perf or {}).get(cpu, 0)))
     return out
 
 
@@ -1375,23 +1407,37 @@ def _irq_ok(c: dict) -> bool:
     return c.get("ok", c.get("kind") != "E" and not int(c.get("mask", 1 << int(c.get("cpu", 0)))) & 1)
 
 
+def _irq_free_die(cpus: list) -> list:
+    """7.9: двокристальний X3D — переривання на кристал без 3D V-Cache, щоб кристал, де грає гра, лишився вільним.
+    Інші процесори — без змін."""
+    away = [c for c in cpus if _irq_ok(c) and not c.get("cache")]
+    return away if away else cpus
+
+
+def _irq_order(cpus: list) -> list:
+    """Дозволені ядра від найкращого для переривань: спершу повільніші (найшвидші Windows дає головному потоку гри)."""
+    return [c["cpu"] for c in sorted((c for c in _irq_free_die(cpus) if _irq_ok(c)),
+                                     key=lambda c: (c.get("perf", 0), c["cpu"]))]
+
+
 def irq_recommended(cpus: list, full: list = None):
     """Перше дозволене ядро (не ядро 0, не E-ядро) зі списку cpus; full — усі ядра процесора для запобіжника
     (cpus може бути вже без зайнятих іншими пристроями)."""
     if irq_guard(full if full is not None else cpus):
         return None
-    good = [c for c in cpus if _irq_ok(c)]
-    return good[0]["cpu"] if good else None
+    good = _irq_order(cpus)
+    return good[0] if good else None
 
 
-def irq_plan(devs: list, cpus: list) -> dict:
+def irq_plan(devs: list, cpus: list, busy=()) -> dict:
     """7.4.1: рекомендовані ядра для всіх пристроїв разом — різні: відеокарта, потім USB-контролер миші, потім
-    решта. Пристрій, уже прив'язаний до одного дозволеного ядра, лишається на ньому. -> {id пристрою: cpu | None}"""
+    решта. Пристрій, уже прив'язаний до одного дозволеного ядра, лишається на ньому. busy — ядра, зайняті іншими
+    пристроями. -> {id пристрою: cpu | None}"""
     if irq_guard(cpus):
         return {d["id"]: None for d in devs}
-    okc = [c["cpu"] for c in cpus if _irq_ok(c)]
+    okc = _irq_order(cpus)
     order = sorted(devs, key=lambda d: (d.get("cls") != "Display", not d.get("mouse"), d.get("cls") != "USB"))
-    plan, taken = {}, set()
+    plan, taken = {}, set(busy)
     for d in order:
         cur = d.get("irq") or []
         if len(cur) == 1 and cur[0] in okc and cur[0] not in taken:
@@ -1406,6 +1452,36 @@ def irq_plan(devs: list, cpus: list) -> dict:
         if free is not None:
             taken.add(free)
     return plan
+
+
+IRQ_SHOOTER_CORES = 6  # 4 ядра шутер займає повністю: окреме ядро під переривання забрало б чверть процесора
+
+
+def irq_shooter(devs: list, cpus: list) -> dict:
+    """7.9: «Переривання для шутерів» — дискретна відеокарта й контролер миші на окремих ядрах, решту не чіпаємо:
+    мережу карта розкладає сама (RSS), вбудовану графіку ноутбука веде Windows.
+    -> {why: None | few | none, kind: x3d2 | hybrid | plain, plan: [(пристрій, cpu)]}"""
+    kind = "x3d2" if any(c.get("cache") for c in cpus) else "hybrid" if any(c["kind"] == "E" for c in cpus) else "plain"
+    if irq_guard(cpus) or len(cpus) < IRQ_SHOOTER_CORES:
+        return dict(why="few", kind=kind, plan=[])
+    pick = [d for d in devs if d.get("cls") == "Display" and not is_integrated(d["name"])]
+    pick += [d for d in devs if d.get("mouse")]
+    pick = pick[:max(2, len(_irq_order(cpus)) // 2)]  # більше половини продуктивних ядер перериванням не віддаємо
+    busy = {c for d in devs if d not in pick for c in (d.get("irq") or [])}
+    plan = irq_plan(pick, cpus, busy)
+    out = [(d, plan[d["id"]]) for d in pick if plan.get(d["id"]) is not None]
+    return dict(why=None if out else "none", kind=kind, plan=out)
+
+
+def set_irq_many(pairs: list, log) -> dict:
+    """[(пристрій, cpu | None)] -> спільний підсумок; кожен — окремий запис журналу (відкочується й поодинці)."""
+    res = {"ok": 0, "fail": 0, "partial": 0, "reboot": False}
+    for dev, cpu in pairs:
+        r = set_irq(dev, cpu, log)
+        for k in ("ok", "fail", "partial"):
+            res[k] += int(r.get(k) or 0)
+        res["reboot"] = res["reboot"] or bool(r.get("reboot"))
+    return res
 
 
 def irq_stale() -> list:
@@ -1455,6 +1531,7 @@ def irq_rank(cpus: list, cores: list, seconds: float, lost: int = 0, events: int
     avoid — логічні процесори, зайняті іншим пристроєм (7.4: відеокарта й миша — на різних ядрах): їхні ядра
     в кінці списку з позначкою taken.
     -> {rank: [...] (вибране першим), confident, tie: [cpu], lost_pct}"""
+    cpus = _irq_free_die(cpus)
     avoid = {int(x) for x in avoid or ()}
     by_cpu = {int(c["cpu"]): c for c in cores if isinstance(c, dict) and isinstance(c.get("cpu"), int)}
     out = {"rank": [], "confident": False, "tie": [], "lost_pct": 0.0}

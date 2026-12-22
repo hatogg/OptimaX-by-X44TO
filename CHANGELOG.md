@@ -22,6 +22,10 @@
 - **«Інструменти»** — чотирма групами, рівними рядами; у кожної плитки свій значок.
 - **Усі вкладки — в одному стилі.** Однакові шапки зі шкалою, підписи груп і значки карток. Червоним — лише дія й
   увімкнене: перемикачі, вибраний профіль, шкала. Різнокольорові позначки й зелені кнопки прибрано.
+- **Переривання для шутерів** («Керування пристроями» й «Ігри»): відеокарта й контролер миші — на окремих ядрах однією
+  кнопкою, з відкатом. Гібридні Intel — лише P-ядра; двокристальні X3D (7950X3D, 9950X3D) — кристал без 3D V-Cache,
+  щоб кристал, де грає гра, лишився вільним; ноутбуки — лише дискретна карта й миша. Найшвидші ядра (за журналом
+  Windows) лишаються грі. Менше 6 ядер — OptimaX нічого не чіпає.
 - **Дашборд у стилі «Ігор».** Оцінка — у шапці зі шкалою: одна поділка — один бал, під нею зони (від 65 «непогано»,
   від 85 «чудово»), бліді поділки показують, до скількох оцінка дійде після оптимізації. Рахує це OptimaX лише з тих
   змін, яких ще немає; це оцінка налаштувань, а не обіцянка FPS. Складові оцінки — плитками замість павутинки:
@@ -95,6 +99,9 @@
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
 - New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
   the header) and Tools (four groups in even rows). Disks use a five-step color scale for life left and temperature.
+- Interrupts for shooters (Device control, Games): the graphics card and mouse controller each get their own core with
+  one click and a rollback. P-cores only on hybrid Intel, the die without 3D V-Cache on dual-die X3D, dedicated graphics
+  and mouse only on laptops; nothing is changed below 6 cores.
 - The dashboard matches Games: the score sits in a header with a 0–100 scale, zones and how far the score would go after
   optimization (it rates your settings, not an FPS gain); the parts of the score are clickable tiles.
 - Smart optimization warms up before measuring on laptops and after a restart, so cold "before" runs no longer cause a

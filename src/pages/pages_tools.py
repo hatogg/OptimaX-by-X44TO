@@ -238,6 +238,12 @@ class GamesPage(QWidget):
         for t in self.all_sw.values():
             t.toggled.connect(lambda _on: self._count())
         self._sync_profile()
+        # 7.9: переривання діють після перезавантаження, тож це не перемикач режиму гри, а перехід до налаштування
+        irq = card()
+        irq_h = card_head(tr("v79.sh_t"), tr("v79.sh_d"), "chip", (22, 14, 18, 14))
+        irq_h.addWidget(button(tr("v79.sh_open"), None, lambda: main.go("devices")), 0, Qt.AlignmentFlag.AlignVCenter)
+        irq.setLayout(irq_h)
+        v.addWidget(irq)
 
         # майнінгова карта без відеовиходів: розділ з'являється, щойно залізо визначено (set_hw)
         self.mining = None
@@ -656,6 +662,7 @@ class BuildCheck:
         self.cpus = []
         self.irq_run = None  # (процес виміру DPC/ISR, рядок, таймер)
         self.msi_loaded = False
+        self.on_devices = None  # 7.9: кому ще показати прочитані пристрої (картка «Переривання для шутерів»)
         if "checks" in parts:
             self.notes = vbox(spacing=10)
             v.addLayout(self.notes)
@@ -729,7 +736,8 @@ class BuildCheck:
     def load_msi(self):
         self.msi_loaded = True
         self.msi_load.setEnabled(False)
-        self.main.run_quick("MSI Mode", lambda log, p: {"devs": H.msi_devices(), "cpus": H.irq_cpus()}, silent=True,
+        self.main.run_quick("MSI Mode", lambda log, p: {"devs": H.msi_devices(), "cpus": H.irq_cpus(H.core_perf())},
+                            silent=True,
                             on_done=self._fill_msi)
 
     def _fill_msi(self, res):
@@ -759,6 +767,8 @@ class BuildCheck:
             lb = label(tr("msi.none"), "sub")
             lb.setContentsMargins(14, 4, 14, 8)
             self.msi_box.addWidget(lb)
+        if self.on_devices:
+            self.on_devices(devs, self.cpus)
         if self.irq_run:  # 7.3: список перебудовано посеред виміру — вимір веде новий рядок того самого пристрою
             proc, old, timer = self.irq_run
             new = next((r for r in self.msi_rows if r.d["id"] == old.d["id"] and getattr(r, "pick", None)), None)
