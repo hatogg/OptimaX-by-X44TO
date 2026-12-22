@@ -201,6 +201,9 @@ class GamesPage(QWidget):
         self.wu_sw.set_quiet(bool(F.CFG["booster"].get("wu_hold")))
         self.wu_sw.clicked.connect(lambda on: self._set_opt("wu_hold", bool(on)))
         tiles += [self.found_sw, self.always_sw, self.prio_all_sw, self.wu_sw]
+        self.opt_note = label("", "desc", wrap=True)
+        self.opt_note.hide()
+        v.addWidget(self.opt_note)
         self.opt_grid = TileGrid(tiles)
         v.addWidget(self.opt_grid)
         self._sync_profile()
@@ -347,10 +350,17 @@ class GamesPage(QWidget):
 
     def sync_notes(self):
         """7.9: чесно на плитках режиму гри — що з увімкненого на цьому ПК не діятиме і чому."""
-        why = F.boost_power_skip()
-        self.opt_sw["power"].set_stat(tr(f"v79.tile_power_{why}") if why else "", "warn" if why else "sub")
-        note = "v79.tile_timer_held" if F.timer_wanted() else "" if F.boost_timer_useful() else "v79.tile_timer_useless"
-        self.opt_sw["timer"].set_stat(tr(note) if note else "", "sub")
+        power, timer = F.boost_power_skip(), F.boost_timer_why()
+        short = {"power": f"v79.tile_power_{power}" if power else "",
+                 "timer": "v79.tile_timer_useless" if timer else "v79.tile_timer_held" if F.timer_wanted() else ""}
+        for key, note in short.items():  # коротко — замість опису плитки (у куті стан закривав би перемикач)
+            self.opt_sw[key].desc = tr(note or f"g.opt.{key}.d")
+            self.opt_sw[key].setToolTip(self.opt_sw[key].desc)
+            self.opt_sw[key].update()
+        full = [tr(f"v79.why_power_{power}")] if power else []  # а чому саме — повним текстом над плитками
+        full += [tr(f"v79.why_timer_{timer}")] if timer else []
+        self.opt_note.setText("\n".join(full))
+        self.opt_note.setVisible(bool(full))
 
     def update_state(self):
         self.sync_notes()

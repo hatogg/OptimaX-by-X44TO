@@ -28,10 +28,14 @@
   автоматичного плану (на AMD Ryzen — «Максимальна продуктивність» і заборона паркування ядер).
 - **Режим гри на AMD Ryzen і на ноутбуці від батареї** більше не вмикає «Максимальну продуктивність»: на Ryzen вона
   забирає запас Precision Boost — та сама причина, з якої оптимізацію ultimate_power не беруть автоматичні плани.
+  Те саме для **профілю гри**, у якому її вибрано: раніше він цю перевірку обходив.
+- **Схему живлення тримає групова політика** (зокрема «Закріпити план живлення»): профіль гри її не чіпає й пише
+  чому, а не «жоден крок не вдався».
 - **Таймер 0.5 мс.** Режим гри вимикав таймер, який тримала оптимізація «Точний таймер», а після перезапуску OptimaX
   оптимізація його не тримала. Тепер таймер оптимізації тримається з запуском програми, режим гри його не чіпає, а
   на Windows, де таймер діяв би лише на OptimaX (Windows 10 2004+ без GlobalTimerResolutionRequests), режим гри
-  його пропускає й чесно про це пише на плитці.
+  його пропускає, а над плитками пише чому: Windows враховує запит лише для програми, яка його зробила, — для OptimaX,
+  а не для гри. На Windows 11 там само названо оптимізацію, що поширює таймер на всю систему.
 - **Стрім.** Поки працює OBS, Streamlabs, TikTok LIVE Studio чи інша програма для стріму, режим гри не знижує
   пріоритет браузерів і Telegram (джерела-браузери, чат, донати), а балансувальник фону не чіпає процесів OBS,
   Streamer.bot, Chatterino, Mix It Up, VTube Studio і Voicemeeter.
@@ -53,8 +57,10 @@
 - "N more changes" on the home page opens exactly those changes; the plan review marks what is already applied;
   Expert profiles skip applied changes and those unsuited to this hardware (Ultimate Performance and core parking on
   AMD Ryzen).
-- Game mode no longer turns on Ultimate Performance on AMD Ryzen or on battery; it no longer turns off the timer held
-  by the Precise timer optimization, and skips the timer where it would only affect OptimaX.
+- Game mode and game profiles no longer turn on Ultimate Performance on AMD Ryzen or on battery; a power plan held by
+  Group Policy is skipped with an explanation instead of an error. Game mode no longer turns off the timer held
+  by the Precise timer optimization, and skips the timer where it would only affect OptimaX and
+  explains why above the tiles.
 - While OBS or another streaming app runs, game mode does not slow browsers or Telegram, and the background balancer
   leaves streaming tools alone.
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).

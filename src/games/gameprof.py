@@ -384,6 +384,9 @@ def remove(g: dict, log) -> dict:
 def _power_fn(target: str):
     def fn(ctx: E.Ctx) -> None:
         log = ctx.log
+        lock = E.scheme_locked()
+        if lock and not (target == "high" and lock == E.HIGH_PERF):  # 7.9: до створення схеми — нічого не змінюємо
+            raise E.SkipTweak(tr("v79.power_gp"))
         old = E.active_scheme()
         created = False
         if target == "ultimate" and E.IS_WIN and not E.DRY_RUN:
@@ -401,6 +404,9 @@ def _power_fn(target: str):
         rec = {"t": "cmd", "c": f"powercfg -setactive {old}"}
         ctx.undo.append(rec)
         rc, out = E.run(["powercfg", "-setactive", new], 15, log, stoppable=False)
+        if rc != 0 and rc != E.TIMEOUT_RC and E.scheme_locked(out):  # 7.9: політику видно лише з відповіді powercfg
+            ctx.undo.discard(rec)
+            raise E.SkipTweak(tr("v79.power_gp"))
         if rc != 0:
             log(tr("e.plan_fail", msg=E.first_line(out)))
             ctx.fail("powercfg -setactive")
@@ -483,6 +489,7 @@ class Manager:
         self.booster_ours = False
         self.ready = False  # до відновлення після аварії (recover) нічого не застосовуємо
         self.retry_at = 0.0  # схему живлення повернути не вдалося — коли спробувати знову (0 — не треба)
+        self.power_skip = ""  # 7.9: чому «Максимальну продуктивність» профілю пропущено (щоб писати в журнал раз)
         self.power_wait = False  # 7.3: схему профілю відклали, бо її тримав режим гри — застосуємо, коли віддасть
         self.state_error = ""
 
@@ -686,8 +693,16 @@ class Manager:
         if F.eco_active():  # 7.6: увімкнено «Еко» — схему тримає воно (ecomode.enable уже повернуло схему профілю)
             self.power, self.power_wait = None, False
             return
-        want = max((a.get("power") for a in self.active.values() if a.get("power") in POWER_RANK),
-                   key=POWER_RANK.get, default=None)
+        asked = {a.get("power") for a in self.active.values() if a.get("power") in POWER_RANK}
+        # 7.9: Ryzen чи батарея — «Максимальної продуктивності» не вмикаємо й на прохання профілю, як і режим гри;
+        # вибір у профілі лишається (на зарядці він знову діє)
+        why = F.boost_power_skip() if "ultimate" in asked else ""
+        if why:
+            asked.discard("ultimate")
+            if why != self.power_skip:
+                log(tr(f"v79.power_skip_{why}"))
+        self.power_skip = why
+        want = max(asked, key=POWER_RANK.get, default=None)
         if want is None:
             if self.power is not None or self.retry_at:
                 self._retry(self._undo_power(log, res))

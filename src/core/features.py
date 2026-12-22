@@ -449,17 +449,20 @@ def timer_wanted() -> bool:
     return bool(CFG["timer_hold"]) or timer_held_by_tweak()
 
 
-def boost_timer_useful() -> bool:
-    """7.9: чи діє таймер режиму гри на саму гру. З Windows 10 2004 запит точності таймера діє лише на процес, що
-    його зробив (тут — OptimaX), якщо на Windows 11 не ввімкнено GlobalTimerResolutionRequests (це й робить
-    оптимізація timer_resolution). На старіших Windows 10 таймер спільний для всіх."""
+def boost_timer_why() -> str:
+    """7.9: чому таймер режиму гри не діє на саму гру: "win10" | "win11"; "" — діє. З Windows 10 2004 запит точності
+    таймера діє лише на процес, що його зробив (тут — OptimaX), якщо на Windows 11 не ввімкнено
+    GlobalTimerResolutionRequests (це й робить оптимізація timer_resolution). На старіших Windows 10 таймер спільний
+    для всіх."""
     if not E.IS_WIN:
-        return True
+        return ""
     build = E.win_build()
     if 0 < build < 19041:
-        return True
+        return ""
     v = E.reg_get(r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\kernel", "GlobalTimerResolutionRequests")
-    return build >= 22000 and bool(v) and v[1] == 1
+    if build < 22000:  # перемикача GlobalTimerResolutionRequests тут немає
+        return "win10"
+    return "" if v and v[1] == 1 else "win11"
 
 
 def boost_profile(game_path: str = None) -> str:
@@ -542,9 +545,11 @@ class GameBooster:
                 # інакше лишало б «Максимальну продуктивність» назавжди
                 state["plan"] = old
                 self.cfg["booster_state"] = state
-                rc, _out = E.run(f"powercfg -setactive {new}", 15, log)
+                rc, out = E.run(f"powercfg -setactive {new}", 15, log)
                 if rc == 0:  # 7.5.1: не «схему ввімкнено», якщо powercfg відмовив
                     log(tr("g.plan"))
+                else:  # 7.9: і не мовчки
+                    log(tr("v79.power_gp") if E.scheme_locked(out) else tr("e.plan_fail", msg=E.first_line(out)))
         heavy = {k: bool(opt.get(k)) for k in HEAVY_KEYS}
         if auto and any(heavy.values()):
             # 7.3: гра щойно запустилась і вантажиться — зупинка 9 служб, taskkill і очищення standby в цю мить
@@ -614,10 +619,10 @@ class GameBooster:
 
     def _light(self, state: dict, opt: dict, game, log) -> None:
         if opt.get("timer"):
-            if timer_wanted():  # 7.9: таймер уже тримає оптимізація чи «Тримати таймер» — не дублюємо
-                log(tr("v79.timer_held"))
-            elif not boost_timer_useful():  # діяв би лише на OptimaX, а не на гру — чесно пропускаємо
+            if boost_timer_why():  # 7.9: діяв би лише на OptimaX, а не на гру — чесно пропускаємо
                 log(tr("v79.timer_useless"))
+            elif timer_wanted():  # таймер уже тримає оптимізація чи «Тримати таймер» — не дублюємо
+                log(tr("v79.timer_held"))
             else:
                 state["timer"] = E.set_timer_resolution(True)
                 log(tr("g.timer"))

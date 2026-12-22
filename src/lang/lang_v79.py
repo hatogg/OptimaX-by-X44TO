@@ -16,6 +16,13 @@ STRINGS = {
                              "Boost headroom"),
     "v79.power_skip_battery": ("  · план живлення не змінюється: ноутбук працює від батареї",
                                "  · power plan unchanged: the laptop is on battery"),
+    "v79.power_gp": ("  · план живлення не змінюється: його тримає групова політика Windows (її ставить і «Закріпити "
+                     "план живлення» в OptimaX)",
+                     "  · power plan unchanged: it is held by Windows Group Policy (OptimaX's own “Lock the power "
+                     "plan” sets it too)"),
+    "v79.why_power_ryzen": ("На AMD Ryzen «Максимальна продуктивність» не вмикається: вона забирає запас частоти "
+                        "Precision Boost.",
+                        "On AMD Ryzen, Ultimate Performance is not turned on: it takes away Precision Boost headroom."),
     "v79.timer_held": ("  · таймер 0.5 мс уже тримає оптимізація «Точний таймер» — без змін",
                        "  · the 0.5 ms timer is already held by the Precise timer optimization, no change"),
     "v79.timer_useless": ("  · таймер 0.5 мс пропущено: на цій Windows він діяв би лише на OptimaX, а не на гру",
@@ -23,7 +30,21 @@ STRINGS = {
     "v79.tile_power_ryzen": ("На Ryzen не вмикається", "Not used on Ryzen"),
     "v79.tile_power_battery": ("Від батареї не вмикається", "Not used on battery"),
     "v79.tile_timer_held": ("Уже діє через оптимізацію", "Already on via optimization"),
-    "v79.tile_timer_useless": ("На цій Windows діє лише на OptimaX", "Only affects OptimaX on this Windows"),
+    "v79.tile_timer_useless": ("Не діє на ігри: чому — вище", "No effect on games: see above"),
+    "v79.why_power_battery": ("«Максимальна продуктивність» не вмикається, поки ноутбук працює від батареї.",
+                              "Ultimate Performance is not turned on while the laptop is on battery."),
+    "v79.why_timer_win10": ("Таймер 0.5 мс тут не діє на ігри: з версії 2004 Windows 10 враховує такий запит лише "
+                            "для програми, яка його зробила, — для OptimaX, а не для гри. Змінити це у Windows 10 "
+                            "не можна.",
+                            "The 0.5 ms timer has no effect on games here: since version 2004, Windows 10 applies "
+                            "such a request only to the app that made it — OptimaX, not the game. Windows 10 has no "
+                            "way to change that."),
+    "v79.why_timer_win11": ("Таймер 0.5 мс тут не діє на ігри: Windows 11 враховує такий запит лише для програми, "
+                            "яка його зробила, — для OptimaX, а не для гри. На всю систему його поширює "
+                            "оптимізація «Точний таймер 0.5 мс» (після перезавантаження).",
+                            "The 0.5 ms timer has no effect on games here: Windows 11 applies such a request only to "
+                            "the app that made it — OptimaX, not the game. The “Precise 0.5 ms timer” optimization "
+                            "makes it system-wide (after a restart)."),
     # ── режим гри: стрім ──
     "v79.stream_keep": ("  · працює програма для стріму — браузери й месенджери не приглушуються (оверлеї й чат)",
                         "  · a streaming app is running, so browsers and messengers are not slowed (overlays and "
