@@ -17,7 +17,7 @@ from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, dot, clear_layout, section_card, Ask, Check, FlowLayout, Ring,
                     RunDialog, dark_titlebar, fade_in_window)
 
-DOT = {HC.BAD: "bad", HC.WARN: "warn", HC.OK: "ok", HC.INFO: "acc", HC.UNKNOWN: "mute"}
+DOT = {HC.BAD: "bad", HC.WARN: "warn", HC.OK: "ok", HC.INFO: "acc2", HC.UNKNOWN: "mute"}
 OPEN_LABEL = HC.OPEN_LABEL
 
 

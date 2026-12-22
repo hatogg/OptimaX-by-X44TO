@@ -320,8 +320,6 @@ STRINGS = {
     "gprof.sum_delay": ("через {s} с", "after {s} s"),
 
     # ── режим гри ──
-    "g.tiles": ("ЩО РОБИТЬ РЕЖИМ ГРИ", "WHAT GAME MODE DOES"),
-    "g.hotkey": ("Ctrl+Alt+G — увімкнути з гри", "Ctrl+Alt+G — toggle in game"),
     "g.opt.bg_low": ("Тихіший фон", "Quieter background"),
     "g.opt.bg_low.d": ("Браузери й лаунчери на час гри — з нижчим пріоритетом. Discord і запис не чіпаємо.",
                        "Browsers and launchers get lower priority while you play. Discord and recording are left "

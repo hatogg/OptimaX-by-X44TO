@@ -619,10 +619,10 @@ class GameBooster:
 
     def _light(self, state: dict, opt: dict, game, log) -> None:
         if opt.get("timer"):
-            if timer_wanted():  # 7.9: таймер уже тримає оптимізація чи «Тримати таймер» — не дублюємо
-                log(tr("v79.timer_held"))
-            elif not boost_timer_useful():  # діяв би лише на OptimaX, а не на гру — чесно пропускаємо
+            if not boost_timer_useful():  # діяв би лише на OptimaX, а не на гру — чесно пропускаємо
                 log(tr("v79.timer_useless"))
+            elif timer_wanted():  # 7.9: таймер уже тримає оптимізація чи «Тримати таймер» — не дублюємо
+                log(tr("v79.timer_held"))
             else:
                 state["timer"] = E.set_timer_resolution(True)
                 log(tr("g.timer"))

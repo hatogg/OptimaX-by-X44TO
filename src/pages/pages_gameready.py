@@ -19,7 +19,7 @@ from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, dot, badge, style_badge, clear_layout, section_card, page_header, \
     scroller, Ask, Segmented, Switch, dark_titlebar, fade_in_window
 
-KIND = {GR.OK: "ok", GR.WARN: "warn", GR.BAD: "bad", GR.INFO: "acc"}
+KIND = {GR.OK: "ok", GR.WARN: "warn", GR.BAD: "bad", GR.INFO: "acc2"}
 
 
 class GameReadyPage(QWidget):

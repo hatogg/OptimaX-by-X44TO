@@ -12,33 +12,36 @@ from PyQt6.QtGui import QPainter, QPen, QColor, QFont
 from PyQt6.QtWidgets import QWidget, QAbstractButton, QSizePolicy
 
 from i18n import tr
-from ui_kit import T, qc, mix, label, vbox, hbox, page_header, scroller, icon_pixmap, make_font, Segmented
+from game_ui import GroupHead, wrap_lines
+from ui_kit import T, qc, mix, vbox, hbox, page_header, scroller, icon_pixmap, make_font, Segmented
 import ui_motion as UM
 
 # (група, [(ідентифікатор, іконка, куди веде, ключ назви)])
 # 7.8: 32 плитки — забагато. Схожі інструменти злиті в одну плитку з вкладками (TABS); «Мережа» — пункт меню,
 # «Блок реклами» — вкладка «Мережі»
+# 7.9: групи впорядковано — по чотири плитки в ряд, без самотніх у кінці: «Затримки» й «Перевірка перед покупкою» —
+# до решти перевірок, «Звіти» — до Windows; у кожної плитки свій значок
 GROUPS = (
     ("games", [("gameready", "check", ("page", "gameready"), "tools.t.gameready"),
                ("bottleneck", "bars", ("page", "bottleneck"), "v78t.t.bottleneck"),
-               ("steam", "library", ("page", "steam"), "tools.t.steam"),
-               ("overlay", "monitor", ("hwc", "overlay"), "v78t.t.overlay"),
-               ("latency", "timer", ("hwc", "latency"), "hwc.sec.latency")]),
+               ("overlay", "phone", ("hwc", "overlay"), "v78t.t.overlay"),
+               ("steam", "library", ("page", "steam"), "tools.t.steam")]),
     ("hw", [("overview", "hwc", ("hwc", "overview"), "v78t.t.overview"),
             ("sensors", "thermo", ("hwc", "sensors"), "hwc.sec.sensors"),
             ("cpu", "chip", ("hwc", "cpu"), "hwc.sec.cpu"),
-            ("gpu", "monitor", ("hwc", "gpu"), "v78t.t.gpu"),
+            ("gpu", "gpu", ("hwc", "gpu"), "v78t.t.gpu"),
             ("ram", "ram", ("hwc", "ram"), "hwc.sec.ram"),
             ("storage", "disk", ("hwc", "storage"), "hwc.sec.storage"),
             ("display", "monitor", ("hwc", "display"), "hwc.sec.display"),
             ("devices", "mouse", ("page", "mouse"), "v78t.t.devices"),
-            ("build", "shield", ("hwc", "build"), "v78t.t.build"),
-            ("gputune", "gauge", ("hwc", "gputune"), "tools.t.gputune"),
             ("laptop", "laptop", ("page", "laptop"), "nav.laptop")]),
+    ("tune", [("build", "shield", ("hwc", "build"), "v78t.t.build"),
+              ("latency", "timer", ("hwc", "latency"), "hwc.sec.latency"),
+              ("gputune", "gauge", ("hwc", "gputune"), "tools.t.gputune"),
+              ("inspect", "search", ("hwc", "inspect"), "hwc.sec.inspect")]),
     ("sys", [("cleanup", "broom", ("page", "cleanup"), "nav.cleanup"),
              ("apps", "box", ("page", "apps"), "v78t.t.apps"),
              ("windiag", "pulse", ("hwc", "windiag"), "v78t.t.windiag"),
-             ("inspect", "search", ("hwc", "inspect"), "hwc.sec.inspect"),
              ("reports", "doc", ("hwc", "reports"), "hwc.sec.reports")]),
 )
 # 7.8: злита плитка -> вкладки ((куди веде, ключ підпису)). Вкладка — та сама сторінка чи розділ Hardware Center, що
@@ -54,7 +57,7 @@ TABS = {
     "apps": ((("page", "apps"), "nav.apps"), (("page", "startup"), "nav.startup")),
     "windiag": ((("hwc", "windiag"), "hwc.sec.windiag"), (("hwc", "boot"), "hwc.sec.boot")),
 }
-GROUP_TITLE = {"games": "tools.g.games", "hw": "tools.g.hw", "sys": "v78t.g.sys"}  # 7.8: «Мережа» пішла в меню
+GROUP_TITLE = {"games": "tools.g.games", "hw": "tools.g.hw", "tune": "v79g.g_tune", "sys": "v78t.g.sys"}
 TAB_OF = {tg: (tid, i) for tid, tabs in TABS.items() for i, (tg, _k) in enumerate(tabs)}
 # 7.8: сторінки, яких більше немає окремо: ключ -> (сторінка, вкладка). Main.go("adblock") відкриває «Мережу» на
 # вкладці «Блок реклами», Main.pages["adblock"] — вбудована сторінка блоку реклами (трей, фонові дії)
@@ -120,7 +123,7 @@ def sync_tabs(main, header, target: tuple) -> None:
     header.title_lbl.setText(tr(f"v78t.t.{tid}"))
 
 
-TILE_W, TILE_H, GAP = 232, 124, 14
+TILE_W, TILE_H, GAP = 232, 136, 14
 
 
 class Tile(QAbstractButton):
@@ -185,12 +188,18 @@ class Tile(QAbstractButton):
         p.setFont(make_font(15, QFont.Weight.DemiBold))
         p.drawText(QRectF(18, 66, r.width() - 30, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(r.width() - 30)))
-        text, color = self.desc_line()
-        p.setPen(QColor(T.get(color, T["sub"])))
-        p.setFont(make_font(12))
-        p.drawText(QRectF(18, 89, r.width() - 30, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(r.width() - 30)))
+        self._paint_desc(p, r)
         p.end()
+
+    def _paint_desc(self, p: QPainter, r: QRectF) -> None:
+        """7.9: опис — до двох рядків: в одному більшість описів обрізалися трьома крапками."""
+        text, color = self.desc_line()
+        f = make_font(12)
+        p.setPen(QColor(T.get(color, T["sub"])))
+        p.setFont(f)
+        for i, line in enumerate(wrap_lines(text, f, r.width() - 32)):
+            p.drawText(QRectF(18, 89 + 16 * i, r.width() - 32, 17),
+                       Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, line)
 
     def desc_line(self) -> tuple:
         """Рядок під назвою: (текст, колір)."""
@@ -198,7 +207,8 @@ class Tile(QAbstractButton):
 
 
 class TileGrid(QWidget):
-    """Плитки рівними колонками на всю ширину: скільки влазить, стільки й колонок (не менше двох)."""
+    """Плитки рівними колонками на всю ширину. 7.9: колонок рівно стільки, щоб рядів було найменше, а останній не
+    лишався з однією плиткою (5 плиток — 3 і 2, а не 4 і 1); неповний останній ряд — на всю ширину."""
 
     def __init__(self, tiles: list):
         super().__init__()
@@ -210,8 +220,13 @@ class TileGrid(QWidget):
     def visible_tiles(self) -> list:
         return [t for t in self.tiles if not t.isHidden()]
 
-    def _cols(self, width: int) -> int:
-        return max(2, (width + GAP) // (TILE_W + GAP))
+    def _cols(self, width: int, n: int = None) -> int:
+        n = len(self.visible_tiles()) if n is None else n
+        most = max(2, (width + GAP) // (TILE_W + GAP))
+        if n < 1:
+            return most
+        rows = (n + most - 1) // most
+        return (n + rows - 1) // rows
 
     def hasHeightForWidth(self):
         return True
@@ -231,9 +246,13 @@ class TileGrid(QWidget):
     def relayout(self) -> None:
         w = max(self.width(), TILE_W * 2 + GAP)
         cols = self._cols(w)
-        tw = (w - GAP * (cols - 1)) // cols
-        for i, t in enumerate(self.visible_tiles()):
-            t.setGeometry((tw + GAP) * (i % cols), (TILE_H + GAP) * (i // cols), tw, TILE_H)
+        ts = self.visible_tiles()
+        for start in range(0, len(ts), cols):
+            row = ts[start:start + cols]
+            tw = (w - GAP * (len(row) - 1)) / len(row)
+            for j, t in enumerate(row):
+                x = round((tw + GAP) * j)
+                t.setGeometry(x, (TILE_H + GAP) * (start // cols), round((tw + GAP) * j + tw) - x, TILE_H)
         h = self.heightForWidth(w)
         if self.minimumHeight() != h:
             self.setMinimumHeight(h)
@@ -251,7 +270,7 @@ class ToolsPage(QWidget):
         body = QWidget()
         v = vbox(body, (32, 4, 32, 24), 10)
         for gid, items in GROUPS:
-            v.addWidget(label(tr(GROUP_TITLE[gid]), "micro"))
+            v.addWidget(GroupHead(tr(GROUP_TITLE[gid])))
             tiles = []
             for tid, ic, target, title_key in items:
                 t = Tile(tid, ic, tr(title_key).replace("&&", "&"), tr(tile_desc_key(tid)))
@@ -294,8 +313,9 @@ class ToolsPage(QWidget):
 
 
 class ToggleTile(Tile):
-    """7.6: плитка-перемикач режиму гри — та сама плитка, але з перемикачем у куті й підсвіченою рамкою, коли
-    увімкнено. Сумісна з Switch: clicked(bool), set_quiet(on), isChecked()."""
+    """7.6: плитка-перемикач режиму гри — та сама плитка, але з перемикачем у куті. Сумісна з Switch: clicked(bool),
+    set_quiet(on), isChecked(). 7.9: увімкнена — червоні лише значок, перемикач і риска зліва (як вибраний розділ у
+    меню); червона рамка на кожній із дюжини плиток нічого не виділяла. Вимкнена — приглушена."""
 
     def __init__(self, tid: str, icon: str, title: str, desc: str):
         super().__init__(tid, icon, title, desc)
@@ -315,6 +335,10 @@ class ToggleTile(Tile):
     def desc_line(self) -> tuple:
         return (self.note, self.note_kind) if self.note else super().desc_line()
 
+    def works(self) -> bool:
+        """Увімкнено й справді діє на цьому ПК."""
+        return self.isChecked() and not self.idle
+
     def _set_k(self, v):
         self._k = v
         self.update()
@@ -327,27 +351,42 @@ class ToggleTile(Tile):
         self._ka.value = self._k = 1.0 if on else 0.0
         self.update()
 
-    def paintEvent(self, e):
-        super().paintEvent(e)
+    def paintEvent(self, _e):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         if not self.isEnabled():
             p.setOpacity(0.45)
-        # рамка увімкненої плитки — акцентна
-        if self._k > 0.01 and not self.idle:
-            c = QColor(T["acc"])
-            c.setAlphaF(0.85 * self._k)
-            p.setPen(QPen(c, 1.6))
-            p.setBrush(Qt.BrushStyle.NoBrush)
-            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 14, 14)
+        k = 0.0 if self.idle else self._k
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        edge = QColor(T["acc"]) if self.hasFocus() else mix(QColor(T["line"]), QColor(T["line3"]),
+                                                            max(self.hov, 0.45 * k))
+        p.setPen(QPen(edge, 1.2))
+        p.setBrush(mix(QColor(T["surf"]), QColor(T["hover"]), max(self.hov * 0.6, 0.18 * k)))
+        p.drawRoundedRect(r, 14, 14)
+        p.setPen(Qt.PenStyle.NoPen)
+        if k > 0.01:  # риска ввімкненого зліва, як у вибраного розділу меню
+            p.setBrush(QColor(T["acc"]))
+            h = 28 * k
+            p.drawRoundedRect(QRectF(1, r.center().y() - h / 2, 3, h), 1.5, 1.5)
+        ib = QRectF(18, 18, 40, 40)
+        p.setBrush(QColor(T["surf2"]))
+        p.drawRoundedRect(ib, 10, 10)
+        p.setBrush(qc("acc", int(38 * k)))
+        p.drawRoundedRect(ib, 10, 10)
+        p.drawPixmap(int(ib.x() + 9), int(ib.y() + 9), icon_pixmap(self.icon_name, T["acc_h"] if k > 0.5 else T["sub"],
+                                                                  22))
         # перемикач у правому верхньому куті
         w, h = 38.0, 22.0
-        r = QRectF(self.width() - w - 16, 18, w, h)
-        p.setPen(Qt.PenStyle.NoPen)
+        s = QRectF(self.width() - w - 16, 18, w, h)
         p.setBrush(mix(QColor(T["line3"]), QColor(T["mute" if self.idle else "acc"]), self._k))
-        p.drawRoundedRect(r, h / 2, h / 2)
+        p.drawRoundedRect(s, h / 2, h / 2)
         p.setBrush(QColor("#FFFFFF"))
         d = h - 6
-        x = r.left() + 3 + (w - d - 6) * self._k
-        p.drawEllipse(QRectF(x, r.top() + 3, d, d))
+        p.drawEllipse(QRectF(s.left() + 3 + (w - d - 6) * self._k, s.top() + 3, d, d))
+        p.setPen(mix(QColor(T["sub"]), QColor(T["text"]), max(k, self.hov)))
+        f = make_font(15, QFont.Weight.DemiBold)
+        p.setFont(f)
+        p.drawText(QRectF(18, 66, r.width() - 30, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(r.width() - 30)))
+        self._paint_desc(p, r)
         p.end()

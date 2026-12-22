@@ -13,7 +13,7 @@ import features as F
 from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, dot, badge, clear_layout, section_card, FlowLayout
 
-DOT = {AC.BAD: "bad", AC.WARN: "warn", AC.OK: "ok", AC.INFO: "acc", AC.UNKNOWN: "mute"}
+DOT = {AC.BAD: "bad", AC.WARN: "warn", AC.OK: "ok", AC.INFO: "acc2", AC.UNKNOWN: "mute"}
 
 
 def item_text(feat: str, need: str, st: str) -> str:

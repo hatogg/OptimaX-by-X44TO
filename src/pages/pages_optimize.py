@@ -822,6 +822,10 @@ class OptimizePage(QWidget):
         self.search.hide()
 
     def back_from_review(self):
+        if self.review.source == "home":  # 7.9 (аудит): прийшли з «Ще змін: N» — назад на дашборд, а не в «Експерт»
+            self.set_mode(0)
+            self.main.go("home")
+            return
         self.set_mode({"modes": 0, "wizard": 1}.get(self.review.source, 2))
         if self.review.source == "wizard":
             self.wizard.i = len(self.wizard.steps()) - 1
@@ -885,6 +889,15 @@ class Tile(QFrame):
         self._click = on
         self.setCursor(Qt.CursorShape.PointingHandCursor if on else Qt.CursorShape.ArrowCursor)
         self.setToolTip(tip if on else "")
+        # 7.9 (аудит): і з клавіатури — Tab, Enter чи пробіл
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus if on else Qt.FocusPolicy.NoFocus)
+        self.setAccessibleName(tip if on else "")
+
+    def keyPressEvent(self, e):
+        if self._click and e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit()
+        else:
+            super().keyPressEvent(e)
 
     def mouseReleaseEvent(self, e):
         if self._click and e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
@@ -1423,6 +1436,7 @@ class HomePage(QWidget):
             t.setText(t.title)
             t.set_badge(tr("dash.q.boost_on") if on else "")
             t.update()
+
     def show_left(self):
         """7.9: «Ще змін: N» — які саме зміни ще не застосовано: той самий перегляд, що й перед застосуванням
         (там і застосувати, і зняти зайве)."""
@@ -1430,7 +1444,7 @@ class HomePage(QWidget):
         if not ids:
             return
         self.main.go("optimize")
-        self.main.pages["optimize"].show_review(ids, "expert")
+        self.main.pages["optimize"].show_review(ids, "home")
 
     # ── аналіз ──
     def set_analyzing(self):
@@ -1495,7 +1509,7 @@ class HomePage(QWidget):
         shown = (warns + infos)[:4] or [c for c in checks if c["level"] == "ok"][:4]
         for c in shown:
             r = hbox(spacing=10)
-            r.addWidget(dot(T[{"warn": "warn", "info": "acc", "ok": "ok"}[c["level"]]], 8), 0,
+            r.addWidget(dot(T[{"warn": "warn", "info": "acc2", "ok": "ok"}[c["level"]]], 8), 0,
                         Qt.AlignmentFlag.AlignVCenter)
             r.addWidget(label(c["title"], "rowTitle", wrap=True), 1)
             self.chk_box.addLayout(r)

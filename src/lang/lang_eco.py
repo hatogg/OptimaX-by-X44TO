@@ -104,10 +104,10 @@ STRINGS = {
                       "Windows sees no battery or UPS — for a power station use the shortcuts or the hotkey."),
     "eco.tip_t": ("Ще більше заряду", "Even more runtime"),
     "eco.tip_d": ("У грі найбільше економить обмеження FPS (наприклад, 60): його можна задати для гри в профілі "
-                  "драйвера NVIDIA на сторінці «Ігри». Зменште яскравість монітора й вимкніть підсвітку — це теж "
-                  "помітні вати.",
+                  "драйвера NVIDIA на картці гри в «Бібліотеці». Зменште яскравість монітора й вимкніть підсвітку — це "
+                  "теж помітні вати.",
                   "In games, an FPS cap (e.g. 60) saves the most: set it for the game in the NVIDIA driver profile on "
-                  "the Games page. Lower the monitor brightness and turn off RGB lighting — those are noticeable "
+                  "its Library card. Lower the monitor brightness and turn off RGB lighting — those are noticeable "
                   "watts too."),
     # тости
     "eco.started": ("Еко увімкнено — ПК споживає менше",

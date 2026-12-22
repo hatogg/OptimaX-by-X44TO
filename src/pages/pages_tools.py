@@ -8,11 +8,14 @@ import os
 import subprocess
 from datetime import datetime
 
-from PyQt6.QtCore import Qt, QTimer
-from PyQt6.QtWidgets import QWidget, QFrame, QGridLayout, QFileDialog, QMenu, QSpinBox, QStackedWidget, QComboBox
+from PyQt6.QtCore import Qt, QFileInfo, QRectF, QTimer
+from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
+from PyQt6.QtWidgets import (QWidget, QFrame, QGridLayout, QFileDialog, QFileIconProvider, QLabel, QMenu, QSpinBox,
+                             QStackedWidget, QComboBox)
 
 import engine as E
 import features as F
+import game_ui as GU
 import guard as G
 import hardware as H
 import hotkeys as HK
@@ -27,7 +30,7 @@ import updater as U
 from i18n import tr
 from pages_optimize import TweakRow
 import ui_kit as UK
-from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, bottom_bar,
+from ui_kit import (T, label, button, card, vbox, hbox, badge, make_font, dot, scroller, page_header, bottom_bar,
                     clear_layout, section_card, Switch, Check, Ring, OptionCard, Segmented, chip, Ask, RunDialog,
                     LogView, png_icon, APP_DIR, LOG)
 
@@ -77,6 +80,17 @@ def sync_toggles(rows: list, hw: dict) -> None:
 
 
 # ───────────────────────── Ігри ─────────────────────────
+# 7.9: перемикачі режиму гри — групами за змістом (раніше 14 плиток ішли одним списком у порядку появи у версіях)
+BOOST_GROUPS = (("speed", ("power", "timer", "purge", "prio_all")),
+                ("quiet", ("services", "kill", "bg_low", "balance")),
+                ("focus", ("dnd", "winkey", "wu_hold")),
+                ("auto", ("auto", "found", "balance_always")))
+BOOST_ICONS = {"power": "bolt", "timer": "timer", "purge": "ram", "prio_all": "rocket", "services": "gear",
+               "kill": "block", "bg_low": "bars", "balance": "sliders", "dnd": "moon", "winkey": "grid",
+               "wu_hold": "download", "auto": "gamepad", "found": "search", "balance_always": "cores"}
+BOOST_SHORT = ("prio_all", "bg_low", "balance", "winkey", "wu_hold", "auto", "found", "balance_always")
+
+
 class GameRow(QFrame):
     def __init__(self, g: dict, page):
         super().__init__()
@@ -84,7 +98,10 @@ class GameRow(QFrame):
         self.setObjectName("row")
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         v = vbox(self, (14, 10, 14, 10), 6)
-        top = hbox(spacing=10)
+        top = hbox(spacing=12)
+        av = QLabel()  # 7.9: мініатюра гри — рядки легше розрізнити, ніж за самими шляхами
+        av.setPixmap(avatar(F.game_name(g["path"]), g["path"]))
+        top.addWidget(av)
         tv = vbox(spacing=1)
         tv.addWidget(label(F.game_name(g["path"]), "rowTitle"))
         p = label(g["path"], "muted")
@@ -139,6 +156,27 @@ class GameRow(QFrame):
         self.chips["cores"].setToolTip(tr(f"games.opt.cores.tip.{mode}") if mode else tr("games.opt.cores.na"))
 
 
+def avatar(name: str, path: str = "", size: int = 40) -> QPixmap:
+    """Мініатюра гри: значок її exe, а якщо файла немає — монограма на графіті."""
+    pm = QPixmap(size * 2, size * 2)
+    pm.setDevicePixelRatio(2)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(T["line2"]), 1))
+    p.setBrush(QColor(T["surf2"]))
+    p.drawRoundedRect(QRectF(0.5, 0.5, size - 1, size - 1), 10, 10)
+    ic = QFileIconProvider().icon(QFileInfo(path)).pixmap(24, 24) if path and os.path.isfile(path) else None
+    if ic is not None and not ic.isNull():
+        p.drawPixmap((size - 24) // 2, (size - 24) // 2, ic)
+    else:
+        p.setPen(QColor(T["sub"]))
+        p.setFont(make_font(14, QFont.Weight.Medium, mono=True))
+        p.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, GU.initials(name))
+    p.end()
+    return pm
+
+
 from pages_mining import MiningCard  # noqa: E402,F401  (розділ майнінгової карти)
 
 
@@ -151,21 +189,15 @@ class GamesPage(QWidget):
         body, v = page_body()
 
         # режим гри. 7.6: перемикачі — плитками (pages_toolhub.ToggleTile), як «Інструменти»
-        from pages_toolhub import ToggleTile, TileGrid
-        bc = card("cardAccent")
-        bv = vbox(bc, (24, 20, 24, 20), 12)
-        bh = hbox(spacing=12)
-        tv = vbox(spacing=3)
-        tv.addWidget(label(tr("g.title"), "h1"))
-        tv.addWidget(label(tr("g.sub"), "sub", wrap=True))
-        bh.addLayout(tv, 1)
-        self.state = badge(tr("g.off"), "muted")
-        bh.addWidget(self.state, 0, Qt.AlignmentFlag.AlignTop)
-        bv.addLayout(bh)
-        brow = hbox(spacing=10)
+        # 7.9: шапка з показниками (скільки опцій діє, яка гра, скільки часу) і поділками, що загоряються
+        from pages_toolhub import TileGrid
+        self.hero = GU.GameHero()
+        brow = self.hero.row
         self.btn = button(tr("g.btn_on"), "primary", main.toggle_booster)
+        self.btn.setMinimumWidth(190)
         brow.addWidget(self.btn)
-        brow.addWidget(label(tr("g.hotkey"), "desc"), 0, Qt.AlignmentFlag.AlignVCenter)
+        brow.addWidget(GU.keycaps(("Ctrl", "Alt", "G")), 0, Qt.AlignmentFlag.AlignVCenter)
+        brow.addWidget(label(tr("v79g.hotkey"), "desc"), 0, Qt.AlignmentFlag.AlignVCenter)
         brow.addStretch()
         brow.addWidget(label(tr("g.profile"), "desc"))
         self.prof = Segmented([tr("g.prof.custom"), tr("g.prof.latency"), tr("g.prof.stable")])
@@ -173,36 +205,37 @@ class GamesPage(QWidget):
         self.prof.select(PROFILES.index(F.boost_profile()))
         self.prof.changed.connect(self._set_profile)
         brow.addWidget(self.prof)
-        bv.addLayout(brow)
-        v.addWidget(bc)
-        v.addWidget(label(tr("g.tiles"), "micro"))
+        v.addWidget(self.hero)
         self.opt_sw = {}
-        tiles = []
-        icons = {"power": "bolt", "services": "gear", "kill": "block", "purge": "ram", "timer": "timer",
-                 "dnd": "shield", "balance": "sliders", "bg_low": "list", "winkey": "block", "auto": "gamepad"}
         for key in ("power", "services", "kill", "purge", "timer", "dnd", "balance", "bg_low", "winkey", "auto"):
-            t = ToggleTile(key, icons[key], tr(f"g.opt.{key}"), tr(f"g.opt.{key}.d"))
+            t = self._tile(key, tr(f"g.opt.{key}"), tr(f"g.opt.{key}.d"))
             t.set_quiet(bool(F.CFG["booster"].get(key)))
             t.clicked.connect(lambda on, k=key: self._set_opt(k, on))
             self.opt_sw[key] = t
-            tiles.append(t)
-        self.found_sw = ToggleTile("found", "search", tr("g.opt.found"), tr("g.opt.found.d"))
+        self.found_sw = self._tile("found", tr("v79g.t.found"), tr("g.opt.found.d"))
         self.found_sw.set_quiet(bool(F.CFG["booster"].get("found")))
         self.found_sw.clicked.connect(self._set_found)
-        self.always_sw = ToggleTile("balance_always", "sliders", tr("g.opt.balance_always"),
-                                    tr("g.opt.balance_always.d"))  # 7.4: балансувальник фону не лише в режимі гри
+        # 7.4: балансувальник фону не лише в режимі гри
+        self.always_sw = self._tile("balance_always", tr("g.opt.balance_always"), tr("g.opt.balance_always.d"))
         self.always_sw.set_quiet(bool(F.CFG["booster"].get("balance_always")))
         self.always_sw.clicked.connect(self._set_always)
-        self.prio_all_sw = ToggleTile("prio_all", "rocket", tr("g.opt.prio_all"), tr("g.opt.prio_all.d"))
+        self.prio_all_sw = self._tile("prio_all", tr("g.opt.prio_all"), tr("g.opt.prio_all.d"))
         self.prio_all_sw.set_quiet(bool(F.CFG["games_prio_all"]))  # 7.4: високий пріоритет усім іграм — IFEO
         self.prio_all_sw.clicked.connect(self._set_prio_all)
         # 7.8: Windows Update на час гри — сторож служб і період активності (wuhold.py)
-        self.wu_sw = ToggleTile("wu_hold", "shield", tr("v78g.opt_wu"), tr("v78g.opt_wu_d"))
+        self.wu_sw = self._tile("wu_hold", tr("v78g.opt_wu"), tr("v78g.opt_wu_d"))
         self.wu_sw.set_quiet(bool(F.CFG["booster"].get("wu_hold")))
         self.wu_sw.clicked.connect(lambda on: self._set_opt("wu_hold", bool(on)))
-        tiles += [self.found_sw, self.always_sw, self.prio_all_sw, self.wu_sw]
-        self.opt_grid = TileGrid(tiles)
-        v.addWidget(self.opt_grid)
+        self.all_sw = dict(self.opt_sw, found=self.found_sw, balance_always=self.always_sw, prio_all=self.prio_all_sw,
+                           wu_hold=self.wu_sw)
+        self.groups = {}
+        for gid, keys in BOOST_GROUPS:
+            head = GU.GroupHead(tr(f"v79g.g_{gid}"))
+            v.addWidget(head)
+            v.addWidget(TileGrid([self.all_sw[k] for k in keys]))
+            self.groups[gid] = head
+        for t in self.all_sw.values():
+            t.toggled.connect(lambda _on: self._count())
         self._sync_profile()
 
         # майнінгова карта без відеовиходів: розділ з'являється, щойно залізо визначено (set_hw)
@@ -211,6 +244,8 @@ class GamesPage(QWidget):
         v.addLayout(self.mining_box)
 
         # мої ігри
+        self.my_head = GU.GroupHead(tr("v79g.g_my"))
+        v.addWidget(self.my_head)
         gc, gv = section_card(tr("games.my"), tr("games.my_d"))
         self.games_box = vbox(spacing=2)
         gv.addLayout(self.games_box)
@@ -226,6 +261,7 @@ class GamesPage(QWidget):
         v.addWidget(gc)
 
         # чистильник пам'яті і таймер
+        v.addWidget(GU.GroupHead(tr("v79g.g_always")))
         two = hbox(spacing=14)
         mc, mv = section_card(tr("mc.title"), tr("mc.sub"))
         r = hbox(margins=(14, 4, 14, 4), spacing=10)
@@ -263,6 +299,11 @@ class GamesPage(QWidget):
         r2.addWidget(self.tm_sw)
         r2.addWidget(label(tr("tm.enable"), "rowTitle"), 1)
         tv3.addLayout(r2)
+        self.tm_note = label(tr("v79.tile_timer_useless"), "desc", wrap=True)  # 7.9: чесно й тут, а не лише на плитці
+        self.tm_note.setStyleSheet(f"color:{T['warn']};")
+        self.tm_note.setContentsMargins(14, 0, 14, 10)
+        self.tm_note.hide()
+        tv3.addWidget(self.tm_note)
         tv3.addStretch()
         two.addWidget(tc, 1)
         v.addLayout(two)
@@ -271,13 +312,22 @@ class GamesPage(QWidget):
         lw = QWidget()
         lv = vbox(lw, (32, 4, 32, 16), 6)
         lv.addWidget(label(tr("log.title"), "muted"))
-        lv.addWidget(LogView(110))
+        lv.addWidget(LogView(76))  # 7.9: нижчий — більше місця плиткам на малому екрані
         outer.addWidget(lw)
         self.rows = []
         self.reload()
         self.update_state()
         if main.hw:
             self._mining_card(main.hw)
+
+    @staticmethod
+    def _tile(key: str, title: str, full: str):
+        """Плитка-перемикач: на ній — короткий опис (якщо повний не влазить у два рядки), повний — у підказці."""
+        from pages_toolhub import ToggleTile
+        t = ToggleTile(key, BOOST_ICONS[key], title, tr(f"v79g.o.{key}") if key in BOOST_SHORT else full)
+        t.tip = full
+        t.setToolTip(full)
+        return t
 
     def _mining_card(self, hw: dict):
         if self.mining is None and MG.active(hw):
@@ -328,7 +378,16 @@ class GamesPage(QWidget):
         for k, sw in self.opt_sw.items():
             if k in F.BOOST_KEYS:
                 sw.set_quiet(bool(opts.get(k)))
-                sw.setToolTip(tr("g.prof.locked", name=tr(f"g.prof.{prof}")) if prof != "custom" else "")
+                sw.setToolTip(tr("g.prof.locked", name=tr(f"g.prof.{prof}")) if prof != "custom" else sw.tip)
+        self._count()
+
+    def _count(self):
+        """7.9: лічильники груп і шапки — скільки опцій увімкнено й справді діє на цьому ПК."""
+        live = {k: t.works() for k, t in self.all_sw.items()}
+        for gid, keys in BOOST_GROUPS:
+            self.groups[gid].set_count(f"{sum(live[k] for k in keys)} / {len(keys)}")
+        what = [k for gid, keys in BOOST_GROUPS if gid != "auto" for k in keys]
+        self.hero.r_opts.set(f"{sum(live[k] for k in what)} / {len(what)}")
 
     def _cleaner_on(self, on: bool):
         c = F.CFG["cleaner"]
@@ -349,16 +408,29 @@ class GamesPage(QWidget):
         """7.9: чесно на плитках режиму гри — що з увімкненого на цьому ПК не діятиме і чому."""
         why = F.boost_power_skip()
         self.opt_sw["power"].set_note(tr(f"v79.tile_power_{why}") if why else "", "warn", idle=True)
-        held, useless = F.timer_wanted(), not F.boost_timer_useful()
+        # 7.9 (аудит): «Тримати таймер» увімкнено, а Windows обмежує його самою OptimaX — це не «уже діє»
+        useless = not F.boost_timer_useful()
+        held = F.timer_wanted() and not useless
         note = "v79.tile_timer_held" if held else "v79.tile_timer_useless" if useless else ""
-        self.opt_sw["timer"].set_note(tr(note) if note else "", "ok" if held else "warn", idle=not held)
+        self.opt_sw["timer"].set_note(tr(note) if note else "", "ok" if held else "warn", idle=useless)
+        self.tm_note.setVisible(useless)
+
+    @staticmethod
+    def _game_title(path: str) -> str:
+        """Назва гри з «Бібліотеки», а немає — з імені exe."""
+        import library as LB
+        return LB.known_exes().get(os.path.basename(path.replace("\\", "/")).lower()) or F.game_name(path)
 
     def update_state(self):
         self.sync_notes()
+        self._count()
         on = F.BOOSTER.active
-        style_badge(self.state, tr("g.on") if on else tr("g.off"), "ok" if on else "muted")
+        st = F.CFG["booster_state"] if isinstance(F.CFG["booster_state"], dict) else {}
+        ts, game = st.get("ts"), st.get("game")
+        self.hero.set_state(on, int(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else 0,
+                            self._game_title(game) if isinstance(game, str) and game else "")
         self.btn.setText(tr("g.btn_off") if on else tr("g.btn_on"))
-        self.btn.setObjectName("danger" if on else "primary")
+        self.btn.setObjectName("" if on else "primary")  # 7.9: про роботу каже шапка — кнопка «Вимкнути» спокійна
         self.btn.style().unpolish(self.btn)
         self.btn.style().polish(self.btn)
 
@@ -372,6 +444,7 @@ class GamesPage(QWidget):
             self.games_box.addWidget(r)
             self.rows.append(r)
         self.games_empty.setVisible(not self.rows)
+        self.my_head.set_count(str(len(self.rows)) if self.rows else "")
 
     def set_hw(self, hw: dict):
         for r in self.rows:
@@ -455,7 +528,7 @@ class CheckRow(QFrame):
         super().__init__()
         self.setObjectName("row")
         h = hbox(self, (14, 10, 14, 10), 12)
-        h.addWidget(dot(T[{"warn": "warn", "info": "acc", "ok": "ok"}[c["level"]]], 10), 0,
+        h.addWidget(dot(T[{"warn": "warn", "info": "acc2", "ok": "ok"}[c["level"]]], 10), 0,
                     Qt.AlignmentFlag.AlignTop)
         v = vbox(spacing=2)
         v.addWidget(label(c["title"], "rowTitle", wrap=True))
@@ -1038,8 +1111,10 @@ class CleanupPage(QWidget):
                 c3v.addWidget(toggle_row(main, t, self.rows))
         left.addWidget(c3)
         c4, c4v = section_card(tr("cl.maint"), tr("cl.maint_d"))
+        have = {a.title for a in E.ACTIONS}
         for t in E.TWEAKS:
-            if t.group == "maint":
+            # 7.9 (аудит): «Очистити оперативну пам'ять» і «Глибоке очищення сміття» вже є в «Очищенні» ліворуч
+            if t.group == "maint" and t.title not in have:
                 c4v.addWidget(ActionRow(t.title, t.desc, lambda b, t=t: main.run_tweak_once(t, b)))
         right.addWidget(c4)
         left.addStretch()

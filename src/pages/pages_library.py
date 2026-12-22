@@ -9,51 +9,33 @@ from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
 from PyQt6.QtCore import Qt, QObject, QRectF, QFileInfo, pyqtSignal
-from PyQt6.QtGui import QColor, QImage, QPainter, QPixmap, QLinearGradient, QFont
-from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider, QFileDialog
+from PyQt6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
+from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider, QFileDialog, QLineEdit
 
 import anticheat as AC
 import engine as E
 import secfs as SF
 import fpstest as FT
+import game_ui as GU
 import gameprof as GP
 import gamepresets as GPR
 import library as LB
 import unhobblex as UX
 from i18n import tr
-from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, Switch, Spark, Ask,
-                    make_font, Segmented)
+from ui_kit import (MONO_CSS, T, label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, Switch,
+                    Spark, Ask, Segmented)
 
 TILE_W, TILE_H = 150, 225
 _COVERS: dict = {}
 
 
 def placeholder(g: dict, w: int, h: int) -> QPixmap:
-    """Обкладинки немає: градієнт, іконка exe і назва гри."""
-    pm = QPixmap(w * 2, h * 2)
-    pm.setDevicePixelRatio(2)
-    pm.fill(Qt.GlobalColor.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    hue = sum(map(ord, g["name"])) % 360
-    grad = QLinearGradient(0, 0, w, h)
-    grad.setColorAt(0, QColor.fromHsl(hue, 90, 70))
-    grad.setColorAt(1, QColor.fromHsl((hue + 40) % 360, 80, 28))
-    p.setBrush(grad)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.drawRoundedRect(QRectF(0, 0, w, h), 10, 10)
-    main = g.get("main") or ""
+    """Обкладинки немає: графіт, значок exe або монограма, назва гри (game_ui.cover_art). 7.9: раніше — градієнт
+    випадкового відтінку, і бібліотека без обкладинок виглядала строкатою."""
+    main, icon = g.get("main") or "", None
     if main and os.path.isfile(main):
-        ic = QFileIconProvider().icon(QFileInfo(main)).pixmap(48, 48)
-        if not ic.isNull():
-            p.drawPixmap(int(w / 2 - 24), int(h * 0.30), ic)
-    p.setPen(QColor("#FFFFFF"))
-    f = make_font(14, QFont.Weight.Medium)
-    p.setFont(f)
-    flags = (Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop).value | Qt.TextFlag.TextWordWrap.value
-    p.drawText(QRectF(10, h * 0.55, w - 20, h * 0.4), flags, g["name"])
-    p.end()
-    return pm
+        icon = QFileIconProvider().icon(QFileInfo(main)).pixmap(48, 48)
+    return GU.cover_art(g["name"], w, h, icon)
 
 
 class _CoverLoader(QObject):
@@ -153,12 +135,16 @@ def sync_profile_badge(lb, g: dict) -> None:
 
 
 class GameTile(QFrame):
+    """Картка гри. 7.9: вибрана — в акцентній рамці, FPS — моноширинним прямо на обкладинці, вибір і з клавіатури."""
     clicked = pyqtSignal(object)
 
     def __init__(self, g: dict):
         super().__init__()
         self.g = g
+        self.on = False
         self.setObjectName("row")
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName(g["name"])
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedWidth(TILE_W + 16)
@@ -167,8 +153,13 @@ class GameTile(QFrame):
         self.img.setFixedSize(TILE_W, TILE_H)
         self.img.setPixmap(cover_pixmap(g, on_ready=self.img.setPixmap))
         v.addWidget(self.img)
+        self.fps = QLabel(self.img)
+        self.fps.setStyleSheet(f"{MONO_CSS} color:#F1F1F3; background:rgba(10,10,12,205); font-size:11px; "
+                               "border-radius:6px; padding:3px 7px;")
+        self.fps.move(8, 8)
         name = label(g["name"], "rowTitle")
         name.setFixedWidth(TILE_W)
+        name.setText(name.fontMetrics().elidedText(g["name"], Qt.TextElideMode.ElideRight, TILE_W))
         name.setToolTip(g["name"])
         v.addWidget(name)
         self.sub = label("", "muted")
@@ -182,12 +173,34 @@ class GameTile(QFrame):
     def sync(self):
         t = LB.play_time(self.g["exes"])
         fps = LB.fps_history(self.g["exes"])
-        parts = [LB.fmt_hours(t)] if t else []
-        if fps and fps[-1].get("avg"):
-            parts.append(f"{fps[-1]['avg']:.0f} FPS")
-        self.sub.setText(" · ".join(parts) or tr(f"mg.store.{self.g['store']}"))
+        avg = fps[-1].get("avg") if fps else None
+        self.fps.setText(f"{avg:.0f} FPS" if avg else "")
+        self.fps.setVisible(bool(avg))
+        self.fps.adjustSize()
+        self.sub.setText(" · ".join([tr(f"mg.store.{self.g['store']}")] + ([LB.fmt_hours(t)] if t else [])))
         sync_profile_badge(self.prof, self.g)
         sync_ac_badge(self.ac, self.g, short=True)
+
+    def set_on(self, on: bool) -> None:
+        if on != self.on:
+            self.on = on
+            self.update()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.on or self.hasFocus():
+            p = QPainter(self)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            p.setPen(QPen(QColor(T["acc"] if self.on else T["line3"]), 1.6))
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 12, 12)
+            p.end()
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            self.clicked.emit(self.g)
+        else:
+            super().keyPressEvent(e)
 
     def mouseReleaseEvent(self, e):
         if e.button() == Qt.MouseButton.LeftButton:
@@ -204,6 +217,12 @@ class LibraryPage(QWidget):
         outer = vbox(self)
         right = QWidget()
         rh = hbox(right, spacing=10)
+        self.find = QLineEdit()  # 7.9: пошук гри
+        self.find.setPlaceholderText(tr("v79g.lib_find"))
+        self.find.setClearButtonEnabled(True)
+        self.find.setFixedWidth(220)
+        self.find.textChanged.connect(lambda _t: self._place())
+        rh.addWidget(self.find)
         self.btn_refresh = button(tr("lib.refresh"), "ghost", self.refresh)
         rh.addWidget(self.btn_refresh)
         outer.addWidget(page_header(tr("nav.library"), tr("lib.sub"), right))
@@ -211,12 +230,12 @@ class LibraryPage(QWidget):
         v = vbox(body, (32, 4, 32, 24), 14)
 
         # обрана гра
-        self.det = card("cardAccent")
-        dh = hbox(self.det, (20, 18, 20, 18), 18)
+        self.det = GU.CoverHero()
+        dh = hbox(self.det, (22, 20, 22, 20), 22)
         self.det_img = QLabel()
         self.det_img.setFixedSize(170, 255)
         dh.addWidget(self.det_img, 0, Qt.AlignmentFlag.AlignTop)
-        dv = vbox(spacing=6)
+        dv = vbox(spacing=8)
         top = hbox(spacing=8)
         self.det_name = label("", "h1", wrap=True)
         top.addWidget(self.det_name, 1)
@@ -227,6 +246,13 @@ class LibraryPage(QWidget):
         dv.addLayout(top)
         self.det_info = label("", "desc", wrap=True)
         dv.addWidget(self.det_info)
+        # 7.9: головне — показниками, а не одним рядком через крапку
+        sh = hbox(margins=(0, 4, 0, 6), spacing=34)
+        self.stat = {k: GU.Readout(tr(f"v79g.s_{k}")) for k in ("time", "last", "fps", "low")}
+        for w in self.stat.values():
+            sh.addWidget(w)
+        sh.addStretch()
+        dv.addLayout(sh)
         ah = hbox(spacing=8)
         self.det_ac = badge("", "muted")  # 7.8: античит гри й обережний режим (підказка — що OptimaX не робить)
         ah.addWidget(self.det_ac)
@@ -287,7 +313,20 @@ class LibraryPage(QWidget):
         self.det.hide()
         v.addWidget(self.det)
 
+        # усі ігри. 7.9: одразу під вибраною — раніше між ними стояли налаштування, і список починався за екраном
+        self.head = GU.GroupHead(tr("v79g.lib_all"))
+        v.addWidget(self.head)
+        self.empty = label(tr("lib.empty"), "sub", wrap=True)
+        v.addWidget(self.empty)
+        self.grid = QGridLayout()
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setVerticalSpacing(14)
+        self.grid_w = QWidget()
+        self.grid_w.setLayout(self.grid)
+        v.addWidget(self.grid_w)
+
         # налаштування
+        v.addWidget(GU.GroupHead(tr("v79g.lib_opts")))
         opts = card()
         ov = vbox(opts, (20, 14, 20, 14), 8)
         for key, default in (("boost", True), ("fps", True)):
@@ -309,16 +348,6 @@ class LibraryPage(QWidget):
         pr.addWidget(self.btn_pm)
         ov.addLayout(pr)
         v.addWidget(opts)
-
-        # плитки
-        self.empty = label(tr("lib.empty"), "sub", wrap=True)
-        v.addWidget(self.empty)
-        self.grid = QGridLayout()
-        self.grid.setHorizontalSpacing(12)
-        self.grid.setVerticalSpacing(12)
-        gw = QWidget()
-        gw.setLayout(self.grid)
-        v.addWidget(gw)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
         self.cols = 5
@@ -342,29 +371,44 @@ class LibraryPage(QWidget):
         while self.grid.count():
             it = self.grid.takeAt(0)
             if it.widget():
+                it.widget().hide()  # 7.9 (аудит): до видалення стара картка лишалася видимою під новою
                 it.widget().deleteLater()
         self.tiles = []
-        for i, g in enumerate(self.order(games)):
+        for g in self.order(games):
             t = GameTile(g)
             t.clicked.connect(self.select)
-            self.grid.addWidget(t, i // self.cols, i % self.cols, Qt.AlignmentFlag.AlignTop)
             self.tiles.append(t)
-        self.grid.setColumnStretch(self.cols, 1)
-        self.empty.setVisible(not games)
+        self._place()
         if self.sel:
             g = next((x for x in games if x["key"] == self.sel["key"]), None)
             if g:
                 self.select(g)
 
+    def _place(self) -> None:
+        """Розкласти картки (лише ті, що відповідають пошуку). 7.9: проміжки — такі, щоб ряд займав усю ширину."""
+        find = self.find.text().strip().lower()
+        shown = [t for t in self.tiles if find in t.g["name"].lower()]
+        for t in self.tiles:
+            self.grid.removeWidget(t)
+            if t not in shown:
+                t.hide()
+        tw, room = TILE_W + 16, max(0, self.width() - 64 - 12)  # поля сторінки й місце під смугу прокрутки
+        self.cols = max(2, (room + 12) // (tw + 12))
+        gap = (room - self.cols * tw) // (self.cols - 1)
+        self.grid.setHorizontalSpacing(max(8, min(34, gap)))
+        for i in range(self.grid.columnCount()):
+            self.grid.setColumnStretch(i, 0)
+        for i, t in enumerate(shown):
+            self.grid.addWidget(t, i // self.cols, i % self.cols, Qt.AlignmentFlag.AlignTop)
+            t.show()
+        self.grid.setColumnStretch(self.cols, 1)
+        self.empty.setText(tr("v79g.lib_none") if self.tiles else tr("lib.empty"))
+        self.empty.setVisible(not shown)
+        self.head.set_count(f"{len(shown)} / {len(self.tiles)}" if find else str(len(self.tiles)) if self.tiles else "")
+
     def resizeEvent(self, e):
-        cols = max(2, (self.width() - 90) // (TILE_W + 28))
-        if cols != self.cols and self.tiles:
-            self.cols = cols
-            for i, t in enumerate(self.tiles):
-                self.grid.addWidget(t, i // cols, i % cols, Qt.AlignmentFlag.AlignTop)
-        else:
-            self.cols = cols
         super().resizeEvent(e)
+        self._place()
 
     def on_show(self):
         for t in self.tiles:
@@ -382,15 +426,20 @@ class LibraryPage(QWidget):
         def got(pm):
             if self.sel is not None and self.sel.get("key") == key:
                 self.det_img.setPixmap(pm)
-        self.det_img.setPixmap(cover_pixmap(g, 170, 255, on_ready=got))
+                self.det.set_cover(pm)
+        pm0 = cover_pixmap(g, 170, 255, on_ready=got)
+        self.det_img.setPixmap(pm0)
+        self.det.set_cover(pm0)
+        for t in self.tiles:
+            t.set_on(t.g.get("key") == key)
         self.det_name.setText(g["name"])
         self.det_store.setText(tr(f"mg.store.{g['store']}"))
         t = LB.play_time(g["exes"])
         last = LB.last_played(g["exes"])
         n = sum(1 for s in LB.sessions() if s.get("exe") in g["exes"])
-        info = [tr("lib.time", t=LB.fmt_hours(t)) if t else tr("lib.never")]
-        if last:
-            info.append(tr("lib.last", when=datetime.fromtimestamp(last).strftime("%d.%m.%Y %H:%M")))
+        self.stat["time"].set(LB.fmt_hours(t) if t else "—")
+        self.stat["last"].set(datetime.fromtimestamp(last).strftime("%d.%m %H:%M") if last else "—")
+        info = [] if t else [tr("lib.never")]
         if n:
             info.append(tr("lib.sessions", n=n))
         if g.get("anticheat") and not AC.info(g):  # 7.8: інакше — окремий значок нижче
@@ -398,6 +447,7 @@ class LibraryPage(QWidget):
         if GP.has_profile(g):
             info.append(tr("gprof.title_short") + ": " + GP.summary(GP.profile(g)))
         self.det_info.setText(" · ".join(info))
+        self.det_info.setVisible(bool(info))
         sync_profile_badge(self.det_prof, g)
         sync_ac_badge(self.det_ac, g)
         self.gm_scan(g)
@@ -405,6 +455,9 @@ class LibraryPage(QWidget):
         self.btn_profile.setEnabled(bool(GP.sane_game(g)))
         self.btn_play.setEnabled(bool(LB.launch_target(g)))
         hist = LB.fps_history(g["exes"])
+        for k, src in (("fps", "avg"), ("low", "low1")):
+            val = hist[-1].get(src) if hist else None
+            self.stat[k].set(f"{val:.0f}" if val else "—")
         self.chart.set_series([([r["avg"] for r in hist if r.get("avg")], T["acc"]),
                                ([r["low1"] for r in hist if r.get("low1")], T["warn"])])
         if hist:
@@ -589,7 +642,8 @@ class LibraryPage(QWidget):
     def _ux_launch(self):
         def done(r):
             if not (isinstance(r, dict) and r.get("ok")):
-                self.main.toast(tr("v79.ux_changed"), "bad")
+                # 7.9 (аудит): справжня причина — раніше «файли змінено» писало й тоді, коли панель не запустилась
+                self.main.toast((r.get("error") if isinstance(r, dict) else "") or tr("v79.ux_start_fail"), "bad")
         self.main.run_quick("UnhobbleX", lambda log, p: {"ok": UX.launch(log)}, busy=self.btn_ux, silent=True,
                             on_done=done)
 

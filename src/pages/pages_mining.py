@@ -24,7 +24,7 @@ from ui_kit import T, label, button, vbox, hbox, badge, dot, clear_layout, Switc
 
 API_NAMES = {"dx9": "DX9", "dx10": "DX10", "dx11": "DX11", "dx12": "DX12", "gl": "OpenGL", "vulkan": "Vulkan",
              "other": "?"}
-LEVEL_COLOR = {"ok": "ok", "info": "acc", "warn": "warn", "bad": "bad"}
+LEVEL_COLOR = {"ok": "ok", "info": "acc2", "warn": "warn", "bad": "bad"}
 VERDICT_KIND = {"mining": "ok", "igpu": "bad", "warp": "bad", "idle": "muted", "none": "muted"}
 
 

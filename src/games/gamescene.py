@@ -164,6 +164,7 @@ class Scenes:
         self.applied: dict = {}  # сценарій -> що повертати (solo: топологія, hz: {device, old, new}, awake: True,
         # vivid: [[екран, старий, новий]])
         self.levels: dict = {}  # 7.9: гра -> насиченість, % (сценарій vivid)
+        self.vivid_pct = 0  # насиченість, яку застосовано зараз
         self.err = ""
 
     def due(self, now: float = None) -> bool:
@@ -183,8 +184,11 @@ class Scenes:
         self.levels.update(levels or {})
         self.q.update({k: {s for s in v if s in SCENES} for k, v in live.items()}, time.time() if now is None else now)
         want = self.q.wanted()
+        # 7.9 (аудит): насиченість змінили в профілі під час гри або закрилася гра з більшою — повертаємо початкову й
+        # ставимо нову (раніше нове значення діяло лише після перезапуску гри)
+        again = {"vivid"} if "vivid" in want and self._vivid_want() != self.vivid_pct else set()
         for s in reversed(SCENES):  # спершу повернення (частоту — до топології)
-            if s in self.applied and s not in want:
+            if s in self.applied and (s not in want or s in again):
                 ok = self._restore(s, log)
                 res["ok" if ok else "fail"] += 1
         for s in SCENES:
@@ -242,9 +246,13 @@ class Scenes:
             return True
         return None
 
+    def _vivid_want(self) -> int:
+        """Найбільша насиченість серед живих ігор, %."""
+        return max((self.levels.get(k) or 0 for k, f in self.q.live.items() if "vivid" in f), default=0)
+
     def _apply_vivid(self, log):
         import vibrance as VB
-        pct = max((self.levels.get(k) or 0 for k, f in self.q.live.items() if "vivid" in f), default=0)
+        pct = self.vivid_pct = self._vivid_want()
         if pct not in VB.LEVELS:
             self.applied["vivid"] = None
             return None

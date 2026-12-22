@@ -40,7 +40,8 @@ def asset(name: str):
 # 6.18: графіт + один червоний акцент X44TO (unslop). Поверхні, лінії й текст — нейтральні; колір мають лише акцент
 # (основна дія, вибране, ключове число) і стани ok / warn / bad. acc — заливка під білим текстом, acc_fh — її наведення,
 # acc_h — червоний як текст чи лінія на тлі теми. acc2, dim — нейтральні тони для другорядних рядів даних.
-# 7.9: lime і yel — проміжні сходинки між ok і warn для шкал стану (диски: ресурс і температура).
+# 7.9 (аудит): довідкові пункти перевірок («info») — acc2, а не acc: з 6.18 акцент червоний, і довідка виглядала гіршою
+# за попередження. lime і yel — проміжні сходинки між ok і warn для шкал стану (диски: ресурс і температура).
 THEMES = {
     "dark": {
         "bg": "#141415", "side": "#0F0F10", "surf": "#19191B", "surf2": "#202022", "hover": "#29292C",
@@ -181,6 +182,15 @@ QPushButton#subchip:checked { color: @text; background: @surf2; }
 QLineEdit, QSpinBox, QComboBox { background: @surf; border: 1px solid @line2; border-radius: 10px; padding: 7px 10px;
                                  selection-background-color: @acc; selection-color: #FFFFFF; }
 QLineEdit:focus, QSpinBox:focus, QComboBox:focus { border-color: @acc_h; }
+/* 7.9: кнопки числового поля — без стилю Qt малював на їх місці порожні опуклі прямокутники */
+QSpinBox { padding-right: 26px; }
+QSpinBox::up-button, QSpinBox::down-button { subcontrol-origin: border; width: 22px; border: none;
+    background: transparent; }
+QSpinBox::up-button { subcontrol-position: top right; margin: 4px 4px 0 0; border-top-right-radius: 7px; }
+QSpinBox::down-button { subcontrol-position: bottom right; margin: 0 4px 4px 0; border-bottom-right-radius: 7px; }
+QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: @hover; }
+QSpinBox::up-arrow { image: url("%spin-up.png%"); width: 12px; height: 12px; }
+QSpinBox::down-arrow { image: url("%spin-down.png%"); width: 12px; height: 12px; }
 QComboBox QAbstractItemView { background: @surf2; border: 1px solid @line2; selection-background-color: @hover; }
 
 QScrollArea { border: none; background: transparent; }
@@ -213,6 +223,8 @@ def build_qss() -> str:
     s = QSS
     for k in sorted(T, key=len, reverse=True):  # довші ключі першими: @acc_h раніше за @acc
         s = s.replace("@" + k, T[k])
+    for name in ("spin-up.png", "spin-down.png"):  # стрілки числових полів: трикутник рамками Qt не малює
+        s = s.replace(f"%{name}%", (asset(name) or "").replace("\\", "/"))
     return s
 
 
@@ -585,6 +597,11 @@ def icon_pixmap(name: str, color: str, size: int = 20) -> QPixmap:
     elif name == "monitor":
         path.addRoundedRect(QRectF(3, 4.5, 18, 12), 2, 2)
         path.moveTo(9, 20); path.lineTo(15, 20); path.moveTo(12, 16.5); path.lineTo(12, 20)
+    elif name == "gpu":  # 7.9: відеокарта — плата з вентилятором і планкою (раніше — той самий монітор, що й екран)
+        path.addRoundedRect(QRectF(4, 6, 17, 10.5), 2, 2)
+        path.addEllipse(QPointF(14.5, 11.25), 2.8, 2.8)
+        path.moveTo(4, 3.5); path.lineTo(4, 20); path.moveTo(7.5, 19); path.lineTo(13, 19)
+        path.moveTo(7.5, 10); path.lineTo(8.5, 10); path.moveTo(7.5, 12.8); path.lineTo(8.5, 12.8)
     elif name == "phone":  # 7.7: «Монітор на телефоні»
         path.addRoundedRect(QRectF(6.5, 2.5, 11, 19), 2.5, 2.5)
         path.moveTo(10.5, 18.2); path.lineTo(13.5, 18.2)
@@ -1076,6 +1093,11 @@ class Spark(QWidget):
         for s, col in self.series:
             path = QPainterPath()
             n = max(1, len(s) - 1)
+            if len(s) == 1:  # 7.9 (аудит): один замір — точка: лінія з однієї точки не малюється, і графік був порожній
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(col))
+                p.drawEllipse(QPointF(pad_l + w / 2, pad_t + h * (1 - (s[0] - lo) / (hi - lo))), 3.5, 3.5)
+                continue
             for i, v in enumerate(s):
                 pt = QPointF(pad_l + w * i / n, pad_t + h * (1 - (v - lo) / (hi - lo)))
                 path.moveTo(pt) if i == 0 else path.lineTo(pt)

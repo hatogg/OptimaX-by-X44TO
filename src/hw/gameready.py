@@ -35,7 +35,7 @@ NET_KEY = r"HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
 NET48 = 528040  # Release .NET Framework 4.8
 MM_KEY = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management"
 DX_FILES = ("d3dx9_43.dll", "xinput1_3.dll", "d3dx11_43.dll")
-DEMO = {"vc64": (OK, "14.40"), "vc86": (WARN, ""), "dx9": (WARN, ""), "dotnet": (OK, "4.8.1"),
+DEMO = {"vc64": (OK, "14.40"), "vc86": (WARN, ""), "dx9": (WARN, "xinput1_3.dll"), "dotnet": (OK, "4.8.1"),
         "pagefile": (OK, "auto")}
 
 

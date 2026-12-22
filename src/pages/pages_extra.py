@@ -27,7 +27,7 @@ from i18n import tr
 from ui_kit import (T, label, button, card, vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
                     section_card, Switch, Check, Segmented, chip, Ask, RunDialog, LogView, Spark, Worker, LOG)
 
-LEVEL_COLOR = {"bad": "bad", "warn": "warn", "info": "acc", "ok": "ok"}
+LEVEL_COLOR = {"bad": "bad", "warn": "warn", "info": "acc2", "ok": "ok"}
 
 
 def page_body(margins=(32, 4, 32, 24), spacing=14):

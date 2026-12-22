@@ -183,7 +183,7 @@ if cs:
     pump(timeout=0.1)
     st_lib["ux_other"] = lib.ux_box.isVisibleTo(lib)
     lib.on_show()
-    st_lib["sub"] = cs_tile().sub.text() if cs_tile() else ""
+    st_lib["sub"] = cs_tile().fps.text() if cs_tile() else ""  # 7.9: FPS — на обкладинці
 steps["library"] = st_lib
 
 # простий вигляд: перемикач у налаштуваннях, одна кнопка «Оптимізувати» → перегляд змін, повернення

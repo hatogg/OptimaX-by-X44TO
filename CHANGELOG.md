@@ -15,8 +15,25 @@
 - **Насиченість кольорів NVIDIA на час гри** (профіль гри): 70–100 % як «Цифрова яскравість» у NVIDIA App; після
   виходу з гри — та, що була до неї (якщо за гру її не змінили вручну), і після збою OptimaX — під час наступного
   запуску.
+- **Новий вигляд «Ігор».** Шапка режиму гри показує, скільки опцій справді діє, яка гра запущена й скільки часу;
+  14 перемикачів — чотирма групами. Червоним — лише ввімкнене; те, що на цьому ПК не діє, — сіре, з поясненням.
+- **«Бібліотека».** Шапка вибраної гри з часом у грі, FPS і 1% low, пошук гри, усі ігри одразу під нею; ігри без
+  обкладинки — в одному стилі.
+- **«Інструменти»** — чотирма групами по чотири плитки, у кожної свій значок.
+- **Диски: п'ять кольорів і шкала** ресурсу й температури (SSD із 33 % ресурсу був такий самий зелений, як новий).
+- **Розумна оптимізація: прогрів** перед замірами на ноутбуках і після перезавантаження: холодні заміри «до» давали
+  хибне «стало гірше».
 
 ### Виправлено
+
+- **Аудит 7.9.** Відкат після перерваних змін, чесне «не вдалося» замість «готово» (файл підкачки, стиснення пам'яті,
+  служби звуку й пошуку, DNS), точка відновлення, пробний режим, перенесення налаштувань.
+- **Рівний шрифт на масштабі 100 %.** Дрібний текст «плив»: Windows округлювала ширину кожної літери.
+- **Насиченість NVIDIA**, змінена в профілі під час гри, діє одразу.
+- **Профіль гри на AMD Ryzen** пояснює, чому «Максимальна продуктивність» там зазвичай шкодить.
+- **Таймер 0.5 мс** не пише «вже діє», коли Windows обмежує його самою OptimaX.
+- Графік FPS з одним заміром — точка, а не порожнє поле; довідкові пункти перевірок більше не червоні; «Очищення» без
+  повторів; «Назад» із «Ще змін: N» веде на дашборд.
 
 - **«Ще змін: N» на головній** можна натиснути — відкривається перелік саме цих змін, звідки їх можна застосувати.
 - **План майстра й перегляд змін** позначають уже застосоване («Уже діє») і не застосовують його вдруге.
@@ -52,6 +69,13 @@
 - While OBS or another streaming app runs, game mode does not slow browsers or Telegram, and the background balancer
   leaves streaming tools alone.
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
+- New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
+  the header) and Tools (four groups of four). Disks use a five-step color scale for life left and temperature.
+- Smart optimization warms up before measuring on laptops and after a restart, so cold "before" runs no longer cause a
+  false "got worse".
+- 7.9 audit: rollback after interrupted changes, honest failures instead of "done", restore point, trial mode, settings
+  transfer; even letter spacing at 100% scaling; vibrance changed mid-game applies at once; Ryzen note for Ultimate
+  Performance in game profiles; the timer note no longer claims to work where Windows limits it to OptimaX.
 
 </details>
 

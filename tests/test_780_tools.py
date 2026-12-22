@@ -18,7 +18,7 @@ OLD = {"info": ("hwc", "info"), "vram": ("hwc", "vram"), "peripherals": ("hwc", 
 def test_tiles_and_tabs_static():
     import pages_toolhub as TH
     tiles = {t[0]: t for _g, items in TH.GROUPS for t in items}
-    assert [len(items) for _g, items in TH.GROUPS] == [5, 11, 5], [len(i) for _g, i in TH.GROUPS]
+    assert [len(items) for _g, items in TH.GROUPS] == [4, 9, 4, 4], [len(i) for _g, i in TH.GROUPS]
     assert len(tiles) == 21
     assert "network" not in tiles and "adblock" not in tiles
     assert {"network", "adblock"}.isdisjoint(TH.TOOL_PAGES)  # «Мережа» — пункт меню: без «←» до плиток
