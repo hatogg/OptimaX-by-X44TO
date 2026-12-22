@@ -23,7 +23,7 @@ STRINGS = {
     "v79.tile_power_ryzen": ("На Ryzen не вмикається", "Not used on Ryzen"),
     "v79.tile_power_battery": ("Від батареї не вмикається", "Not used on battery"),
     "v79.tile_timer_held": ("Уже діє через оптимізацію", "Already on via optimization"),
-    "v79.tile_timer_useless": ("На цій Windows діє лише на OptimaX", "Only affects OptimaX on this Windows"),
+    "v79.tile_timer_useless": ("На цій Windows не діє на ігри", "No effect on games here"),
     # ── режим гри: стрім ──
     "v79.stream_keep": ("  · працює програма для стріму — браузери й месенджери не приглушуються (оверлеї й чат)",
                         "  · a streaming app is running, so browsers and messengers are not slowed (overlays and "

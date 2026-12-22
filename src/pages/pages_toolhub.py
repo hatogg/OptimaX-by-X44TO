@@ -185,11 +185,16 @@ class Tile(QAbstractButton):
         p.setFont(make_font(15, QFont.Weight.DemiBold))
         p.drawText(QRectF(18, 66, r.width() - 30, 22), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(r.width() - 30)))
-        p.setPen(QColor(T["sub"]))
+        text, color = self.desc_line()
+        p.setPen(QColor(T.get(color, T["sub"])))
         p.setFont(make_font(12))
         p.drawText(QRectF(18, 89, r.width() - 30, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-                   p.fontMetrics().elidedText(self.desc, Qt.TextElideMode.ElideRight, int(r.width() - 30)))
+                   p.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, int(r.width() - 30)))
         p.end()
+
+    def desc_line(self) -> tuple:
+        """Рядок під назвою: (текст, колір)."""
+        return self.desc, "sub"
 
 
 class TileGrid(QWidget):
@@ -295,9 +300,20 @@ class ToggleTile(Tile):
     def __init__(self, tid: str, icon: str, title: str, desc: str):
         super().__init__(tid, icon, title, desc)
         self.setCheckable(True)
+        self.note, self.note_kind, self.idle = "", "sub", False
         self._k = 0.0
         self._ka = UM.Anim(self, self._set_k, 180)
         self.toggled.connect(lambda on: self._ka.to(1.0 if on else 0.0))
+
+    def set_note(self, text: str, kind: str = "sub", idle: bool = False) -> None:
+        """7.9: примітка — замість опису під назвою: у правому куті плитки вже стоїть перемикач, і текст обрізався
+        під ним (фото з Ryzen 5 5600). idle — опція ввімкнена, але тут не діє: плитка не світиться як робоча."""
+        self.note, self.note_kind, self.idle = text or "", kind, bool(text) and idle
+        self.setAccessibleDescription(self.note or self.desc)
+        self.update()
+
+    def desc_line(self) -> tuple:
+        return (self.note, self.note_kind) if self.note else super().desc_line()
 
     def _set_k(self, v):
         self._k = v
@@ -318,7 +334,7 @@ class ToggleTile(Tile):
         if not self.isEnabled():
             p.setOpacity(0.45)
         # рамка увімкненої плитки — акцентна
-        if self._k > 0.01:
+        if self._k > 0.01 and not self.idle:
             c = QColor(T["acc"])
             c.setAlphaF(0.85 * self._k)
             p.setPen(QPen(c, 1.6))
@@ -328,7 +344,7 @@ class ToggleTile(Tile):
         w, h = 38.0, 22.0
         r = QRectF(self.width() - w - 16, 18, w, h)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(mix(QColor(T["line3"]), QColor(T["acc"]), self._k))
+        p.setBrush(mix(QColor(T["line3"]), QColor(T["mute" if self.idle else "acc"]), self._k))
         p.drawRoundedRect(r, h / 2, h / 2)
         p.setBrush(QColor("#FFFFFF"))
         d = h - 6

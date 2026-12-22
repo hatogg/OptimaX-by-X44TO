@@ -226,3 +226,25 @@ def test_unhobblex_release_script_pins_the_same_archive():
     rel = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(rel)
     assert rel.UNHOBBLEX_VERSION == UX.VERSION and rel.UNHOBBLEX_SHA256 == UX.UPSTREAM_SHA256
+
+
+def test_game_mode_notes_are_not_drawn_under_the_switch():
+    """Фото з Ryzen 5 5600: «На Ryzen не вмика…» і «…dows діє лише на Op…» обрізались під перемикачем плитки."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PyQt6.QtGui import QFontMetrics
+    from PyQt6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    import i18n
+    import pages_toolhub as TH
+    from ui_kit import make_font
+    t = TH.ToggleTile("power", "bolt", "Максимальне живлення", "План на час гри.")
+    t.set_quiet(True)
+    t.set_note("На Ryzen не вмикається", "warn", idle=True)
+    assert t.stat == "" and t.idle and t.desc_line() == ("На Ryzen не вмикається", "warn")
+    t.set_note("")
+    assert not t.idle and t.desc_line()[0] == "План на час гри."
+    m = QFontMetrics(make_font(12))
+    for k in ("v79.tile_power_ryzen", "v79.tile_power_battery", "v79.tile_timer_held", "v79.tile_timer_useless"):
+        for s in i18n.STR[k]:  # найвужча плитка: примітка влазить без «…»
+            assert m.horizontalAdvance(s) <= TH.TILE_W - 32, (k, s, m.horizontalAdvance(s))
+    assert app
