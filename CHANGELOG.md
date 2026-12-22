@@ -19,7 +19,7 @@
   14 перемикачів — чотирма групами. Червоним — лише ввімкнене; те, що на цьому ПК не діє, — сіре, з поясненням.
 - **«Бібліотека».** Шапка вибраної гри з часом у грі, FPS і 1% low, пошук гри, усі ігри одразу під нею; ігри без
   обкладинки — в одному стилі.
-- **«Інструменти»** — чотирма групами по чотири плитки, у кожної свій значок.
+- **«Інструменти»** — чотирма групами, рівними рядами; у кожної плитки свій значок.
 - **Диски: п'ять кольорів і шкала** ресурсу й температури (SSD із 33 % ресурсу був такий самий зелений, як новий).
 - **Розумна оптимізація: прогрів** перед замірами на ноутбуках і після перезавантаження: холодні заміри «до» давали
   хибне «стало гірше».
@@ -70,7 +70,7 @@
   leaves streaming tools alone.
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
 - New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
-  the header) and Tools (four groups of four). Disks use a five-step color scale for life left and temperature.
+  the header) and Tools (four groups in even rows). Disks use a five-step color scale for life left and temperature.
 - Smart optimization warms up before measuring on laptops and after a restart, so cold "before" runs no longer cause a
   false "got worse".
 - 7.9 audit: rollback after interrupted changes, honest failures instead of "done", restore point, trial mode, settings
