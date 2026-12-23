@@ -9,7 +9,7 @@ OptimaX 7.6 — «Готовність до ігор»: чи є все, без �
   режим гри, схема живлення, лінія PCIe, драйвер відеокарти, ігри на HDD): їх рахує hardware.build_checks,
   тут лише вибираємо ті, що стосуються ігор.
 
-Виправлення компонентів — встановлення з winget (apps.install), лише з білого списку пакетів PKG; підкачка —
+Виправлення компонентів — apps.install (winget, а DirectX — dxruntime), лише з білого списку пакетів PKG; підкачка —
 кнопка до налаштувань Windows. Результат кешується в settings.json лише як статуси з білих списків (from_cache).
 """
 from __future__ import annotations
@@ -35,7 +35,6 @@ VC_KEY_WOW = r"HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes
 NET_KEY = r"HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
 NET48 = 528040  # Release .NET Framework 4.8
 MM_KEY = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management"
-DX_FILES = ("d3dx9_43.dll", "xinput1_3.dll", "d3dx11_43.dll")
 DEMO = {"vc64": (OK, "14.40"), "vc86": (WARN, ""), "dx9": (WARN, "xinput1_3.dll"), "dotnet": (OK, "4.8.1"),
         "pagefile": (OK, "auto")}
 
@@ -50,12 +49,9 @@ def _vc(arch: str):
 
 
 def _dx9():
-    win = os.environ.get("WINDIR") or r"C:\Windows"
-    dirs = [os.path.join(win, "System32")]
-    if os.path.isdir(os.path.join(win, "SysWOW64")):
-        dirs.append(os.path.join(win, "SysWOW64"))  # 32-бітні ігри (більшість старих) беруть звідси
-    missing = [f for d in dirs for f in DX_FILES if not os.path.isfile(os.path.join(d, f))]
-    return (OK, "") if not missing else (WARN, str(len(missing)))
+    import dxruntime as DX
+    left = sorted({os.path.basename(p) for p in DX.missing()})
+    return (WARN, str(len(left))) if left else (OK, "")
 
 
 def _dotnet():

@@ -27,6 +27,7 @@ class GameReadyPage(QWidget):
         super().__init__()
         self.main = main
         self.res = None
+        self.why = ""  # 7.9: чому не встановився компонент
         outer = vbox(self)
         top = hbox(spacing=8)
         self.state = badge(tr("grd.never"), "muted")
@@ -102,6 +103,8 @@ class GameReadyPage(QWidget):
         clear_layout(self.rt_box)
         for r in res["rows"]:
             self.rt_box.addWidget(self._row(r))
+        if self.why:
+            self.rt_box.addWidget(self._muted(self.why))
         n = GR.issues_count(res) or 0
         style_badge(self.state, tr("tools.s.issues", n=n) if n else tr("tools.s.ready"), "warn" if n else "ok")
 
@@ -133,11 +136,15 @@ class GameReadyPage(QWidget):
         if val not in GR.PKG.values():  # лише пакети з білого списку
             return
         name = tr(f"grd.r.{rid}")
-        if not Ask.ask(self, name, tr("grd.install_q", name=name), tr("grd.install")):
+        if not Ask.ask(self, name, tr("v79.dx_q" if rid == "dx9" else "grd.install_q", name=name), tr("grd.install")):
             return
         import apps as A
         self.main.run_quick(name, lambda log, p: A.install([(val, name)], log, p), busy=btn,
-                            on_done=lambda _r: self.check())
+                            on_done=self._installed)
+
+    def _installed(self, res):
+        self.why = (res.get("why") or res.get("error") or "") if isinstance(res, dict) else ""
+        self.check()
 
     def fill_checks(self):
         clear_layout(self.hw_box)

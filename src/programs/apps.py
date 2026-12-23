@@ -11,6 +11,7 @@ import re
 import stat
 import time
 
+import dxruntime as DX
 import engine as E
 import secfs as SF
 from i18n import tr
@@ -135,12 +136,14 @@ def list_upgrades(log) -> list:
 def installed_ids(ids) -> set:
     if not E.IS_WIN:
         return {i for i in ids if i in DEMO_INSTALLED}
+    # 7.9: DirectX — за файлами: у списку winget його немає
+    have = {DX.PKG} if DX.PKG in ids and E.IS_WIN and not DX.missing() else set()
     wg = winget_path()
     if not wg:
-        return set()
+        return have
     _, out = E.run([wg, "list", "--accept-source-agreements"], 180, ro=True, enc="utf-8")
     low = out.lower()
-    return {i for i in ids if i.lower() in low}
+    return have | {i for i in ids if i.lower() in low}
 
 
 def _winget_job(args_list, log, progress, verb: str) -> dict:
@@ -176,7 +179,27 @@ def _winget_job(args_list, log, progress, verb: str) -> dict:
 
 
 def install(items, log, progress=None) -> dict:
-    return _winget_job(items, log, progress, "install")
+    """7.9: DirectX — повним пакетом Microsoft (dxruntime), а не веб-інсталятором із winget, який часто не ставиться."""
+    rest = [x for x in items if x[0] != DX.PKG]
+    res = {"ok": 0, "fail": 0}
+    for _pkg, name in (x for x in items if x[0] == DX.PKG):
+        log(f"\n[►] {name}")
+        try:
+            DX.install(log, progress)
+            res["ok"] += 1
+        except Exception as e:  # мережа, підпис, сам DXSETUP: причину — у журнал і на сторінку, решту ставимо далі
+            log(f"  ✗ {e}")
+            res["fail"] += 1
+            res["why"] = str(e)
+        if E.CANCEL.is_set():
+            return res
+    if rest:
+        r = _winget_job(rest, log, progress, "install")
+        res["ok"] += r["ok"]
+        res["fail"] += r["fail"]
+    else:
+        log("\n" + tr("apps.summary", ok=res["ok"], fail=res["fail"]))
+    return res
 
 
 def upgrade(items, log, progress=None) -> dict:

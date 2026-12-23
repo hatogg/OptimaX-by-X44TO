@@ -53,6 +53,8 @@
 - **Аудит 7.9.** Відкат після перерваних змін, чесне «не вдалося» замість «готово» (файл підкачки, стиснення пам'яті,
   служби звуку й пошуку, DNS), точка відновлення, пробний режим, перенесення налаштувань.
 - **Рівний шрифт на масштабі 100 %.** Дрібний текст «плив»: Windows округлювала ширину кожної літери.
+- **DirectX 9–11 не встановлювався** («Готовність до ігор», «Програми»): замість веб-інсталятора з winget — повний пакет
+  Microsoft (June 2010) з перевіркою підпису; winget для нього не потрібен. Не вийшло — видно причину й чого бракує.
 - **Насиченість NVIDIA**, змінена в профілі під час гри, діє одразу.
 - **Профіль гри на AMD Ryzen** пояснює, чому «Максимальна продуктивність» там зазвичай шкодить.
 - **Таймер 0.5 мс** не пише «вже діє», коли Windows обмежує його самою OptimaX.
@@ -116,6 +118,8 @@
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
 - New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
   the header) and Tools (four groups in even rows). Disks use a five-step color scale for life left and temperature.
+- DirectX 9–11 now installs from the full Microsoft package (June 2010) instead of the winget web installer, and shows
+  the reason if it fails.
 - Interrupts for shooters and MSI mode, now in Games: the graphics card and mouse controller each get their own core with
   one click and a rollback. P-cores only on hybrid Intel, the die without 3D V-Cache on dual-die X3D, dedicated graphics
   and mouse only on laptops; nothing is changed below 6 cores.

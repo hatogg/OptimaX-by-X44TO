@@ -263,4 +263,22 @@ STRINGS = {
                    "laptops."),
     "wn.790.cpu": ("«Оновити аналіз» більше не запускає PowerShell щоразу — без стрибка навантаження процесора.",
                    "Refresh analysis no longer starts PowerShell every time, so there is no CPU spike."),
+    # ── DirectX 9–11: повний пакет Microsoft замість веб-інсталятора ──
+    "v79.dx_q": ("Завантажити з сайту Microsoft повний пакет DirectX (96 МБ) і встановити? Він потрібен старим іграм; "
+                 "окремо видалити його потім не можна.",
+                 "Download the full DirectX package (96 MB) from Microsoft and install it? Older games need it; it "
+                 "can't be uninstalled separately later."),
+    "v79.dx_have": ("Усі файли вже на місці", "All files are already there"),
+    "v79.dx_dl": ("Завантажую повний пакет DirectX із сайту Microsoft…", "Downloading the full DirectX package from "
+                  "Microsoft…"),
+    "v79.dx_run": ("Встановлюю DirectX — це до кількох хвилин…", "Installing DirectX — this can take a few minutes…"),
+    "v79.dx_ok": ("DirectX 9–11 встановлено: усі файли на місці", "DirectX 9–11 installed: all files are there"),
+    "v79.dx_no_net": ("DirectX не завантажився: сайт Microsoft недоступний. Перевірте інтернет і спробуйте ще раз.",
+                      "DirectX did not download: Microsoft's site is unreachable. Check the internet and try again."),
+    "v79.dx_sig": ("Пакет DirectX не має дійсного підпису Microsoft, тож OptimaX його не запустила.",
+                   "The DirectX package has no valid Microsoft signature, so OptimaX did not run it."),
+    "v79.dx_unpack": ("Пакет DirectX не розпакувався: перевірте вільне місце на диску C і антивірус.",
+                      "The DirectX package did not unpack: check free space on drive C and the antivirus."),
+    "v79.dx_left": ("DirectX не встановився (код {rc}), бракує: {files}. Причина від Windows — у журналі внизу.",
+                    "DirectX did not install (code {rc}), missing: {files}. Windows' reason is in the log below."),
 }
