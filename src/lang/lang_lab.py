@@ -360,6 +360,11 @@ STRINGS = {
                            "Social networks (Facebook, Instagram, X and more) — for focus or a kid's PC."),
     "ab.count": ("{n} доменів", "{n} domains"),
     "ab.list_err": ("не завантажився", "failed to load"),
+    "ab.list_stale": ("не оновлено з {d}", "not updated since {d}"),
+    "ab.nodns_t": ("Фільтр запущено, але нічого не фільтрує", "The filter is running but filters nothing"),
+    "ab.nodns_d": ("Windows не прийняла DNS фільтра або немає мережі. Перевірте підключення, вимкніть і ввімкніть фільтр.",
+                   "Windows didn't accept the filter's DNS, or there's no network. Check the connection, then turn "
+                   "the filter off and on."),
     "ab.lists_state": ("Вибрано списків: {n} · {d} доменів · оновлено {when}",
                        "Lists selected: {n} · {d} domains · updated {when}"),
     "ab.lists_never": ("Вибрано списків: {n}. Вони завантажаться, коли ви ввімкнете фільтр.",

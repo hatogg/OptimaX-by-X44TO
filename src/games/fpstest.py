@@ -385,6 +385,7 @@ def stutter_index(frametimes: list) -> list:
 # MsBetweenSimulationStart є лише в кадрів самої гри. Згенеровані кадри Present-иться пачками, тож проміжки між
 # Present при генерації — це фальшиві фризи; на екрані ж кадри рівні. Тому при генерації FPS, час кадру, 1%/0.1% і
 # фризи — з MsBetweenDisplayChange, а окремо — «FPS самої гри».
+TRACK_FG = "--track_frame_type"  # 7.9 (аудит): без цього ключа PresentMon стовпця FrameType не пише — AFMF не видно
 PRESENT_COLS = ("msbetweenpresents", "frametime")
 DISPLAY_COLS = ("msbetweendisplaychange", "displayedtime")
 FRAMETYPE_COLS = ("frametype",)
@@ -468,7 +469,7 @@ def build_frames(rows: list) -> Frames:
 
 def _group_rows(path: str, key_cols: tuple, need_keys: bool = False) -> dict:
     """Рядки CSV, згруповані за стовпцями key_cols -> {ключ: [(present, display, ftype, sim)]}. Немає стовпця часу
-    кадру (чи потрібного стовпця ключа, need_keys) — {}. 7.8: рядок без числа між Present (у PresentMon 2.x там
+    кадру (чи, з need_keys, першого стовпця ключа) — {}. 7.8: рядок без числа між Present (у PresentMon 2.x там
     буває NA) лишається, якщо є проміжок на екрані."""
     # 7.8 (аудит): utf-8-sig — CSV, пересохранений Excel / Блокнотом, починається з BOM, і перший стовпець
     # («Application») не впізнавався: parse_csv_by_app повертав порожньо
@@ -478,7 +479,7 @@ def _group_rows(path: str, key_cols: tuple, need_keys: bool = False) -> dict:
         pc, dc = col_index(head, PRESENT_COLS), col_index(head, DISPLAY_COLS)
         tc, sc = col_index(head, FRAMETYPE_COLS), col_index(head, SIM_COLS)
         keys = [head.index(c) for c in key_cols if c in head]
-        if pc is None or (need_keys and len(keys) != len(key_cols)):
+        if pc is None or (need_keys and key_cols[0] not in head):
             return {}
         groups: dict = {}
         for r in rd:
@@ -696,8 +697,11 @@ def parse_csv(path: str) -> list:
 def parse_csv_by_app(path: str) -> dict:
     """Запис усіх процесів -> {exe (нижній регістр): Frames (час кадру, мс)}."""
     merged: dict = {}
-    for (app,), rows in _group_rows(path, ("Application",), need_keys=True).items():
-        merged.setdefault(app.lower(), []).extend(rows)
+    # 7.9 (аудит): як у parse_csv — ланцюжки показу одного exe (лаунчер, другий екран) не змішуємо, беремо найбільший
+    for k, rows in _group_rows(path, ("Application", "ProcessID", "SwapChainAddress"), need_keys=True).items():
+        app = k[0].lower()
+        if len(rows) > len(merged.get(app, ())):
+            merged[app] = rows
     return {app: _frames_of(rows) for app, rows in merged.items()}
 
 
@@ -727,7 +731,7 @@ def start_capture_all(seconds: int) -> dict:
         return {}
     out = os.path.join(tools_dir(), f"diag_{int(time.time())}.csv")
     cmd = [pm, "--output_file", out, "--timed", str(seconds + 2), "--terminate_after_timed", "--no_console_stats",
-           "--stop_existing_session", "--session_name", DIAG_SESSION]
+           "--stop_existing_session", TRACK_FG, "--session_name", DIAG_SESSION]
     p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=E.CREATE_NO_WINDOW)
     return dict(proc=p, out=out, t0=time.time(), seconds=seconds, pm=pm)
 
@@ -772,8 +776,11 @@ def _demo_frametimes(seconds: int) -> list:
     return out
 
 
-def capture(exe: str, seconds: int, log, progress) -> dict:
-    """Записує кадри гри exe протягом seconds секунд. Гра має бути запущена. FPS-оверлей на час заміру ховається."""
+def capture(exe: str, seconds: int, log, progress, pause_overlay: bool = True) -> dict:
+    """Записує кадри гри exe протягом seconds секунд. Гра має бути запущена. FPS-оверлей на час заміру ховається;
+    pause_overlay=False — для фонового запису під час звичайної гри: оверлей там частина гри."""
+    if not pause_overlay:
+        return _capture(exe, seconds, log, progress)
     import overlay as OV
     OV.PAUSED.set()
     try:
@@ -802,7 +809,7 @@ def _capture(exe: str, seconds: int, log, progress) -> dict:
         raise RuntimeError(tr("vf.sig_invalid", name=os.path.basename(pm), code="WinVerifyTrust"))
     out = os.path.join(tools_dir(), f"capture_{int(time.time())}.csv")
     cmd = [pm, "--process_name", exe, "--output_file", out, "--timed", str(seconds), "--terminate_after_timed",
-           "--no_console_stats", "--stop_existing_session", "--session_name", CAPTURE_SESSION]
+           "--no_console_stats", "--stop_existing_session", TRACK_FG, "--session_name", CAPTURE_SESSION]
     log(f"  {' '.join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd))}")
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=E.CREATE_NO_WINDOW)
     t0 = time.time()

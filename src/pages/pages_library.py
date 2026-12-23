@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QGridLayout, QFileIconProv
 
 import anticheat as AC
 import engine as E
+import features as F
 import secfs as SF
 import fpstest as FT
 import game_ui as GU
@@ -24,7 +25,7 @@ import library as LB
 import unhobblex as UX
 from i18n import tr
 from ui_kit import (MONO_CSS, T, label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, Switch,
-                    Ask, Segmented, make_font)
+                    Ask, Segmented, make_font, tip_text)
 
 TILE_W, TILE_H = 150, 225
 _COVERS: dict = {}
@@ -162,7 +163,7 @@ class GameTile(QFrame):
         name.setFixedWidth(TILE_W)
         name.ensurePolished()  # 7.9 (аудит): шрифт зі стилю — до скорочення, інакше «…» і кінець назви обрізались
         name.setText(name.fontMetrics().elidedText(g["name"], Qt.TextElideMode.ElideRight, TILE_W))
-        name.setToolTip(g["name"])
+        name.setToolTip(tip_text(g["name"]))
         v.addWidget(name)
         self.sub = label("", "muted")
         v.addWidget(self.sub)
@@ -179,7 +180,8 @@ class GameTile(QFrame):
         self.fps.setText(f"{avg:.0f} FPS" if avg else "")
         self.fps.setVisible(bool(avg))
         self.fps.adjustSize()
-        self.sub.setText(" · ".join([tr(f"mg.store.{self.g['store']}")] + ([LB.fmt_hours(t)] if t else [])))
+        store = tr(f"mg.store.{self.g.get('store') or 'other'}")
+        self.sub.setText(" · ".join([store] + ([LB.fmt_hours(t)] if t else [])))
         sync_profile_badge(self.prof, self.g)
         sync_ac_badge(self.ac, self.g, short=True)
 
@@ -480,7 +482,9 @@ class LibraryPage(QWidget):
         self.cols = 5
         self.sync_pm()
         self.show_games(LB.games())
-        if not LB.games() or LB.due():
+        # 7.9 (аудит): сторінку може побудувати такт саме на старті гри — повний обхід дисків тоді гальмував би її
+        playing = getattr(getattr(main, "tracker", None), "active", None) or F.BOOSTER.active
+        if not playing and (not LB.games() or LB.due()):
             self.refresh(silent=True)
 
     # ── список ──
@@ -560,10 +564,10 @@ class LibraryPage(QWidget):
         for t in self.tiles:
             t.set_on(t.g.get("key") == key)
         self.det_name.setText(g["name"])
-        self.det_store.setText(tr(f"mg.store.{g['store']}"))
+        self.det_store.setText(tr(f"mg.store.{g.get('store') or 'other'}"))
         t = LB.play_time(g["exes"])
         last = LB.last_played(g["exes"])
-        n = sum(1 for s in LB.sessions() if s.get("exe") in g["exes"])
+        n = LB.session_count(g["exes"])
         self.stat["time"].set(LB.fmt_hours(t) if t else "—")
         self.stat["last"].set(datetime.fromtimestamp(last).strftime("%d.%m %H:%M") if last else "—")
         info = [] if t else [tr("lib.never")]

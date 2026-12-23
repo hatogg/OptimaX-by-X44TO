@@ -14,7 +14,9 @@ from PyQt6.QtCore import Qt, QRectF, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QGuiApplication, QPainter, QPen
 from PyQt6.QtWidgets import QFrame, QGridLayout, QWidget
 
+import engine as E
 import features as F
+import hardware as H
 import hwtests as HT
 import storagehealth as SH
 from i18n import tr
@@ -55,6 +57,18 @@ def health_tone(lab: str, life) -> str:
 
 def is_ssd(d: dict) -> bool:
     return d.get("media") in ("SSD", "NVMe") or bool(d.get("nvme"))
+
+
+def live_hw(hw: dict) -> dict:
+    """7.9 (аудит): диски — ті, що є зараз: main.hw визначено при запуску, тож новий диск не з'являвся, а від'єднаний
+    лишався «без проблем». Служба сховища не відповіла — те, що знаємо з запуску."""
+    if not E.IS_WIN:
+        return hw
+    try:
+        disks = H.read_disks()
+    except Exception:  # noqa: BLE001
+        disks = []
+    return dict(hw, disks=disks) if disks else hw
 
 
 class DiskTab(QWidget):
@@ -320,7 +334,7 @@ class DiskInfoPanel(QWidget):
             self.status.setText(tr("di.loading"))
             self.status.show()
         hw = self.page.main.hw or {}
-        self.page.run_bg(lambda log, p: SH.check_all(hw), self.fill)
+        self.page.run_bg(lambda log, p: SH.check_all(live_hw(hw)), self.fill)
 
     def _auto(self) -> None:
         # 7.1: згорнуте вікно лишає isVisible() — без опитування дисків і запису settings.json кожні 5 хвилин

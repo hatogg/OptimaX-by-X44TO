@@ -449,11 +449,15 @@ def apply_fans(page) -> None:
             Ask.info(page, tr("gt.fan.title"), tr("gt.fan.bad_curve"))
             return
     fixed = page.gt_fixed.value() if mode == "fixed" else None
+    if not _change_lock(page):  # 7.9 (аудит): пише карту й журнал — як решта змін, по одній
+        return
     try:
         ok = GT.SESSION.set_fans(F.CFG, mode, curve, fixed)
     except Exception as e:
         ok = False
         t.last_error = str(e)
+    finally:
+        E.CHANGE_LOCK.release()
     st = GT.state(F.CFG)
     prof = dict(st.get("profile") or {}) if (st.get("profile") or {}).get("gpu") == t.key else {"gpu": t.key}
     old = prof.get("fan") or {}
@@ -590,6 +594,7 @@ def start_verify(page) -> None:
         GT.clear_pending(F.CFG)
         page.main.toast(tr("gt.fail_d", e=e), "bad")
         return
+    GT.SESSION.run = run
     page.gt.update(run=run, kind="verify", started=time.time(), samples=[])
     _enable(page, True)
     page.gt_progress.setText(tr("gt.verify_run", t=0, d=VERIFY_SECONDS))
@@ -605,12 +610,16 @@ def start_tune(page) -> None:
     mins = round((GT.TUNE_STEP_SECONDS * 6 + GT.TUNE_VERIFY_SECONDS) / 60)
     if not Ask.ask(page, tr("gt.autotune"), tr("gt.tune_q", m=mins), tr("hwc.start"), "danger"):
         return
+    if not _change_lock(page):
+        return
     GT.SESSION.stop_fans()
     try:
         tune.start()
     except Exception as e:
         page.main.toast(tr("gt.fail_d", e=e), "bad")
         return
+    finally:
+        E.CHANGE_LOCK.release()
     page.gt.update(run=tune, kind="tune", started=time.time(), tune=tune)
     _enable(page, True)
     _clear_result(page)
@@ -662,7 +671,12 @@ def _tick(page) -> None:
     if run is None:
         return
     if page.gt["kind"] == "tune":
-        phase = run.tick()
+        if not E.CHANGE_LOCK.acquire(blocking=False):  # 7.9 (аудит): крок пише карту — не посеред відкату
+            return
+        try:
+            phase = run.tick()
+        finally:
+            E.CHANGE_LOCK.release()
         page.gt_progress.setText(tr("gt.tune_run", phase=tr(f"gt.phase.{phase}"),
                                     v=run._label(run.value) if run.kind else "",
                                     t=int(time.time() - page.gt["started"])))
@@ -675,6 +689,16 @@ def _tick(page) -> None:
     if st.get("state") in ("starting", "running", "warmup"):
         page.gt_progress.setText(tr("gt.verify_run", t=el, d=VERIFY_SECONDS))
         return
+    if not E.CHANGE_LOCK.acquire(blocking=False):  # 7.9 (аудит): зайнято — підсумок на наступному такті
+        return
+    try:
+        _verify_done(page, t, run, st)
+    finally:
+        E.CHANGE_LOCK.release()
+
+
+def _verify_done(page, t, run, st) -> None:
+    GT.SESSION.run = None
     try:
         run.cleanup()
     except Exception:
@@ -698,6 +722,7 @@ def _tick(page) -> None:
                                     t=GT._max(page.gt["samples"], "temp") or "—"))
         page.main.toast(tr("gt.verify_ok_t"), "ok")
     else:
+        GT.SESSION.stop_fans()  # 7.9 (аудит): крива керувала б вентиляторами вже без запису в журналі
         GT.restore_original(F.CFG, t)
         gst = GT.state(F.CFG)  # 7.5.1: профіль, що не пройшов перевірку, — не «перевірений» і не під час запуску
         prof = dict(gst.get("profile") or {})
@@ -718,6 +743,13 @@ def _finish_tune(page, tune) -> None:
     how = r.get("how")
     page.gt_progress.setText(tr(f"gt.tune.end.{how}") + (f" {tr(r['why'])}" if r.get("why") else ""))
     if how == "done":
+        # 7.9 (аудит): на час підбору криву зупинено — повертаємо ту, що в профілі
+        fan = ((GT.state(F.CFG).get("profile") or {}).get("fan")) or {}
+        if fan.get("mode") in ("curve", "fixed") and _change_lock(page):
+            try:
+                GT.SESSION.set_fans(F.CFG, fan["mode"], fan.get("curve"), fan.get("fixed"))
+            finally:
+                E.CHANGE_LOCK.release()
         rows = [(tr("gt.r.value"), tune._label(r["value"])),
                 (tr("gt.r.power"), _ba(r.get("power_before"), r.get("power_after"), " W")),
                 (tr("gt.r.temp"), _ba(r.get("temp_before"), r.get("temp_after"), " °C")),

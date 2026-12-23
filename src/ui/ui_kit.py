@@ -16,7 +16,7 @@ from PyQt6.QtCore import (Qt, QThread, pyqtSignal, pyqtProperty, QTimer, QProper
 from PyQt6.QtGui import (QColor, QPainter, QPen, QIcon, QPixmap, QPainterPath, QFont, QPalette)
 from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QAbstractButton, QHBoxLayout, QVBoxLayout,
                              QScrollArea, QPlainTextEdit, QProgressBar, QDialog, QGraphicsOpacityEffect, QSizePolicy,
-                             QLayout)
+                             QLayout, QBoxLayout)
 
 import engine as E
 from i18n import tr
@@ -705,7 +705,10 @@ def png_icon(name: str):
 
 # ───────────────────────── дрібні помічники ─────────────────────────
 def label(text: str = "", obj: str = None, wrap: bool = False) -> QLabel:
-    lb = QLabel(text)
+    lb = QLabel()
+    # 7.9 (аудит): чужий текст (домен, назва гри чи пристрою) — не HTML: <img> відкрив би файл чи чужий сервер
+    lb.setTextFormat(Qt.TextFormat.PlainText)
+    lb.setText(text)
     if obj:
         lb.setObjectName(obj)
     lb.setWordWrap(wrap)
@@ -751,6 +754,7 @@ BADGE = {
 
 def style_badge(lb: QLabel, text: str, kind: str) -> QLabel:
     fg, bg, bd = (T[k] for k in BADGE.get(kind, BADGE["muted"]))
+    lb.setTextFormat(Qt.TextFormat.PlainText)
     lb.setText(text)
     lb.setStyleSheet(f"color:{fg};background:{bg};border:1px solid {bd};border-radius:6px;"
                      f"padding:1px 8px;font-size:11px;")
@@ -761,6 +765,13 @@ def badge(text: str, kind: str = "muted") -> QLabel:
     lb = style_badge(QLabel(), text, kind)
     lb.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
     return lb
+
+
+def tip_text(text: str) -> str:
+    """Підказка з чужим текстом: Qt сам вирішує, чи це HTML, тож схоже на HTML екрануємо."""
+    if not Qt.mightBeRichText(text):
+        return text
+    return Qt.convertFromPlainText(text, Qt.WhiteSpaceMode.WhiteSpaceNormal)
 
 
 def dot(color: str, size: int = 8) -> QLabel:
@@ -774,6 +785,38 @@ def styled(w: QWidget, obj: str) -> QWidget:
     w.setObjectName(obj)
     w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
     return w
+
+
+class Columns(QWidget):
+    """Колонки поруч, а коли не влазять (найменше вікно із закріпленим меню) — одна під одною.
+    7.9 (аудит): інакше правий край сторінки з кнопками обрізався: горизонтальної прокрутки немає."""
+
+    def __init__(self, parts, spacing: int = 14):
+        super().__init__()
+        self.box = QBoxLayout(QBoxLayout.Direction.LeftToRight, self)
+        self.box.setContentsMargins(0, 0, 0, 0)
+        self.box.setSpacing(spacing)
+        for p in parts:
+            if isinstance(p, QWidget):
+                self.box.addWidget(p, 1)
+            else:
+                self.box.addLayout(p, 1)
+
+    def _widths(self) -> list:
+        return [self.box.itemAt(i).minimumSize().width() for i in range(self.box.count())]
+
+    def minimumSizeHint(self):
+        # вимагаємо лише ширину найширшої колонки — інакше сторінка ніколи не звузиться до перестановки
+        return QSize(max(self._widths(), default=0), super().minimumSizeHint().height())
+
+    def resizeEvent(self, e):
+        w = self._widths()
+        fits = e.size().width() >= sum(w) + self.box.spacing() * (len(w) - 1)
+        d = QBoxLayout.Direction.LeftToRight if fits else QBoxLayout.Direction.TopToBottom
+        if d != self.box.direction():
+            self.box.setDirection(d)
+            self.updateGeometry()
+        super().resizeEvent(e)
 
 
 def scroller(inner: QWidget) -> QScrollArea:
@@ -1391,14 +1434,22 @@ class Segmented(QFrame):
     def resizeEvent(self, e):
         if self.shrink:
             nat = self._natural()
-            k = min(1.0, max(1, self.width() - 2 * len(self.btns) - 6) / max(1, sum(nat)))
+            room = max(1, self.width() - 2 * len(self.btns) - 6)
+            # 7.9 (аудит): спершу вужчають найдовші підписи — пропорційно коротке «Свій» ставало порожньою кнопкою
+            cap, left = max(nat, default=0), room
+            for n, w in enumerate(sorted(nat)):
+                share = left // (len(nat) - n)
+                if w > share:
+                    cap = share
+                    break
+                left -= w
             for b, w in zip(self.btns, nat):
                 fm = b.fontMetrics()
                 pad = max(0, w - fm.horizontalAdvance(b.full))
-                bw = max(24, int(w * k))
-                b.setFixedWidth(bw)  # кожна кнопка — пропорційно своєму підпису, а не порівну
-                b.setText(b.full if k >= 1.0 else fm.elidedText(b.full, Qt.TextElideMode.ElideRight,
-                                                                 max(8, bw - pad - 2)))
+                bw = max(24, min(w, cap))
+                b.setFixedWidth(bw)
+                b.setText(b.full if bw >= w else fm.elidedText(b.full, Qt.TextElideMode.ElideRight,
+                                                               max(8, bw - pad - 2)))
         super().resizeEvent(e)
 
     def select(self, i: int, emit: bool = False) -> None:
@@ -1484,6 +1535,7 @@ class Toast(QFrame):
         self.dot = QLabel()
         self.dot.setFixedSize(8, 8)
         self.text = QLabel()
+        self.text.setTextFormat(Qt.TextFormat.PlainText)  # 7.9 (аудит): у повідомленнях — назви ігор і програм
         self.text.setStyleSheet("font-size:13px;")
         h.addWidget(self.dot)
         h.addWidget(self.text)
@@ -1619,7 +1671,15 @@ class Ask(QDialog):
         v.addWidget(label(title, "h2", wrap=True))
         body = label(text, "sub", wrap=True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        v.addWidget(body)
+        # 7.9 (аудит): довгий перелік — з прокруткою, інакше кнопки вікна опинялися під панеллю завдань
+        room = max(160, self.screen().availableGeometry().height() - 240)
+        body.ensurePolished()
+        if body.heightForWidth(448) > room:
+            sa = scroller(body)
+            sa.setFixedHeight(room)
+            v.addWidget(sa)
+        else:
+            v.addWidget(body)
         v.addSpacing(10)
         h = hbox(spacing=8)
         h.addStretch()
@@ -1651,7 +1711,8 @@ class RunDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(f"{E.APP_TITLE} — {title}")
         self.setModal(True)
-        self.resize(900, 620)
+        scr = self.screen().availableGeometry()  # 7.9 (аудит): 1366×768 при 125 % — лише ≈566 px по висоті
+        self.resize(min(900, scr.width() - 20), min(620, scr.height() - 50))
         self.finished_ok = False
         self.res = {}
         v = vbox(self, (24, 22, 24, 20), 12)

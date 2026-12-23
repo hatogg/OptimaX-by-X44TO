@@ -16,6 +16,7 @@ from __future__ import annotations
 import os
 
 import engine as E
+import features as F
 from i18n import tr
 
 RUN_KEY = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run"
@@ -40,7 +41,8 @@ def steam_exe() -> str:
 def autostart() -> bool:
     if not E.IS_WIN:
         return not E.JOURNAL.has(AUTOSTART_ID)
-    return E.reg_get(RUN_KEY, RUN_VALUE) is not None
+    # 7.9 (аудит): і вимкнене в «Диспетчері завдань» чи на сторінці «Автозапуск» (StartupApproved) — вимкнене
+    return E.reg_get(RUN_KEY, RUN_VALUE) is not None and F._approved_state("HKCU", "Run", RUN_VALUE)
 
 
 def autostart_tweak() -> E.Tweak:
@@ -54,8 +56,10 @@ def set_autostart(on: bool, log) -> dict:
     if on:
         if E.JOURNAL.has(AUTOSTART_ID):
             E.undo_ids([AUTOSTART_ID], log)
-            return {"ok": 0 if E.JOURNAL.has(AUTOSTART_ID) else 1}
-        return {"ok": 1}
+            if E.JOURNAL.has(AUTOSTART_ID):
+                return {"ok": 0, "fail": 1}
+        # повертати нічого (вимкнули в самому Steam) або Windows досі тримає вимкненим — не «Готово»
+        return {"ok": 1} if autostart() else {"error": tr("v78.stm_auto_off")}
     if not autostart():
         return {"ok": 1}
     return E.apply_tweaks([autostart_tweak()], log, header=False)

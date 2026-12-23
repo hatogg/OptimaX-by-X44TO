@@ -26,6 +26,14 @@ COLORS = {"main": QColor("#FFFFFF"), "dim": QColor("#C9D1E3"), "warn": QColor("#
 WS_EX = 0x00080000 | 0x00000020 | 0x00000008 | 0x00000080 | 0x08000000  # LAYERED|TRANSPARENT|TOPMOST|TOOLWINDOW|NOACTIVATE
 
 
+def _drop_orphans() -> None:
+    try:
+        import fpstest as FT
+        OV.cleanup_orphans(FT.find_presentmon())
+    except Exception as e:  # noqa: BLE001 — прибирання не заважає оверлею, але й не мовчить
+        LOG.write(tr("e.err", err=f"overlay: {type(e).__name__}: {e}"))
+
+
 class FlipBreaker(QWidget):
     """7.7: вікно 2×2 пікселі поверх повноекранної гри на майнінговій карті (mining.flip_target): майже прозоре,
     пропускає кліки, не активується й не видно в Alt+Tab. Сам факт вікна поверх гри вимикає прямий режим виводу
@@ -226,6 +234,8 @@ class OverlayController(QObject):
         return []
 
     def start(self) -> None:
+        if E.IS_WIN:  # 7.9 (аудит): сесії ETW, що лишилися після аварійного завершення
+            threading.Thread(target=_drop_orphans, name="OptimaX overlay orphans", daemon=True).start()
         if self.cfg.get("enabled"):
             self.set_enabled(True, hint=False)  # 7.8: підказку про FSO — коли вмикає користувач (і в грі)
 
@@ -352,7 +362,8 @@ class OverlayController(QObject):
             self.notify.emit(tr("v78g.ov_fso_game", game=game["exe"]) if fso else tr("ov.exclusive", game=game["exe"]),
                              "warn")
         if not self.gpu_name and E.IS_WIN and time.time() - self.seen_since > 8:
-            self.gpu_name = OV.render_gpu(game["pid"]) or " "
+            # 7.9 (аудит): перелік бібліотек процесу гри із суворим античитом не знімаємо (обережний режим)
+            self.gpu_name = ("" if self._ac_strict(game) else OV.render_gpu(game["pid"])) or " "
             if self.sensors and self.gpu_name.strip():
                 self.sensors.use_gpu(self.gpu_name.strip())
         extra = dict(gpu=self.gpu_name.strip(), mode=mode)
@@ -488,7 +499,7 @@ class OverlayController(QObject):
             # 7.5.1: підсумок і CSV з кожним кадром — у фоні: після кількагодинної гри це мільйони кадрів, і в потоці
             # інтерфейсу OptimaX (разом з оверлеєм) на кілька секунд «не відповідав»
             try:
-                procs = rec["recorder"].finish(None) if rec.get("recorder") else {}
+                procs = rec["recorder"].finish(PM.per_second(frames, rec["recorder"].t0)) if rec.get("recorder") else {}
                 rep = OV.session_report(frames, rec["samples"], rec["game"], rec["t0"], procs)
                 path = OV.save_session(rep, frames)
                 sess = list(F.CFG["overlay_sessions"] or [])

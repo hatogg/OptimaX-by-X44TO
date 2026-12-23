@@ -450,7 +450,13 @@ class MemoryPage(QWidget):
             self.timer.stop()
             self.who_timer.stop()
 
+    def _behind_game(self) -> bool:
+        """7.9 (аудит): вікно відкрите за грою — заміри й анімації лише забирали б у неї кадри (як на «Дашборді»)."""
+        return bool(F.BOOSTER.active) and not self.running and not self.window().isActiveWindow()
+
     def tick(self):
+        if self.graph.vals and self._behind_game():
+            return None
         s = MT.snapshot()
         frac = s["used"] / s["total"] if s["total"] else 0.0
         self.gauge.set_value(frac, ms=800)
@@ -470,7 +476,7 @@ class MemoryPage(QWidget):
         return s
 
     def refresh_who(self):
-        if self.running:
+        if self.running or self._behind_game():
             return
         try:
             groups = self.watcher.consumers(8)

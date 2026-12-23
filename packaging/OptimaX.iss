@@ -143,9 +143,9 @@ begin
       Result := False;
       Exit;
     end;
-  { під час оновлення програма сама закривається — даємо їй до 10 секунд }
+  { під час оновлення програма сама закривається (повертає зміни режиму гри) — даємо їй до 2 хвилин }
   if ExpandConstant('{param:UPDATE|0}') = '1' then
-    for I := 1 to 40 do
+    for I := 1 to 480 do
     begin
       if not CheckForMutexes('OptimaX_X44TO') then
         Break;

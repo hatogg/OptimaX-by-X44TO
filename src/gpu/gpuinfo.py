@@ -649,11 +649,13 @@ def check(exe_names: set, mining_luid: str, seconds: int = 5, should_stop=None, 
         mon.close()
     res = verdict(samples, mining_luid)
     # процес гри, що малює: той, у кого завантажено графічний API (лаунчер поруч його не має)
-    best = {}
-    for pid in sorted(pids):
-        path = render_path(process_modules(pid), game_dir)
-        if path["apis"] and (not best or len(path["drivers"]) > len(best["drivers"])):
-            best = path
+    # 7.9 (аудит): перевіряємо всі процеси — лаунчер з тієї ж папки (менший PID, вбудована) не має вирішувати за гру:
+    # спершу той, чиє вікно активне; а якщо хоч один малює на майнінговій і лічильники це бачать — «mining»
+    paths = {pid: render_path(process_modules(pid), game_dir) for pid in sorted(pids)}
+    paths = {pid: p for pid, p in paths.items() if p["apis"]}
+    best = paths.get(M.foreground_pid()) or max(paths.values(), key=lambda p: len(p["drivers"]), default={})
+    if res.get("mining_3d", 0) >= 3.0:
+        best = next((p for p in paths.values() if path_verdict(p, display_vendor=display_vendor) == "mining"), best)
     res["path"] = best
     res["path_text"] = describe_path(best) if best else ""
     pv = path_verdict(best, display_vendor=display_vendor) if best else ""

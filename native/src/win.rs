@@ -19,12 +19,13 @@ mod imp {
     const HIGH_PRIORITY_CLASS: u32 = 0x80; // не REALTIME
     const THREAD_PRIORITY_TIME_CRITICAL: i32 = 15;
     const THREAD_PRIORITY_HIGHEST: i32 = 2;
-    const ALL_PROCESSOR_GROUPS: u16 = 0xFFFF;
 
-    /// Як os.cpu_count() у Python на Windows.
+    /// Логічні процесори групи 0 (як latencytest.py).
     pub fn cpu_count() -> usize {
+        // 7.9 (аудит): лише група 0 — SetThreadAffinityMask прив'язує тільки в межах групи потоку, і на ПК з понад
+        // 64 логічними процесорами затримки писалися б чужим ядрам
         // SAFETY: функція без аргументів-покажчиків
-        let n = unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) };
+        let n = unsafe { GetActiveProcessorCount(0) };
         if n == 0 {
             1
         } else {

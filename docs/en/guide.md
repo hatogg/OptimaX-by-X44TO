@@ -269,7 +269,7 @@ The panel: queries and blocked queries for 24 hours, the blocked share, response
 | --- | --- | --- |
 | StevenBlack Unified | ads and malicious sites (the classic Pi-hole list) | yes |
 | HaGeZi Multi PRO | ads, trackers, analytics, scams | yes |
-| URLhaus | sites that spread malware | yes |
+| URLhaus (malware-filter) | sites that spread malware | yes |
 | OISD Big, AdGuard DNS filter | additional large ad lists | no |
 | HaGeZi Threat Intelligence | phishing, malware, fraud (≈600k domains) | no |
 | HaGeZi Windows/Office, Smart TV, Xiaomi/Huawei/OPPO/vivo, TikTok | device telemetry | no |

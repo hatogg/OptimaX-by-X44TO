@@ -221,10 +221,52 @@ def _system_path() -> list:
         return []
 
 
+# Змінні користувача, які OptimaX справді потрібні: його папки, проксі, масштаб і вибір карти для Mesa (мають лише
+# назву, а не шлях до бібліотеки). Шляхи й TEMP нижче однаково замінюються на справжні.
+USER_ENV_KEEP = frozenset((
+    "appdata", "localappdata", "userprofile", "username", "userdomain", "userdomain_roamingprofile", "homedrive",
+    "homepath", "logonserver", "sessionname", "clientname", "path", "pathext", "temp", "tmp", "onedrive",
+    "onedriveconsumer", "onedrivecommercial", "http_proxy", "https_proxy", "all_proxy", "no_proxy", "qt_scale_factor",
+    "mesa_d3d12_default_adapter_name", "gallium_driver"))
+
+
+def _env_values(hive: str, sub: str) -> dict:
+    import winreg
+    out = {}
+    try:
+        with winreg.OpenKey(getattr(winreg, hive), sub) as k:
+            for i in range(winreg.QueryInfoKey(k)[1]):
+                name, val, _t = winreg.EnumValue(k, i)
+                out[name] = str(val)
+    except OSError:
+        pass
+    return out
+
+
+def scrub_user_env(env, user, system: dict) -> list:
+    """7.9 (аудит): змінні, які задав собі користувач (HKCU\\Environment), — туди пише будь-яка його програма, а процес з
+    правами адміністратора їх успадковує: OPENSSL_CONF, QT_QPA_PLATFORM_PLUGIN_PATH чи COR_PROFILER_PATH завантажили б
+    чужу бібліотеку в OptimaX або в її PowerShell. Лишаємо тільки потрібні, решту — на системне значення або геть."""
+    sysval = {n.lower(): v for n, v in system.items()}
+    gone = []
+    for name in user:
+        if name.lower() in USER_ENV_KEEP or name not in env:
+            continue
+        if name.lower() in sysval:
+            env[name] = os.path.expandvars(sysval[name.lower()])
+        else:
+            del env[name]
+        gone.append(name)
+    return gone
+
+
 def pin_environment() -> None:
     """Змінні середовища, які успадкують усі запущені OptimaX процеси, — на справжні системні значення."""
     if not IS_WIN:
         return
+    scrub_user_env(os.environ, {**_env_values("HKEY_CURRENT_USER", "Environment"),
+                                **_env_values("HKEY_CURRENT_USER", "Volatile Environment")},
+                   _env_values("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))
     wd, sd, pd = windows_dir(), system_dir(), program_data()
     env = os.environ
     env["SystemRoot"] = wd
@@ -268,6 +310,54 @@ def pin_temp() -> str:
     os.environ["TEMP"] = os.environ["TMP"] = d
     tempfile.tempdir = None  # tempfile кешує папку з першого виклику
     return d
+
+
+def _machine_certs(store: str) -> list:
+    """Сертифікати комп'ютера (LocalMachine) зі сховища ROOT чи CA у DER. Писати туди може лише адміністратор."""
+    class Cert(ctypes.Structure):
+        _fields_ = [("enc", ctypes.c_uint32), ("data", ctypes.c_void_p), ("size", ctypes.c_uint32),
+                    ("info", ctypes.c_void_p), ("store", ctypes.c_void_p)]
+    c32 = ctypes.WinDLL(os.path.join(system_dir(), "crypt32.dll"))
+    c32.CertOpenStore.restype = ctypes.c_void_p
+    c32.CertOpenStore.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32, ctypes.c_wchar_p]
+    c32.CertEnumCertificatesInStore.restype = ctypes.POINTER(Cert)
+    c32.CertEnumCertificatesInStore.argtypes = [ctypes.c_void_p, ctypes.POINTER(Cert)]
+    c32.CertCloseStore.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+    # CERT_STORE_PROV_SYSTEM_W; LOCAL_MACHINE | READONLY | OPEN_EXISTING
+    h = c32.CertOpenStore(10, 0, None, 0x20000 | 0x8000 | 0x4000, store)
+    if not h:
+        return []
+    out = []
+    try:
+        p = c32.CertEnumCertificatesInStore(h, None)
+        while p:
+            if p.contents.enc & 1:  # X509_ASN_ENCODING
+                out.append(ctypes.string_at(p.contents.data, p.contents.size))
+            p = c32.CertEnumCertificatesInStore(h, p)  # попередній запис звільняє сама
+    finally:
+        c32.CertCloseStore(h, 0)
+    return out
+
+
+def tls_context():
+    """7.9 (аудит): перевірка сертифікатів для оновлень OptimaX — лише за сховищем комп'ютера. Звичайний контекст
+    Python довіряє й проміжним сертифікатам користувача (CurrentUser\\CA), які будь-яка програма додає без запиту."""
+    import ssl
+    if IS_WIN:
+        ctx, n = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT), 0
+        ctx.verify_flags |= getattr(ssl, "VERIFY_X509_PARTIAL_CHAIN", 0)
+        try:
+            for der in _machine_certs("ROOT") + _machine_certs("CA"):
+                try:
+                    ctx.load_verify_locations(cadata=der)
+                    n += 1
+                except ssl.SSLError:  # поодинокий сертифікат, якого OpenSSL не розбирає
+                    continue
+        except (OSError, AttributeError):
+            n = 0
+        if n:
+            return ctx
+    return ssl.create_default_context()
 
 
 PS_QUOTES = "'\u2018\u2019\u201a\u201b"

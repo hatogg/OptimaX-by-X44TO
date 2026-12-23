@@ -36,7 +36,7 @@ def run_argv(a):
         return 0, ""
     if exe == "sc" and len(low) > 2 and low[1] == "query":
         return 0, "STATE : 4  RUNNING" if low[2] in RUNNING else "STATE : 1  STOPPED"
-    if exe == "net" and len(low) > 2 and low[1] in ("stop", "start"):
+    if exe in ("net", "sc") and len(low) > 2 and low[1] in ("stop", "start"):
         NET.append(f"{low[1]} {low[2]}")
         (RUNNING.discard if low[1] == "stop" else RUNNING.add)(low[2])
         return 0, ""

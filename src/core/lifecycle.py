@@ -120,6 +120,15 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     # 7.9 (аудит): OptimaX упала посеред зміни, і її видаляють, не запускаючи знову: запис «напівзастосованого» — лише
     # в попередньому записі журналу. Без цього «відкотити все» його не бачило, а інсталятор стирав
     E.recover_interrupted(log)
+    try:  # 7.9 (аудит): OptimaX вбили посеред гри з профілем (схема, насиченість, екрани) чи пробною частотою
+        import gameprof as GP
+        if GP.needs_recovery():
+            GP.MANAGER.recover(log)
+        import display as DSP
+        if DSP.pending():
+            DSP.revert_pending(log)
+    except Exception as e:  # noqa: BLE001
+        log(f"recover: {type(e).__name__}: {e}")
     import wuhold as WU
     # 7.8: і зсунутий режимом гри період активності Windows Update (запис у журналі лишився після збою повернення) —
     # «тимчасове на час гри» не має пережити видалення OptimaX, навіть якщо інші зміни лишаються
@@ -131,6 +140,11 @@ def uninstall_cleanup(revert: bool, log) -> dict:
             ECO.disable(F.CFG, log)
     except Exception as e:  # noqa: BLE001
         log(f"eco: {e}")
+    try:
+        import power as PW
+        PW.restore_user_rate(log)
+    except Exception as e:  # noqa: BLE001
+        log(f"refresh rate: {e}")
     if revert and E.JOURNAL.count():
         res.update(E.undo_ids(E.JOURNAL.newest_first(), log))
     try:  # блокування реклами: зупинити фільтр і повернути DNS адаптерів

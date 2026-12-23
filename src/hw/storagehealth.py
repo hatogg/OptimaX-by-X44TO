@@ -84,6 +84,11 @@ def parse_ata_smart(values: bytes, thresholds: bytes = b"") -> dict:
     return attrs
 
 
+def smi_drive(attrs: dict) -> bool:
+    """Контролер Silicon Motion (ADATA SU, Transcend та ін.): власні атрибути A0, A1, A3."""
+    return all(a in attrs for a in (0xA0, 0xA1, 0xA3))
+
+
 def ata_summary(attrs: dict, sector: int = 512, ssd=None, vendor: str = "") -> dict:
     """Зведення атрибутів SMART у ті самі поля, що й NVMe. ssd=False — HDD: атрибути ресурсу не читаємо (у HDD
     0xCA — Data Address Mark Errors, а не знос); None — невідомо."""
@@ -92,14 +97,20 @@ def ata_summary(attrs: dict, sector: int = 512, ssd=None, vendor: str = "") -> d
         if not a:
             return None
         return a["raw"] & mask if mask else a["raw"]
-    d = dict(reallocated=raw(5), pending=raw(197), offline_uncorrectable=raw(198), crc_errors=raw(199),
+    # 7.9 (аудит): лічильники секторів — молодші 32 біти (у старих Fujitsu вище — інші дані), як і крапка в таблиці;
+    # температура в Samsung SATA — лише в 0xBE
+    d = dict(reallocated=raw(5, 0xFFFFFFFF), pending=raw(197, 0xFFFFFFFF),
+             offline_uncorrectable=raw(198, 0xFFFFFFFF), crc_errors=raw(199),
              reported_uncorrectable=raw(187), power_on_hours=raw(9, 0xFFFFFFFF), power_cycles=raw(12, 0xFFFFFFFF),
-             temperature=raw(194, 0xFF), reallocation_events=raw(196))
+             temperature=raw(194, 0xFF) or raw(190, 0xFF), reallocation_events=raw(196))
     if ssd is not False:  # 7.1: у HDD цих атрибутів ресурсу немає — не показуємо «100 %»
-        life = attrs.get(231) or attrs.get(233) or attrs.get(177) or (
-            attrs.get(169) if vendor in ("wd", "sandisk") else None)
+        # 7.9 (аудит): E9 і B1 означають залишок лише в Intel і Samsung (у WD / SanDisk E9 — записано в NAND)
+        life = attrs.get(231) or (attrs.get(233) if vendor == "intel" else None) or \
+            (attrs.get(177) if vendor == "samsung" else None)
         if life:
             d["life_left"] = life["current"] if life["current"] <= 100 else None
+        elif smi_drive(attrs) and 169 in attrs and attrs[169]["raw"] <= 100:  # Silicon Motion: залишок — у raw A9
+            d["life_left"] = attrs[169]["raw"]
         if vendor == "crucial" and 202 in attrs and attrs[202]["raw"] <= 100:  # Percent Lifetime Used
             d["life_left"] = 100 - attrs[202]["raw"]
     # 7.9 (аудит): одиниця F1 — своя в кожного виробника SSD (у Kingston / WD — ГіБ: 24 ТБ показувалися як 0.0 TB);
@@ -141,8 +152,12 @@ def assess(info: dict) -> dict:
     if ata:
         if ata.get("failing"):
             f.append((HT.FAIL, "sh.f.smart_failing", dict(what=", ".join(ata["failing"]))))
-        if ata.get("pending"):
-            f.append((HT.FAIL, "sh.f.pending", dict(n=ata["pending"])))
+        n = ata.get("pending")
+        if n == 1 and "MX500" in (info.get("name") or "").upper():
+            # 7.9 (аудит): стара прошивка MX500 час від часу показує 1 і знову 0 — це не «диск не читає»
+            f.append(("info", "sh.f.pending_mx500", dict(n=n)))
+        elif n:
+            f.append((HT.FAIL, "sh.f.pending", dict(n=n)))
         if ata.get("offline_uncorrectable"):
             f.append((HT.FAIL, "sh.f.uncorrectable", dict(n=ata["offline_uncorrectable"])))
         re_ = ata.get("reallocated") or 0
@@ -153,8 +168,8 @@ def assess(info: dict) -> dict:
         if ata.get("crc_errors"):
             f.append((HT.WARN, "sh.f.crc", dict(n=ata["crc_errors"])))
         life = ata.get("life_left")
-        if life is not None and life <= 10:
-            f.append((HT.FAIL, "sh.f.worn", dict(p=100 - life)))
+        if life is not None and life <= 10:  # 7.9 (аудит): «вичерпано» — лише коли справді 0 %
+            f.append((HT.FAIL, "sh.f.wear_high" if life > 0 else "sh.f.worn", dict(p=100 - life)))
         elif life is not None and life <= 20:
             f.append((HT.WARN, "sh.f.wear_high", dict(p=100 - life)))
     if not nv and not ata:
@@ -185,7 +200,7 @@ def rows(info: dict) -> list:
     cycles = first(nv.get("power_cycles"), ata.get("power_cycles"), rel.get("starts"))
     tbw = first(nv.get("tb_written"), ata.get("tb_written"))
     life = 100 - nv["percentage_used"] if nv.get("percentage_used") is not None else ata.get("life_left")
-    if life is None and info.get("wear") is not None:
+    if life is None and info.get("wear"):  # 7.9 (аудит): «Wear 0» від Windows — і новий диск, і «не знаю»
         life = 100 - info["wear"]
     temp = first(nv.get("temperature"), ata.get("temperature"), info.get("temp"), rel.get("temp"))
     out = [("sh.r.health", tr(f"sh.h.{(info.get('health') or 'unknown').lower()}") if info.get("health") else None),
@@ -423,7 +438,7 @@ def health_label(info: dict) -> tuple:
     if lab == GOOD and not nv and not ata:  # 7.1: лише «Healthy» від Windows (USB тощо) — це ще не «Добре»
         lab = UNKNOWN
     life = 100 - nv["percentage_used"] if nv.get("percentage_used") is not None else ata.get("life_left")
-    if life is None and info.get("wear") is not None:
+    if life is None and info.get("wear"):  # 7.9 (аудит): як у rows()
         life = 100 - info["wear"]
     return lab, (max(0, min(100, life)) if life is not None else None)
 
@@ -765,6 +780,11 @@ def disk_health(disk: dict, rel: dict = None, extra: dict = None) -> dict:
                 ata_idf = (info["ata"] or {}).pop("identify", {}) or {}
                 if ata_idf or not info.get("identify"):  # 7.1: не затерти паспорт NVMe порожнім
                     info["identify"] = ata_idf
+            # 7.9 (аудит): NVMe за Intel RST / VMD Windows показує як RAID — журнал NVMe все одно пробуємо
+            if not info.get("nvme") and not info.get("ata") and (disk.get("bus") or "").upper() in ("RAID", "SCSI"):
+                info["nvme"] = read_nvme(num)
+                if info["nvme"]:
+                    info["identify"] = read_nvme_identify(num)
         info["rel"] = (rel or {}).get(str(num), {})
         x = (extra or {}).get(str(num), {})
         info["firmware"], info["serial"], info["link"] = x.get("fw") or None, x.get("sn") or None, pcie_link(x)

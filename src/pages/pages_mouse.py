@@ -7,8 +7,9 @@ from __future__ import annotations
 
 import time
 
-from PyQt6.QtCore import Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF
-from PyQt6.QtGui import QDoubleValidator, QPainter, QPen, QColor, QPainterPath
+from PyQt6.QtCore import (Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF,
+                          QRegularExpression)
+from PyQt6.QtGui import QRegularExpressionValidator, QPainter, QPen, QColor, QPainterPath
 from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel,
                              QSizePolicy)
 
@@ -1281,7 +1282,8 @@ def _build_conv(page, v) -> None:
     ms["dpi"].setSingleStep(50)
     ms["dpi"].setValue(800)
     ms["sens"] = QLineEdit("1")
-    ms["sens"].setValidator(QDoubleValidator(0.0, 1000.0, 4))
+    # 7.9 (аудит): QDoubleValidator з локаллю «кома» відкидав крапку — «0.35» ставало «035», тобто 35
+    ms["sens"].setValidator(QRegularExpressionValidator(QRegularExpression(r"[0-9]{0,4}([.,][0-9]{0,4})?")))
     ms["from"], ms["to"] = QComboBox(), QComboBox()
     for cb in (ms["from"], ms["to"]):
         for gid, (name, _yaw) in MT.GAMES.items():

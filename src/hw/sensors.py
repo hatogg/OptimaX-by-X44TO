@@ -374,11 +374,11 @@ def tctl_offset(name: str) -> int:
 
 
 def amd_tctl(v):
-    """SMN 0x00059800 (THM_TCON_CUR_TMP): біти 31:21 — °C × 8; біт 19 — діапазон −49 °C."""
+    """SMN 0x00059800 (THM_TCON_CUR_TMP): біти 31:21 — °C × 8; біт 19 або біти 17:16 = 3 — діапазон −49 °C."""
     if v is None:
         return None
     t = (v >> 21 & 0x7FF) * 0.125
-    if v >> 19 & 1:
+    if v >> 19 & 1 or v >> 16 & 3 == 3:  # 7.9 (аудит): TJ_SEL = 3 — той самий зсув (як k10temp у Linux)
         t -= 49
     return round(t, 1) if 5 <= t <= 125 else None
 
@@ -670,6 +670,8 @@ class WinReader:
             if now >= due:
                 try:
                     d = SH.read_nvme(num) if nvme else SH.read_ata(num)
+                    if not d and (dk.get("bus") or "").upper() in ("RAID", "SCSI"):
+                        d = SH.read_nvme(num)  # 7.9 (аудит): NVMe за Intel RST / VMD
                     t = d.get("temperature") if d else None
                 except Exception:
                     t = None

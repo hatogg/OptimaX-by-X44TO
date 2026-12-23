@@ -967,6 +967,10 @@ class AdblockPage(QWidget):
         sub = tr("ab.on_d", up=up, enc=tr("ab.enc_on") if st.get("doh") and st.get("doh_ok", True) else tr("ab.enc_off"))
         if st.get("lan") and st.get("lan_ips"):
             sub += " " + tr("ab.on_lan", ip=", ".join(st["lan_ips"]))
+        if st.get("dns_ok") is False:  # 7.9 (аудит): служба працює, а DNS Windows не на неї — не зелене
+            self.st_title.setText(tr("ab.nodns_t"))
+            self.st_dot.setStyleSheet(f"background:{T['warn']}; border-radius:6px;")
+            sub = tr("ab.nodns_d")
         self.st_sub.setText(sub)
         self.btn_pause.setText(tr("ab.resume") if paused else tr("ab.pause"))
 
@@ -990,11 +994,15 @@ class AdblockPage(QWidget):
         total = 0
         for lid, r in self.list_rows.items():
             m = meta.get(lid) or {}
-            if m.get("count"):
-                style_badge(r.tag, tr("ab.count", n=num(m["count"])), "ok" if lid in cfg_lists else "muted")
+            # 7.9 (аудит): спершу помилка — раніше мертвий список роками показував зелену кількість старого знімка
+            if m.get("error"):
+                upd_ = m.get("updated")
+                text = tr("ab.list_stale", d=time.strftime("%d.%m.%Y", time.localtime(upd_))) if upd_ else \
+                    tr("ab.list_err")
+                style_badge(r.tag, text, "warn")
                 r.tag.show()
-            elif m.get("error"):
-                style_badge(r.tag, tr("ab.list_err"), "warn")
+            elif m.get("count"):
+                style_badge(r.tag, tr("ab.count", n=num(m["count"])), "ok" if lid in cfg_lists else "muted")
                 r.tag.show()
             else:
                 r.tag.hide()

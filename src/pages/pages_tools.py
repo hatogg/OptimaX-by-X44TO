@@ -33,7 +33,7 @@ import ui_kit as UK
 from ui_kit import (T, label, button, card, card_head,
                      vbox, hbox, badge, make_font, dot, scroller, page_header, bottom_bar,
                     clear_layout, section_card, Switch, Check, Ring, OptionCard, Segmented, chip, Ask, RunDialog,
-                    LogView, png_icon, APP_DIR, LOG)
+                    LogView, png_icon, APP_DIR, LOG, tip_text, Columns)
 
 AFTERBURNER_URL = "https://www.msi.com/Landing/afterburner/graphics-cards"
 SOURCE_URL = "https://github.com/hatogg/OptimaX-by-X44TO"  # 7.4: сирці й ліцензії (AGPL-3.0)
@@ -106,7 +106,7 @@ class GameRow(QFrame):
         tv = vbox(spacing=1)
         tv.addWidget(label(F.game_name(g["path"]), "rowTitle"))
         p = label(g["path"], "muted")
-        p.setToolTip(g["path"])
+        p.setToolTip(tip_text(g["path"]))
         tv.addWidget(p)
         top.addLayout(tv, 1)
         self.btn_prof = button("", "ghost", self._profile_menu)
@@ -207,8 +207,10 @@ class GamesPage(QWidget):
         brow.addWidget(self.hot_l, 0, Qt.AlignmentFlag.AlignVCenter)
         brow.addStretch()
         brow.addWidget(label(tr("g.profile"), "desc"))
-        self.prof = Segmented([tr("g.prof.custom"), tr("g.prof.latency"), tr("g.prof.stable")])
+        self.prof = Segmented([tr("g.prof.custom"), tr("g.prof.latency"), tr("g.prof.stable")], shrink=True)
         self.prof.setToolTip(tr("g.prof.tip"))
+        for b in self.prof.btns:  # власні підказки кнопок (повний підпис) не мають ховати пояснення профілів
+            b.setToolTip(f"{b.full}\n{tr('g.prof.tip')}")
         self.prof.select(PROFILES.index(F.boost_profile()))
         self.prof.changed.connect(self._set_profile)
         brow.addWidget(self.prof)
@@ -1134,7 +1136,6 @@ class CleanupPage(QWidget):
         outer.addWidget(page_header(tr("nav.cleanup"), tr("cl.sub"), self.seg))
         self.stack = QStackedWidget()
         body, v = page_body()
-        cols = hbox(spacing=14)
         left = vbox(spacing=14)
         right = vbox(spacing=14)
         c1, c1v = section_card(tr("cl.clean"), tr("cl.clean_d"), "broom")
@@ -1161,9 +1162,7 @@ class CleanupPage(QWidget):
         right.addWidget(c4)
         left.addStretch()
         right.addStretch()
-        cols.addLayout(left, 1)
-        cols.addLayout(right, 1)
-        v.addLayout(cols)
+        v.addWidget(Columns([left, right]))
         v.addStretch()
         self.disk = DiskView(main)
         self.drivers = DriversView(main)
@@ -1207,7 +1206,7 @@ class StartupRow(QFrame):
         top.addStretch()
         v.addLayout(top)
         cmd = label(item["cmd"], "muted")
-        cmd.setToolTip(item["cmd"])
+        cmd.setToolTip(tip_text(item["cmd"]))
         v.addWidget(cmd)
         h.addLayout(v, 1)
         if item.get("file"):
@@ -1259,6 +1258,9 @@ class StartupPage(QWidget):
 
     def toggle(self, row: StartupRow, on: bool):
         def done(res):
+            if row not in self.rows:  # 7.9 (аудит): «Оновити» під час зміни прибрало рядок — читаємо список наново
+                self.load()
+                return
             if isinstance(res, dict) and not res.get("ok"):
                 row.sw.set_quiet(not on)
             row.item["enabled"] = row.sw.isChecked()
@@ -1362,7 +1364,6 @@ class BackupPage(QWidget):
         rr.addStretch()
         gv.addLayout(rr)
         v.addWidget(gc)
-        two = hbox(spacing=14)
         rp = card()
         rv = vbox(rp, (22, 14, 22, 18), 10)
         rv.addLayout(card_head(tr("bk.rp"), tr("bk.rp_d"), "shield"))
@@ -1373,7 +1374,6 @@ class BackupPage(QWidget):
         rh.addWidget(button(tr("bk.rstrui"), None, self.open_rstrui))
         rh.addStretch()
         rv.addLayout(rh)
-        two.addWidget(rp, 1)
         pf = card()
         pv = vbox(pf, (22, 14, 22, 18), 10)
         pv.addLayout(card_head(tr("bk.profiles"), tr("bk.profiles_d"), "doc"))
@@ -1383,8 +1383,7 @@ class BackupPage(QWidget):
         ph.addWidget(button(tr("bk.import"), None, main.import_profile))
         ph.addStretch()
         pv.addLayout(ph)
-        two.addWidget(pf, 1)
-        v.addLayout(two)
+        v.addWidget(Columns([rp, pf]))
         rc = card()
         rcv = vbox(rc, (22, 14, 22, 18), 8)
         rcv.addLayout(card_head(tr("rs.title"), tr("rs.card_d"), "back"))

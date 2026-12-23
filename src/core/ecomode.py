@@ -163,14 +163,15 @@ def f_eco_services(ctx) -> None:
         if not F.service_running(name):
             continue
         ctx.undo.append({"t": "ps", "c": f"Start-Service -Name '{name}' -ErrorAction SilentlyContinue; exit 0"})
-        rc, _out = E.run(["net", "stop", name, "/y"], 30, ctx.log, stoppable=False)
+        # 7.9 (аудит): sc stop, а не net stop /y: залежні служби мовчки не зупиняються — Windows відмовить
+        rc, _out = E.run(["sc", "stop", name], 30, ctx.log, stoppable=False)
         stopped += int(rc == 0)
         if rc != 0:  # 7.8 (аудит): служба не зупинилась — Eco не «повністю ввімкнено»
-            ctx.fail(f"net stop {name}")
+            ctx.fail(f"sc stop {name}")
     ctx.log(tr("eco.services", n=stopped))
 
 
-f_eco_services.cmd = "net stop " + " / ".join(BG_SERVICES)
+f_eco_services.cmd = "sc stop " + " / ".join(BG_SERVICES)
 
 
 def _pause_end() -> str:

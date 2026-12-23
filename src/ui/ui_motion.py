@@ -1103,6 +1103,7 @@ class MetricTile(QFrame):
         top.addWidget(self.unit_lbl, 0, Qt.AlignmentFlag.AlignBottom)
         v.addLayout(top)
         self.detail = QLabel("")
+        self.detail.setTextFormat(Qt.TextFormat.PlainText)  # 7.9 (аудит): тут назви заліза
         self.detail.setObjectName("desc")
         v.addWidget(self.detail)
         self.graph = LiveGraph(n, 40, color_key, grid=False)

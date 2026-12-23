@@ -86,7 +86,8 @@ def test_nothing_left_to_delete_is_not_a_failure():
     import rescue as RS
     assert E.UNDO_GONE_OK == RS.GONE_OK
     for cmd in ('reg delete "HKLM\\SOFTWARE\\X" /v Y /f', "bcdedit /deletevalue useplatformtick"):
-        res, left, _ = undo({"t": "cmd", "c": cmd}, {cmd[:12]: 1})
+        # 7.9 (аудит): відмова — «вже немає» лише тоді, коли запит теж нічого не знаходить
+        res, left, _ = undo({"t": "cmd", "c": cmd}, {cmd[:12]: 1, "reg query": 1})
         assert res is True and left == [], cmd
 
 

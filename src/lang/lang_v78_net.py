@@ -1,6 +1,10 @@
 """OptimaX 7.8 — рядки інтерфейсу (net). Кожен ключ: (українська, English)."""
 
 STRINGS = {
+    "v78n.wg_reboot": ("  Перезавантажте ПК, щоб завершити встановлення.",
+                       "  Restart the PC to finish the installation."),
+    "v78n.ping_refused": ("  · {host}: порт {port} закритий, але сервер відповідає. Вкажіть інший порт (адреса:порт).",
+                          "  · {host}: port {port} is closed, but the server answers. Try another port (address:port)."),
     # ── оверлей: рядок пінгу (gameserver.overlay_line) ──
     "v78n.ov.ping": ("Пінг {ms} мс", "Ping {ms} ms"),
     "v78n.ov.approx": ("≈ {ms} мс", "≈ {ms} ms"),

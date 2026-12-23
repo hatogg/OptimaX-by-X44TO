@@ -21,6 +21,7 @@ import ctypes
 import json
 import re
 import struct
+import threading
 import time
 
 import engine as E
@@ -233,6 +234,7 @@ class CpuTemp:
         self.cpu_name = ""
         self._next = {}
         self._lhm = (-1e9, None)
+        self._lhm_thread = None
 
     def _try(self, src: str, now: float):
         if src == "coretemp":
@@ -251,11 +253,24 @@ class CpuTemp:
             ts, r = self._lhm
             if now - ts < self.LHM_CACHE:
                 return r
-            d = _lhm_fetch()
-            r = parse_lhm(d) if d else None
-            self._lhm = (now, r)
-            return r
+            # 7.9 (аудит): з потоку інтерфейсу не чекаємо на HTTP (оверлей і вікно тесту завмирали) — запит у фоні,
+            # а віддаємо останнє значення. Фонові потоки чекають, як і раніше
+            if threading.current_thread() is not threading.main_thread():
+                return self._lhm_update()
+            if not self._lhm_busy():
+                self._lhm_thread = threading.Thread(target=self._lhm_update, name="OptimaX LHM", daemon=True)
+                self._lhm_thread.start()
+            return r if now - ts < self.RETRY else None
         return None
+
+    def _lhm_update(self):
+        d = _lhm_fetch()
+        r = parse_lhm(d) if d else None
+        self._lhm = (time.monotonic(), r)
+        return r
+
+    def _lhm_busy(self) -> bool:
+        return bool(self._lhm_thread) and self._lhm_thread.is_alive()
 
     def read(self):
         if not E.IS_WIN:
@@ -272,7 +287,8 @@ class CpuTemp:
             if r:
                 self.src, self.label = src, r[1]
                 return r[0], src
-            self._next[src] = now + self.RETRY
+            if not (src == "lhm" and self._lhm_busy()):  # відповідь ще в дорозі — це не «програми немає»
+                self._next[src] = now + self.RETRY
             if src == self.src:
                 self.src = None
         return None, None

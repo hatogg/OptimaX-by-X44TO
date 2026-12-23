@@ -93,6 +93,8 @@ def winget_path():
 
 
 WG_NEWEST, WG_NOT_FOUND = -1978335189, -1978335212  # 0x8A15002B — вже найновіша; 0x8A150014 — нічого не знайдено
+# 0x8A150109 — встановлено, для завершення треба перезавантажити ПК (7.9, аудит: це не збій)
+WG_REBOOT = -1978334967
 
 
 def signed_rc(rc: int) -> int:
@@ -156,8 +158,9 @@ def installed_ids(ids) -> set:
     if not wg:
         return have
     _, out = E.run([wg, "list", "--accept-source-agreements"], 180, ro=True, enc="utf-8")
-    low = out.lower()
-    return have | {i for i in ids if i.lower() in low}
+    # 7.9 (аудит): лише цілий ID — «Discord.Discord.PTB» не означає, що встановлено «Discord.Discord»
+    words = set(out.lower().split())
+    return have | {i for i in ids if i.lower() in words}
 
 
 def _winget_job(args_list, log, progress, verb: str) -> dict:
@@ -165,6 +168,7 @@ def _winget_job(args_list, log, progress, verb: str) -> dict:
     if not wg:
         raise RuntimeError(tr("apps.no_winget"))
     ok = fail = 0
+    reboot = False
     for n, (pkg, name) in enumerate(args_list):
         if E.CANCEL.is_set():
             break
@@ -181,16 +185,19 @@ def _winget_job(args_list, log, progress, verb: str) -> dict:
                  if x.strip() and not re.fullmatch(r"[\s█▒░\-\\|/.0-9%KMGBkmgb]+", x.strip())]
         for x in lines[-3:]:
             log(f"  {x[:110]}")
-        if rc in (0, WG_NEWEST):
+        if rc in (0, WG_NEWEST, WG_REBOOT):
             ok += 1
             log(tr("e.done"))
+            if rc == WG_REBOOT:
+                reboot = True
+                log(tr("v78n.wg_reboot"))
         else:
             fail += 1
             log(tr("apps.fail_code", rc=rc))
     if progress:
         progress(len(args_list), len(args_list), tr("e.finished"))
     log("\n" + tr("apps.summary", ok=ok, fail=fail))
-    return {"ok": ok, "fail": fail}
+    return {"ok": ok, "fail": fail, **({"reboot": True} if reboot else {})}
 
 
 def install(items, log, progress=None) -> dict:
@@ -212,6 +219,8 @@ def install(items, log, progress=None) -> dict:
         r = _winget_job(rest, log, progress, "install")
         res["ok"] += r["ok"]
         res["fail"] += r["fail"]
+        if r.get("reboot"):
+            res["reboot"] = True
     else:
         log("\n" + tr("apps.summary", ok=res["ok"], fail=res["fail"]))
     return res

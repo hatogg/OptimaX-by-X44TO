@@ -201,6 +201,7 @@ class Main(QWidget):
         self.checks = []
         self.restore_done = False
         self.quitting = False
+        self._updating = False  # 7.9 (аудит): ставиться оновлення — закриття без запитань
         self.start_hidden = start_hidden
         self._workers: set = set()
         self._titled = False
@@ -711,7 +712,8 @@ class Main(QWidget):
         if not LB.setting("fps", True) or self._workers:
             return
         import fpstest as FT
-        fg = (M.foreground_process() or "").lower() if E.IS_WIN else next(iter(self.tracker.active), "")
+        real = (M.foreground_process() or "") if E.IS_WIN else next(iter(self.tracker.active), "")
+        fg = real.lower()  # ключі — малими; PresentMon отримує ім'я як є
         if not fg or fg not in self.tracker.active or not FT.find_presentmon():
             return
         if not LB.fps_due(fg, self.tracker.started_at(fg), self._fps_try.get(fg, 0)):
@@ -719,7 +721,7 @@ class Main(QWidget):
         self._fps_try[fg] = time.time()
 
         def job(log, p):
-            res = FT.capture(fg, LB.FPS_SECONDS, log, None)
+            res = FT.capture(real, LB.FPS_SECONDS, log, None, pause_overlay=False)
             LB.add_fps(fg, res)
             return res
         self.run_quick("FPS", job, silent=True)
@@ -727,7 +729,8 @@ class Main(QWidget):
     def _pm_sessions(self, res: dict):
         """Фонові процеси під час гри (procmon): запис від запуску гри до її закриття, потім — підсумок."""
         import procmon as PM
-        if F.CFG["pm_auto"]:
+        import gameserver as GS
+        if F.CFG["pm_auto"] and not GS.weak_cpu():  # 7.9 (аудит): ≤4 потоки — без опитування всіх процесів у грі
             for exe in res.get("started") or []:
                 if exe not in self.pm_rec:
                     self.pm_rec[exe] = PM.Recorder(exe)
@@ -1144,7 +1147,8 @@ class Main(QWidget):
 
     # ── сповіщення ──
     def toast(self, text: str, kind: str = "ok"):
-        if not self.isVisible() and self.tray.isVisible():
+        # 7.9 (аудит): згорнуте вікно Qt теж вважає видимим — повідомлення лишалося в ньому непоміченим
+        if (not self.isVisible() or self.isMinimized()) and self.tray.isVisible():
             self.tray.showMessage(E.APP_TITLE, text, QSystemTrayIcon.MessageIcon.Information, 3000)
             return
         self._toast.show_msg(text, kind, QRectF(self.stack.geometry()))
@@ -1254,6 +1258,8 @@ class Main(QWidget):
         self._auto_gpu_pref()
         if AB.Backend(F.CFG).mode == "filter":  # після оновлення програми чи збою фільтр має знову працювати
             self.run_quick("adblock", lambda log, p: AB.Backend(F.CFG).ensure_running(log), silent=True)
+        elif AB.dns_pending():  # 7.9 (аудит): фільтр вимкнено, а DNS повернуто не всім адаптерам
+            self.run_quick("adblock", lambda log, p: AB.Backend(F.CFG).restore_pending(log), silent=True)
         if F.CFG["first_run"]:
             F.CFG["first_run"] = False
             self.collect_metrics(snapshot=True, quiet=True)
@@ -1527,7 +1533,7 @@ class Main(QWidget):
                 self.toast(tr("gprof.toast_off", game=name))
             if r.get("started") or r.get("ended"):
                 self.update_booster_ui()
-                lib = self.pages.get("library")
+                lib = self.pages.built("library")  # 7.9 (аудит): get() будував сторінку посеред запуску гри
                 if lib and lib.isVisible():
                     lib.on_show()
         self.run_quick(tr("gprof.title_short"), lambda log, p: GP.MANAGER.sync(log), silent=True, on_done=done)
@@ -1647,21 +1653,27 @@ class Main(QWidget):
                 pass
         self.run_quick(t.title, job, on_done=done, ok_msg=tr("toast.on" if on else "toast.off", what=t.title))
 
-    def run_action(self, a, busy):
+    def run_action(self, a, busy, on_done=None):
         hw = self.hw or {}
-        self.run_quick(a.title, lambda log, p: E.run_action(a, log, hw), busy=busy)
+        self.run_quick(a.title, lambda log, p: E.run_action(a, log, hw), busy=busy, on_done=on_done)
 
-    def run_tweak_once(self, t, busy):
+    def run_tweak_once(self, t, busy, on_done=None):
         hw = self.hw or {}
-        self.run_quick(t.title, lambda log, p: E.apply_tweaks([t], log, header=False, hw=hw), busy=busy)
+        self.run_quick(t.title, lambda log, p: E.apply_tweaks([t], log, header=False, hw=hw), busy=busy,
+                       on_done=on_done)
+
+    def _fixed(self, res):
+        # 7.9 (аудит): повторний аналіз — коли зміна вже завершилась і справді щось зробила
+        if isinstance(res, dict) and (res.get("ok") or res.get("partial")):
+            self.run_analysis()
 
     def do_fix(self, kind: str, val: str, btn=None):
         if kind == "tweak":
             t = E.BY_ID[val]
             if Ask.ask(self, t.title, t.desc, tr("btn.apply")):
-                self.run_tweak_once(t, btn)
+                self.run_tweak_once(t, btn, on_done=self._fixed)
         elif kind == "action":
-            self.run_action(E.ACTION_BY_ID[val], btn)
+            self.run_action(E.ACTION_BY_ID[val], btn, on_done=self._fixed)
         elif kind == "url":
             # 7.3: знахідка могла прийти з settings.json — лише https і лише обробником користувача
             if str(val).lower().startswith("https://"):
@@ -1691,8 +1703,6 @@ class Main(QWidget):
             F.CFG["booster"] = b
             self.pages["games"].opt_sw[val].set_quiet(True)
             self.toast(tr("g.opt_enabled", opt=tr(f"g.opt.{val}")))
-        if kind in ("tweak", "action"):
-            QTimer.singleShot(1500, self.run_analysis)
 
     def open_wizard(self):
         self.go("optimize")
@@ -1760,6 +1770,10 @@ class Main(QWidget):
 
     # ── сторож налаштувань ──
     def _guard_tick(self):
+        if G.load_maintenance():  # 7.9 (аудит): підсумок обслуговування за розкладом (окремий процес)
+            self.guard_refresh()
+            if self.pages.built("settings"):
+                self.pages["settings"].sync_sched()
         if (F.CFG["guard"] or {}).get("enabled", True) and E.JOURNAL.count() and G.due():
             self.guard_check()
 
@@ -1953,6 +1967,9 @@ class Main(QWidget):
         self.pages["bench"].smart.sync()
 
     def open_smart_plan(self):
+        if not self.hw:  # 7.9 (аудит): без аналізу заліза ноутбук вважався б настільним ПК
+            self.toast(tr("home.analyzing"), "warn")
+            return
         key = (self.hw or {}).get("profile") or "M"
         self.open_profile(key)
         opt = self.pages["optimize"]
@@ -1970,6 +1987,8 @@ class Main(QWidget):
             s = SM.AB.Session.from_dict(d)
         except Exception:
             F.CFG["smart"] = None
+            # 7.9 (аудит): і задачу — інакше OptimaX відкривалася б під час кожного входу у Windows
+            self.run_quick("smart", lambda log, p: SM.set_resume_task(False), silent=True)
             return
         if (s.pending or {}).get("do") == "reboot" and G.boot_time() < s.ts:
             return  # ще не перезавантажувались
@@ -2070,7 +2089,17 @@ class Main(QWidget):
         dlg.exec()
         path = dlg.res.get("path")
         kind = dlg.res.get("kind")
-        if U.launch(path, info.get("kind", "setup")) and info.get("kind") == "setup":
+        # 7.9 (аудит): до запуску інсталятора — повернути режим гри й дочекатися дій: він чекає недовго, а вікно,
+        # яке після нього щось питає чи чекає «Закрити», лишало OptimaX не оновленою й не запущеною
+        ready = bool(path) and info.get("kind", "setup") == "setup"
+        stopped = self._quiet_for_update() if ready else []
+        if stopped is None:
+            self.toast(tr("upd.cancelled"), "warn")
+            return
+        launched = U.launch(path, info.get("kind", "setup"))
+        if ready and not (launched and info.get("kind") == "setup"):
+            self._resume_after_update(stopped)
+        if launched and info.get("kind") == "setup":
             self.quit_app()  # інсталятор замінить файли й запустить нову версію
         elif not E.IS_WIN or E.DRY_RUN:
             self.toast(tr("toast.preview_only"), "warn")
@@ -2085,6 +2114,41 @@ class Main(QWidget):
             why = U.LAST_ERROR or dlg.res.get("error")
             if Ask.ask(self, tr("vf.fail_t"), tr("vf.fail_d", why=why), tr("fps.open_page")):
                 SF.open_external(info.get("page") or "")
+
+    def _quiet_for_update(self):
+        """Зупинити фонові такти, дочекатися дій, вимкнути профілі ігор і режим гри; вікно ходу закривається саме.
+        -> зупинені таймери або None (натиснули «Зупинити»)."""
+        self._updating = self.quitting = True
+        timers = [t for t in (getattr(self, n, None) for n in ("bg_timer", "guard_timer", "upd_timer", "pm_timer"))
+                  if t is not None and t.isActive()]
+        for t in timers:
+            t.stop()
+        running = list(self._workers)
+
+        def job(log, p):
+            for w in running:
+                while not w.wait(200):
+                    if E.CANCEL.is_set():
+                        return {"cancelled": True}
+            if GP.MANAGER.busy():
+                GP.MANAGER.stop_all(log)
+            if F.BOOSTER.active:
+                F.BOOSTER.stop(log)
+            return {"ok": True}
+        dlg = RunDialog(self, tr("upd.title"), job)
+        auto = QTimer(dlg)
+        auto.timeout.connect(lambda: dlg.finished_ok and dlg.accept())
+        auto.start(100)
+        dlg.exec()
+        if dlg.res.get("ok") and not dlg.worker.cancelled:
+            return timers
+        self._resume_after_update(timers)
+        return None
+
+    def _resume_after_update(self, timers):
+        self._updating = self.quitting = False
+        for t in timers:
+            t.start()
 
     def skip_update(self):
         """«Пізніше»: ховає банер і сповіщення про цю версію на добу (раніше — назавжди)."""
@@ -2182,7 +2246,10 @@ class Main(QWidget):
                 self.tray.showMessage(E.APP_TITLE, tr("tray.hint"), QSystemTrayIcon.MessageIcon.Information, 4000)
             return
         running = [w for w in self._workers if w.isRunning()]
-        if running and not Ask.ask(self, tr("app.busy_t"), tr("app.busy_d"), tr("btn.close"), "danger"):
+        # 7.9 (аудит): і дії у вікнах виконання (застосування, відкат) — «Вихід» із трею не обриває їх мовчки
+        dialogs = [d.worker for d in self.findChildren(RunDialog) if d.worker.isRunning()]
+        if (running or dialogs) and not self._updating and not Ask.ask(self, tr("app.busy_t"), tr("app.busy_d"),
+                                                                       tr("btn.close"), "danger"):
             self.quitting = False
             e.ignore()
             return
@@ -2197,6 +2264,8 @@ class Main(QWidget):
         E.stop_all()  # закриття програми — скасувати всі дії, а не лише одну
         for w in running:
             w.wait(3000)
+        for w in dialogs:
+            w.wait(30000)  # поточний крок зміни системи — довести до кінця
         if GP.MANAGER.busy():  # профілі ігор: схема живлення, пріоритети й режим гри, які вони ввімкнули
             RunDialog(self, tr("gprof.title_short"), lambda log, p: GP.MANAGER.stop_all(log)).exec()
         if F.BOOSTER.active:
@@ -2204,6 +2273,10 @@ class Main(QWidget):
             # 7.2: shutdown_cleanup — E.stop_all() вище скасував усі дії, а повернути режим гри треба
             RunDialog(self, tr("g.title"), E.shutdown_cleanup(lambda log, p: F.BOOSTER.stop(log))).exec()
         self.balancer.restore_all(LOG.write)
+        try:  # 7.9 (аудит): «60 Гц на батареї» — повернути вашу частоту, без OptimaX її ніхто не поверне
+            PW.restore_user_rate(LOG.write)
+        except Exception as ex:  # noqa: BLE001
+            LOG.write(tr("e.err", err=f"refresh rate: {type(ex).__name__}: {ex}"))
         self.hk.stop()
         try:
             self.overlay.shutdown()
@@ -2220,6 +2293,10 @@ class Main(QWidget):
             pass
         try:
             FZ.CATCHER.stop(remember=False)  # ловець зупиняється разом із програмою, а ввімкненим лишається
+        except Exception:
+            pass
+        try:
+            GT.on_quit()
         except Exception:
             pass
         try:
@@ -2244,9 +2321,13 @@ def apply_theme(app: QApplication) -> None:
 def maintenance_main() -> int:
     """Запуск із планувальника: тихе обслуговування без вікна."""
     import time as _t
+    F.CFG.readonly = True  # 7.9 (аудит): окремий процес не переписує settings.json запущеного вікна
+    if G.game_running():  # посеред гри не чистимо — наступного разу
+        return 0
     lines = []
     G.run_maintenance(lines.append)
     try:
+        G.save_maintenance()
         os.makedirs(E.DATA_DIR, exist_ok=True)
         with open(os.path.join(E.admin_dir("state"), "maintenance-last.txt"), "w", encoding="utf-8") as f:
             f.write(_t.strftime("%Y-%m-%d %H:%M") + "\n" + "\n".join(map(str, lines)) + "\n")
@@ -2288,6 +2369,8 @@ def main():
             from PyQt6.QtWidgets import QMessageBox
             QMessageBox.warning(None, E.APP_TITLE, tr("lc.busy"))
         sys.exit(0)
+    # 7.9 (аудит): Windows вимикається посеред гри — closeEvent із вікнами ходу тут не встигає
+    app.commitDataRequest.connect(lambda _m: F.BOOSTER.session_end())
     apply_theme(app)
     tray_start = "--tray" in sys.argv or bool(profile)  # ярлик запускає OptimaX у трей і лише перемикає режим
     holder = {}

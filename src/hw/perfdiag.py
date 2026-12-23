@@ -105,7 +105,7 @@ def explain(it: dict) -> dict:
 
 
 # ───────────────────────── андервольтинг ─────────────────────────
-def cpu_family(name: str) -> dict:
+def cpu_family(name: str, laptop: bool = False) -> dict:
     """Що відомо про керування напругою за моделлю процесора (без читання MSR — OptimaX драйвер не встановлює)."""
     n = name or ""
     m = re.search(r"i[3579]-(\d{4,5})([A-Z]{0,2})", n)
@@ -127,7 +127,8 @@ def cpu_family(name: str) -> dict:
         return dict(vendor="intel", gen=14, mobile=True, state="locked_likely")
     if re.search(r"Ryzen", n, re.I):
         # 7.9 (аудит): Ryzen AI (HX 370, 350, Max+) і 7945HX3D — ноутбучні, поради для настільних не їхні
-        mobile = bool(re.search(r"\d{4}(H|HS|HX|HX3D|U)\b|Ryzen AI\b", n, re.I))
+        # 7.9 (аудит): Z1/Z2, «Ryzen 7 255» — мобільні без літер: у ноутбуці поради для настільних не їхні
+        mobile = laptop or bool(re.search(r"\d{4}(H|HS|HX|HX3D|U)\b|Ryzen AI\b", n, re.I))
         return dict(vendor="amd", mobile=mobile, state="curve_optimizer" if not mobile else "limited")
     return dict(vendor="other", state="unknown")
 
@@ -135,7 +136,7 @@ def cpu_family(name: str) -> dict:
 def undervolt_advice(hw: dict, cpu_res: dict = None, gpu_res: dict = None) -> dict:
     """-> {state, need, reasons: [ключі], steps: [ключі], gpu: ключ}. Нічого не змінює."""
     hw = hw or {}
-    fam = cpu_family(hw.get("cpu") or "")
+    fam = cpu_family(hw.get("cpu") or "", bool(hw.get("laptop")))
     keys = {f[1] for f in (cpu_res or {}).get("findings") or []}
     need = bool(keys & {"hwc.f.thermal", "hwc.f.clock_drop", "hwc.f.cpu_hot", "hwc.f.power_limit"})
     reasons = []

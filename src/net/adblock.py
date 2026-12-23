@@ -53,7 +53,7 @@ CANARY = {"use-application-dns.net"}
 # Ці домени ніколи не блокуються: перевірка інтернету Windows, оновлення OptimaX і самих списків
 ALWAYS_ALLOW = {"msftconnecttest.com", "msftncsi.com", "api.github.com", "github.com", "objects.githubusercontent.com",
                 "raw.githubusercontent.com", "release-assets.githubusercontent.com", "adguardteam.github.io",
-                "small.oisd.nl", "big.oisd.nl", "urlhaus.abuse.ch", "localhost"}
+                "small.oisd.nl", "big.oisd.nl", "urlhaus.abuse.ch", "malware-filter.gitlab.io", "localhost"}
 LOCAL_SUFFIXES = ("lan", "home", "home.arpa", "internal", "localdomain", "router", "fritz.box", "local", "intranet",
                   "corp", "private")
 PUBLIC_ZONES = {"com", "net", "org", "info", "biz", "edu", "gov", "mil", "app", "dev", "xyz", "online", "site", "store",
@@ -76,8 +76,9 @@ LISTS = [
          url="https://adguardteam.github.io/AdGuardSDNSFilter/Filters/filter.txt", fmt="adblock"),
     dict(id="hagezi_tif", cat="security", name="HaGeZi Threat Intelligence", url=HZ + "/tif.medium-onlydomains.txt",
          fmt="wild"),
-    dict(id="urlhaus", cat="security", name="URLhaus (abuse.ch)", url="https://urlhaus.abuse.ch/downloads/hostfile/",
-         fmt="hosts", default=True),
+    # 7.9 (аудит): urlhaus.abuse.ch припинив віддавати файл — дзеркало malware-filter; id той самий (вибір лишається)
+    dict(id="urlhaus", cat="security", name="URLhaus (malware-filter)", fmt="hosts", default=True,
+         url="https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-hosts-online.txt"),
     dict(id="hagezi_win", cat="telemetry", name="HaGeZi Windows/Office", url=HZ + "/native.winoffice-onlydomains.txt",
          fmt="wild"),
     dict(id="hagezi_tv", cat="telemetry", name="HaGeZi Smart TV (Samsung, LG, Roku, Amazon)", fmt="wild",
@@ -421,7 +422,7 @@ class Filter:
         if name in CANARY:
             return True, "canary"
         suf = self._suffixes(name)
-        if self._hit(self.allow, name, suf) or name.endswith(".msftconnecttest.com"):
+        if self._hit(self.allow, name, suf) or name.endswith((".msftconnecttest.com", ".msftncsi.com")):
             return False, None
         if self._hit(self.block, name, suf):
             return True, "custom"
@@ -460,18 +461,18 @@ class Doh:
         self.pool = queue.LifoQueue()
         self.n = 0
 
-    def query(self, wire: bytes, timeout: float = 4.0) -> bytes:
+    def query(self, wire: bytes, timeout: float = 4.0, attempts: int = 3) -> bytes:
         body = b"\x00\x00" + wire[2:]  # RFC 8484: ID = 0
         last = None
-        for attempt in range(3):
+        for _ in range(attempts):
             pooled = True
             try:
                 conn = self.pool.get_nowait()
             except queue.Empty:
                 pooled = False
+                # 7.9 (аудит): (n + attempt) давало ту саму адресу в усіх трьох спробах — друга не пробувалась
+                conn = _PinnedHTTPS(self.host, self.ips[self.n % len(self.ips)], self.port, timeout, self.ctx)
                 self.n += 1
-                conn = _PinnedHTTPS(self.host, self.ips[(self.n + attempt) % len(self.ips)], self.port, timeout,
-                                    self.ctx)
             try:
                 conn.request("POST", DOH_PATH, body=body, headers={"Content-Type": "application/dns-message",
                                                                    "Accept": "application/dns-message"})
@@ -532,8 +533,8 @@ def udp_query(server: str, wire: bytes, timeout: float = 2.0, port: int = 53) ->
     want = _question(wire)
     try:
         s.sendto(out, (server, port))
-        end = time.time() + timeout
-        while time.time() < end:
+        end = time.monotonic() + timeout
+        while time.monotonic() < end:
             data, addr = s.recvfrom(65535)
             if (len(data) >= 12 and data[:2] == out[:2] and _same_ip(addr[0], server) and addr[1] == port
                     and _question(data) == want):
@@ -573,6 +574,8 @@ class Resolver:
         self.local, self.suffixes = [], ()
         self.set_local(local, suffixes)
         self.doh_fail_until = 0.0
+        self.doh_down = False
+        self.doh_probe = threading.Lock()
         self.port = UPSTREAM_PORT
 
     def set_local(self, local, suffixes) -> bool:
@@ -598,11 +601,10 @@ class Resolver:
                     return udp_query(srv, wire, 1.5), "local"
                 except OSError:
                     continue
-        if self.doh and time.time() >= self.doh_fail_until:
-            try:
-                return self.doh.query(wire), "up"
-            except Exception:
-                self.doh_fail_until = time.time() + 60  # мережа блокує DoH (готель, офіс) — хвилину без нього
+        if self.doh:
+            resp = self._try_doh(wire)
+            if resp is not None:
+                return resp, "up"
         for srv in self.plain:
             try:
                 return udp_query(srv, wire, 2.0, self.port), "up"
@@ -615,6 +617,27 @@ class Resolver:
                 continue
         raise OSError("no upstream")
 
+    def _try_doh(self, wire: bytes):
+        """7.9 (аудит): DoH не відповів — мережа його блокує (готель, офіс). Далі раз на хвилину перевіряє лише один
+        запит коротко, решта одразу йде звичайним DNS: раніше щохвилини всі нові імена чекали по 12 с."""
+        if not self.doh_down:
+            try:
+                return self.doh.query(wire)
+            except Exception:
+                self.doh_down, self.doh_fail_until = True, time.monotonic() + 60
+                return None
+        if time.monotonic() < self.doh_fail_until or not self.doh_probe.acquire(blocking=False):
+            return None
+        try:
+            resp = self.doh.query(wire, 2.0, 1)
+            self.doh_down = False
+            return resp
+        except Exception:
+            self.doh_fail_until = time.monotonic() + 60
+            return None
+        finally:
+            self.doh_probe.release()
+
 
 class Cache:
     def __init__(self, size: int = 20000):
@@ -623,7 +646,7 @@ class Cache:
         self.lock = threading.Lock()
 
     def get(self, key, qid: int):
-        now = time.time()
+        now = time.monotonic()
         with self.lock:
             v = self.data.get(key)
             if not v:
@@ -652,7 +675,7 @@ class Cache:
             ttl = max(10, min(min([t for _, t in ttls] or [60]), 300))
         if ttl <= 0:
             return
-        now = time.time()
+        now = time.monotonic()
         with self.lock:
             self.data[key] = (now + ttl, now, resp, ttls)
             self.data.move_to_end(key)
@@ -1002,6 +1025,7 @@ def _ps_idx(idx):
 
 
 ENSURE_S = 300  # як часто служба перевіряє, що DNS адаптерів досі вказує на фільтр (DHCP міг повернути свій)
+WATCH_S = 30    # як часто — дешеве порівняння реєстру (_net_state)
 
 def _ours(servers: list) -> bool:
     return bool(servers) and servers[0] in ("127.0.0.1", "::1")
@@ -1012,12 +1036,19 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
     info = adapters()
     backup = _read_json(_path("dns-backup.json"), {}) or {}
     changed = pointed = False
+    # 7.9 (аудит): копію — на диск до першої зміни. Раніше писали після всіх адаптерів: вимкнули живлення чи вбили
+    # службу посередині — ваш DNS губився, а «вимкнути» нічого не повертало
     for a in info["adapters"]:
         ns4 = _split(a.get("ns4"))
         if a["guid"] not in backup and not _ours(ns4):
             backup[a["guid"]] = dict(alias=a.get("alias"), idx=a.get("idx"), ns4=ns4, ns6=_split(a.get("ns6")),
                                      dhcp4=_split(a.get("dhcp4")))
             changed = True
+    if changed:
+        _write_json(_path("dns-backup.json"), backup)
+    ok = bool(info["adapters"])  # 7.9 (аудит): жодного адаптера — нічого не фільтрується
+    for a in info["adapters"]:
+        ns4 = _split(a.get("ns4"))
         b = backup.get(a["guid"], {})
         servers = ["127.0.0.1"] + (["::1"] if ipv6 else [])
         if not strict:  # резервний DNS роутера: якщо фільтр зупиниться, інтернет працюватиме далі
@@ -1025,18 +1056,43 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
             servers += [s for s in fb if ":" not in s and s not in ("127.0.0.1", "::1")][:1] or ["1.1.1.1"]
         if ns4 == [s for s in servers if ":" not in s]:
             continue
-        if E.IS_WIN and not E.DRY_RUN and _ps_idx(a.get("idx")) is not None and _ps_servers(servers):
-            E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {_ps_idx(a['idx'])} "
-                 f"-ServerAddresses ({_ps_servers(servers)})", 30)
+        if E.IS_WIN and not E.DRY_RUN:
+            rc, out = 1, "bad interface index"
+            if _ps_idx(a.get("idx")) is not None and _ps_servers(servers):
+                rc, out = E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {_ps_idx(a['idx'])} "
+                               f"-ServerAddresses ({_ps_servers(servers)}) -ErrorAction Stop", 30)
+            if rc != 0:  # 7.9 (аудит): Windows відмовила — не «dns: … -> 127.0.0.1»
+                ok = False
+                slog(f"dns: {a.get('alias')} FAILED ({rc}) {E.first_line(out, 160)}")
+                continue
         pointed = True
         slog(f"dns: {a.get('alias')} -> {', '.join(servers)}")
-    if changed:
-        _write_json(_path("dns-backup.json"), backup)
     # 7.8 (аудит): кеш DNS чистимо лише після справжньої зміни — перевірка йде кожні кілька хвилин, і щоразу
     # спорожнювати кеш усіх програм ПК не було причини
     if pointed and E.IS_WIN and not E.DRY_RUN:
         E.run("ipconfig /flushdns", 15)
+    info["dns_ok"] = ok
     return info
+
+
+def _net_state():
+    """7.9 (аудит): дешевий знімок мережі з реєстру — PowerShell запускаємо, лише коли щось змінилося. None —
+    порівнювати нема з чим (не Windows чи реєстр не прочитався): перевіряти повністю."""
+    if not E.IS_WIN or E.DRY_RUN:
+        return None
+    out = []
+    for stack, names in (("Tcpip", ("NameServer", "DhcpNameServer", "DhcpIPAddress", "DhcpDomain")),
+                         ("Tcpip6", ("NameServer",))):
+        base = rf"HKLM\SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces"
+        for sub in sorted(E.reg_subkeys(base)):
+            out.append((stack, sub, tuple(str((E.reg_get(f"{base}\\{sub}", n) or (0, ""))[1]) for n in names)))
+    if not out:
+        return None
+    try:  # адаптер зі статичною адресою під'єднали знову: реєстр той самий, а адреси ПК — інші
+        ips = sorted({x[4][0] for x in socket.getaddrinfo(socket.gethostname(), None)})
+    except (OSError, UnicodeError):
+        ips = []
+    return tuple(out), tuple(ips)
 
 
 _GUID_RE = re.compile(r"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$")
@@ -1045,15 +1101,24 @@ _GUID_RE = re.compile(r"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa
 def _restore_one_ps(guid: str, servers: list) -> str:
     """7.5.1: DNS одного адаптера — за GUID (номер інтерфейсу міг змінитися або дістатися іншому адаптеру), разом із
     вимкненими й від'єднаними. Спершу скидаємо обидві родини адрес (IPv4 і IPv6 — інакше ::1 лишався в IPv6, коли
-    відновлювали лише IPv4), потім ставимо статичні, якщо вони були. Коди: 0 — повернуто, 1 — помилка, 3 — адаптера
-    немає в системі."""
+    відновлювали лише IPv4), потім ставимо статичні, якщо вони були. 7.9 (аудит): адаптера зараз немає (USB, док,
+    телефон) — пишемо NameServer прямо в реєстр, щоб, під'єднаний знову, він не лишився з 127.0.0.1; ключа немає —
+    адаптер прибрано назавжди, повертати нічого. Коди: 0 — повернуто, 1 — помилка."""
     import secfs as SF
     lst = _ps_servers(servers)
     put = f"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @({lst}) -ErrorAction Stop;" \
         if lst else ""
-    return ("$a=Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue | "
-            f"Where-Object {{ $_.InterfaceGuid -eq {SF.psq(guid)} }} | Select-Object -First 1;"
-            "if (-not $a) { exit 3 };"
+    gone = ""
+    for stack, v6 in (("Tcpip", False), ("Tcpip6", True)):
+        key = rf"HKLM:\SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces\{guid}"
+        value = ",".join(str(s) for s in servers if (":" in str(s)) == v6 and _ps_servers([s]))
+        gone += (f"$k={SF.psq(key)}; if (Test-Path -LiteralPath $k) "
+                 f"{{ Set-ItemProperty -LiteralPath $k -Name NameServer -Value {SF.psq(value)} -ErrorAction Stop }};")
+    # список адаптерів не прочитався (збій WMI) — це не «адаптера немає»
+    return ("try { $all=@(Get-NetAdapter -IncludeHidden -ErrorAction Stop) } catch { exit 1 };"
+            "if ($all.Count -eq 0) { exit 1 };"
+            f"$a=$all | Where-Object {{ $_.InterfaceGuid -eq {SF.psq(guid)} }} | Select-Object -First 1;"
+            f"if (-not $a) {{ try {{ {gone} }} catch {{ exit 1 }}; exit 0 }};"
             "try { Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ResetServerAddresses -ErrorAction Stop;"
             f"{put} }} catch {{ exit 1 }}; exit 0")
 
@@ -1227,6 +1292,7 @@ class Service:
         self.started = time.time()
         self.stop_requested = None
         self.updating = False
+        self.dns_ok = None if self.system_dns else True  # 7.9 (аудит): чи справді DNS адаптерів вказує на фільтр
         self.cfg_mtime = self._mtime()
         self.api = None
         self.lan_ips = []
@@ -1255,7 +1321,7 @@ class Service:
                     domains=self.server.filter.total, lists={k: v for k, v in meta.items() if k in self.cfg["lists"]},
                     upstream=self.cfg.get("upstream"), doh=bool(self.cfg.get("doh")), lan=bool(self.cfg.get("lan")),
                     lan_ips=self.lan_ips, updating=self.updating, local_dns=self.server.resolver.local,
-                    doh_ok=self.server.resolver.doh_fail_until < time.time())
+                    doh_ok=not self.server.resolver.doh_down, dns_ok=self.dns_ok)
 
     def reload(self) -> None:
         self.cfg = load_cfg()
@@ -1317,34 +1383,52 @@ class Service:
         if not self.bind_all():
             self.slog("bind failed: " + "; ".join(self.server.errors))
             _write_json(_path("status.json"), dict(ok=False, errors=self.server.errors, ts=int(time.time())))
+            if self.system_dns:  # 7.9 (аудит): фільтра не буде — не лишаємо адаптери на 127.0.0.1
+                restore_system_dns(self.slog)
             time.sleep(5)
             return 2
         self.slog(f"listening {', '.join(self.server.binds)}; {self.server.filter.total} domains")
         _write_json(_path("status.json"), dict(ok=True, binds=self.server.binds, ts=int(time.time())))
         if self.system_dns:
             self.info = point_system_dns(self.slog, self.ipv6, self.cfg.get("strict", False))
+            self.dns_ok = self.info.get("dns_ok", True)
             self.reload()
         last_save = time.time()
         # 7.9 (аудит): перша перевірка — за 30 с (після ввімкнення ПК мережа часто з'являється пізніше за службу)
         last_ensure = last_save - ENSURE_S + 30
+        every, seen, misses, refused = ENSURE_S, None, 0, False
         while self.stop_requested is None:
+            before = time.time()
             time.sleep(1)
             now = time.time()
+            # 7.9 (аудит): ПК спав (чи перевели годинник) — мережа ще піднімається, перевіряємо за 15 с
+            if not 0 <= now - before <= 10:
+                last_save, last_ensure = now - 60, now - every + 15
             if now - last_save >= 60:
                 last_save = now
                 self.stats.save()
                 if self._mtime() != self.cfg_mtime:
                     self.reload()
             # 7.8 (аудит): перевірка адаптерів — це новий powershell.exe; раз на 90 с — помітно на слабкому ПК у грі
-            if self.system_dns and now - last_ensure >= ENSURE_S:
+            # 7.9 (аудит): зміни мережі видно з реєстру без PowerShell, тож дивимось частіше; адаптерів ще немає —
+            # повторюємо через 30 с
+            if self.system_dns and now - last_ensure >= every:
                 last_ensure = now
+                state = None
                 try:
-                    info = point_system_dns(self.slog, self.ipv6, self.cfg.get("strict", False))
-                    if info.get("adapters"):  # мережі немає або PowerShell не відповів — лишаємо, що знали
-                        self.info = info
-                        self.network_changed()
+                    state = _net_state()
+                    if state is None or state != seen or 0 < misses <= 5 or refused:
+                        info = point_system_dns(self.slog, self.ipv6, self.cfg.get("strict", False))
+                        if info.get("adapters"):  # мережі немає або PowerShell не відповів — лишаємо, що знали
+                            self.info = info
+                            self.network_changed()
+                            self.dns_ok = info.get("dns_ok", True)
+                            seen, misses, refused = state, 0, not self.dns_ok
+                        else:
+                            misses += 1
                 except Exception as e:
                     self.slog(f"ensure: {e}")
+                every = WATCH_S if misses or state is not None and not refused else ENSURE_S
             if self.cfg.get("auto_update", True) and not self.updating and \
                     now - (self.cfg.get("updated") or 0) > 7 * 86400 and now - self.started > 120:
                 self.cfg["updated"] = int(now)  # щоб не повторювати спробу щосекунди, якщо мережі немає
@@ -1373,6 +1457,11 @@ def service_main(argv) -> int:
     try:
         return Service(port=port).run()
     except Exception as e:
+        if E.IS_WIN and not E.DRY_RUN:
+            try:  # 7.9 (аудит): служба впала — повертаємо ваш DNS, інакше в строгому режимі немає інтернету
+                restore_system_dns()
+            except Exception:  # noqa: BLE001 — нижче все одно записуємо причину падіння
+                pass
         try:
             os.makedirs(data_dir(), exist_ok=True)
             with open(_path("service.log"), "a", encoding="utf-8") as f:
@@ -1494,6 +1583,13 @@ def _refresh_rescue() -> None:
         pass
 
 
+def _lists_result(bad: int, total: int) -> dict:
+    """7.9 (аудит): один мертвий список — «частково», а не «не вдалося» все оновлення."""
+    if not bad:
+        return {"ok": True}
+    return {"ok": False, "partial": True} if bad < total else {"ok": False}
+
+
 # 7.9 (аудит): вимкнення й перезапуск служби — кілька секунд PowerShell, а сторінка тим часом опитує фільтр і, не
 # отримавши відповіді, кличе ensure_running: задачу вже видалено — він ставив її наново, і вимкнений фільтр повертався
 SVC_LOCK = threading.Lock()
@@ -1597,17 +1693,26 @@ class Backend:
                 set_firewall(False, log)
             raise RuntimeError(tr("ab.task_fail"))
         log(tr("ab.starting"))
-        for _ in range(60):
+        bound = None
+        for i in range(240):  # 30 с на порт, далі — поки служба переписує DNS адаптерів (PowerShell, до 2 хв)
             time.sleep(0.5)
             st = Client().call("GET", "/api/status", timeout=1.0)
             if st and st.get("binds"):
-                self._set_ui(mode="filter", light=None, since=int(time.time()))
-                log(tr("ab.started", binds=", ".join(st["binds"]), n=f"{st['domains']:,}".replace(",", " ")))
-                _refresh_rescue()
-                return {"ok": True}
-            s = _read_json(_path("status.json"), {}) or {}
-            if s.get("ok") is False:
-                break
+                bound = st
+                if st.get("dns_ok", True) is not None:
+                    break
+            else:
+                s = _read_json(_path("status.json"), {}) or {}
+                if s.get("ok") is False or bound is None and i >= 59:
+                    break
+        if bound:
+            self._set_ui(mode="filter", light=None, since=int(time.time()))
+            log(tr("ab.started", binds=", ".join(bound["binds"]), n=f"{bound['domains']:,}".replace(",", " ")))
+            _refresh_rescue()
+            if not bound.get("dns_ok", True):  # 7.9 (аудит): порт зайнято, а DNS не поставлено — не «увімкнено»
+                log(tr("ab.nodns_d"))
+                return {"ok": False, "partial": True}
+            return {"ok": True}
         s = _read_json(_path("status.json"), {}) or {}
         remove_task(log)
         if cfg.get("lan"):
@@ -1646,6 +1751,16 @@ class Backend:
             return {"ok": False, "partial": True}
         return {"ok": True}
 
+    def restore_pending(self, log=lambda *_: None) -> int:
+        """7.9 (аудит): фільтр вимкнено, а не всім адаптерам повернуто DNS — пробуємо ще раз (при старті програми).
+        -> скільки повернуто."""
+        if self.demo or self.mode == "filter" or not dns_pending() or not SVC_LOCK.acquire(blocking=False):
+            return 0
+        try:
+            return restore_system_dns(log) if self.mode != "filter" else 0
+        finally:
+            SVC_LOCK.release()
+
     def ensure_running(self, log=lambda *_: None) -> bool:
         """Після оновлення програми чи збою: якщо фільтр має працювати, але не відповідає — перезапускаємо."""
         if self.demo or self.mode != "filter":
@@ -1678,11 +1793,16 @@ class Backend:
     # ── легкий режим ──
     def set_light(self, pid: str, doh: bool, log) -> dict:
         import netlab as N
-        if self.mode == "filter":
-            self.disable(log)
+        # 7.9 (аудит): DNS після фільтра не повернувся — інакше 127.0.0.1 записалося б у журнал як «ваш DNS»
+        if self.mode == "filter" and not self.disable(log).get("ok"):
+            return {"ok": False, "partial": True}
         prov = LIGHT_BY_ID[pid]
         if E.JOURNAL.has("dns"):
             E.undo_ids(["dns"], log)
+        if not self.demo and dns_pending():
+            restore_system_dns(log)
+            if dns_pending():
+                return {"ok": False, "partial": True}
         t = N.dns_tweak(prov, doh)
         res = E.apply_tweaks([t], log, header=False)
         if E.JOURNAL.has("dns") or E.DRY_RUN:  # 7.5.1: «легкий» режим — лише якщо DNS справді змінено
@@ -1729,7 +1849,7 @@ class Backend:
             Client().call("POST", "/api/reload")
         lost = [i for i in missing if not os.path.exists(_path("lists", i + ".txt"))]
         log(tr("ab.lists_saved", n=len(ids) - len(lost)))
-        return {"ok": not lost}  # 7.9 (аудит): вибраний список не завантажився — не «готово»
+        return _lists_result(len(lost), len(ids))  # 7.9 (аудит): вибраний список не завантажився — не «готово»
 
     def restart(self) -> bool:
         """7.8 (аудит): перезапуск служби фільтра. Раніше — фіксовані 1,5 с між зупинкою й запуском: стара служба ще
@@ -1788,7 +1908,7 @@ class Backend:
         save_cfg(cfg)
         if self.mode == "filter":
             Client().call("POST", "/api/reload")
-        return {"ok": all(not (meta.get(i) or {}).get("error") for i in cfg["lists"])}
+        return _lists_result(sum(bool((meta.get(i) or {}).get("error")) for i in cfg["lists"]), len(cfg["lists"]))
 
     def lists_meta(self) -> dict:
         return _read_json(_path("lists.json"), {}) or {}
@@ -1813,7 +1933,7 @@ class Backend:
 
 # ───────────────────────── імітація для перегляду ─────────────────────────
 DEMO_COUNTS = {"stevenblack": 79482, "hagezi_pro": 187215, "oisd_big": 214306, "adguard_dns": 129774,
-               "hagezi_tif": 412880, "urlhaus": 3016, "hagezi_win": 412, "hagezi_tv": 1630, "hagezi_phone": 1984,
+               "hagezi_tif": 412880, "urlhaus": 912, "hagezi_win": 412, "hagezi_tv": 1630, "hagezi_phone": 1984,
                "hagezi_tiktok": 381, "hagezi_gambling": 191433, "adult": 76540, "hagezi_social": 2913}
 # лише домени, які справді є в стандартних списках (перевірено на StevenBlack і HaGeZi Pro)
 DEMO_BLOCKED_SRC = [("doubleclick.net", 1184, "stevenblack"), ("googleads.g.doubleclick.net", 902, "stevenblack"),

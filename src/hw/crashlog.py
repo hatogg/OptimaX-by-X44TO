@@ -65,11 +65,12 @@ $q=@(
  @(@{{LogName='System'; ProviderName='nvlddmkm'; StartTime=$t}}, 80)
 )
 $ev=foreach($x in $q){{ try {{ Get-WinEvent -FilterHashtable $x[0] -MaxEvents $x[1] -ErrorAction Stop }} catch {{}} }}
-@($ev | ForEach-Object {{
+$r=@($ev | Where-Object {{ $_ }} | ForEach-Object {{
   $m=''; try {{ $m=(($_.Message -split "`n")[0]).Trim() }} catch {{}}
   @{{id=$_.Id; prov=$_.ProviderName; ts=([DateTimeOffset]$_.TimeCreated).ToUnixTimeSeconds();
      props=@($_.Properties | ForEach-Object {{ "$($_.Value)" }}); msg=$m}}
-}}) | ConvertTo-Json -Compress -Depth 4
+}})
+ConvertTo-Json -InputObject $r -Compress -Depth 4
 """
 
 
@@ -97,6 +98,8 @@ def read_events(days: int = DAYS) -> list:
         now = _now()
         return [dict(e, ts=now + e["ts"]) for e in DEMO_EVENTS] if E.DEMO else []
     data = E.ps_json(EVENTS_PS.format(days=int(days)), 60)
+    if data is None:  # 7.9 (аудит): тайм-аут чи заблокований PowerShell — це не «подій немає» (порожньо — «[]»)
+        raise RuntimeError("event log")
     return [d for d in E.as_list(data) if isinstance(d, dict)]
 
 
@@ -120,6 +123,8 @@ def describe_code(code: int) -> tuple:
     """-> (назва, категорія) для коду синього екрана."""
     if not code:
         return "", "power"
+    if code & 0xF0000000 == 0x10000000:  # 7.9 (аудит): 0x1000007E, 0x1000008E — ті самі коди з міні-дампом
+        code &= 0x0FFFFFFF
     return BUGCHECKS.get(code, (f"0x{code:X}", "unknown"))
 
 
@@ -135,7 +140,9 @@ def incidents(events: list) -> list:
             continue
         if eid == 1001 and "SystemErrorReporting" not in prov and "BugCheck" not in prov:
             continue
-        inc = next((i for i in out if abs(i["ts"] - ts) <= PAIR_GAP), None)
+        # 7.9 (аудит): така сама подія вже є — це наступне падіння (кожен збій пише її один раз)
+        inc = min((i for i in out if abs(i["ts"] - ts) <= PAIR_GAP and eid not in i["events"]),
+                  key=lambda i: abs(i["ts"] - ts), default=None)
         if inc is None:
             inc = dict(ts=ts, kind="power", code=0, name="", category="power", dump="", button=False, events=[])
             out.append(inc)

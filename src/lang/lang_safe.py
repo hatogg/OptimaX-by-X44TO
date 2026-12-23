@@ -311,4 +311,8 @@ STRINGS = {
                     "папку",
                     "File not placed: the path {path} contains a link (junction or symlink) that may lead to another "
                     "folder"),
+    # ── аудит 7.9: екран і OneDrive ──
+    "v79a.hz_back": ("🖥 Екран: повернуто ваші {hz} Гц", "🖥 Display: your {hz} Hz restored"),
+    "v79a.onedrive_fail": ("  ⚠ OneDrive не запустився знову — запустіть його з меню «Пуск»",
+                           "  ⚠ OneDrive did not start again — launch it from the Start menu"),
 }

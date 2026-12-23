@@ -222,7 +222,9 @@ class TestBox:
         states = {k: r.poll() for k, r in self.runs.items()}
         running = any(s.get("state") in ("starting", "allocating", "running", "warmup") for s in states.values())
         if self.sensors and running and time.time() >= self.next_sensor:
-            self.next_sensor = time.time() + 1.0
+            # 7.9 (аудит): крок від попереднього заміру, а не від тіку 500 мс — інакше «1 с» була 1–1.5 с
+            now = time.time()
+            self.next_sensor = self.next_sensor + 1.0 if now - self.next_sensor < 1.0 else now + 1.0
             self.sensors.sample(1.0)
             self.samples = self.sensors.samples
             d = HT.danger(self.samples)
@@ -513,7 +515,8 @@ class HwCenterPage(QWidget):
                 ("hwc.i.speed", f"{ram['speed']} MT/s" + (f" ({tr('hwc.i.max')} {ram['max_speed']})"
                                                           if ram.get("max_speed") and ram["max_speed"] != ram["speed"]
                                                           else "") if ram.get("speed") else None),
-                ("hwc.i.slots", f"{len(ram.get('modules') or [])} / {ram['slots']}" if ram.get("slots") else None)]
+                ("hwc.i.slots", f"{sum(1 for m in ram.get('modules') or [] if m.get('mb'))} / {ram['slots']}"
+                 if ram.get("slots") else None)]
         for m in ram.get("modules") or []:
             rows.append((f"  {m.get('slot') or '?'}", " · ".join(str(x) for x in (
                 f"{m['mb'] // 1024} GB" if m.get("mb") else tr("hwc.i.empty"), m.get("type"), m.get("form"),
@@ -950,11 +953,12 @@ class HwCenterPage(QWidget):
             rc, out = E.run(["chkdsk", f"{letter}:"], 1800, ro=True)
             for line in (out or "").splitlines()[-12:]:
                 log("  " + line.strip())
-            return {"ok": rc in (0,), "rc": rc}
+            return {"ok": rc in (0, 2), "rc": rc}
 
         def done(res):
             rc = (res or {}).get("rc")
-            st = HT.PASS if rc == 0 else HT.WARN if rc in (1, 2) else HT.NA
+            # 7.9 (аудит): коди chkdsk без /f: 2 — лише не зроблено прибирання, 3 — є помилки (або не перевірено)
+            st = HT.PASS if rc in (0, 2) else HT.WARN if rc in (1, 3) else HT.NA
             r = HT.result("chkdsk", st, tr(f"hwc.db.chk.{st}"), rows=[("hwc.db.drive", f"{letter}:"),
                                                                      ("hwc.db.rc", rc)])
             HT.save(F.CFG, r)
@@ -1061,7 +1065,7 @@ class HwCenterPage(QWidget):
             if not bats:
                 r = HT.result("battery", HT.NA, tr("hwc.lap.no_battery"))
             else:
-                b = bats[0]
+                b = max(bats, key=lambda x: x.get("wear") or 0)  # 7.9 (аудит): дві батареї — гірша
                 wear = b.get("wear") or 0
                 st = HT.FAIL if wear >= 40 else HT.WARN if wear >= 20 else HT.PASS
                 f = [(st, "hwc.f.battery_wear", dict(w=round(wear)))] if st != HT.PASS else []
@@ -1141,7 +1145,7 @@ class HwCenterPage(QWidget):
         self.st_mode = Segmented([tr(f"hwc.sm.{m}") for m in self.STRESS_MODES])
         self.st_mode_i = 2
         self.st_mode.select(2)
-        self.st_mode.changed.connect(lambda i: setattr(self, "st_mode_i", i))
+        self.st_mode.changed.connect(self._stress_mode)
         r.addWidget(self.st_mode)
         r.addStretch()
         cv.addLayout(r)
@@ -1161,6 +1165,12 @@ class HwCenterPage(QWidget):
                                     charts=(("temp", "°C", "warn"), ("gpu_temp", "°C", "bad"), ("mhz", "MHz", "acc")))
         self.st_box = self.make_box(prog, view, self.st_btn)
         self._build_profiles(v)
+
+    ONE_PASS = ("vram", "storage")  # 7.9 (аудит): один прохід — хвилини тут нічого не задають
+
+    def _stress_mode(self, i: int) -> None:
+        self.st_mode_i = i
+        self.st_min.setEnabled(self.STRESS_MODES[i] not in self.ONE_PASS)
 
     # ── 7.5: профілі стабільності — набір тестів одним запуском (stability.py) ──
     def _build_profiles(self, v):
@@ -1234,7 +1244,9 @@ class HwCenterPage(QWidget):
         if mode == "ram" and not ram_mb:  # 7.1.1: 0 МБ процес тесту раніше перетворював на 256 МБ
             Ask.info(self, tr("hwc.ram.title"), tr("hwc.ram.too_little"))
             return
-        if not Ask.ask(self, tr("hwc.warn_t"), tr("hwc.warn_q", m=minutes), tr("hwc.start"), "danger"):
+        once = mode in self.ONE_PASS
+        question = tr("hwc.warn_once_q") if once else tr("hwc.warn_q", m=minutes)
+        if not Ask.ask(self, tr("hwc.warn_t"), question, tr("hwc.start"), "danger"):
             return
         seconds = minutes * 60
         runs = {}
@@ -1247,12 +1259,14 @@ class HwCenterPage(QWidget):
         if mode == "ram":
             runs["ram"] = HT.start("ram", dict(mb=ram_mb, passes=max(1, minutes)))
         if mode == "vram":
-            runs["vram"] = VT.start(50, plan or None, 0, plan.get("kind") == "igpu")
+            import stability as STB  # без обсягу драйвер без NVX/ATI meminfo перевірив би лише 64 МБ
+            runs["vram"] = VT.start(50, plan or None, STB.vram_total_mb(hw, plan), plan.get("kind") == "igpu")
         if mode == "storage":
             disks = [d for d in hw.get("disks") or [] if d.get("letters")]
             letter = (disks[0]["letters"][0] if disks else "C")
-            runs["disk"] = HT.start("disk", dict(dir=HT.disk_target(letter), mb=1024, rand_seconds=min(60, seconds // 4)))
-        LOG.write(f"[►] {tr('hwc.t.stress_combined')}: {tr('hwc.sm.' + mode)}, {tr('u.min_n', n=minutes)}")
+            runs["disk"] = HT.start("disk", dict(dir=HT.disk_target(letter), mb=1024))
+        LOG.write(f"[►] {tr('hwc.t.stress_combined')}: {tr('hwc.sm.' + mode)}"
+                  + ("" if once else f", {tr('u.min_n', n=minutes)}"))
 
         def describe(states, s):
             parts = []
@@ -1263,7 +1277,7 @@ class HwCenterPage(QWidget):
             if s.get("gpu_temp") is not None:
                 parts.append(f"GPU {s['gpu_temp']:.0f} °C")
             t = max((float(st.get("t") or 0) for st in states.values()), default=0)
-            return " · ".join(parts), t, seconds
+            return " · ".join(parts), t, 0 if once else seconds
 
         def finish(states, samples, danger):
             return self.stress_result(mode, states, samples, danger, hw)
@@ -1303,7 +1317,9 @@ class HwCenterPage(QWidget):
             st = HT.SKIPPED  # 7.5.1: частину зупинили — весь комбінований тест не пройдено до кінця, не PASS
         temps, tsrc = HT.cpu_temps(samples)
         gtemps = [s.get("gpu_temp") for s in samples if s.get("gpu_temp") is not None]
-        rows = [("hwc.r.mode", tr(f"hwc.sm.{mode}")), ("hwc.r.duration", f"{len(samples)} {tr('hwc.u.s')}"),
+        # 7.9 (аудит): тривалість — за годинником тесту, а не за кількістю замірів датчиків
+        spent = max((float(st.get("t") or 0) for st in states.values()), default=0) or len(samples)
+        rows = [("hwc.r.mode", tr(f"hwc.sm.{mode}")), ("hwc.r.duration", f"{spent:.0f} {tr('hwc.u.s')}"),
                 ("hwc.r.temp_max", HT.temp_text(max(temps), tsrc) if temps else None),
                 ("hwc.r.gpu_temp_max", f"{max(gtemps):.0f} °C" if gtemps else None)]
         return HT.result("stress_combined", st, tr(f"hwc.sum.stress.{st}"), rows=rows, findings=f, mode=mode,

@@ -219,7 +219,7 @@ def classify(path: str, sibling_dlls: tuple = (), engine: set = None) -> dict:
     allimps = imps | (engine or set())
     if imps & {"d3d9.dll", "d3d8.dll"} and not imps & DX10_PLUS:
         api = "dx9"  # DirectX 9 і 8: обидва бачать лише карту з монітором, обидва перекладає DXVK
-    elif "opengl32.dll" in imps:
+    elif "opengl32.dll" in imps and not imps & DX10_PLUS:  # 7.9 (аудит): d3d11 + opengl32 — це DirectX
         api = "gl"
     elif not imps & DX10_PLUS and any(DX9_DLL.search(d) for d in sibling_dlls):
         api = "dx9"
@@ -372,6 +372,17 @@ def ubisoft_games() -> list:
         if d and os.path.isdir(str(d[1])):
             p = os.path.normpath(str(d[1]))
             out.append(dict(name=os.path.basename(p), store="ubisoft", dir=p, ubi=sub if sub.isdigit() else ""))
+    return out
+
+
+def xbox_games(roots: list = None) -> list:
+    """Xbox / Game Pass: <диск>:\\XboxGames\\<Гра>\\Content з MicrosoftGame.Config."""
+    out = []
+    for root in (_fixed_drives() if roots is None else roots):
+        for p in _children(os.path.join(root, "XboxGames")):
+            content = os.path.join(p, "Content")
+            if os.path.isfile(os.path.join(content, "MicrosoftGame.Config")):
+                out.append(dict(name=os.path.basename(p), store="other", dir=content))
     return out
 
 
@@ -588,7 +599,7 @@ SKIP_EXE = re.compile(
     r"^(unins\d*|uninstall.*|setup.*|install(er)?\b.*|vc_?redist.*|dxsetup|dxwebsetup|dotnet.*|ndp\d.*|"
     r"ue\d?prereqsetup.*|.*crash.*|easyanticheat.*|eac_?launcher|beservice.*|battleye.*|cefsharp\..*|"
     r"qtwebengineprocess|.*webhelper.*|.*updater.*|.*redist.*|oalinst|physx.*|dxdiag|touchup|cleanup|"
-    r"notification_helper|vcpkgsrv|7za?)\.exe$", re.I)
+    r"notification_helper|vcpkgsrv|gamelaunchhelper|7za?)\.exe$", re.I)
 
 
 def scan_exes(folder: str) -> list:
@@ -638,7 +649,7 @@ def discover() -> list:
     # двійник без профілю обходив би «Оригінал» і захист від вильотів)
     import overlay as OV
     never = OV.NEVER
-    for src in (my_games, steam_games, epic_games, gog_games, ubisoft_games, uninstall_games, folder_games,
+    for src in (my_games, steam_games, epic_games, gog_games, ubisoft_games, xbox_games, uninstall_games, folder_games,
                 seen_games):
         try:
             items = src()
@@ -703,11 +714,16 @@ def exe_state(exe: str) -> str:
     free — ще ніхто не вибирав."""
     if E.JOURNAL.has(gpu_id(exe)):
         return "ours"
-    return "user" if E.reg_get(E.DX_PREF, exe) is not None else "free"
+    cur = E.reg_get(E.DX_PREF, exe)
+    # 7.9 (аудит): рядок лише з AutoHDR чи «оптимізаціями віконних ігор» (або GpuPreference=0) — карту ще не вибирали
+    if cur is None or (isinstance(cur[1], str) and E.kv_get(cur[1], "GpuPreference") in (None, "0")):
+        return "free"
+    return "user"
 
 
 def gpu_tweak(game: str, exe: str, gpu: str) -> E.Tweak:
-    t = E.Tweak(gpu_id(exe), "game", [E.R(E.DX_PREF, exe, PREF_HIGH, "sz")])
+    # 7.9 (аудит): лише параметр GpuPreference — решта параметрів рядка лишається
+    t = E.Tweak(gpu_id(exe), "game", [E.KV(E.DX_PREF, exe, "GpuPreference", PREF_HIGH.strip(";").split("=")[1])])
     t._title = tr("mg.t_gpu", game=game, exe=_base(exe), gpu=gpu)
     return t
 
@@ -928,7 +944,13 @@ def layer_on(g: dict, kind: str) -> bool:
 
 def layer_folders_on(g: dict, kind: str) -> list:
     """Папки гри, куди OptimaX уже поклала шар."""
-    return [d for d, _ in layer_targets(g, kind, DX_APIS if kind == "dxvk" else None) if E.JOURNAL.has(layer_id(kind, d))]
+    # 7.9 (аудит): за журналом, а не за API exe — у режимі DXVK шар кладуть і поруч з exe, чий API не визначено
+    out = {}
+    for x in g["exes"]:
+        d = _dir(x["path"])
+        if E.JOURNAL.has(layer_id(kind, d)):
+            out.setdefault(d.lower(), d)
+    return list(out.values())
 
 
 def game_status(g: dict) -> dict:
@@ -1495,6 +1517,54 @@ def probe_summary() -> dict:
     return dict(GI.summary(pr), probed=True) if isinstance(pr, dict) and "dxgi" in pr else {}
 
 
+_AC_SEEN: dict = {}  # папка гри -> (коли, чи знайдено): plan() кличуть по кілька разів із потоку інтерфейсу
+_AC_TTL = 600
+LAUNCHER_RE = re.compile(r"launcher|patcher|crash|report", re.I)
+
+
+def ac_found(g: dict) -> bool:
+    """Античит за сканером «Бібліотеки» (anticheat.py): він заходить глибше (Game\\Binaries\\Win64\\BattlEye) і
+    знає більше імен, ніж anticheat() вище."""
+    import anticheat as AC
+    key, now = game_key(g), time.monotonic()
+    hit = _AC_SEEN.get(key)
+    if not hit or now - hit[0] > _AC_TTL:
+        exes = [x["path"] for x in g.get("exes") or []]
+        rec = AC.detect(dict(dir=g["dir"], main=g.get("main") or (exes[0] if exes else ""),
+                             exes=[_base(p) for p in exes]))
+        hit = _AC_SEEN[key] = (now, bool(rec.get("ids")))
+    return hit[1]
+
+
+def _size(path: str) -> int:
+    try:
+        return os.path.getsize(path)
+    except OSError:
+        return 0
+
+
+def dxvk_view(g: dict) -> dict:
+    """Гра для явного режиму DXVK: власний exe гри з невизначеним API (вантажить d3d11 сам чи запакований) вважаємо
+    DirectX 11. Власний — з бази сумісності, інакше головний, інакше найбільший; лаунчери не рахуються."""
+    import gamedb as DB
+    exes = [x for x in g["exes"] if x.get("arch") in MESA_ARCHES]
+    known = DB.builtin(g)
+    api = known.get("api") or "dx11"
+    if api not in DX_APIS:
+        return g
+    own = [x for x in exes if _base(x["path"]).lower() == known.get("exe", "").lower()]
+    if not own:
+        exes = [x for x in exes if not LAUNCHER_RE.search(_base(x["path"]))]
+        main = str(g.get("main") or "").lower()
+        own = [x for x in exes if x["path"].lower() == main]
+        if not own and exes:
+            big = max(exes, key=lambda x: _size(x["path"]))
+            own = [big] if _size(big["path"]) else []
+    if not own or own[0]["api"] != "other":
+        return g
+    return dict(g, exes=[dict(x, api=api) if x is own[0] else x for x in g["exes"]])
+
+
 def compat(g: dict, kind: str, apis: tuple = None) -> list:
     """Що заважає шару kind ("dxvk" / "mesa") у цій грі — ключі пояснень mg.why.* (порожньо — можна):
     risk (Adobe AIR), anticheat, arch (немає exe x64 / x86 з потрібним API), no_layer (шар не завантажено, файли не
@@ -1503,7 +1573,7 @@ def compat(g: dict, kind: str, apis: tuple = None) -> list:
     out = []
     if g.get("risk"):
         return ["risk"]
-    if g.get("anticheat"):
+    if g.get("anticheat") or ac_found(g):  # 7.9 (аудит): чужа бібліотека в захищеній грі — ризик бану
         out.append("anticheat")
     targets = layer_targets(g, kind, apis)
     if not targets:
@@ -1538,7 +1608,10 @@ def plan(g: dict, mode: str) -> dict:
     if mode == "original" or g.get("risk"):
         return res
     dxvk_apis = DX_APIS if mode == "dxvk" else ("dx9",)
-    if mode in ("auto", "dxvk") and any(x["api"] in dxvk_apis for x in g["exes"]):
+    if mode == "dxvk":
+        g = dxvk_view(g)
+    # 7.9 (аудит): у режимі DXVK без жодного придатного exe — «arch» у blocked, а не мовчазне «застосовано»
+    if mode == "dxvk" or (mode == "auto" and any(x["api"] == "dx9" for x in g["exes"])):
         why = compat(g, "dxvk", dxvk_apis)
         if why:
             res["blocked"].append(("dxvk", why))
@@ -1695,6 +1768,13 @@ def recommend(g: dict) -> dict:
     known = DB.lookup(g)
     if g.get("risk"):
         return dict(mode="original", why=["air"])
+    # 7.9 (аудит): перевірка показала, що «напряму» гра малює не на майнінговій, — радити те саме марно
+    last = DB.verified(g)
+    if (last.get("verdict") in ("igpu", "warp") and last.get("mode") in ("native", "auto")
+            and known.get("source") != "user" and not known.get("online") and "dxvk" not in known["bad"]
+            and any(x["api"] in ("dx10", "dx11") for x in dxvk_view(g)["exes"])
+            and not g.get("anticheat") and not ac_found(g)):
+        return dict(mode="dxvk", why=["igpu"])
     if known.get("mode") in MODES:
         return dict(mode=known["mode"], why=["db"])
     if g.get("anticheat"):
@@ -1774,7 +1854,7 @@ $t=[DateTimeOffset]::FromUnixTimeSeconds({since}).LocalDateTime
 try {{ $ev=Get-WinEvent -FilterHashtable @{{LogName='Application'; ProviderName='Application Error'; Id=1000;
   StartTime=$t}} -MaxEvents 50 -ErrorAction Stop }} catch {{ $ev=@() }}
 @($ev | ForEach-Object {{ @{{ts=([DateTimeOffset]$_.TimeCreated).ToUnixTimeSeconds();
-  app="$($_.Properties[0].Value)"}} }}) | ConvertTo-Json -Compress
+  app="$($_.Properties[0].Value)"; path="$($_.Properties[10].Value)"}} }}) | ConvertTo-Json -Compress
 """
 
 
@@ -1784,7 +1864,7 @@ def guard_on() -> bool:
 
 
 def app_crashes(since: int) -> list:
-    """Падіння програм (Application Error 1000) після since: [{ts, app}]. Ім'я exe порівнюємо в Python — у запит
+    """Падіння програм (Application Error 1000) після since: [{ts, app, path}]. exe порівнюємо в Python — у запит
     PowerShell з диска нічого не потрапляє."""
     if not E.IS_WIN:
         return []
@@ -1815,6 +1895,9 @@ def _strike(g: dict, why: str, cat: str, ts: int, log, hw: dict) -> dict:
     prev = current_mode(g)
     if prev == "original":
         return {}
+    # 7.9 (аудит): одне падіння гри без DXVK / Mesa — не привід забирати її з майнінгової карти: шарів тут немає
+    if cat == "app" and not (layer_folders_on(g, "dxvk") or layer_folders_on(g, "mesa")):
+        return {}
     r = _apply(g, "original", log, hw)
     if r.get("fail") or r.get("error") or touched(g):
         return dict(game=g["name"], step="original", why=why, fail=True)
@@ -1832,13 +1915,19 @@ def _int(v) -> int:
         return 0
 
 
+def _norm(path: str) -> str:
+    return path.replace("/", "\\").lower()
+
+
 @E._serial  # 7.9 (аудит): з 7.8 обидва замки помилково стояли на _int вище, а відкат ішов без них
 @_exclusive
 def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
     res = {"acted": []}
     done = set()
-    for ts, exe, why, cat in sorted(hits):
-        g = next((g for g in games if any(_base(x["path"]).lower() == exe for x in g["exes"])), None)
+    for ts, exe, why, cat, path in sorted(hits):
+        # 7.9 (аудит): є повний шлях — лише за ним: launcher.exe чи game.exe бувають у багатьох ігор
+        g = next((g for g in games if any(_norm(x["path"]) == path if path else _base(x["path"]).lower() == exe
+                                          for x in g["exes"])), None)
         if g is None or game_key(g) in done or not touched(g):
             continue
         # 7.7 (аудит): збій, старший за останній вибір режиму, — не через цей режим (гра впала в «Оригіналі»,
@@ -1873,11 +1962,12 @@ def guard_scan(log, hw: dict, incidents=(), crashes=None, games=None) -> dict:
     if not seen:  # перший запуск цієї версії: старі збої — не через неї
         F.CFG.merge("mining", {"guard_seen": now})
         return res
-    hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc", i.get("category"))
+    hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc", i.get("category"), "")
             for i in incidents or ()
             if int(i.get("ts") or 0) > seen and i.get("game_exe") and i.get("category") in GUARD_CATS]
     crashes = app_crashes(seen) if crashes is None else crashes
-    hits += [(int(c.get("ts") or 0), _base(str(c.get("app") or "")).lower(), "crash", "app") for c in crashes or ()
+    hits += [(int(c.get("ts") or 0), _base(str(c.get("app") or "")).lower(), "crash", "app",
+              _norm(str(c.get("path") or ""))) for c in crashes or ()
              if int(c.get("ts") or 0) > seen and c.get("app")]
     if hits:
         games = discover() if games is None else games

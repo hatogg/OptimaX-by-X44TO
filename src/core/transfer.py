@@ -124,7 +124,7 @@ def apply_settings(data: dict) -> dict:
             cur["profiles"] = profs
             F.CFG["mining"] = cur
         changed.append("mining")
-    for key in ("close_to_tray",):
+    for key in ("close_to_tray", "hotkeys"):
         if isinstance(data.get(key), bool):
             F.CFG[key] = data[key]
             changed.append(key)
@@ -133,7 +133,10 @@ def apply_settings(data: dict) -> dict:
         p = str((g or {}).get("path") or "")
         if _local_exe(p):
             F.add_game(p)
-            flags = {k: g.get(k) for k in GAME_FLAGS if k in g and k not in ("prio", "dgpu", "fso", "cores")}
+            # 7.9 (аудит): «cores» і профіль — лише позначки; файл — дані, тож беремо тільки відомі значення
+            flags = {k: g[k] for k in ("boost", "cores") if isinstance(g.get(k), bool)}
+            if g.get("profile") in ("custom", *F.BOOST_PROFILES):
+                flags["profile"] = g["profile"]
             if flags:
                 F.update_game(p, **flags)
             games.append(p)

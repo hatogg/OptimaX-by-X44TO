@@ -609,7 +609,8 @@ def lean_down(sm: dict) -> bool:
     1% low, а не лише за середнім FPS (звіт i3-7100U + 940MX: FPS 0%, 1% low −15% — 25 змін лишилися)."""
     d = sm.get("delta") or {}
     avg, low = d.get("avg") or 0, d.get("low1") or 0
-    if sm.get("result") == "same":
+    # 7.9 (аудит): і «fixed» — винну прибрали, а решта досі в мінусі в межах похибки: теж не лишаємо
+    if sm.get("result") == "same" or (sm.get("result") == "fixed" and avg < LEAN):
         # 7.9: «у межах похибки», але в мінус (ноутбуки 7.8: −2…−3% — і зміни лишалися). Приросту не доведено, тож
         # тримати їх нема заради чого. Менше за LEAN — шум одного тесту
         return avg <= -LEAN or low <= -2 * LEAN

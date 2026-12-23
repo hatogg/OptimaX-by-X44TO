@@ -222,19 +222,25 @@ def analyze_dump(path: str, log) -> dict:
 
 
 DRIVER_PS = r"""
-@(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Error' } |
-  ForEach-Object { @{name=$_.FriendlyName; cls=[string]$_.Class; code=[int]$_.ConfigManagerErrorCode} }) |
-  ConvertTo-Json -Compress
+$r = @(Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Error' } |
+  ForEach-Object { @{name=$_.FriendlyName; id=[string]$_.InstanceId; cls=[string]$_.Class
+                     code=[int]$_.ConfigManagerErrorCode} })
+ConvertTo-Json -InputObject $r -Compress
 """
 
 
-def problem_devices() -> list:
+def problem_devices():
+    """Пристрої з помилкою; None — дізнатися не вдалося (це не «все працює»)."""
     if not E.IS_WIN:
         return [] if E.DEMO != "old" else [dict(name="PCI Simple Communications Controller", cls="Unknown", code=28)]
     try:
-        return [x for x in E.as_list(E.ps_json(DRIVER_PS, 40)) if isinstance(x, dict) and x.get("name")]
+        data = E.ps_json(DRIVER_PS, 40)
+        if data is None:  # 7.9 (аудит): тайм-аут чи заблокований PowerShell («немає проблем» — це «[]»)
+            return None
+        # 7.9 (аудит): пристрій без драйвера часто не має назви — показуємо його ідентифікатор
+        return [dict(x, name=x.get("name") or x.get("id") or "?") for x in E.as_list(data) if isinstance(x, dict)]
     except Exception:
-        return []
+        return None
 
 
 def windows_health(log) -> dict:
@@ -247,7 +253,10 @@ def windows_health(log) -> dict:
     except Exception as e:  # noqa: BLE001
         log(tr("e.err", err=e))
         a = {}
-    devs = problem_devices()
+    found = problem_devices()
+    import healthcheck as HC
+    # 7.9 (аудит): вимкнене вручну чи не під'єднане — не помилка драйвера (як і в «Здоров'ї ПК»)
+    devs = [d for d in found or [] if int(d.get("code") or 0) not in HC.DEV_SKIP]
     incs = a.get("incidents") or []
     bsod = [i for i in incs if i.get("kind") == "bsod"]
     power = [i for i in incs if i.get("kind") == "power"]
@@ -268,8 +277,11 @@ def windows_health(log) -> dict:
     for d in devs[:5]:
         f.append((HT.WARN, "da.f.device", dict(name=d.get("name"), code=d.get("code"))))
     st = HT.status_of(f)
-    rows = [("da.r.bsod", len(bsod)), ("da.r.power", len(power)), ("da.r.tdr", g.get("n", 0)),
-            ("da.r.whea", whea.get("n", 0)), ("da.r.devices", len(devs)),
+    if st == HT.PASS and (not a or found is None):  # 7.9 (аудит): не прочитали — не «збоїв немає»
+        st = HT.NA
+    rows = [("da.r.bsod", len(bsod) if a else None), ("da.r.power", len(power) if a else None),
+            ("da.r.tdr", g.get("n", 0) if a else None), ("da.r.whea", whea.get("n", 0) if a else None),
+            ("da.r.devices", None if found is None else len(devs)),
             ("da.r.memtest", tr("hwc.st.pass") if mt.get("ok") else tr("hwc.st.fail") if mt.get("ok") is False else None)]
     return HT.result("windiag", st, tr(f"da.sum.{st}", d=a.get("days", CL.DAYS)), rows=rows, findings=f,
                      crash={k: v for k, v in a.items() if k in ("gpu", "whea", "memtest", "days")},

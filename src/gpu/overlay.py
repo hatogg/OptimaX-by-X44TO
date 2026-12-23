@@ -28,6 +28,7 @@ import io
 import itertools
 import json
 import os
+import re
 import subprocess
 import threading
 import time
@@ -198,6 +199,31 @@ def pick_source(groups: dict, pid: int, exe: str, now: float, related=None) -> t
     return max(keys, key=live) if keys else None
 
 
+_OWN_SESSION = re.compile(r"^OptimaXOverlay(\d+)_\d+$")
+
+
+def orphan_sessions(names: list, alive: set, own: int) -> list:
+    """ETW-сесії оверлея, чий процес OptimaX уже не працює (у назві — PID % 100000)."""
+    live = {p % 100000 for p in alive | {own}}
+    return [n for n in names if (m := _OWN_SESSION.match(n)) and int(m.group(1)) not in live]
+
+
+def cleanup_orphans(pm: str) -> int:
+    """7.9 (аудит): OptimaX упала чи її зняли з увімкненим оверлеєм — PresentMon гине з нею, а його ETW-сесія
+    лишається до перезавантаження, щоразу ще одна. Закриваємо тим самим PresentMon. -> скільки."""
+    if not (E.IS_WIN and pm and E.is_admin()):
+        return 0
+    import sys
+    import fpstest as FT
+    import gameserver as GS
+    me = os.path.basename(sys.executable).lower()
+    alive = {pid for pid, name in E.processes() if (name or "").lower() == me}
+    names = orphan_sessions(GS.session_names(), alive, os.getpid())
+    for n in names:
+        FT._end_session(pm, n)
+    return len(names)
+
+
 class Stream:
     """PresentMon для гри. 7.4: пише кадри всіх процесів (як «Чому лагає?»), а показує ті, що малює гра:
     вікно гри часто належить одному процесу, а кадри — іншому (лаунчер, окремий процес рендеру), і тоді
@@ -206,6 +232,7 @@ class Stream:
     _n = itertools.count(1)  # 7.7 (аудит): потоки й з інтерфейсу, й з монітора на телефоні — лічильник атомарний
 
     def __init__(self, pm: str, pid: int, exe: str = ""):
+        import fpstest as FT
         self.pid, self.exe, self.pm = pid, (exe or "").lower(), pm
         # 7.4: своя назва ETW-сесії для кожного потоку — закриття сесії старого потоку у фоні не зачепить нового
         self.session = f"OptimaXOverlay{os.getpid() % 100000}_{next(Stream._n)}"
@@ -225,7 +252,7 @@ class Stream:
         self.err_lines = collections.deque(maxlen=6)
         self.started = time.time()
         self.proc = subprocess.Popen(
-            [pm, "--output_stdout", "--no_console_stats", "--stop_existing_session", "--session_name",
+            [pm, "--output_stdout", "--no_console_stats", FT.TRACK_FG, "--stop_existing_session", "--session_name",
              self.session],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=E.CREATE_NO_WINDOW if E.IS_WIN else 0)
         # 7.5.3 (аудит): OptimaX закрилася чи впала — PresentMon оверлея завершується разом із нею (як у «Моніторі на
@@ -420,6 +447,16 @@ class _MI(ctypes.Structure):
     _fields_ = [("cb", ctypes.c_ulong), ("mon", _RECT), ("work", _RECT), ("flags", ctypes.c_ulong)]
 
 
+WS_CAPTION = 0x00C00000
+
+
+def is_fullscreen(rect: tuple, mon: tuple, zoomed: bool, style: int) -> bool:
+    """Вікно на весь монітор. Розгорнуте вікно із заголовком (Excel на моніторі без панелі завдань) — не гра."""
+    if zoomed and style & WS_CAPTION == WS_CAPTION:
+        return False
+    return rect[0] <= mon[0] and rect[1] <= mon[1] and rect[2] >= mon[2] and rect[3] >= mon[3]
+
+
 def foreground() -> dict:
     """{pid, exe, rect: (l, t, r, b), monitor: (l, t, r, b), full: вікно на весь монітор} або {}."""
     if not E.IS_WIN:
@@ -441,7 +478,10 @@ def foreground() -> dict:
     m = mi.mon
     path = E.process_path(pid.value) or ""
     exe = path.replace("/", "\\").rsplit("\\", 1)[-1].lower()
-    full = r.l <= m.l and r.t <= m.t and r.r >= m.r and r.b >= m.b
+    u.GetWindowLongW.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    u.IsZoomed.argtypes = [ctypes.c_void_p]
+    full = is_fullscreen((r.l, r.t, r.r, r.b), (m.l, m.t, m.r, m.b), bool(u.IsZoomed(hwnd)),
+                         u.GetWindowLongW(hwnd, -16))  # GWL_STYLE
     return dict(pid=pid.value, exe=exe, path=path, rect=(r.l, r.t, r.r, r.b), monitor=(m.l, m.t, m.r, m.b), full=full,
                 hwnd=hwnd)
 
@@ -598,11 +638,15 @@ def session_report(frames: list, samples: list, game: str, start: float, procs: 
 
 def save_session(rep: dict, frames: list) -> str:
     """JSON зі звітом і CSV з кадрами в %APPDATA%\\OptimaX\\sessions -> шлях до JSON."""
+    import secfs as SF
     folder = SESSIONS_DIR or os.path.join(os.path.expanduser("~"), "OptimaX-sessions")
     os.makedirs(folder, exist_ok=True)
+    if SF.is_reparse(folder) or SF.is_reparse(E.DATA_DIR):
+        # 7.9 (аудит): папка в %APPDATA% — посилання на її місці вело б запис з правами адміністратора куди завгодно
+        raise OSError(f"{folder}: reparse point")
     stem = os.path.join(folder, time.strftime("%Y%m%d-%H%M%S", time.localtime(rep.get("start") or time.time())) +
                         "-" + (rep.get("game") or "game").replace(".exe", ""))
-    with open(stem + ".csv", "w", newline="", encoding="utf-8") as f:
+    with SF.remove_then_create(stem + ".csv", "w", newline="", encoding="utf-8") as f:
         w = csv.writer(f)
         # 7.8: + проміжок на екрані й вид кадру (app / gen) — порожньо, якщо PresentMon їх не дає
         w.writerow(["time_s", "frametime_ms", "display_ms", "frame"])
@@ -613,7 +657,7 @@ def save_session(rep: dict, frames: list) -> str:
         for x in frames:
             w.writerow([round(x[0] - t0, 4), r3(x[1]), r3(x[2] if len(x) > 2 else None), (x[3] if len(x) > 3 else
                                                                                          None) or ""])
-    with open(stem + ".json", "w", encoding="utf-8") as f:
+    with SF.remove_then_create(stem + ".json", "w", encoding="utf-8") as f:
         json.dump(rep, f, ensure_ascii=False)
     return stem + ".json"
 

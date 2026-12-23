@@ -16,7 +16,7 @@ from PyQt6.QtWidgets import QFrame, QLabel, QSizePolicy, QWidget
 
 import ui_motion as UM
 from i18n import tr
-from ui_kit import MONO_CSS, T, hbox, is_dark, label, make_font, qc, vbox
+from ui_kit import MONO_CSS, T, hbox, is_dark, label, make_font, qc, tip_text, vbox
 
 RADIUS = 16
 
@@ -111,6 +111,7 @@ class Readout(QWidget):
         v = vbox(self, spacing=2)
         v.addWidget(label(caption, "micro"))
         self.value = QLabel(value)
+        self.value.setTextFormat(Qt.TextFormat.PlainText)  # 7.9 (аудит): тут і назви ігор — не HTML
         self.value.setStyleSheet((MONO_CSS if mono else "") + f" color:{T['text']}; font-size:{px}px;")
         v.addWidget(self.value)
         self.full = value
@@ -122,7 +123,7 @@ class Readout(QWidget):
         if max_w:
             t = self.value.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, max_w)
             if t != text:
-                self.value.setToolTip(text)
+                self.value.setToolTip(tip_text(text))
             text = t
         self.value.setText(text)
 

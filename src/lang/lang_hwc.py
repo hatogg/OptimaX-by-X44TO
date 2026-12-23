@@ -113,6 +113,16 @@ STRINGS = {
                    "itself if the temperature becomes dangerous, and you can stop the test at any time. Laptops: plugged "
                    "in and on a flat surface."),
 
+    "hwc.warn_once_q": ("Тест зробить один повний прохід і сильно навантажить залізо. Зупинити його можна будь-коли. "
+                        "Ноутбук — від мережі й на рівній поверхні.",
+                        "The test makes one full pass and loads the hardware heavily. You can stop it at any time. "
+                        "Laptops: plugged in and on a flat surface."),
+    "bc.driver.info.t": ("Друга відеокарта без драйвера", "The second graphics card has no driver"),
+    "bc.driver.info.d": ("Вбудована графіка {vendor} працює на «Базовому відеоадаптері Microsoft». Ігри йдуть на "
+                         "дискретній карті; драйвер із сайту виробника поверне другу.",
+                         "The integrated {vendor} graphics is on the Microsoft Basic Display Adapter. Games run on the "
+                         "discrete card; the vendor's driver brings the second one back."),
+
     # ── знахідки тестів ──
     "hwc.f.clock_drop": ("Частота під навантаженням знизилася з {a} до {b} {unit} (−{pct}%) — тротлінг.",
                          "The clock dropped under load from {a} to {b} {unit} (−{pct}%) — throttling."),
@@ -448,8 +458,8 @@ STRINGS = {
     "hwc.db.rc": ("Код завершення chkdsk", "chkdsk exit code"),
     "hwc.db.chk.pass": ("Помилок файлової системи не знайдено.",
                         "No file system errors found."),
-    "hwc.db.chk.warn": ("chkdsk знайшов проблеми — деталі в журналі нижче.",
-                        "chkdsk found problems — details in the log below."),
+    "hwc.db.chk.warn": ("chkdsk знайшов проблеми або не зміг перевірити диск — деталі в журналі нижче.",
+                        "chkdsk found problems or couldn't check the disk — details in the log below."),
     "hwc.db.chk.na": ("Перевірку не вдалося виконати.", "The check couldn't run."),
     "sh.f.win_unhealthy": ("Windows вважає диск несправним (Unhealthy).",
                            "Windows reports the disk as Unhealthy."),

@@ -81,6 +81,20 @@ def set_rate(hz: int) -> bool:
     return u.ChangeDisplaySettingsExW(None, ctypes.byref(dm), None, CDS_UPDATEREGISTRY, None) == 0
 
 
+def restore_user_rate(log) -> None:
+    """7.9 (аудит): повернути частоту, яка була до «60 Гц на батареї» (вихід, видалення, вимкнення опції): вона
+    записана в реєстрі, і крім OptimaX її ніхто не поверне."""
+    import features as F
+    hz = F.CFG["refresh_user_hz"]
+    if hz is None or F.eco_active():  # «Еко» саме тримає низьку частоту — повернемо після нього
+        return
+    if type(hz) is int and hz in rates() and hz != current_rate():
+        if not set_rate(hz):
+            return
+        log(tr("v79a.hz_back", hz=hz))
+    F.CFG["refresh_user_hz"] = None
+
+
 class RefreshByPower:
     """Перемикає частоту екрана, коли ноутбук підключають до зарядки або відключають від неї."""
 
@@ -90,6 +104,7 @@ class RefreshByPower:
     def tick(self, cfg: dict, log) -> None:
         if not cfg.get("enabled"):
             self.last = None
+            restore_user_rate(log)
             return
         ac = on_ac()
         if ac == self.last:
@@ -103,7 +118,14 @@ class RefreshByPower:
         else:
             want = int(cfg.get("battery_hz") or 60)
             target = min([r for r in avail if r >= want] or [min(avail)])
-        if target != current_rate() and set_rate(target):
+        cur = current_rate()
+        if target == cur:
+            return
+        import features as F
+        # 7.9 (аудит): вашу частоту — до зміни. Частоту «для батареї» не запам'ятовуємо: це може бути наш же залишок
+        if F.CFG["refresh_user_hz"] is None and cur != int(cfg.get("battery_hz") or 60):
+            F.CFG["refresh_user_hz"] = cur
+        if set_rate(target):
             log(tr("rfp.switched", hz=target, src=tr("rfp.ac" if ac else "rfp.dc")))
 
 

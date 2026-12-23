@@ -54,7 +54,7 @@ For your CPU and GPU: P/E-cores, MSI Mode, NVIDIA, AMD, VBS, PCIe, USB.
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
 | 🔵 | Games on P-cores (Intel 12th–14th gen, Core Ultra) | Windows sends games to performance cores instead of efficiency cores; P-cores never park. | Full, Medium | yes |
-| 🟡 | MSI Mode for the graphics card <sub>(restart)</sub> | Message-signaled interrupts for the GPU — lower latency. Other devices are under Hardware. | Full | yes |
+| 🟡 | MSI Mode for the graphics card <sub>(restart)</sub> | Message-signaled interrupts for the GPU — lower latency. Other devices are under Games. | Full | yes |
 | 🔵 | Turn off NVIDIA telemetry | The NVIDIA driver's data collection service and tasks. Doesn't affect the GPU. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Turn off AMD ULPS <sub>(restart)</sub> | Radeon ultra-low power state sometimes causes stutter and black screens — turning it off. | Full, Medium, Xeon / X99 | yes |
 | 🔴 | Turn off core isolation (VBS / HVCI) <sub>(restart, lowers security)</sub> | +5–15% FPS on some systems. Protection against vulnerable drivers will be off. | — | yes |
@@ -100,7 +100,7 @@ For weak and old PCs: animations, background apps, widgets, Defender, NTFS, Wind
 | 🔴 | Block background apps | Microsoft Store apps don't run in the background. Their notifications may arrive later. | Laptop, Old PC | yes |
 | 🟡 | Turn off Widgets and news <sub>(sign out and in)</sub> | Removes the Widgets board (Windows 11) and News and interests (Windows 10). | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Stop Edge running in the background | Turns off Edge startup boost and background mode — a few processes and hundreds of MB freed. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
-| 🔵 | Smart SysMain | Turns SysMain (Superfetch) off on SSDs and tunes prefetch on HDDs, where it speeds up launches. | Full, Medium, Laptop, Old PC, Xeon / X99 | yes |
+| 🔵 | Smart SysMain | Turns SysMain (Superfetch) off on SSDs when there is more than 12 GB of RAM: Windows cannot compress memory without it. On HDDs it stays on with tuned prefetch, where it speeds up launches. | Full, Medium, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Limit Defender to 20% CPU | Protection stays on, but scans don't slow the PC and only run when it's idle. | Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Remove startup delay | Startup apps launch right away, without Windows' artificial pause. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Don't record last access time (NTFS) <sub>(restart)</sub> | Opening a file no longer triggers a disk write — noticeable on HDDs. | Old PC | yes |

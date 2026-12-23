@@ -155,4 +155,9 @@ STRINGS = {
                    "доведено, а оверлей поверх такої гри не видно.",
                    "Disabling fullscreen optimizations is no longer part of automatic plans: no proven gain, and the "
                    "overlay isn't visible over such a game."),
+    # повний аудит 7.9
+    "v78.stm_auto_off": ("Автозапуск Steam вимкнено не OptimaX — увімкніть його в налаштуваннях Steam або на сторінці "
+                         "«Автозапуск».",
+                         "Steam autostart was turned off outside OptimaX — turn it on in Steam's settings or on the "
+                         "Startup page."),
 }

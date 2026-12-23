@@ -269,7 +269,7 @@ OptimaX запускає власний DNS-сервер на `127.0.0.1:53` (з
 | --- | --- | --- |
 | StevenBlack Unified | реклама й шкідливі сайти (класичний список Pi-hole) | так |
 | HaGeZi Multi PRO | реклама, трекери, аналітика, скам | так |
-| URLhaus | сайти, що поширюють шкідливе ПЗ | так |
+| URLhaus (malware-filter) | сайти, що поширюють шкідливе ПЗ | так |
 | OISD Big, AdGuard DNS filter | додаткові великі списки реклами | ні |
 | HaGeZi Threat Intelligence | фішинг, шкідливе ПЗ, шахрайство (≈600 тис. доменів) | ні |
 | HaGeZi Windows/Office, Smart TV, Xiaomi/Huawei/OPPO/vivo, TikTok | телеметрія пристроїв | ні |

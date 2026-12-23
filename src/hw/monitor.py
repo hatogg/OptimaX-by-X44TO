@@ -216,10 +216,10 @@ DIAG_SINGLE = {
     "avail_mb": r"\Memory\Available MBytes",
     "pages_in": r"\Memory\Pages Input/sec",
     "commit_pct": r"\Memory\% Committed Bytes In Use",  # 6.14: наскільки виділена пам'ять близька до ліміту
-    "disk_idle": r"\PhysicalDisk(_Total)\% Idle Time",
 }
 DIAG_ARRAY = {
     # 6.14: затримка читання й черга кожного фізичного диска — «повільний диск» за затримкою, а не за % зайнятості
+    "disk_idle": r"\PhysicalDisk(*)\% Idle Time",  # 7.9 (аудит): _Total ховав диск, зайнятий на 100 %
     "disk_rd": r"\PhysicalDisk(*)\Avg. Disk sec/Read",
     "disk_qs": r"\PhysicalDisk(*)\Current Disk Queue Length",
     "cores": r"\Processor Information(*)\% Processor Utility",
@@ -298,6 +298,7 @@ def lag_diagnosis(hw: dict, seconds: int, log, progress, gpu_temp=None, game: st
     записує кадри всіх процесів (потім лишаються кадри гри): фризи зіставляються з тим, що відбувалося тієї секунди.
     На ПК з майнінговою картою ще й з'ясовує, на якій карті насправді малює гра (gpuinfo), і стан лінії PCIe (NVML)."""
     import gpuinfo as GI
+    import sensors as SN
     hw = hw or {}
     q = Pdh(DIAG_SINGLE, DIAG_ARRAY) if E.IS_WIN else None
     sampler = ProcSampler() if E.IS_WIN else None
@@ -321,6 +322,8 @@ def lag_diagnosis(hw: dict, seconds: int, log, progress, gpu_temp=None, game: st
     fg_count = Counter()
     bg_share = defaultdict(float)
     prev_shared: dict = {}
+    prev_pid = 0
+    start = time.monotonic()
     for i in range(seconds):
         if E.CANCEL.is_set():
             break
@@ -333,7 +336,8 @@ def lag_diagnosis(hw: dict, seconds: int, log, progress, gpu_temp=None, game: st
             else:
                 time.sleep(0.01)
         else:
-            time.sleep(1.0)
+            # 7.9 (аудит): замір i — секунда i: spike_causes шукає причини фризу за номером, тож робота не зсуває крок
+            time.sleep(max(0.0, start + i + 1 - time.monotonic()))
             d = q.collect()
             cores = [v for k, v in (d.get("cores") or {}).items() if "_Total" not in k]
             zones = _zone_c(d.get("temp"))
@@ -343,10 +347,12 @@ def lag_diagnosis(hw: dict, seconds: int, log, progress, gpu_temp=None, game: st
             passive = [v for v in (d.get("passive") or {}).values() if 0 < v <= 100]
             pid = foreground_pid()
             fg = foreground_process()
+            # 7.9 (аудит): 3D-рушії — окремо по кожній карті: dGPU 72 % + iGPU 24 % — це не «відеокарта на 96 %»
+            cards = SN.pdh_gpu({"eng": d.get("gpu3d")}).values()
             s = dict(cpu=min(100.0, d.get("cpu", 0.0)), core_max=min(100.0, max(cores) if cores else 0.0),
-                     gpu=min(100.0, sum((d.get("gpu3d") or {}).values())), avail_mb=d.get("avail_mb", 0.0),
+                     gpu=max((c.get("util", 0.0) for c in cards), default=0.0), avail_mb=d.get("avail_mb", 0.0),
                      pages_in=d.get("pages_in", 0.0), commit_pct=d.get("commit_pct"),
-                     disk=max(0.0, 100 - d.get("disk_idle", 100.0)), **_disk_worst(d),
+                     **_disk_worst(d),
                      temp=t, temp_src=t_src, passive=min(passive) if passive else None,
                      limit=d.get("limit"), vram_used=max((d.get("vram") or {0: 0}).values()) / 2**30,
                      gpu_t=gpu_temp() if gpu_temp and i % 3 == 0 else None, fg=fg, bg={})
@@ -355,6 +361,8 @@ def lag_diagnosis(hw: dict, seconds: int, log, progress, gpu_temp=None, game: st
                 s["vram_p"] = GI.process_vram(d.get("pmem"), {pid})
                 sh = GI.process_vram(d.get("pshared"), {pid})
                 s["shared_p"] = sh
+                if pid != prev_pid:  # 7.9 (аудит): інше вікно — інший процес, його пам'ять не «виросла»
+                    prev_shared, prev_pid = {}, pid
                 # приріст спільної пам'яті за секунду (МБ): ресурси переїжджають з відеопам'яті в оперативну
                 s["shared_d"] = max([(v - prev_shared.get(k, v)) / 2**20 for k, v in sh.items()] or [0.0])
                 prev_shared = sh
@@ -371,7 +379,7 @@ def lag_diagnosis(hw: dict, seconds: int, log, progress, gpu_temp=None, game: st
                     s["bg"][name] = s["bg"].get(name, 0.0) + share
         if nv:
             try:
-                nv_samples.append(nv.read())
+                nv_samples.append(nv.read(pcie=True))
             except Exception:
                 pass
         samples.append(s)
@@ -462,13 +470,17 @@ def disk_slow(s: dict) -> bool:
 
 
 def _disk_worst(d: dict) -> dict:
-    """Збір PDH -> найповільніший фізичний диск цієї секунди: {disk_ms, disk_q, disk_inst} (екземпляр — «0 C:»)."""
-    rd = {k: v for k, v in (d.get("disk_rd") or {}).items() if k != "_Total"}
-    qs = {k: v for k, v in (d.get("disk_qs") or {}).items() if k != "_Total"}
-    if not rd and not qs:
-        return {}
-    inst = max(rd, key=lambda k: rd[k]) if rd else max(qs, key=lambda k: qs[k])
-    return dict(disk_ms=round((rd.get(inst) or 0.0) * 1000, 1) if rd else None, disk_q=qs.get(inst), disk_inst=inst)
+    """Збір PDH -> найповільніший фізичний диск цієї секунди: {disk (зайнятість, %), disk_ms, disk_q, disk_inst}."""
+    rd, qs, idle = ({k: v for k, v in (d.get(n) or {}).items() if k != "_Total"}
+                    for n in ("disk_rd", "disk_qs", "disk_idle"))
+    if not (rd or qs or idle):
+        return dict(disk=0.0)
+    # 7.9 (аудит): спершу за затримкою читання; диск, що взагалі не відповідає (затримки 0), — за чергою й зайнятістю
+    inst = max({*rd, *qs, *idle}, key=lambda k: (rd.get(k) or 0.0, qs.get(k) or 0.0, -idle.get(k, 100.0)))
+    out = dict(disk=max(0.0, 100 - idle.get(inst, 100.0)), disk_inst=inst)
+    if rd or qs:
+        out.update(disk_ms=round((rd.get(inst) or 0.0) * 1000, 1) if rd else None, disk_q=qs.get(inst))
+    return out
 
 
 def disk_label(inst: str, hw: dict) -> tuple:

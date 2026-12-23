@@ -9,6 +9,7 @@ import os
 import subprocess
 from datetime import datetime
 
+from PyQt6 import sip
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QProgressBar, QMenu, QLineEdit, QFileDialog
@@ -27,7 +28,7 @@ from i18n import tr
 from game_ui import GroupHead, HeroCard
 from ui_kit import (T, label, button, card, card_head,
                      vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
-                    section_card, Switch, Check, Segmented, chip, Ask, RunDialog, LogView, Spark, Worker, LOG)
+                    section_card, Switch, Check, Segmented, chip, Ask, RunDialog, LogView, Spark, Worker, LOG, tip_text)
 
 LEVEL_COLOR = {"bad": "bad", "warn": "warn", "info": "acc2", "ok": "ok"}
 
@@ -904,6 +905,9 @@ class NetworkPage(QWidget):
 
         def done(r):
             if not isinstance(r, dict) or r.get("error"):
+                self.main.toast(tr("toast.failed", what=tr("v78n.check")), "bad")  # 7.9 (аудит): не мовчки
+                return
+            if sip.isdeleted(val):  # 7.9 (аудит): список перебудували, поки йшов пінг, — рядка вже немає
                 return
             if r.get("ms") is None:
                 val.setText(tr("v78n.res_none"))
@@ -1293,7 +1297,7 @@ class DiskView(QWidget):
             row.setObjectName("row")
             h = hbox(row, (14, 6, 14, 6), 12)
             pl = label(path, "desc")
-            pl.setToolTip(path)
+            pl.setToolTip(tip_text(path))
             h.addWidget(pl, 1)
             h.addWidget(label(human(size), "value"))
             h.addWidget(button(tr("st.locate"), "ghost", lambda pp=path: self.open_path(pp, True)))

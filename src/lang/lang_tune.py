@@ -109,8 +109,8 @@ STRINGS = {
                     "plan."),
     "lat.adv.power": ("Живлення: схема «Висока продуктивність», свіжі BIOS і драйвер чипсета; ноутбук — від мережі.",
                       "Power: the High performance plan, up-to-date BIOS and chipset driver; laptops — on AC power."),
-    "lat.adv.security": ("Антивірус: перевірка в реальному часі навантажує систему — додайте папки ігор до винятків.",
-                         "Antivirus: real-time scanning loads the system — add your game folders to the exclusions."),
+    "lat.adv.security": ("Антивірус: оновіть його й перенесіть повну перевірку на час, коли ви не граєте.",
+                         "Antivirus: update it and move the full scan to a time when you are not playing."),
     "lat.adv.wdf": ("Wdf01000.sys — каркас, на якому працюють інші драйвери (тачпад, USB, мережа, датчики). Вимикайте "
                     "пристрої в Диспетчері пристроїв по одному й повторюйте тест.",
                     "Wdf01000.sys is the framework other drivers run on (touchpad, USB, network, sensors). Disable "
@@ -147,6 +147,8 @@ STRINGS = {
     "gt.test_on_btn": ("Увімкнути", "Turn on"),
     "gt.log.test_on": ("[GPU] Кулери й андервольт увімкнено (тестовий режим)",
                        "[GPU] Fans & undervolt turned on (test mode)"),
+    "gt.log.other_card": ("[GPU] Відеокарта вже інша — профіль під час запуску не застосовано.",
+                          "[GPU] The graphics card changed — the profile was not applied at startup."),
     "gt.log.test_off": ("[GPU] Кулери й андервольт вимкнено, заводські значення повернуто",
                         "[GPU] Fans & undervolt turned off, factory values restored"),
     "wn.615.latency": ("Тест затримки системи (Hardware Center → «Затримки»): найдовші зупинки програми на кожному ядрі "

@@ -313,6 +313,9 @@ class ExpertView(QWidget):
         if self.profile == key:
             self.clear()
             return
+        if not self.page.main.hw:  # 7.9 (аудит): без заліза профіль відмітив би ноутбуку «максимум процесора»
+            self.page.main.toast(tr("home.analyzing"), "warn")
+            return
         self.profile = key
         hw = getattr(self, "hw", None) or {}
         skipped = 0
@@ -480,7 +483,10 @@ class ModesView(QWidget):
             self.page.expert.clear()
             self.page.set_mode(2)
             return
-        p = self.plans.get(mode) or MD.plan(mode, self.page.main.hw or {})
+        if not self.page.main.hw:  # 7.9 (аудит): без заліза план вважав би ноутбук настільним ПК
+            self.page.main.toast(tr("home.analyzing"), "warn")
+            return
+        p = self.plans.get(mode) or MD.plan(mode, self.page.main.hw)
         self.page.show_review(p["ids"], "modes")
         self.page.review.sw_smart.set_quiet(bool(p.get("smart")))
         self.page.review.sw_trial.set_quiet(False)
@@ -513,6 +519,7 @@ class WizardView(QWidget):
         self.page = page
         self.ans = F.wizard_defaults({})
         self.i = 0
+        self.picked = set()  # питання, на які людина відповіла сама
         outer = vbox(self)
         body = QWidget()
         v = vbox(body, (32, 8, 32, 24), 14)
@@ -556,7 +563,14 @@ class WizardView(QWidget):
     def start(self, hw: dict):
         self.ans = F.wizard_defaults(hw or {})
         self.hw = hw or {}
+        self.picked = set()
         self.i = 0
+        self.render()
+
+    def set_hw(self, hw: dict):
+        # 7.9 (аудит): аналіз закінчився посеред майстра — нові типові відповіді, але вибране людиною й крок лишаються
+        self.hw = hw or {}
+        self.ans = {**F.wizard_defaults(self.hw), **{k: self.ans[k] for k in self.picked}}
         self.render()
 
     def render(self):
@@ -586,6 +600,7 @@ class WizardView(QWidget):
         self.btn_next.setText(tr("wz.make_plan") if self.i == len(steps) - 1 else tr("btn.next"))
 
     def pick(self, qid: str, opt: str, multi: bool):
+        self.picked.add(qid)
         if multi:
             cur = set(self.ans.get(qid) or [])
             cur.symmetric_difference_update({opt})
@@ -601,7 +616,10 @@ class WizardView(QWidget):
 
     def next(self):
         if self.i >= len(self.steps()) - 1:
-            self.page.show_review(F.build_plan(self.ans, getattr(self, "hw", {}) or {}), "wizard")
+            if not self.page.main.hw:  # 7.9 (аудит): як у режимах — без аналізу плану немає
+                self.page.main.toast(tr("home.analyzing"), "warn")
+                return
+            self.page.show_review(F.build_plan(self.ans, self.page.main.hw), "wizard")
             return
         self.i += 1
         self.render()
@@ -758,6 +776,17 @@ class ReviewView(QWidget):
     def selected(self):
         return [r.t.id for r in self.rows if r.sw.isChecked()]
 
+    def refresh_applied(self):
+        """7.9 (аудит): після застосування чи відкату — нові позначки «Застосовано»; решта вибору лишається."""
+        if all(r.done == bool(r.t.reversible and E.probe(r.t)) for r in self.rows):
+            return
+        keep = {r.t.id: r.sw.isChecked() for r in self.rows if not r.done}
+        self.set_plan([r.t.id for r in self.rows], self.source, self.page.main.hw or {})
+        for r in self.rows:
+            if not r.done and r.t.id in keep:
+                r.sw.set_quiet(keep[r.t.id])
+        self._count()
+
     def _count(self):
         n = len(self.selected())
         self.count.setText(tr("rv.count", n=n))
@@ -843,10 +872,12 @@ class OptimizePage(QWidget):
             self.set_mode(0)
             self.main.go("home")
             return
-        self.set_mode({"modes": 0, "wizard": 1}.get(self.review.source, 2))
-        if self.review.source == "wizard":
+        if self.review.source == "wizard":  # 7.9 (аудит): без set_mode — той починає майстер спочатку
+            self.stack.setCurrentWidget(self.wizard)
             self.wizard.i = len(self.wizard.steps()) - 1
             self.wizard.render()
+            return
+        self.set_mode({"modes": 0}.get(self.review.source, 2))
 
     def open_profile(self, key: str):
         """Відкрити експертне меню з відміченим профілем."""
@@ -859,14 +890,16 @@ class OptimizePage(QWidget):
             self._expert.set_hw(hw)
         if self.mode == 0 and self.stack.currentWidget() is self.modes:
             self.modes.refresh(hw)
-        if self.mode == 1 and self.stack.currentWidget() is self.wizard:
-            self.wizard.start(hw)
+        if self.mode == 1:
+            self.wizard.set_hw(hw)
 
     def refresh(self):
         if self._expert is not None:  # ще не збудоване — стан застосованих прочитає під час побудови
             self._expert.refresh_applied()
         if self.stack.currentWidget() is self.modes:
             self.modes.refresh()
+        elif self.stack.currentWidget() is self.review:
+            self.review.refresh_applied()
 
 
 # ───────────────────────── сторінка «Аналіз» ─────────────────────────
@@ -1395,7 +1428,10 @@ class HomePage(QWidget):
 
     # ── живі показники ──
     def tick(self):
-        if self.window().isMinimized():  # 7.1.1: згорнуте вікно дочірнім віджетам hideEvent не надсилає
+        win = self.window()
+        if win.isMinimized():  # 7.1.1: згорнуте вікно дочірнім віджетам hideEvent не надсилає
+            return
+        if F.BOOSTER.active and not win.isActiveWindow():  # 7.9 (аудит): вікно за грою — не забирати в неї кадри
             return
         s = H.sys_stats()
         self.stats = s

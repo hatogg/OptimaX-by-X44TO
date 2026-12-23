@@ -24,6 +24,7 @@ OptimaX-Rescue.cmd. Після виправлення перевіряємо з�
 from __future__ import annotations
 
 import ctypes
+import os
 import re
 import shutil
 import time
@@ -64,6 +65,7 @@ CRITICAL_CLASSES = {"display", "diskdrive", "net", "scsiadapter", "hdc", "system
 DEV_SKIP = {22, 45}  # 22 — вимкнено вручну, 45 — зараз не під'єднаний
 DEV_CODES = (1, 3, 10, 12, 14, 18, 19, 21, 24, 28, 31, 32, 37, 39, 40, 41, 43, 48, 52)
 
+STORE_UPDATE = re.compile(r"9[A-Z0-9]{11}-")  # 7.9 (аудит): ідентифікатор продукту Store на початку назви
 # Оновлення Defender пишуться в ту саму історію щодня — вони не про оновлення Windows
 DEFENDER_UPDATE = re.compile(r"defender|security intelligence|antivirus|kb2267602|kb4052623|kb915597", re.I)
 
@@ -199,7 +201,7 @@ def disk_facts(hw: dict) -> list:
                 demo_free = {"C": {"old": 7.2, "laptop": 41.0}.get(E.DEMO, 182.4), "D": 912.0}.get(L, 300.0)
                 free.append(dict(l=L, free=demo_free, total=float(d.get("size_gb") or 1000)))
         out.append(dict(name=d.get("name") or "?", health=d.get("health"), wear=d.get("wear"), temp=d.get("temp"),
-                        media=d.get("media"), free=free, smart_fail=d.get("smart_fail") or [],
+                        media=d.get("media"), bus=d.get("bus"), free=free, smart_fail=d.get("smart_fail") or [],
                         smart_predict=bool(d.get("smart_predict"))))
     return out
 
@@ -366,9 +368,14 @@ def check_disk(f: dict) -> dict:
             det.append(_d("hc.disk.temp", name=d["name"], t=int(d["temp"])))
         for v in d.get("free") or []:
             pct = 100.0 * v["free"] / v["total"] if v.get("total") else 100.0
-            if v["free"] < DISK_FREE_BAD_GB:
+            # 7.9 (аудит): межі в ГБ — про оновлення Windows і файл підкачки, тобто лише про системний диск;
+            # флешки й картки пам'яті місця «мати» не мусять
+            system = str(v.get("l") or "").upper() == (os.environ.get("SystemDrive") or "C:")[:1].upper()
+            if not system and (str(d.get("bus") or "").upper() in ("USB", "SD") or 0 < (v.get("total") or 0) < 32):
+                continue
+            if system and v["free"] < DISK_FREE_BAD_GB:
                 st = BAD
-            elif v["free"] < DISK_FREE_WARN_GB or pct < DISK_FREE_WARN_PCT:
+            elif (system and v["free"] < DISK_FREE_WARN_GB) or pct < DISK_FREE_WARN_PCT:
                 st = st if st == BAD else WARN
             else:
                 det.append(_d("hc.disk.free_ok", l=v["l"], free=f"{v['free']:.0f}", total=f"{v['total']:.0f}"))
@@ -441,7 +448,9 @@ def check_wu(f: dict) -> dict:
     last_ok = None
     failed = []
     if isinstance(hist, list):
-        win = [e for e in hist if isinstance(e, dict) and not DEFENDER_UPDATE.search(str(e.get("t") or ""))]
+        # 7.9 (аудит): оновлення застосунків Store («9NZV…-Mozilla.Firefox») — не оновлення Windows
+        win = [e for e in hist if isinstance(e, dict) and not DEFENDER_UPDATE.search(str(e.get("t") or ""))
+               and not STORE_UPDATE.match(str(e.get("t") or ""))]
         oks = [int(e.get("ts") or 0) for e in win if int(e.get("rc") or 0) in (2, 3)]
         last_ok = max(oks) if oks else None
         for e in win:
@@ -850,7 +859,10 @@ def fix_tweak(fid: str, res: dict = None):
         ops = [S("W32Time", "demand"), C("net start w32time", None, 30), C("w32tm /resync /force", None, 60)]
     elif fid == "fw_on":
         off = fw_off(ps) or list(FW_PROFILES)
-        ops = [C(f"netsh advfirewall set {FW_PROFILES[p]} state on", f"netsh advfirewall set {FW_PROFILES[p]} state off")
+        # 7.9 (аудит): картка може бути давньою — вже увімкнений профіль не чіпаємо, інакше відкат його ВИМКНЕ
+        fw, q = "netsh advfirewall set ", "(Get-NetFirewallProfile -PolicyStore ActiveStore -Name "
+        ops = [C(f"{fw}{FW_PROFILES[p]} state on", f"{fw}{FW_PROFILES[p]} state off",
+                 pre=("ps", f"{q}{p.title()}).Enabled", "True", None))
                for p in off]
     elif fid == "uac_on":
         ops = [R(SYS_POL, "EnableLUA", 1)]
@@ -859,7 +871,8 @@ def fix_tweak(fid: str, res: dict = None):
     elif fid == "smb1_off":
         ops = [C(psc("Disable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -NoRestart | Out-Null"),
                  psc("Enable-WindowsOptionalFeature -Online -FeatureName SMB1Protocol -All -NoRestart | Out-Null"),
-                 900)]
+                 900, pre=("ps", E.pre_state("Get-WindowsOptionalFeature -Online -FeatureName SMB1Protocol", "State"),
+                          ("Disabled", "DisabledWithPayloadRemoved", "DisablePending"), "absent"))]
     elif fid == "rdp_nla":
         ops = [R(RDP_TCP, "UserAuthentication", 1)]
     elif fid == "autologon_off":

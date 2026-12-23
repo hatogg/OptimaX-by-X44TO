@@ -496,23 +496,19 @@ class Manager:
         self.power_skip = ""  # 7.9: чому «Максимальну продуктивність» профілю пропущено (щоб писати в журнал раз)
         self.power_wait = False  # 7.3: схему профілю відклали, бо її тримав режим гри — застосуємо, коли віддасть
         self.state_error = ""
+        self.snap = {}  # key -> since: готовий знімок self.active для інтерфейсу
 
     # ── для інтерфейсу ──
+    # 7.9 (аудит): без замка — sync тримає його, поки міняє схему живлення й служби, а плитки «Бібліотеки» чекали
+    # по 50 мс кожна (вікно замерзало на секунди)
     def active_keys(self) -> set:
-        if not self.lock.acquire(timeout=0.05):
-            return set()
-        try:
-            return set(self.active)
-        finally:
-            self.lock.release()
+        return set(self.snap)
 
     def since(self, key: str) -> int:
-        if not self.lock.acquire(timeout=0.05):
-            return 0
-        try:
-            return int((self.active.get(key) or {}).get("since") or 0)
-        finally:
-            self.lock.release()
+        return self.snap.get(key, 0)
+
+    def _publish(self) -> None:
+        self.snap = {k: int(a.get("since") or 0) for k, a in self.active.items()}  # заміною цілком
 
     def holds_booster(self) -> bool:
         return self.booster_ours and F.BOOSTER.active
@@ -608,6 +604,7 @@ class Manager:
                         pend.pop(pid)
                 self._apply_prio(a, due, log, res)
                 self._apply_threads(a, due, log, res)
+            self._publish()  # до повільних powercfg і режиму гри: плитки вже знають, чий профіль діє
             self._sync_power(log, res)
             self._sync_booster(log, res, started + boost_on)
             # 7.8: сценарії гри — у тій самій черзі (після застосування профілю; кінець — після старту)
@@ -792,6 +789,7 @@ class Manager:
                 self._hist(key, a)
                 res["ended"].append(a["name"])
             self.active.clear()
+            self._publish()
             self.seen = {}
             self.power, self.power_wait = None, False
             self.retry_at = 0.0
@@ -978,7 +976,10 @@ def _bg_rows(s: dict) -> list:
         avg, ts = _num(r.get("avg")), _num(r.get("ts"))
         if not avg or avg <= 0 or not ts:
             continue
-        rows.append(dict(ts=int(ts), avg=avg, low1=_num(r.get("low1")), prof=any(a <= ts <= b for a, b in spans),
+        prof = r.get("prof")
+        if not isinstance(prof, bool):  # записи, зроблені ще без позначки, — за інтервалами профілю
+            prof = any(a <= ts <= b for a, b in spans)
+        rows.append(dict(ts=int(ts), avg=avg, low1=_num(r.get("low1")), prof=prof,
                          fg=r.get("fg") is True))
     return rows
 

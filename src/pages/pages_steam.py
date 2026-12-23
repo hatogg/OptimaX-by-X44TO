@@ -11,7 +11,8 @@ import engine as E
 import secfs as SF
 import steamopt as ST
 from i18n import tr
-from ui_kit import label, button, vbox, hbox, badge, style_badge, section_card, page_header, scroller, Switch
+from ui_kit import (label, button, vbox, hbox, badge, style_badge, section_card, page_header, scroller, Switch,
+                    tip_text)
 
 
 class SteamPage(QWidget):
@@ -63,7 +64,7 @@ class SteamPage(QWidget):
     def sync(self):
         exe = ST.steam_exe()
         style_badge(self.found, tr("stm.found") if exe else tr("stm.not_found"), "ok" if exe else "muted")
-        self.found.setToolTip(exe)
+        self.found.setToolTip(tip_text(exe))
         self.sw.set_quiet(ST.autostart())
         self.sw.setEnabled(bool(exe) or E.JOURNAL.has(ST.AUTOSTART_ID))
 

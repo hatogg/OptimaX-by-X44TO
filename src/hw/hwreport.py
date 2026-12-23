@@ -19,6 +19,7 @@ import time
 
 import engine as E
 import hwtests as HT
+import i18n
 from i18n import tr
 
 FORMAT = "optimax-hw-report"
@@ -39,9 +40,11 @@ METRICS = (("cpu_multi", "score"), ("cpu_single", "score"), ("cpu_stress", "temp
 def _scrub(obj, words: list):
     """Прибирає ім'я користувача, назву ПК і шлях профілю з усіх рядків звіту."""
     if isinstance(obj, str):
+        if obj == FORMAT or obj in i18n.STR:  # 7.9 (аудит): користувач Max ламав «optimax-…» і ключі «…temp_max»
+            return obj
         for w, rep in words:
-            if w:
-                obj = re.sub(re.escape(w), rep, obj, flags=re.I)
+            if w:  # лише цілі слова
+                obj = re.sub(r"(?<!\w)" + re.escape(w) + r"(?!\w)", lambda _m, r=rep: r, obj, flags=re.I)
         return obj
     if isinstance(obj, list):
         return [_scrub(x, words) for x in obj]

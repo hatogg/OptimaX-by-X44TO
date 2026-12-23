@@ -139,9 +139,9 @@ TEXTS = {
         "Windows sends games to performance cores instead of efficiency cores; P-cores never park."),
     "msi_gpu": (
         "MSI Mode для відеокарти",
-        "Переривання відеокарти через повідомлення — менша затримка. Окремі пристрої — у розділі «Залізо».",
+        "Переривання відеокарти через повідомлення — менша затримка. Окремі пристрої — у розділі «Ігри».",
         "MSI Mode for the graphics card",
-        "Message-signaled interrupts for the GPU — lower latency. Other devices are under Hardware."),
+        "Message-signaled interrupts for the GPU — lower latency. Other devices are under Games."),
     "nvidia_telemetry": (
         "Вимкнути телеметрію NVIDIA",
         "Служба й задачі збору даних драйвера NVIDIA. На роботу відеокарти не впливає.",

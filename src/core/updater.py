@@ -200,7 +200,9 @@ def _open(url: str, timeout: int, accept: str = None):
     headers = {"User-Agent": UA}
     if accept:
         headers["Accept"] = accept
-    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout)
+    import secfs as SF
+    return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout,
+                                  context=SF.tls_context())
 
 
 def _api_latest() -> dict:
@@ -475,6 +477,16 @@ def _trusted_info(info: dict, log) -> dict:
     return dict(info, name=name, sums_url=sums_url)
 
 
+def _drop_old_setups(ddir: str) -> None:
+    """7.9 (аудит): попередні інсталятори й недокачані (~50 МБ кожен) самі не зникали ніколи."""
+    for n in os.listdir(ddir):
+        if SETUP_RE.fullmatch(n[:-5] if n.endswith(".part") else n):
+            try:
+                os.remove(os.path.join(ddir, n))
+            except OSError:
+                pass
+
+
 def download(info: dict, log, progress=None, publisher=None) -> str:
     """publisher: чий підпис вимагати (None — як у самої OptimaX; "" — лише сума, для архівів без підпису)."""
     import verify as V
@@ -496,6 +508,8 @@ def download(info: dict, log, progress=None, publisher=None) -> str:
     if os.path.dirname(os.path.abspath(dest)) != os.path.abspath(ddir):
         raise V.VerifyError("vf.no_hash", name=os.path.basename(name) or "?")
     total = info.get("size") or 0
+    if SETUP_RE.fullmatch(name):
+        _drop_old_setups(ddir)
     for old in (dest, dest + ".part"):  # чужий файл із таким ім'ям (створений заздалегідь) не дописуємо — видаляємо
         try:
             os.remove(old)

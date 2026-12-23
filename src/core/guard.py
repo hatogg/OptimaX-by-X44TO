@@ -5,6 +5,7 @@ OptimaX — сторож налаштувань (помічає, що оновл
 from __future__ import annotations
 
 import ctypes
+import json
 import os
 import subprocess
 import time
@@ -243,6 +244,39 @@ def run_maintenance(log) -> dict:
         pass
     log(tr("maint.done"))
     return info
+
+
+def game_running() -> bool:
+    """7.9 (аудит): увімкнений режим гри чи запущена відома гра — обслуговування за розкладом не заважає."""
+    if F.CFG["booster_state"]:
+        return True
+    import overlay as OV
+    return bool({(n or "").lower() for _pid, n in E.processes()} & OV.known_games())
+
+
+def _maint_file() -> str:
+    return os.path.join(E.admin_dir("state"), "maintenance-last.json")
+
+
+def save_maintenance() -> None:
+    """7.9 (аудит): підсумок окремого процесу — у захищену папку, а не в settings.json поверх запущеного вікна."""
+    E._write_atomic(_maint_file(), {k: F.CFG[k] for k in ("maint_last", "guard_state")}, durable=False)
+
+
+def load_maintenance() -> bool:
+    """Вікно забирає підсумок обслуговування за розкладом (лише новіший за свій). True — щось нове."""
+    got = False
+    try:
+        with open(_maint_file(), encoding="utf-8") as f:
+            d = json.load(f)
+        for k in ("maint_last", "guard_state"):
+            new = F._shape(k, d.get(k))
+            if new and new.get("ts", 0) > (F.CFG[k] or {}).get("ts", 0):
+                F.CFG[k] = new
+                got = True
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return got
 
 
 def set_schedule(on: bool, day: int, hour: int, log=lambda *_: None) -> bool:

@@ -132,10 +132,12 @@ class SmartDialog(QDialog):
         self.stopping = False
         self.finished_ok = False
         self.gpu_plan = None  # 7.4.3: план вибору карти для GPU-тесту — один на всю сесію (None — ще не готували)
+        self.own_plan = False  # 7.9: схему живлення повернуто з тимчасової (режим гри) до першого заміру
         self.gpu_tried = set()  # способи, якими вже переводили тест на ігрову карту (pref, mesa)
         self.setWindowTitle(f"{E.APP_TITLE} — {tr('sm.title')}")
         self.setModal(True)
-        self.resize(900, 640)
+        scr = self.screen().availableGeometry()  # 7.9 (аудит): 1366×768 при 125 % — як у RunDialog
+        self.resize(min(900, scr.width() - 20), min(640, scr.height() - 50))
         v = vbox(self, (24, 22, 24, 20), 12)
         top = hbox()
         top.addWidget(label(tr("sm.title") + (" · " + tr("sm.audit_t") if session.mode == "audit" else ""), "h2"))
@@ -279,9 +281,22 @@ class SmartDialog(QDialog):
         elif do == "done":
             self._done()
 
+    @staticmethod
+    def _release_plan(log, _p):
+        with E.CHANGE_LOCK:  # той самий порядок замків, що й у apply_tweaks: спершу зміни, потім режим гри
+            F.BOOSTER.release_plan(log)
+
     def _measure(self, a: dict):
         self.status.setText(tr(f"sm.m.{a['label']}", n=a.get("n", 1), of=a.get("of", AB.AFTER_RUNS), m=a.get("m", 0)))
         self.log(f"[►] {self.status.text()}")
+        if not self.own_plan:
+            self.own_plan = True
+            s = self.s
+            if any(map(F.touches_plan, s.live + s.boot + s.other)):
+                # 7.9 (аудит): режим гри тримає свою схему, а зміни живлення лягають у вашу: без цього «до» міряли б на
+                # одній схемі, а «після» — на іншій, і корисна зміна виглядала б шкідливою
+                self._start_worker(self._release_plan, lambda _r: self._measure(a))
+                return
         if self.s.provider == "game":
             self._measure_game()
             return
@@ -486,7 +501,8 @@ class SmartDialog(QDialog):
         elif self.stopping:
             self._stopped()
         else:
-            self._fail((res or {}).get("error") if isinstance(res, dict) else tr("fps.no_frames"))
+            err = res.get("error") if isinstance(res, dict) else ""
+            self._fail(err or tr("fps.no_frames", exe=os.path.basename((self.s.game or "?").replace("\\", "/"))))
 
     def _poll(self):
         if not self.run:
@@ -647,7 +663,7 @@ class SmartDialog(QDialog):
         self.res_big.setText(f"{d.get('avg', 0):+.1f}%" if d else "—")
         # 7.5.3: колір — за вердиктом, а не за знаком середнього FPS (зелений «+0,8%» поруч із «гірше» плутав)
         warn = ("unexplained", "unstable", "blind")
-        col = T["ok"] if res in ("better", "fixed") else T["warn"] if res in warn else T["text"]
+        col = T["ok"] if res in ("better", "fixed") and not auto else T["warn"] if res in warn else T["text"]
         self.res_big.setStyleSheet(f"color:{col};")
         self.res_t.setText(tr(f"sm.r.{res}.t", n=len(sm["removed"]), m=f"{sm.get('margin') or 0:.1f}"))
         if res == "unstable":  # 7.7.1: після замірів «до» нічого не змінено — порівнювати нема з чим
@@ -714,7 +730,10 @@ class SmartDialog(QDialog):
     def _auto_revert(self, ids: list, sm: dict):
         """7.7.1: відкат без запитання — після доведеного погіршення, як кнопка «Відкотити всі зміни продуктивності»."""
         k = self.s.result if self.s.result in ("blind", "same") else "unexplained"
-        self.log(tr("sm.auto_revert_log" if k == "unexplained" else "sm.auto_revert_log_blind", n=len(ids)))
+        key = "sm.auto_revert_log" if k == "unexplained" else "sm.auto_revert_log_blind"
+        if k == "unexplained" and self.s.removed:
+            key = "v78.sm_more_log"  # 7.9 (аудит): винну якраз знайдено — не «причину не знайдено»
+        self.log(tr(key, n=len(ids)))
         boot = any(getattr(E.BY_ID.get(i), "reboot", False) for i in ids)
 
         def done(_r):
@@ -765,16 +784,30 @@ class SmartDialog(QDialog):
 
     # ── зупинка й помилки ──
     def _restore_consistent(self, then):
-        """Після зупинки посеред пошуку частина змін могла бути тимчасово відкочена — повертаємо їх."""
+        """Після зупинки посеред пошуку частина змін могла бути тимчасово відкочена — повертаємо їх.
+        then(bad) — bad: id змін, які повернути не вдалося."""
         missing = to_restore(self.s)
         F.CFG["smart"] = None
         self._drop_resume_task()
         if not missing:
-            then()
+            then([])
             return
         hw = self.main.hw or {}
         self._start_worker(lambda log, p: E.apply_tweaks([E.BY_ID[i] for i in missing if i in E.BY_ID], log, p,
-                                                         header=False, hw=hw, by="smart"), lambda _r: then())
+                                                         header=False, hw=hw, by="smart"),
+                           lambda res: then(step_bad("apply", missing, res, E.JOURNAL.has)))
+
+    def _end_text(self, head: str, plain: str, bad: list) -> str:
+        """7.9 (аудит): підсумок після зупинки чи збою. Після застосування зміни лишаються неперевіреними, а
+        повернення могло не вдатися — тоді не «система як була», а що є насправді."""
+        tail = []
+        if bad:
+            tail.append(tr("v78.sm_not_back", n=len(bad)))
+        left = self._perf_left() if self.s.mode == "new" and STAGE_STEP.get(self.s.stage, 0) >= 1 else []
+        if left:
+            tail.append(tr("v78.sm_unverified", n=len(left)))
+            self.btn_revert.show()
+        return " ".join([head] + tail) if tail else plain
 
     def _stopped(self):
         # 7.8 (аудит): «Зупинити» між кроками викликало _stopped двічі (stop() і відкладений step()) — двічі
@@ -783,23 +816,27 @@ class SmartDialog(QDialog):
             return
         self._stop_done = True
 
-        def then():
+        def then(bad):
             self.finished_ok = True
             self.bar.setRange(0, 1)
             style_badge(self.state, tr("run.stopped"), "warn")
-            self.status.setText(tr("sm.stopped"))
-            self.log(tr("sm.stopped"))
+            text = self._end_text(tr("v78.sm_stopped"), tr("sm.stopped"), bad)
+            self.status.setText(text)
+            self.log(text)
             self._finish_buttons()
             self.main.refresh_all()
         self._restore_consistent(then)
 
     def _fail(self, err: str):
-        def then():
+        def then(bad):
             self.finished_ok = True
             self.bar.setRange(0, 1)
             style_badge(self.state, tr("run.error"), "bad")
-            self.status.setText(tr("sm.failed", err=err))
+            text = self._end_text(tr("v78.sm_failed", err=err), tr("sm.failed", err=err), bad)
+            self.status.setText(text)
             self.log(tr("e.err", err=err))
+            if text != tr("sm.failed", err=err):
+                self.log(text)
             self._finish_buttons()
             self.main.refresh_all()
         self._restore_consistent(then)
@@ -840,17 +877,26 @@ class SmartDialog(QDialog):
         ids = self._perf_left()
         if not ids or not Ask.ask(self, tr("sm.revert_all"), tr("sm.revert_all_q", n=len(ids)), tr("bk.undo"), "danger"):
             return
-        self._start_worker(lambda log, p: E.undo_ids(ids, log, p),
-                           lambda _r: (self.btn_revert.hide(), self.main.refresh_all(),
-                                       self.main.toast(tr("sm.reverted", n=len(ids)))))
+        self._revert(ids, self.btn_revert)
 
     def revert_no_effect(self):
         ids = [i for i in (self.s.summary().get("measured") or []) if E.JOURNAL.has(i)]
         if not ids or not Ask.ask(self, tr("sm.no_effect_btn"), tr("sm.no_effect_q", n=len(ids)), tr("bk.undo")):
             return
-        self._start_worker(lambda log, p: E.undo_ids(ids, log, p),
-                           lambda _r: (self.btn_noeffect.hide(), self.main.refresh_all(),
-                                       self.main.toast(tr("sm.reverted", n=len(ids)))))
+        self._revert(ids, self.btn_noeffect)
+
+    def _revert(self, ids: list, btn):
+        def done(_r):
+            # 7.9 (аудит): що не відкотилось — не зелене «Відкочено», а кнопка лишається
+            left = [i for i in ids if E.JOURNAL.has(i)]
+            self.main.refresh_all()
+            if left:
+                self.log(tr("sm.auto_revert_part", n=len(left)))
+                self.main.toast(tr("sm.auto_revert_part", n=len(left)).strip(), "warn")
+                return
+            btn.hide()
+            self.main.toast(tr("sm.reverted", n=len(ids)))
+        self._start_worker(lambda log, p: E.undo_ids(ids, log, p), done)
 
     def share(self):
         import sharecard as SC

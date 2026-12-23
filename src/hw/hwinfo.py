@@ -172,7 +172,9 @@ def parse_edid(b: bytes) -> dict:
         if tag == 0xFC:
             d["name"] = text
         elif tag == 0xFD:
-            d["min_hz"], d["max_hz"] = blk[5], blk[6]
+            # 7.9 (аудит): EDID 1.4 — для частот понад 255 Гц байт 4 каже додати 255 (монітори 360 Гц)
+            over = blk[4] & 3 if (b[18], b[19]) >= (1, 4) else 0
+            d["min_hz"], d["max_hz"] = blk[5] + (255 if over == 3 else 0), blk[6] + (255 if over & 2 else 0)
     d["srgb"] = round(gamut_cover(d, SRGB) * 100)
     d["p3"] = round(gamut_cover(d, DCI_P3) * 100)
     return d

@@ -212,6 +212,7 @@ class Tuner:
 # ── NVIDIA: NVML ──
 NVML_OK, NVML_NOT_SUPPORTED, NVML_NO_PERMISSION, NVML_NO_FUNCTION = 0, 3, 4, 13
 NVML_CLOCK_GRAPHICS = 0
+NVML_ARCH_VOLTA = 5  # NVML_DEVICE_ARCH_VOLTA (Pascal — 4)
 NVML_FAN_AUTO, NVML_FAN_MANUAL = 0, 1
 NVML_CLOCK_OFFSET_V1 = 0x1000018
 NVML_FAN_SPEED_INFO_V1 = 0x100000C
@@ -293,15 +294,20 @@ class NvmlTuner(Tuner):
             floor = max(int(lo.value), int(dflt * POWER_MIN_PCT / 100))
             # 7.1.1: межі — всередину дозволеного драйвером діапазону (мінімум угору, максимум униз): round() міг дати
             # 1 Вт нижче підлоги POWER_MIN_PCT чи вище межі драйвера, і така зміна не застосовувалась
+            # 7.9 (аудит): mw і default_mw — щоб відкат повертав 151.5 Вт, а не 151
             c["power"] = dict(unit="W", min=-(-int(floor) // 1000), max=int(hi.value) // 1000,
-                              default=round(dflt / 1000), cur=round((cur or dflt) / 1000))
+                              default=round(dflt / 1000), cur=round((cur or dflt) / 1000),
+                              mw=(floor, int(hi.value)), default_mw=dflt)
             if c["power"]["max"] <= c["power"]["min"]:
                 del c["power"]
                 why["power"] = "gt.why.locked"
         else:
             why["power"] = nvml_why(rc)
         mx, rc = self._u("nvmlDeviceGetMaxClockInfo", NVML_CLOCK_GRAPHICS)
-        if mx and self._fn("nvmlDeviceSetGpuLockedClocks"):
+        # 7.9 (аудит): обмеження частоти є лише від Volta (архітектура 5): на Pascal функція в nvml.dll теж є, а
+        # виклик відмовляє — і автопідбір пропонувався, щоб упасти на першому ж кроці. Не визначили — як раніше
+        arch, _rc = self._u("nvmlDeviceGetArchitecture")
+        if mx and self._fn("nvmlDeviceSetGpuLockedClocks") and not (arch is not None and arch < NVML_ARCH_VOLTA):
             c["clock"] = dict(max=mx, min=min(300, mx), cur=None)
             # 7.5.1: MaxClockInfo — верх кривої напруга/частота, вище за паспортний boost: обмеження ним нічого не
             # обмежує, і «андервольт» зсувом ставав розгоном. Для андервольту — паспортна найвища частота карти
@@ -406,8 +412,10 @@ class NvmlTuner(Tuner):
         p = self.caps.get("power")
         if not p:
             return False
-        w = int(min(p["max"], max(p["min"], watts)))
-        if not self._err("power", self._call("nvmlDeviceSetPowerManagementLimit", ctypes.c_uint(w * 1000))):
+        lo, hi = p.get("mw") or (p["min"] * 1000, p["max"] * 1000)
+        mw = int(min(hi, max(lo, round(watts * 1000))))
+        w = mw / 1000
+        if not self._err("power", self._call("nvmlDeviceSetPowerManagementLimit", ctypes.c_uint(mw))):
             return False
         cur, _ = self._u("nvmlDeviceGetPowerManagementLimit")
         return cur is not None and abs(cur / 1000 - w) <= 1
@@ -440,7 +448,8 @@ class NvmlTuner(Tuner):
 
     def snapshot(self) -> dict:
         r = self.read()
-        return dict(power=r.get("power_limit"), offset=r.get("offset"), clock=None)
+        cur, _ = self._u("nvmlDeviceGetPowerManagementLimit")
+        return dict(power=cur / 1000 if cur else None, offset=r.get("offset"), clock=None)
 
     def restore(self, snap: dict) -> bool:
         ok = self.fan_auto()
@@ -453,12 +462,13 @@ class NvmlTuner(Tuner):
             # 7.9 (аудит): «не підтримується» прибирає можливість із caps (_err) — змінити її ми не могли, це не невдача
             ok = (self.offset_set(int(min(OFFSET_LIMIT, max(-OFFSET_LIMIT, off)))) or "offset" not in self.caps) and ok
         if "power" in self.caps:
-            w = int(_num(snap.get("power"), self.caps["power"]["default"]))
+            w = _num(snap.get("power"), self.caps["power"]["default"])
             ok = (self.power_set(w) or "power" not in self.caps) and ok
         return ok
 
     def reset(self) -> bool:
-        return self.restore(dict(power=(self.caps.get("power") or {}).get("default"), offset=0))
+        p = self.caps.get("power") or {}
+        return self.restore(dict(power=p["default_mw"] / 1000 if p.get("default_mw") else p.get("default"), offset=0))
 
     def close(self) -> None:
         if getattr(self, "nv", None):
@@ -1331,10 +1341,27 @@ def startup(cfg, log=lambda *_: None) -> dict:
         save_state(cfg, st)
         log(tr("gt.log.crashed"))
         return out
+    if prof.get("gpu") and t.key != prof["gpu"]:
+        # 7.9 (аудит): під тим самим номером уже інша карта — чужий «перевірений» андервольт і ліміт їй не годяться
+        st["on_start"] = False
+        save_state(cfg, st)
+        log(tr("gt.log.other_card"))
+        return out
     if st.get("on_start") and prof.get("verified"):
         apply_profile(cfg, t, prof, log)
         out["applied"] = True
     return out
+
+
+PCI_VENDOR = {"nvidia": "VEN_10DE", "amd": "VEN_1002"}
+
+
+def _vendor_gone(vendor: str) -> bool:
+    """У PnP є відеокарти, але жодної цього виробника. Перелік не прочитався — «не знаємо», тобто False."""
+    if vendor not in PCI_VENDOR:
+        return False
+    ids = [str(d.get("id") or "").upper() for d in E.pnp_devices(("Display",))]
+    return bool(ids) and not any(PCI_VENDOR[vendor] in i for i in ids)
 
 
 def reset_main(argv) -> int:
@@ -1356,7 +1383,8 @@ def reset_main(argv) -> int:
                 t.close()
                 t = NvmlTuner(index=index)
         if t is None or not t.ok():
-            return 2
+            # 7.9 (аудит): карту замінили на іншого виробника — скидати нічого, інакше запис журналу не зникне ніколи
+            return 0 if _vendor_gone(vendor) else 2
         snap = restore_snapshot(t, ((F.CFG["gpu_tune"] or {}).get("orig") or {}).get(t.key))
         return 0 if (t.restore(snap) if snap else t.reset()) else 1
     finally:
@@ -1513,6 +1541,7 @@ class Session:
     def __init__(self):
         self.tuner = None
         self.fans = None
+        self.run = None  # стрес-тест перевірки чи автопідбору, що зараз іде (для on_quit)
         self.lock = threading.RLock()
 
     def open(self, gpu_name: str = "", vendor: str = "", index: int = None) -> Tuner:
@@ -1523,8 +1552,18 @@ class Session:
             # 7.5.1: карту не відкрито (NVML ще не готовий під час входу, карту замінили) — пробуємо ще раз, а не
             # тримаємо порожній Tuner до кінця роботи
             if self.tuner is None or other or not self.tuner.ok():
+                new = None
+                if other:
+                    # 7.9 (аудит): DXGI і NVML звуть ту саму карту по-різному («GTX 1060 6GB» / «P106-100») — закриття
+                    # сеансу мовчки зупиняло криву вентиляторів. Спершу відкриваємо й порівнюємо ключ
+                    new = open_tuner(gpu_name, vendor, index) if index is not None else open_tuner(gpu_name)
+                    if new.ok() and new.key == self.tuner.key:
+                        new.close()
+                        return self.tuner
                 self.close()
-                self.tuner = open_tuner(gpu_name, vendor, index) if index is not None else open_tuner(gpu_name)
+                if new is None:
+                    new = open_tuner(gpu_name, vendor, index) if index is not None else open_tuner(gpu_name)
+                self.tuner = new
             return self.tuner
 
     def set_fans(self, cfg, mode: str, curve=None, fixed: int = None) -> bool:
@@ -1537,8 +1576,12 @@ class Session:
             native = t.caps["fan"].get("mode") == "native"
             if mode == "auto":
                 if native:
-                    snap = ((state(cfg).get("orig") or {}).get(t.key) or {}).get("fan")
-                    return t.restore(dict(fan=snap)) if snap else True
+                    # 7.9 (аудит): заводська крива — лише із захищеної копії; settings.json переписує будь-хто
+                    snap = (trusted_stock(t) or {}).get("fan")
+                    if snap:
+                        return t.restore(dict(fan=snap))
+                    # копії немає: якщо ми нічого не міняли — вже «Авто», інакше чесно «не вдалося» (є «Скинути»)
+                    return not (state(cfg).get("orig") or {}).get(t.key)
                 return t.fan_auto()
             remember_original(cfg, t)
             if native:
@@ -1567,6 +1610,33 @@ class Session:
 
 
 SESSION = Session()
+
+
+def on_quit() -> None:
+    """Чисте закриття OptimaX. Перевірка чи автопідбір ще йдуть — зупинити й повернути заводські значення (інакше
+    зсув, що саме перевірявся, лишався на карті). Інакше позначку «перевіряється» знімаємо: збою не було, а наступний
+    запуск раніше казав «був збій» і вимикав автозастосування."""
+    import features as F
+    run, SESSION.run = SESSION.run, None
+    if run is not None:
+        run.stop()
+    st = state(F.CFG)
+    tuning = st.get("tuning")
+    if not tuning:
+        if (st.get("pending") or {}).get("what") == "apply":
+            clear_pending(F.CFG)
+        return
+    vendor, idx, name = (str(tuning.get("key") or "::").split(":", 2) + ["", ""])[:3]
+    SESSION.stop_fans()
+    t = SESSION.open(name, vendor=vendor, index=int(idx) if idx.isdigit() else None)
+    if not t.ok():
+        return  # позначки лишаються — наступний запуск поверне заводські
+    locked = E.CHANGE_LOCK.acquire(timeout=5)  # відкат важливіший: не дочекались — однаково повертаємо
+    try:
+        restore_original(F.CFG, t)
+    finally:
+        if locked:
+            E.CHANGE_LOCK.release()
 
 
 def startup_fans(cfg) -> bool:
@@ -1661,6 +1731,7 @@ class AutoTune:
             self._finish("failed", why="gt.tune.apply_bad")
             return
         self.phase = "baseline"
+        SESSION.run = self
         try:
             self._launch(self.step_s)
         except Exception:
@@ -1763,6 +1834,8 @@ class AutoTune:
 
     def _finish(self, how: str, why: str = "") -> str:
         self.phase = how
+        if SESSION.run is self:
+            SESSION.run = None
         st = state(self.cfg)
         st.pop("tuning", None)
         save_state(self.cfg, st)

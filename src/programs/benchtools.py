@@ -157,11 +157,13 @@ def install(item: dict, log, progress=None) -> dict:
              if x.strip() and not re.fullmatch(r"[\s█▒░\-\\|/.0-9%KMGBkmgb]+", x.strip())]
     for x in lines[-3:]:
         log(f"  {x[:110]}")
-    ok = rc in (0, A.WG_NEWEST)
+    ok = rc in (0, A.WG_NEWEST, A.WG_REBOOT)
     log(tr("e.done") if ok else tr("apps.fail_code", rc=rc))
+    if rc == A.WG_REBOOT:
+        log(tr("v78n.wg_reboot"))
     if progress:
         progress(1, 1, tr("e.finished"))
-    return {"ok": ok, "path": find_exe(item)}
+    return {"ok": ok, "path": find_exe(item), **({"reboot": True} if rc == A.WG_REBOOT else {})}
 
 
 def trusted(path: str) -> bool:

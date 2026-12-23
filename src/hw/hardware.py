@@ -433,16 +433,23 @@ def smart_attrs(blob: bytes) -> dict:
     return out
 
 
-def smart_summary(data: bytes, thresholds: bytes = b"", predict_fail=False) -> dict:
+def smart_summary(data: bytes, thresholds: bytes = b"", predict_fail=False, model: str = "") -> dict:
     """{life: % залишку ресурсу або None, fail: [атрибути на порозі чи нижче]}. Не розібрати — порожній словник."""
     attrs = smart_attrs(data or b"")
     if not attrs:
         return {}
     life = None
+    # 7.9 (аудит): ті самі правила, що в storagehealth.ata_summary: B1 — лише Samsung, E9 — лише Intel, A9 у WD /
+    # SanDisk — лічильник поганих блоків, у Silicon Motion залишок — у raw A9. Невідомо — краще, ніж «100 %»
+    import storagehealth as SH
+    vendor, smi = SH.vendor_of(model), SH.smi_drive(attrs)
     for aid, how in SMART_LIFE:
-        if aid not in attrs:
+        if aid not in attrs or (aid == 0xB1 and vendor != "samsung") or (aid == 0xE9 and vendor != "intel") or \
+                (aid == 0xA9 and vendor in ("wd", "sandisk")):
             continue
         cur, raw = attrs[aid]
+        if aid == 0xA9 and smi:
+            cur, how = raw, "cur"
         if how == "raw_used":
             life = 100 - raw if raw <= 100 else None
         elif cur <= 100:
@@ -467,7 +474,8 @@ def apply_smart(disks: list, smart: list) -> None:
         if d is None:
             continue
         try:
-            sm = smart_summary(base64.b64decode(s.get("v") or ""), base64.b64decode(s.get("t") or ""), s.get("pf"))
+            sm = smart_summary(base64.b64decode(s.get("v") or ""), base64.b64decode(s.get("t") or ""), s.get("pf"),
+                               d.get("name") or "")
         except (ValueError, TypeError):
             continue
         if sm.get("life") is not None and d.get("media") != "HDD":  # 7.9 (аудит): у HDD 0xCA — збої, а не знос
@@ -902,7 +910,8 @@ DRIVER_URLS = {"nvidia": "https://www.nvidia.com/Download/index.aspx",
                "intel": "https://www.intel.com/content/www/us/en/support/detect.html"}
 
 
-ARC_DGPU = re.compile(r"arc(\(tm\))?\s*(pro\s*)?[ab]\d{2,3}", re.I)  # 7.5.1: і Arc Pro A40/A60, B50/B60
+# 7.9 (аудит): B370 / B390 — вбудована графіка Panther Lake, а не дискретні Arc
+ARC_DGPU = re.compile(r"arc(\(tm\))?\s*(pro\s*)?(?!b3[79]0)[ab]\d{2,3}", re.I)  # 7.5.1: і Arc Pro A40/A60, B50/B60
 
 # Майнінгові карти NVIDIA без відеовиходів. Пропатчені драйвери (dartraiden/NVIDIA-patcher) показують їх як звичайні
 # GeForce (P106-100 — «GTX 1060 6GB»), тому розпізнаємо за ідентифікатором пристрою PCI, а не лише за назвою.
@@ -939,6 +948,9 @@ def is_integrated(name: str, vram: float = 0.0) -> bool:
     if "intel" in n:
         return True
     if re.search(r"radeon\(tm\) (graphics|vega)|vega \d+ graphics|^amd radeon graphics|\d{3}m graphics", n):
+        return True
+    # 7.9 (аудит): ті самі вбудовані без слова Graphics чи з іншим ім'ям: «780M», «8060S» (Strix Halo), «R7 Graphics»
+    if re.search(r"radeon(\(tm\))? [678]\d0m\b|radeon.*\b80[4-6]0s\b|radeon(\(tm\))? r[2-7] graphics", n):
         return True
     return bool(vram and vram < 1)
 
@@ -1074,7 +1086,9 @@ def build_check(hw: dict, games=None) -> list:
     nodrv = hw.get("gpu_no_driver") or []
     if nodrv:  # 7.5.1: карта працює на «Microsoft Basic Display Adapter» — 3D й ігри без драйвера не працюють
         v = next((x for x in nodrv if x in DRIVER_URLS), "")
-        add("driver", "fail", ("url", DRIVER_URLS[v]) if v else None, vendor=v.upper() if v else "?")
+        # 7.9 (аудит): дискретна карта працює, без драйвера лише вбудована AMD/Intel — ігри йдуть, це не тривога
+        level = "info" if hw.get("dgpu") and v in ("amd", "intel") else "fail"
+        add("driver", level, ("url", DRIVER_URLS[v]) if v else None, vendor=v.upper() if v else "?")
     elif hw.get("gpus"):
         # 7.5.2: вік драйвера більше не попередження — дата в Windows часто стара й у свіжого драйвера (AMD, OEM
         # ноутбуків), а «оновіть» без доказу користі суперечить чесності каталогу. Лишилося лише «драйвера немає»
@@ -1173,6 +1187,8 @@ ARROW_DESKTOP = re.compile(r"\bUltra [579] 2\d{2}(?:K|KF|F|T)?\b", re.I)  # Core
 ZEN3_PLUS = re.compile(r"\bRyzen(?: AI)? [3579] (?:[5789]\d{3}|PRO [5789]\d{3})|\bRyzen AI\b", re.I)
 UCODE_RAPTOR = 0x12B  # Vmin Shift Instability: 0x12B (вересень 2024) поєднує 0x125 і 0x129; 0x12F — доповнення
 UCODE_ARROW = 0x114  # Core Ultra 200S: продуктивність (січень 2025)
+# 7.9 (аудит): 5300U / 5500U / 5700U і 7x20U — це Zen 2, хоч номер і «п'ятитисячний»
+ZEN2_MOBILE = re.compile(r"\bRyzen [3579](?: PRO)? (?:5[357]00U|7[235]20[UC])\b", re.I)
 BP_UBR = 4112  # Windows 11 22H2/23H2: KB5041587 (22621/22631.4112) — прогноз розгалужень для Zen 3/4/5, як у 24H2
 
 
@@ -1182,7 +1198,7 @@ def cpu_platform(cpu: str, laptop: bool = False) -> str:
         return "raptor"
     if ARROW_DESKTOP.search(cpu or "") and not laptop:
         return "arrow"
-    if ZEN3_PLUS.search(cpu or ""):
+    if ZEN3_PLUS.search(cpu or "") and not ZEN2_MOBILE.search(cpu or ""):
         return "zen"
     return ""
 

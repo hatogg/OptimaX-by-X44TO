@@ -40,10 +40,13 @@ def _base(p: str) -> str:
 def entry(g: dict) -> dict:
     """Гра з mining.discover -> запис бібліотеки (лише те, що потрібно інтерфейсу й запуску)."""
     import mining as MG
-    exes = [x for x in g.get("exes") or [] if x.get("api") != "other"] or list(g.get("exes") or [])
+    import gamedb as DB
+    known = str(DB.builtin(g).get("exe") or "").lower()  # 7.9 (аудит): exe відомої гри, а не лаунчер поруч
+    exes = [x for x in g.get("exes") or [] if x.get("api") != "other" or _base(x["path"]).lower() == known] \
+        or list(g.get("exes") or [])
     main = g.get("main") or ""
     if not main or not any(x["path"].lower() == main.lower() for x in g.get("exes") or []):
-        main = exes[0]["path"] if exes else ""
+        main = next((x["path"] for x in exes if _base(x["path"]).lower() == known), exes[0]["path"] if exes else "")
     return dict(key=MG.game_key(g), name=g["name"], store=g.get("store") or "mine", dir=g["dir"],
                 exes=sorted({_base(x["path"]).lower() for x in exes}), main=main, appid=g.get("appid") or "",
                 epic=g.get("epic") or "", ubi=g.get("ubi") or "", risk=g.get("risk") or "",
@@ -67,8 +70,17 @@ def refresh(games: list = None) -> list:
 def games() -> list:
     raw = (F.CFG["library"] or {}).get("games")
     # аудит 7.9: settings.json пише будь-яка програма — запис не тієї форми валив сторінку й фоновий такт
-    return [g for g in (raw if isinstance(raw, list) else []) if isinstance(g, dict)
+    return [_sane(g) for g in (raw if isinstance(raw, list) else []) if isinstance(g, dict)
             and all(isinstance(g.get(k), str) for k in ("key", "name", "dir")) and isinstance(g.get("exes"), list)]
+
+
+def _sane(g: dict) -> dict:
+    """Копія запису без не-рядків: не-рядок в exes чи в полі валив фоновий такт. «store» споживачі беруть через get."""
+    out = dict(g, exes=[x for x in g["exes"] if isinstance(x, str)])
+    for k in ("store", "main", "appid", "epic", "ubi", "risk", "anticheat"):
+        if k in out and not isinstance(out[k], str):
+            out[k] = ""
+    return out
 
 
 def due() -> bool:
@@ -215,7 +227,8 @@ def launch(g: dict, log) -> dict:
         # 7.1.1: повний шлях (SF.explorer_exe): за самим ім'ям Windows шукає exe спершу в папці OptimaX.exe і в
         # поточній, куди будь-яка програма могла б покласти свій «explorer.exe»
         import secfs as SF
-        subprocess.Popen([SF.explorer_exe(), target], cwd=os.path.dirname(g.get("main") or "") or None)
+        # без cwd: папки exe після оновлення гри може вже не бути, а explorer.exe на гру його все одно не передає
+        subprocess.Popen([SF.explorer_exe(), target])
         return {"ok": 1, "target": target}
     except OSError as e:
         return {"error": str(e)}
@@ -244,6 +257,34 @@ def totals() -> dict:
     return dict(_play()["totals"])
 
 
+def _union(spans) -> list:
+    """Проміжки [(початок, кінець)] без накладань."""
+    out: list = []
+    for a, b in sorted(spans):
+        if out and a <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], b)
+        else:
+            out.append([a, b])
+    return out
+
+
+def _credit(p: dict, s: dict) -> None:
+    """Додати час щойно закритої сесії. 7.9 (аудит): два exe однієї гри (лаунчер античиту й сама гра) працюють
+    разом — спільний час рахуємо один раз (закриті раніше сесії гри вже зараховано)."""
+    a, b = s["start"], s["end"]
+    done = _union((o["start"], o["end"]) for o in p["sessions"]
+                  if o is not s and o.get("end") and o.get("name") == s.get("name"))
+    free = max(0, b - a) - sum(max(0, min(b, y) - max(a, x)) for x, y in done)
+    p["totals"][s["exe"]] = p["totals"].get(s["exe"], 0) + max(0, free)
+
+
+def session_count(exe_names) -> int:
+    """Скільки разів грали: сесії exe однієї гри, що накладаються, — одна."""
+    names = set(exe_names)
+    return len(_union((s["start"], s.get("end") or s.get("last") or s["start"])
+                      for s in sessions() if s["exe"] in names))
+
+
 def close_lost() -> int:
     """Під час запуску OptimaX: сесії, що не закрилися (комп вимкнувся чи впав, OptimaX закрили), — «lost»."""
     p = _play()
@@ -252,7 +293,7 @@ def close_lost() -> int:
         if not s.get("end"):
             s["end"] = s.get("last") or s["start"]
             s["lost"] = True
-            p["totals"][s["exe"]] = p["totals"].get(s["exe"], 0) + max(0, s["end"] - s["start"])
+            _credit(p, s)
             n += 1
     if n:
         F.CFG["play"] = p
@@ -288,7 +329,7 @@ class Tracker:
                 s["last"] = now
             else:
                 s["end"] = s["last"] = now
-                p["totals"][exe] = p["totals"].get(exe, 0) + max(0, now - s["start"])
+                _credit(p, s)
                 self.active.pop(exe)
                 res["ended"].append(exe)
                 changed = True
@@ -327,7 +368,18 @@ def fps_history(exe_names) -> list:
     return sorted(out, key=lambda r: r.get("ts", 0))[-FPS_KEEP:]
 
 
-def add_fps(exe: str, res: dict) -> list:
+def _profile_on(exe: str) -> bool:
+    """Чи діяв профіль гри з цим exe під час щойно зробленого запису (за його серединою)."""
+    import gameprof as GP
+    keys = {g["key"] for g in games() if exe.lower() in g["exes"]}
+    if keys & GP.MANAGER.active_keys():
+        return True
+    mid = time.time() - FPS_SECONDS / 2  # гру могли закрити ще під час запису — профіль уже знято
+    spans = GP.hist_all()
+    return any(a <= mid <= b for k in keys for a, b in spans.get(k, []))
+
+
+def add_fps(exe: str, res: dict, prof: bool = None) -> list:
     data = dict(F.CFG["game_fps"] or {})
     rows = list(data.get(exe, []))
     if not isinstance(res, dict) or not res.get("avg"):  # запис не вдався (гру згорнули, кадрів немає) — не історія
@@ -338,6 +390,8 @@ def add_fps(exe: str, res: dict) -> list:
         if res.get("game_avg"):
             row["game_avg"] = res["game_avg"]
     row["ts"] = int(time.time())
+    # 7.9 (аудит): позначку «з профілем» пишемо в сам запис: інтервалів профілю зберігається менше, ніж записів FPS
+    row["prof"] = _profile_on(exe) if prof is None else bool(prof)
     rows.append(row)
     data[exe] = rows[-FPS_KEEP:]
     F.CFG["game_fps"] = data

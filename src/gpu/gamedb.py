@@ -47,6 +47,8 @@ BUILTIN = {
                                         online=True),
     "r5apex.exe": dict(engine="Source", api="dx11", mode="native", notes=["anticheat_online"], online=True),
     "eurotrucks2.exe": dict(engine="Prism3D", api="dx11", mode="native"),
+    # 7.9: чорний екран на старті — відома біда цієї гри; DXVK сам бере монітор другої карти (P106 виходів не має)
+    "mafiadefinitiveedition.exe": dict(engine="Illusion", api="dx11", mode="dxvk", notes=["mafia_de"]),
     "javaw.exe": dict(engine="Java", api="gl", mode="original", notes=["java"]),
 }
 # рушій за бібліотекою поруч з exe: підказки, коли гри немає в базі

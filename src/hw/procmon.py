@@ -103,7 +103,8 @@ class Recorder:
 
     def sample(self) -> dict:
         with self.lock:
-            if self.closed:
+            # 7.9 (аудит): після межі — не опитуємо процеси в грі заради заміру, який однаково викинемо
+            if self.closed or len(self.samples) >= MAX_SAMPLES:
                 return {}
             self.i += 1
             if not E.IS_WIN:
@@ -111,8 +112,7 @@ class Recorder:
             else:
                 s = self._real()
             s["t"] = round(time.time() - self.t0, 1)
-            if len(self.samples) < MAX_SAMPLES:
-                self.samples.append(s)
+            self.samples.append(s)
             return s
 
     def _real(self) -> dict:
@@ -151,7 +151,8 @@ class Recorder:
                 game_cpu += share * 100
         self.prev_io, self.prev_t = cur_io, now
         net = sum((d.get("net") or {}).values()) / 1024 if d.get("net") else None
-        return dict(procs={k: tuple(round(x, 2) for x in v) for k, v in procs.items() if any(v)}, net_kbs=net,
+        # 7.9 (аудит): «тихі» процеси не зберігаємо — у підсумок вони не потрапляють, а за 2 год це ~130 МБ ОЗП
+        return dict(procs={k: tuple(round(x, 2) for x in v) for k, v in procs.items() if not _quiet(*v)}, net_kbs=net,
                     game_cpu=round(game_cpu, 1))
 
     def close(self) -> None:
@@ -165,6 +166,24 @@ class Recorder:
         self.close()
         return analyze(self.samples, self.game, fps_series, manual=self.manual, start=int(self.t0),
                        startup=startup_names())
+
+
+def _quiet(cpu: float, ram: float, io: float, gpu: float) -> bool:
+    return cpu < 0.1 and io < 1 and gpu < 1 and ram < HEAVY_RAM_MB
+
+
+def per_second(frames: list, t0: float) -> list:
+    """Кадри запису оверлея [(час, …)] -> FPS кожної секунди від t0 (початку запису фону); None — кадрів не було.
+    Перша й остання секунди з кадрами неповні — не рахуються."""
+    n = {}
+    for f in frames or []:
+        sec = int(f[0] - t0)
+        if sec >= 0:
+            n[sec] = n.get(sec, 0) + 1
+    if len(n) < 3:
+        return []
+    first, last = min(n), max(n)
+    return [n.get(i) if first < i < last else None for i in range(last + 1)]
 
 
 def _demo_sample(game: str, i: int) -> dict:
@@ -226,12 +245,15 @@ def analyze(samples: list, game: str = "", fps_series: list = None, manual: bool
                 st["spikes"].add(i)
             if io >= SPIKE_IO_MBS:
                 st["io_spikes"].add(i)
-    # кадри PresentMon (FPS по секундах) -> вимір кожні INTERVAL секунд
-    drops = set()
-    if fps_series:
-        per = max(1, int(INTERVAL))
-        coarse = [min(fps_series[j:j + per]) for j in range(0, len(fps_series), per)]
-        drops = _drops(coarse)
+    # кадри PresentMon (FPS по секундах) -> найгірша секунда між попереднім і цим заміром. 7.9 (аудит): за часом
+    # заміру (s["t"]), а не за номером: в оверлеї заміри йдуть рідше, ніж раз на INTERVAL
+    coarse, prev = [], 0.0
+    for i, s in enumerate(samples):
+        t = s.get("t") or (i + 1) * INTERVAL
+        span = (fps_series or [])[int(round(max(prev, t - 2 * INTERVAL))):int(round(t))]
+        coarse.append(min((v for v in span if v), default=None))
+        prev = t
+    drops = _drops(coarse)
     out = []
     for name, st in stats.items():
         if name == (game or "").lower():
@@ -263,7 +285,7 @@ def analyze(samples: list, game: str = "", fps_series: list = None, manual: bool
     nets = [s["net_kbs"] for s in samples if s.get("net_kbs") is not None]
     return dict(game=game, manual=manual, start=start or int(time.time()), seconds=round(n * INTERVAL),
                 processes=out[:15], drops=len(drops), net_avg_kbs=round(sum(nets) / len(nets), 1) if nets else None,
-                fps=bool(fps_series))
+                fps=any(v is not None for v in coarse))
 
 
 def save_session(cfg, sess: dict) -> list:
@@ -304,8 +326,10 @@ def session_result(sess: dict) -> dict:
     if not sess.get("fps"):
         f.append(("info", "pm.f.no_fps", {}))
     f.append(("info", "pm.f.net", {}))
-    st = HT.WARN if sus else HT.PASS
+    # 7.9 (аудит): без кадрів «фон не заважав» ніхто не перевіряв
+    st = HT.WARN if sus else HT.PASS if sess.get("fps") or not procs else HT.NA
     rows = [("pm.r.game", sess.get("game") or tr("pm.manual")), ("hwc.r.duration", f"{sess.get('seconds', 0)} {tr('hwc.u.s')}"),
             ("pm.r.heavy", len(procs)), ("pm.r.suspects", len(sus)), ("pm.r.drops", sess.get("drops") if sess.get("fps") else None),
             ("pm.r.net", f"{sess['net_avg_kbs']} KB/s" if sess.get("net_avg_kbs") is not None else None)]
-    return HT.result("procs", st, tr(f"pm.sum.{st}", n=len(procs), s=len(sus)), rows=rows, findings=f, session=sess)
+    summary = tr("pm.sum.nofps" if st == HT.NA else f"pm.sum.{st}", n=len(procs), s=len(sus))
+    return HT.result("procs", st, summary, rows=rows, findings=f, session=sess)

@@ -140,7 +140,7 @@ def winpref(exe: str = None) -> int:
 
 def pref_tweak(exe: str = None) -> E.Tweak:
     exe = exe or exe_path()
-    t = E.Tweak(PREF_ID, "bench", [E.R(E.DX_PREF, exe, PREF_HIGH, "sz")])
+    t = E.Tweak(PREF_ID, "bench", [E.KV(E.DX_PREF, exe, "GpuPreference", "2")])
     t._title = tr("gs.pref_title")
     return t
 
@@ -355,6 +355,10 @@ def selection(hw: dict = None, pr: dict = None, choice: str = None, prefer_mesa:
     ads = adapters(pr)
     if not ads:
         return {}
+    import gpuinfo as GI
+    if 0 < GI._num_ts(pr) < GI.boot_time():
+        # 7.9 (аудит): LUID живе до перезавантаження — зі старим тест «малювала не та карта» на вбудованій Radeon
+        ads = [dict(a, luid="") for a in ads]
     choice = choice if choice is not None else (F.CFG["bench_gpu"] or AUTO)
     target = resolve(choice, ads)
     mesa = ""

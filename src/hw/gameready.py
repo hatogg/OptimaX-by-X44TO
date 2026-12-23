@@ -82,7 +82,7 @@ def _pagefile():
         parts = x.split()
         if len(parts) >= 3 and parts[1].isdigit() and parts[2].isdigit():
             sizes.append((int(parts[1]), int(parts[2])))
-    if sizes and all(a == 0 and b == 0 for a, b in sizes):
+    if any(a == 0 and b == 0 for a, b in sizes):  # 7.9 (аудит): хоч один файл «за розміром системи» росте сам
         return OK, "system"
     if sizes and max(b for _, b in sizes) < 4096:
         return WARN, f"{max(b for _, b in sizes)} MB"  # замала фіксована підкачка — ігри падають на завантаженнях

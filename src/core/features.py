@@ -41,6 +41,7 @@ DEFAULTS = {
     "maint_last": None,
     "hotkeys": True,
     "refresh_power": {"enabled": False, "battery_hz": 60},
+    "refresh_user_hz": None,  # 7.9 (аудит): ваша частота екрана до першого перемикання (power.py)
     "charge_limit": None,  # {method, pct}
     "fps_tests": {},  # {exe: {before, after}}
     "diag_last": None,
@@ -188,6 +189,7 @@ class Config:
         self.data = json.loads(json.dumps(DEFAULTS))
         self.problem = None
         self.save_error = None
+        self.readonly = False  # 7.9 (аудит): процес обслуговування не пише поверх файлу запущеного вікна
         self._error_seen = None
         self._lock = threading.RLock()  # 6.15: записують і фонові потоки — один .tmp, тож по черзі
         saved = self._load()
@@ -276,6 +278,8 @@ class Config:
         переносив його на місце, а другий уже не знаходив свого — і користувач бачив «Не вдається зберегти
         налаштування»; запис із відступами (повільний, на Python) ще й міг зловити зміну словника посеред обходу."""
         with self._lock:
+            if self.readonly:
+                return True
             try:
                 os.makedirs(os.path.dirname(self.path), exist_ok=True)
                 text = json.dumps(self.data, ensure_ascii=False)  # одним кроком, до повільного запису
@@ -331,6 +335,13 @@ BOOST_SERVICES = ["WSearch", "SysMain", "DiagTrack", "WerSvc", "BITS", "DoSvc", 
 BOOST_KILL = ["OneDrive.exe", "MicrosoftEdgeUpdate.exe", "Widgets.exe", "WidgetService.exe",
               "PhoneExperienceHost.exe", "YourPhone.exe", "CompatTelRunner.exe", "SkypeApp.exe"]
 ONEDRIVE_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "OneDrive", "OneDrive.exe")
+
+
+def onedrive_exe() -> str:
+    """OneDrive користувача, інакше встановлений для всіх (Program Files); "" — не знайдено."""
+    paths = [ONEDRIVE_EXE] + [os.path.join(d, "Microsoft OneDrive", "OneDrive.exe")
+                              for d in E.SF.program_files_dirs()]
+    return next((p for p in paths if os.path.exists(p)), "")
 
 
 def service_running(name: str) -> bool:
@@ -571,6 +582,7 @@ class GameBooster:
                 # 7.3: що повертати — у файл ДО зміни (як записи журналу): аварійне завершення посеред режиму гри
                 # інакше лишало б «Максимальну продуктивність» назавжди
                 state["plan"] = old
+                state["plan_set"] = new
                 self.cfg["booster_state"] = state
                 rc, out = E.run(f"powercfg -setactive {new}", 15, log)
                 if rc == 0:  # 7.5.1: не «схему ввімкнено», якщо powercfg відмовив
@@ -578,6 +590,8 @@ class GameBooster:
                 else:  # 7.9: і не мовчки
                     log(tr("v79.power_gp") if E.scheme_locked(out) else tr("e.plan_fail", msg=E.first_line(out)))
         heavy = {k: bool(opt.get(k)) for k in HEAVY_KEYS}
+        if auto:  # 7.9 (аудит): гра вже йде — очищення кешу пам'яті лише змусило б її перечитувати свої файли
+            heavy["purge"] = False
         if auto and any(heavy.values()):
             # 7.3: гра щойно запустилась і вантажиться — зупинка 9 служб, taskkill і очищення standby в цю мить
             # забирали диск і процесор у самої гри (CS2 запускалась помітно довше). Тепер — коли вона завантажилась
@@ -609,7 +623,7 @@ class GameBooster:
             return {"ok": True}
         state.pop("deferred", None)
         self.cfg["booster_state"] = state
-        self._heavy(state, {k: d.get(k) is True for k in HEAVY_KEYS}, log)
+        self._heavy(state, {k: k != "purge" and d.get(k) is True for k in HEAVY_KEYS}, log)
         self.cfg["booster_state"] = state
         return {"ok": True}
 
@@ -619,7 +633,11 @@ class GameBooster:
                 if service_running(s):
                     state["services"].append(s)
                     self.cfg["booster_state"] = state
-                    E.run(f"net stop {s} /y", 30, log)
+                    # 7.9 (аудит): sc stop, а не net stop /y: залежні служби мовчки не зупиняються — Windows відмовить
+                    rc = E.run(f"sc stop {s}", 30, log)[0]
+                    if rc not in (0, E.TIMEOUT_RC):
+                        state["services"].remove(s)
+                        self.cfg["booster_state"] = state
             log(tr("g.services", n=len(state["services"])))
         if opt.get("kill"):
             names = {n.lower() for _, n in E.processes()}
@@ -810,6 +828,52 @@ class GameBooster:
         self.cfg["booster_state"] = state
         return n
 
+    def _plan_back(self, state: dict, log) -> bool:
+        """Повернути схему живлення, яка була до режиму гри. False — не вдалося."""
+        plan = state.get("plan")
+        if not (isinstance(plan, str) and E.GUID_RE.fullmatch(plan)):
+            return True
+        plan = plan.lower()
+        ours = state.get("plan_set")
+        # 7.9 (аудит): посеред гри обрали іншу схему — це вже ваш вибір, його не перемикаємо
+        if isinstance(ours, str) and E.active_scheme() not in ("", ours.lower(), plan):
+            return True
+        rc, _out = E.run(["powercfg", "-setactive", plan], 15, log)
+        if rc != 0 and E.active_scheme() != plan:
+            # схему видалили чи її тримає політика («Закріпити схему») — як у відкаті журналу: інакше
+            # «Максимальна продуктивність» лишалася б після гри назавжди
+            try:
+                E._undo_powercfg("setactive", plan, log)
+            except RuntimeError as e:
+                log(f"  ⚠ {e}")
+                return False
+        return True
+
+    @_boost_locked
+    def release_plan(self, log) -> None:
+        """7.9 (аудит): перед вашими змінами живлення — повернути вашу схему з тимчасової (профіль гри, режим гри):
+        інакше зміни лягли б у тимчасову, а записом відкату стала б вона."""
+        if E.JOURNAL.has(PROFILE_POWER_ID):
+            E.undo_one(PROFILE_POWER_ID, log)
+        state = self.cfg["booster_state"]
+        if isinstance(state, dict) and state.get("plan") and self._plan_back(state, log):
+            state["plan"] = None
+            self.cfg["booster_state"] = state
+
+    def session_end(self) -> None:
+        """7.9 (аудит): вимкнення чи вихід із Windows посеред гри. Лише миттєве й найважливіше — ваша схема живлення й
+        сповіщення; решту (і запис стану) повертає звичайне відновлення під час наступного запуску OptimaX."""
+        plans = [r["c"].split()[-1] for r in (E.JOURNAL.get(PROFILE_POWER_ID) or {}).get("undo", [])
+                 if r.get("t") == "cmd" and str(r.get("c")).startswith("powercfg -setactive ")]
+        state = self.cfg["booster_state"]
+        if isinstance(state, dict):
+            plans += [state["plan"]] if isinstance(state.get("plan"), str) else []
+            dnd = state.get("dnd")
+            if isinstance(dnd, int) and not isinstance(dnd, bool):
+                _set_toasts(None if dnd == -1 else dnd)
+        if plans:
+            E.set_scheme_now(plans[0])
+
     @_boost_locked
     def _stop(self, log) -> dict:
         bad = 0  # аудит 7.9: що не повернулося — у підсумок («частково»), а не «усе повернуто»
@@ -833,22 +897,15 @@ class GameBooster:
             if s in BOOST_SERVICES and E.run(["net", "start", s], 30, log)[0] != 0 and not service_running(s):
                 bad += 1
                 log(tr("g.svc_back_fail", svc=s))
-        plan = state.get("plan")
-        if isinstance(plan, str) and E.GUID_RE.fullmatch(plan):
-            plan = plan.lower()
-            rc, _out = E.run(["powercfg", "-setactive", plan], 15, log)
-            if rc != 0 and E.active_scheme() != plan:
-                # схему видалили чи її тримає політика («Закріпити схему») — як у відкаті журналу: інакше
-                # «Максимальна продуктивність» лишалася б після гри назавжди
-                try:
-                    E._undo_powercfg("setactive", plan, log)
-                except RuntimeError as e:
-                    bad += 1
-                    log(f"  ⚠ {e}")
-        if state.get("onedrive") is True and os.path.exists(ONEDRIVE_EXE) and not E.DRY_RUN:
-            # OneDrive — програма користувача з його папки: запускаємо її зі звичайними правами, а не з правами
-            # адміністратора, які має OptimaX
-            E.start_as_user(ONEDRIVE_EXE, "/background", log)
+        if not self._plan_back(state, log):
+            bad += 1
+        if state.get("onedrive") is True and not E.DRY_RUN:
+            # OneDrive — програма користувача: запускаємо її зі звичайними правами, а не з правами адміністратора,
+            # які має OptimaX
+            exe = onedrive_exe()
+            if not (exe and E.start_as_user(exe, "/background", log)):
+                bad += 1
+                log(tr("v79a.onedrive_fail"))
         if state.get("timer") and not timer_wanted():  # 7.9: не знімаємо таймер, який тримає оптимізація
             E.set_timer_resolution(False)
         dnd = state.get("dnd")
@@ -928,6 +985,29 @@ def _set_toasts(value) -> bool:
 
 BOOSTER = GameBooster()
 
+
+def touches_plan(tid: str) -> bool:
+    """Чи пише зміна в активну схему живлення (параметр, перемикання, закріплення)."""
+    t = E.BY_ID.get(tid)
+    for op in t.ops if t else ():
+        if op[0] == "pw" or (op[0] == "reg" and op[1] == E.LOCK_KEY):
+            return True
+        if op[0] in ("cmd", "ps", "fn"):
+            text = str(getattr(op[1], "cmd", op[1]))
+            if "powercfg" in text and "powercfg -h " not in text:
+                return True
+    return False
+
+
+def _own_plan_first(log) -> None:
+    """engine.BEFORE_APPLY: лише пакети користувача (режим гри, профілі й «Еко» пишуть свої тимчасові зміни самі)."""
+    op = E.JOURNAL.op() or {}
+    if op.get("by") not in ("booster", "gameprof", "eco") and any(map(touches_plan, op.get("ids") or ())):
+        BOOSTER.release_plan(log)
+
+
+E.BEFORE_APPLY.insert(0, _own_plan_first)  # першим — і знімок «початкових» (baseline.py) бачить вашу схему
+
 # ───────────────────────── ігри ─────────────────────────
 IFEO = r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options"
 LAYERS = r"HKCU\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"
@@ -954,7 +1034,7 @@ def game_tweak(path: str, opt: str) -> E.Tweak:
     if opt == "prio":
         ops = [E.R(f"{IFEO}\\{exe}\\PerfOptions", "CpuPriorityClass", 3), E.R(f"{IFEO}\\{exe}\\PerfOptions", "IoPriority", 3)]
     elif opt == "dgpu":
-        ops = [E.R(E.DX_PREF, path, "GpuPreference=2;", "sz")]
+        ops = [E.KV(E.DX_PREF, path, "GpuPreference", "2")]  # 7.9 (аудит): решта параметрів рядка лишається
     elif opt == "fso":
         ops = [E.D(lambda ctx, p=path: [E.R(LAYERS, p, _fso_value(p), "sz")])]
     else:  # 7.8 (аудит): невідома опція — не FSO «за замовчуванням»

@@ -267,7 +267,7 @@ PRESETS["gta5"] = dict(fmt="xml", section="", file="settings.xml",
                            "VSync": "0",
                            "DoF": "@off",
                            "MotionBlurStrength": "0.000000",
-                       }, tex={"TextureQuality": "<=1"}, range=(0, 4))
+                       }, tex={"TextureQuality": "<=1"}, range=(0, 8))  # 7.9 (аудит): MSAA буває x8
 # Battlefield 2042 і 6: PROFSAVE_profile. Назви різних частин серії різні — у файлі є лише свої, решта не пишеться
 _BF_POST = {"GstRender.MotionBlurEnabled": "0", "GstRender.MotionBlurWorld": "0.000000",
             "GstRender.MotionBlurWeapon": "0.000000", "GstRender.WeaponDOF": "0", "GstRender.FilmGrain": "0",
@@ -746,9 +746,8 @@ def cod_roots() -> list:
     local, home = os.environ.get("LOCALAPPDATA") or "", os.environ.get("USERPROFILE") or ""
     if local and os.path.isabs(local):
         out += [os.path.join(local, "Activision", "Call of Duty", d) for d in ("players", "playersBeta")]
-    if home and os.path.isabs(home):
-        out += [os.path.join(home, *docs, "Call of Duty", "players") for docs in (("Documents",),
-                                                                                  ("OneDrive", "Documents"))]
+    # 7.9 (аудит): «Документи» перенесено на інший диск чи в локалізований OneDrive — як в інших іграх, docs_roots
+    out += [os.path.join(d, "Call of Duty", "players") for d in docs_roots()]
     return out
 
 

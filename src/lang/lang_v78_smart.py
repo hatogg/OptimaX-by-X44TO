@@ -22,6 +22,15 @@ STRINGS = {
                           "OptimaX restored your original values. Privacy, ads and network changes stay applied."),
     "sm.auto_revert_log_blind": ("[►] Приросту не доведено, а FPS скоріше впав — відкочую зміни продуктивності: {n}",
                                  "[►] No gain proven and FPS leaned lower — rolling back performance changes: {n}"),
+    # повний аудит 7.9: чесний підсумок після зупинки чи збою
+    "v78.sm_stopped": ("Зупинено.", "Stopped."),
+    "v78.sm_failed": ("Не вдалося: {err}.", "Failed: {err}."),
+    "v78.sm_unverified": ("Застосовано змін: {n}, їхній ефект не перевірено — відкотити можна кнопкою нижче.",
+                          "Changes applied: {n}, their effect isn't verified — the button below rolls them back."),
+    "v78.sm_not_back": ("Повернути не вдалося змін: {n} — вони лишилися відкоченими (подробиці в журналі).",
+                        "Couldn't re-apply {n} change(s) — they stay rolled back (details in the log)."),
+    "v78.sm_more_log": ("[►] Винну прибрано, а FPS досі нижчий — відкочую зміни продуктивності: {n}",
+                        "[►] One culprit removed but FPS is still lower — rolling back performance changes: {n}"),
     "sm.done_log_m": ("[✓] Розумна оптимізація: {res}, FPS {d}% (похибка ±{m}%)",
                       "[✓] Smart optimization: {res}, FPS {d}% (margin ±{m}%)"),
     # картка «Розумна оптимізація»: чим міряти

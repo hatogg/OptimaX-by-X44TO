@@ -462,6 +462,8 @@ class TransferCard:
         if not Ask.ask(self.card, tr("tr.import"), text, tr("tr.go")):
             return
         res = TR.apply_settings(data)
+        if "hotkeys" in res["keys"]:  # 7.9 (аудит): інакше клавіші не вмикаються / не вимикаються до перезапуску
+            self.main.set_hotkeys(F.CFG["hotkeys"], quiet=True)
         opts = TR.game_options(data)
         main = self.main
         if opts:

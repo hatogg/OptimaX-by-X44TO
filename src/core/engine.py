@@ -2463,6 +2463,19 @@ def set_overlay(guid: str) -> int:
     return int(fn(g))
 
 
+def set_scheme_now(guid: str) -> bool:
+    """Схема живлення викликом Windows, без powercfg: під час завершення сеансу нові процеси вже не запускаються."""
+    if not IS_WIN or DRY_RUN or not GUID_RE.fullmatch(str(guid or "")):
+        return False
+    import uuid
+    g = _GUID()
+    g.b[:] = list(uuid.UUID(guid).bytes_le)
+    fn = ctypes.windll.powrprof.PowerSetActiveScheme
+    fn.argtypes = [ctypes.c_void_p, ctypes.POINTER(_GUID)]
+    fn.restype = ctypes.c_ulong
+    return fn(None, ctypes.byref(g)) == 0
+
+
 def overlay_undo_ps(guid: str) -> str:
     """Запис відкату (PowerShell): повернути режим, лише коли ноутбук від розетки — інакше Windows записала б його
     для батареї, а не туди, звідки ми його змінили; запис тоді лишається в журналі до наступної спроби."""

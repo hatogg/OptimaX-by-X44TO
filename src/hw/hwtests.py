@@ -799,6 +799,8 @@ class _RawFile:
             self.k32, self.ct, self.wt = k32, ctypes, wintypes
             GENERIC_RW = 0x80000000 | 0x40000000
             flags = 0x20000000 | 0x80000000  # FILE_FLAG_NO_BUFFERING | FILE_FLAG_WRITE_THROUGH
+            if create:  # 7.9 (аудит): процес убили — Windows сама видаляє файл тесту (до 4 ГБ)
+                flags |= 0x04000000  # FILE_FLAG_DELETE_ON_CLOSE
             self.h = k32.CreateFileW(path, GENERIC_RW, 0, None, 1 if create else 3, flags | 0x80, None)  # CREATE_NEW / OPEN_EXISTING
             if not self.h or self.h == wintypes.HANDLE(-1).value:
                 raise OSError(ctypes.get_last_error(), "CreateFileW", path)
@@ -905,8 +907,14 @@ def disk_child(a: dict, out: str) -> None:
         state.update(state="error", error="link")
         _write(out, state)
         return
+    made = not os.path.isdir(folder)
     os.makedirs(folder, exist_ok=True)
     if not _disk_dir_ok(folder):
+        if made:  # 7.9 (аудит): не лишаємо порожню папку в корені диска
+            try:
+                os.rmdir(folder)
+            except OSError:
+                pass
         state.update(state="error", error="link")
         _write(out, state)
         return
@@ -955,9 +963,26 @@ def _disk_dir_ok(folder: str) -> bool:
         return False
     if E.IS_WIN and os.path.isdir(folder):
         sid = SF.owner_sid(folder)
+        # 7.9 (аудит): на FAT32/exFAT власників немає — Windows називає ним «Усіх» (S-1-1-0)
+        if sid == "S-1-1-0" and not _volume_has_acls(folder):
+            return True
         if sid is not None and sid not in SF.TRUSTED_OWNERS:
             return False
     return True
+
+
+def _volume_has_acls(folder: str) -> bool:
+    """Чи зберігає том права доступу (FILE_PERSISTENT_ACLS). Не вдалося дізнатися — вважаємо, що так."""
+    try:
+        import ctypes
+        flags = ctypes.c_uint32(0)
+        root = os.path.splitdrive(folder)[0] + "\\"
+        if not ctypes.windll.kernel32.GetVolumeInformationW(ctypes.c_wchar_p(root), None, 0, None, None,
+                                                            ctypes.byref(flags), None, 0):
+            return True
+        return bool(flags.value & 0x8)
+    except (OSError, AttributeError):
+        return True
 
 
 def _remove_own(path: str, folder: str) -> None:
@@ -1005,6 +1030,8 @@ def _scan_loop(read_at, size: int, seconds: float, out: str, state: dict, lat: l
     rnd = random.Random(11)
     # блоки лише ЦІЛКОМ у межах диска: останнє читання закінчується не далі за size
     blocks = max(1, size // SCAN_BLOCK) if size else SCAN_UNKNOWN // SCAN_BLOCK
+    # 7.9 (аудит): сплячий HDD розкручується секунди — це читання не в заліку, інакше «повільна ділянка»
+    read_at(blocks // 2 * SCAN_BLOCK if size else 0)
     t0 = time.perf_counter()
     while time.perf_counter() - t0 < seconds:
         off = rnd.randrange(blocks) * SCAN_BLOCK

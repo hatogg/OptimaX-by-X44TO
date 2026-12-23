@@ -26,6 +26,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 import engine as E
@@ -52,8 +53,9 @@ CHECK_EVERY = 10.0  # стрес-тест: контрольний кадр ра�
 CHECK_SIZE = (480, 270)
 CHECK_TIME = 7.25  # момент анімації для контрольного кадру
 SCORE_K = 100  # бали = середній FPS × 100
-# ревізія циклу кадрів: бали різних ревізій не порівнюються (2 — FPS більше не впирається в частоту монітора)
-BENCH_REV = 2
+# ревізія циклу кадрів: бали різних ревізій не порівнюються (2 — FPS більше не впирається в частоту монітора;
+# 3 — датчики більше не зупиняють кадри, 1% low на NVIDIA став справжнім)
+BENCH_REV = 3
 STRESS_MINUTES = (5, 15, 30, 60)
 
 # ───────────────────────── шейдер ─────────────────────────
@@ -683,7 +685,8 @@ class Nvml:
             pass
         return ""
 
-    def read(self) -> dict:
+    def read(self, pcie: bool = False) -> dict:
+        """pcie — ще й обсяг передач шиною (pcie_tx / pcie_rx): лише для вимірів на вимогу."""
         if not self.lib:
             return {}
         lib, h, v = self.lib, self.h, ctypes.c_uint(0)
@@ -710,7 +713,8 @@ class Nvml:
                 fn = getattr(lib, fn_name, None)
                 if fn and fn(h, ctypes.byref(v)) == 0:
                     out[key] = int(v.value)
-            tput = getattr(lib, "nvmlDeviceGetPcieThroughput", None)
+            # 7.9 (аудит): кожен такий виклик чекає ~20 мс — щосекундний опит через це робив ривки в тесті й вікнах
+            tput = getattr(lib, "nvmlDeviceGetPcieThroughput", None) if pcie else None
             for key, counter in (("pcie_tx", 0), ("pcie_rx", 1)):  # КБ/с за останні ~20 мс
                 if tput and tput(h, counter, ctypes.byref(v)) == 0:
                     out[key] = int(v.value)
@@ -733,6 +737,13 @@ class Nvml:
             except Exception:
                 pass
             self.lib = None
+
+
+def sensor_loop(poll, stop, every: float = 1.0) -> None:
+    """Опит датчиків раз на секунду до stop — для потоку, окремого від кадрів."""
+    while not stop.is_set():
+        poll()
+        stop.wait(every)
 
 
 # ───────────────────────── підсумки ─────────────────────────
@@ -971,6 +982,7 @@ def run_child(argv) -> int:
             if measured > 0:
                 if self.next_check is None:
                     self.next_check = now + CHECK_EVERY
+                    self.sec_start = now  # 7.9 (аудит): секунда, почата в прогріві, давала в графіку ~1 FPS
                 self.frame_ms.append(dt * 1000)
                 self.sec_frames += 1
             dpr = self.devicePixelRatio()
@@ -1053,6 +1065,8 @@ def run_child(argv) -> int:
             if not self.target["sensors"]:  # датчики іншої карти, ніж та, що малює, — не показуємо й не враховуємо
                 return
             s = nv.read()
+            if self.finished:
+                return
             self.sensors = s
             if s.get("temp") is not None:
                 self.temps.append(s["temp"])
@@ -1061,7 +1075,7 @@ def run_child(argv) -> int:
             if s.get("power"):
                 self.powers.append(s["power"])
             if state.get("state") == "running":
-                self.throttle.update(s.get("throttle") or [])
+                self.throttle = self.throttle | set(s.get("throttle") or [])  # читає й потік кадрів
 
         def finish(self, how: str):
             if self.finished:
@@ -1128,16 +1142,19 @@ def run_child(argv) -> int:
     else:
         w.show()
 
-    # опитування датчиків і запис прогресу — окремо від кадрів
-    sens = QTimer()
-    sens.timeout.connect(w.poll_sensors)
-    sens.start(1000)
-    w.poll_sensors()
+    # 7.9 (аудит): датчики — у своєму потоці (QTimer працював би в потоці кадрів і виклики драйвера гальмували б їх)
+    stop = threading.Event()
+    sens = threading.Thread(target=sensor_loop, args=(w.poll_sensors, stop), daemon=True)
+    sens.start()
+    # запис прогресу
     saver = QTimer()
     saver.timeout.connect(lambda: _write(out, state) if not w.finished else None)
     saver.start(500)
     code = app.exec()
-    nv.close()
+    stop.set()
+    sens.join(2)
+    if not sens.is_alive():  # драйвер «завис» у виклику — не вивантажуємо NVML з-під нього, процес і так кінчається
+        nv.close()
     if not w.finished:
         state.update(state="cancelled")
         _write(out, state, final=True)

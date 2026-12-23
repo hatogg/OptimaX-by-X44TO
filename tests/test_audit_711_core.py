@@ -282,9 +282,11 @@ def test_rescue_all_restores_adblock_dns_from_validated_backup():
     assert "call :dns" not in last_block, "only /all touches the ad filter"
     dns = lines[lines.index(":dns"):]
     codes = [_decoded(ln) for ln in dns if "powershell " in ln]
-    assert len(codes) == 3 and "OptimaX DNS" in codes[0] and "schtasks.exe" in codes[0]
-    assert "@('9.9.9.9','2001:db8::1')" in codes[1] and "$i=7;" in codes[1] and g1 in codes[1]
-    assert "-ResetServerAddresses" in codes[2] and "$i=$null;" in codes[2]
+    # 7.9 (аудит): адаптер — лише за GUID: збережений номер інтерфейсу міг дістатися іншому адаптеру
+    assert len(codes) == 4 and "OptimaX DNS" in codes[0] and "schtasks.exe" in codes[0]
+    assert "@('9.9.9.9','2001:db8::1')" in codes[1] and "ifIndex" in codes[1] and g1 in codes[1]
+    assert "-ResetServerAddresses" in codes[2] and g2 in codes[2] and "$i=" not in codes[1] + codes[2]
+    assert "/flushdns" in codes[3]
     joined = "".join(codes)
     assert "calc" not in joined and "127.0.0.1" not in joined and "{bad}" not in joined
     # без фільтра (резервної копії немає) — кроку немає

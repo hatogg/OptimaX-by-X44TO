@@ -249,10 +249,10 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
 
 # ───────────────────────── пінг ─────────────────────────
 def tcp_ping(host: str, port: int = 443, count: int = 8, timeout: float = 2.0, gap: float = 0.15) -> dict:
-    times = []
+    times, refused = [], 0
     try:
         addr = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)[0][4]
-    except OSError:
+    except (OSError, UnicodeError):  # 7.9 (аудит): «a..b» дає UnicodeError
         return dict(host=host, avg=None, min=None, jitter=None, loss=100)
     for _ in range(count):
         if E.CANCEL.is_set():
@@ -263,12 +263,18 @@ def tcp_ping(host: str, port: int = 443, count: int = 8, timeout: float = 2.0, g
         try:
             s.connect(addr)
             times.append((time.perf_counter() - t0) * 1000)
+        except ConnectionRefusedError:
+            refused += 1
+            times.append(None)
         except OSError:
             times.append(None)
         finally:
             s.close()
         time.sleep(gap)
-    return _ping_stats(host, times)
+    st = _ping_stats(host, times)
+    if refused and refused == len(times):  # 7.9 (аудит): сервер відповів відмовою — це не втрата пакетів
+        st.update(refused=True, loss=0)
+    return st
 
 
 def _ping_stats(host: str, times: list) -> dict:
@@ -306,15 +312,19 @@ def ping_regions(codes, log, progress) -> list:
 
 
 def ping_custom(host: str, log) -> dict:
-    host = host.strip()
+    # 7.9 (аудит): вставлена з браузера адреса «https://host/шлях» давала хост «https» і 100 % втрат
+    host = re.split(r"[/?#]", host.strip().split("://", 1)[-1], maxsplit=1)[0].rsplit("@", 1)[-1]
     port = 443
     if ":" in host and host.count(":") == 1:
         host, p = host.split(":")
         port = int(p) if p.isdigit() and 1 <= int(p) <= 65535 else 443  # 7.5.1: 70000 не загортається в інший порт
-    st = tcp_ping(host, port, 10) if E.IS_WIN else _ping_stats(host, [35 * random.uniform(0.9, 1.2) for _ in range(10)])
+    # 3 с: відмову в з'єднанні Windows повертає лише за ~2 с
+    st = tcp_ping(host, port, 10, 3.0) if E.IS_WIN else _ping_stats(host, [35 * random.uniform(0.9, 1.2) for _ in range(10)])
     st.update(code="custom", baseline=False)
     log(tr("net.ping.result", name=host, avg=st["avg"] if st["avg"] is not None else "—",
            jitter=st["jitter"] if st["jitter"] is not None else "—", loss=st["loss"]))
+    if st.get("refused"):
+        log(tr("v78n.ping_refused", host=host, port=port))
     return st
 
 

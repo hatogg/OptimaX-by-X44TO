@@ -531,18 +531,11 @@ def _dns_restore_ps(entries: list) -> list:
            f"& (Join-Path $sd 'schtasks.exe') /Delete /TN {task} /F 2>$null | Out-Null;"
            f"& (Join-Path $sd 'netsh.exe') advfirewall firewall delete rule {_psq('name=' + AB.TASK)} 2>$null"
            " | Out-Null;exit 0"]
-    for guid, idx, servers in entries:
-        # 7.5.1: спершу скинути обидві родини (IPv4 і IPv6), потім поставити статичні — інакше ::1 лишався в IPv6
-        set_ = "Set-DnsClientServerAddress -InterfaceIndex $i -ResetServerAddresses -ErrorAction Stop;" + (
-            " Set-DnsClientServerAddress -InterfaceIndex $i -ServerAddresses @(" + ",".join(_psq(x) for x in servers)
-            + ") -ErrorAction Stop;" if servers else "")
-        out.append(head + f"$i={idx if idx else '$null'};"
-                   "$a=Get-NetAdapter -IncludeHidden -ErrorAction SilentlyContinue | "
-                   f"Where-Object {{ $_.InterfaceGuid -eq {_psq(guid)} }} | Select-Object -First 1;"
-                   "if ($a) { $i=$a.ifIndex };"
-                   f"if ($i) {{ try {{ {set_} }} "
-                   "catch { exit 1 } };"
-                   "& (Join-Path $sd 'ipconfig.exe') /flushdns | Out-Null;exit 0")
+    for guid, _idx, servers in entries:
+        # 7.9 (аудит): лише за GUID, як у програмі: старий номер інтерфейсу міг дістатися іншому адаптеру
+        out.append(head + AB._restore_one_ps(guid, servers))
+    if entries:
+        out.append(head + "& (Join-Path $sd 'ipconfig.exe') /flushdns | Out-Null;exit 0")
     return out
 
 

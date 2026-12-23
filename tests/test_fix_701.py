@@ -99,10 +99,11 @@ def test_kingston_a400_worn_out_is_seen():
 
 def test_smart_life_sources_and_failure_threshold():
     # 7.1: лише нормалізоване значення — «сире» в різних виробників означає різне
+    # 7.9 (аудит): B1 і E9 означають залишок лише в Samsung і Intel — тож із назвою диска
     assert H.smart_summary(blob(attr(0xA9, 100, 100)))["life"] == 100, "WD: новий диск, raw = % залишку"
-    assert H.smart_summary(blob(attr(0xB1, 61, 1200)))["life"] == 61, "Samsung: нормалізоване значення"
-    assert H.smart_summary(blob(attr(0xB1, 99, 3)))["life"] == 99, "Samsung: raw B1 — цикли стирання, не %"
-    assert H.smart_summary(blob(attr(0xE9, 100, 0)))["life"] == 100, "Intel: raw E9 = 0 — не «зношено»"
+    assert H.smart_summary(blob(attr(0xB1, 61, 1200)), model="Samsung SSD 870")["life"] == 61, "Samsung: нормалізоване значення"
+    assert H.smart_summary(blob(attr(0xB1, 99, 3)), model="Samsung SSD 870")["life"] == 99, "Samsung: raw B1 — цикли стирання, не %"
+    assert H.smart_summary(blob(attr(0xE9, 100, 0)), model="INTEL SSDSC2KW256G8")["life"] == 100, "Intel: raw E9 = 0 — не «зношено»"
     assert H.smart_summary(blob(attr(0xCA, 98, 2)))["life"] == 98, "Crucial: raw CA — % використаного"
     assert H.smart_summary(blob(attr(0xE7, 100, 0x64)))["life"] == 100
     assert H.smart_summary(blob(attr(0x05, 100, 0)))["life"] is None, "немає атрибута ресурсу — невідомо"

@@ -40,6 +40,17 @@ def _tokens(s: str) -> set:
              "gen", "th", "the", "laptop", "gpu"}}
 
 
+def _model(s: str) -> tuple:
+    """-> (слова з номером, суфікс відеокарти). Обсяг пам'яті й частота — не модель; «RTX3060Ti» = «RTX 3060 Ti»."""
+    s = (s or "").lower()
+    s = re.sub(r"\d+(?:[.,]\d+)?\s*(?:gb|гб|ghz|mhz|ггц|мгц)(?![a-zа-яіїє])", " ", s)
+    s = re.sub(r"(?<![a-z])(rtx|gtx|rx|gt)(?=\d)", r"\1 ", s)
+    s = re.sub(r"(\d{3,4})(ti|super|xtx|xt|gre)(?![a-z])", r"\1 \2", s)
+    words = _tokens(s)
+    suffix = words & {"ti", "super", "xt", "xtx", "gre"}
+    return {w for w in words if any(ch.isdigit() for ch in w)} or words, suffix
+
+
 def _num(s) -> float:
     m = re.search(r"\d+(?:[.,]\d+)?", str(s or ""))
     return float(m.group(0).replace(",", ".")) if m else 0.0
@@ -53,7 +64,7 @@ def compare_claimed(claimed: dict, hw: dict) -> list:
     out = []
     c = (claimed or {}).get("cpu", "").strip()
     if c:
-        want = {w for w in _tokens(c) if any(ch.isdigit() for ch in w)} or _tokens(c)
+        want = _model(c)[0]
         got = _tokens(hw.get("cpu") or "")
         out.append(("cpu", c, hw.get("cpu") or "", HT.PASS if want and want <= got else HT.FAIL))
     else:
@@ -61,8 +72,9 @@ def compare_claimed(claimed: dict, hw: dict) -> list:
     g = (claimed or {}).get("gpu", "").strip()
     names = [n for n, _, _ in hw.get("gpus") or []]
     if g:
-        want = {w for w in _tokens(g) if any(ch.isdigit() for ch in w)} or _tokens(g)
-        ok = any(want and want <= _tokens(n) for n in names)
+        # 7.9 (аудит): 3060 замість заявленої 3060 Ti — це інша карта: суфікси мають збігатися точно
+        want, suffix = _model(g)
+        ok = any(want and want <= _tokens(n) | _model(n)[0] and suffix == _model(n)[1] for n in names)
         out.append(("gpu", g, ", ".join(names), HT.PASS if ok else HT.FAIL))
     else:
         out.append(("gpu", "", ", ".join(names), HT.SKIPPED))
@@ -73,7 +85,7 @@ def compare_claimed(claimed: dict, hw: dict) -> list:
     else:
         out.append(("ram", "", f"{have:.1f} GB", HT.SKIPPED))
     d = _num((claimed or {}).get("disk"))
-    if d and str((claimed or {}).get("disk", "")).lower().find("tb") >= 0:
+    if d and re.search(r"tb|тб", str((claimed or {}).get("disk", "")), re.I):
         d *= 1000
     total = sum(float(x.get("size_gb") or 0) for x in hw.get("disks") or [])
     if d:
