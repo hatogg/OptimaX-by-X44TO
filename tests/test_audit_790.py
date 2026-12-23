@@ -230,7 +230,8 @@ def test_eco_gpu_limit_is_retried(journal, cfg, monkeypatch):
 
 def test_booster_stop_reports_what_did_not_return(journal, cfg, live, monkeypatch):
     b = F.GameBooster(cfg)
-    monkeypatch.setitem(sys.modules, "winkey", type("W", (), {"BLOCKER": type("B", (), {"stop": staticmethod(quiet)})}))
+    monkeypatch.setitem(sys.modules, "winkey", type("W", (), {"BLOCKER": type("B", (), {
+        "stop": staticmethod(quiet), "active": False})}))
     back = []
     monkeypatch.setattr(E, "active_scheme", lambda: E.HIGH_PERF)
     monkeypatch.setattr(E, "_undo_powercfg", lambda *a: back.append(a[:2]))

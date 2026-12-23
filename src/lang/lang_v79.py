@@ -279,6 +279,18 @@ STRINGS = {
                    "The DirectX package has no valid Microsoft signature, so OptimaX did not run it."),
     "v79.dx_unpack": ("Пакет DirectX не розпакувався: перевірте вільне місце на диску C і антивірус.",
                       "The DirectX package did not unpack: check free space on drive C and the antivirus."),
+    "v79.junk": ("Вибрати зайве", "Select junk"),
+    "v79.junk_d": ("Edge (якщо є інший браузер), Copilot, віджети, Teams, новини, Clipchamp та інше, що Windows ставить "
+                   "сама. Перед видаленням покажемо список.",
+                   "Edge (if you have another browser), Copilot, Widgets, Teams, News, Clipchamp and other things "
+                   "Windows installs by itself. You'll see the list before anything is removed."),
+    "v79.edge_only": ("  ⚠ Edge не видалено: іншого браузера на ПК немає. Спершу встановіть його.",
+                      "  ⚠ Edge was not removed: there is no other browser on this PC. Install one first."),
+    "v79.edge_no_setup": ("  ⚠ Edge не видалено: не знайдено його інсталятор.",
+                          "  ⚠ Edge was not removed: its installer was not found."),
+    "v79.edge_done": ("  · Microsoft Edge видалено, WebView2 лишився", "  · Microsoft Edge removed, WebView2 kept"),
+    "v79.edge_left": ("  ⚠ Windows не дала видалити Edge (код {rc})", "  ⚠ Windows did not let Edge go (code {rc})"),
+    "v79.winkey_n": ("  · натискань Win заблоковано за гру: {n}", "  · Win key presses blocked while playing: {n}"),
     "v79.sm_more_d": ("Одну винну зміну знайдено, але й без неї FPS нижчий, ніж був, тож OptimaX сам повернув ваші "
                       "початкові значення.",
                       "One harmful change was found, but FPS is still lower without it, so OptimaX restored your "

@@ -2116,15 +2116,22 @@ class _PowerThrottling(ctypes.Structure):
     _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
 
 
-def _keep_timer_when_hidden() -> None:
-    """Windows 11 не гарантує підвищену точність таймера процесу, чиє вікно згорнуте чи невидиме, — а OptimaX
-    зазвичай у треї. PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION у ControlMask з 0 у StateMask каже Windows
-    не ігнорувати наш запит (SetProcessInformation, ProcessPowerThrottling)."""
+THROTTLE_SPEED, THROTTLE_TIMER = 0x1, 0x4  # PROCESS_POWER_THROTTLING_EXECUTION_SPEED, …_IGNORE_TIMER_RESOLUTION
+_NO_THROTTLE = [0]  # чого зараз просимо Windows не робити з OptimaX: кожен виклик замінює попередній цілком
+
+
+def no_throttle(what: int, on: bool = True) -> None:
+    """Windows 11 пригальмовує процес, чиє вікно згорнуте чи невидиме: не гарантує точність таймера й тримає його на
+    повільних ядрах, — а OptimaX зазвичай у треї. Біт у ControlMask з 0 у StateMask каже Windows цього не робити
+    (SetProcessInformation, ProcessPowerThrottling)."""
+    if not IS_WIN:
+        return
+    _NO_THROTTLE[0] = _NO_THROTTLE[0] | what if on else _NO_THROTTLE[0] & ~what
     try:
         k32 = ctypes.WinDLL("kernel32")
         k32.GetCurrentProcess.restype = ctypes.c_void_p
         k32.SetProcessInformation.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_ulong]
-        st = _PowerThrottling(1, 0x4, 0)
+        st = _PowerThrottling(1, _NO_THROTTLE[0], 0)
         k32.SetProcessInformation(k32.GetCurrentProcess(), 4, ctypes.byref(st), ctypes.sizeof(st))
     except (AttributeError, OSError):  # Windows 10 до 1709 цього не знає
         pass
@@ -2135,7 +2142,7 @@ def set_timer_resolution(on: bool) -> bool:
     if not IS_WIN or DRY_RUN:
         return True
     if on:
-        _keep_timer_when_hidden()
+        no_throttle(THROTTLE_TIMER)
     cur = ctypes.c_ulong(0)
     return ctypes.windll.ntdll.NtSetTimerResolution(5000, 1 if on else 0, ctypes.byref(cur)) == 0
 
@@ -3207,6 +3214,98 @@ def f_appx(pkgs):
     return _f
 
 
+# ── Microsoft Edge ──
+EDGE_STUB = r"SystemApps\Microsoft.MicrosoftEdge_8wekyb3d8bbwe\MicrosoftEdge.exe"
+EDGE_ARGS = ["--uninstall", "--system-level", "--force-uninstall"]  # без --delete-profile: закладки й паролі лишаються
+
+
+def edge_dirs() -> list:
+    return [os.path.join(d, "Microsoft", "Edge", "Application") for d in SF.program_files_dirs()]
+
+
+def edge_installed():
+    """True / False; None — папки програм не прочиталися чи це не Windows."""
+    dirs = edge_dirs() if IS_WIN else []
+    return any(os.path.isfile(os.path.join(d, "msedge.exe")) for d in dirs) if dirs else None
+
+
+def edge_setups() -> list:
+    """Власні інсталятори Edge (Application\\<версія>\\Installer\\setup.exe) з довіреного місця, новіші — першими."""
+    out = []
+    for d in edge_dirs():
+        try:
+            vers = [v for v in os.listdir(d) if re.fullmatch(r"\d+(\.\d+){3}", v)]
+        except OSError:
+            continue
+        for v in sorted(vers, key=lambda x: [int(n) for n in x.split(".")], reverse=True):
+            p = os.path.join(d, v, "Installer", "setup.exe")
+            if os.path.isfile(p) and not SF.is_reparse(p) and SF.trusted_location(p) and SF.trusted_owner(p):
+                out.append(p)
+    return out
+
+
+def other_browsers() -> list:
+    """Браузери, крім Edge й Internet Explorer, як їх бачить Windows («Програми за замовчуванням»)."""
+    names = set()
+    for root in (r"HKLM\SOFTWARE\Clients\StartMenuInternet", r"HKCU\SOFTWARE\Clients\StartMenuInternet"):
+        names |= {n for n in reg_subkeys(root) if n.lower() not in ("microsoft edge", "iexplore.exe")}
+    return sorted(names)
+
+
+@cmd_doc(r"Edge\Application\<version>\Installer\setup.exe " + " ".join(EDGE_ARGS))
+def f_edge(ctx: Ctx) -> None:
+    """7.9: Edge — його ж інсталятором. Поза Європейською економічною зоною той відмовляє, доки не бачить exe старого
+    Edge у SystemApps; порожній файл із цією назвою знімає відмову, після видалення прибираємо його. WebView2 (на ньому
+    працюють інші програми) не чіпаємо. Успіх — лише коли msedge.exe справді зник, а не за кодом інсталятора."""
+    log = ctx.log
+    if DRY_RUN or not IS_WIN:
+        log("  [dry-run] Edge setup.exe " + " ".join(EDGE_ARGS))
+        return
+    if edge_installed() is False:
+        log(f"  · Microsoft Edge — {tr('e.appx_missing')}")
+        return
+    if not other_browsers():  # без жодного браузера людина не завантажить новий
+        log(tr("v79.edge_only"))
+        ctx.fail("Edge")
+        return
+    setups = edge_setups()
+    if not setups:
+        log(tr("v79.edge_no_setup"))
+        ctx.fail("Edge")
+        return
+    run("taskkill /f /im msedge.exe", 10, log)
+    stub = os.path.join(SF.windows_dir(), EDGE_STUB)
+    made_dir = made = False
+    try:
+        try:
+            if not os.path.isdir(os.path.dirname(stub)):
+                os.mkdir(os.path.dirname(stub))
+                made_dir = True
+            with open(stub, "xb"):
+                made = True
+        except OSError as e:  # уже є або Windows не дала створити — пробуємо й так
+            log(f"  · {os.path.basename(stub)}: {type(e).__name__}")
+        rc, _ = run([setups[0]] + EDGE_ARGS, 300, log, stoppable=False)
+    finally:
+        try:
+            if made:
+                os.remove(stub)
+            if made_dir:
+                os.rmdir(os.path.dirname(stub))
+        except OSError as e:
+            log(f"  ⚠ {stub}: {type(e).__name__}")
+    for _i in range(20):  # інсталятор дочищає файли у фоні
+        if edge_installed() is False:
+            log(tr("v79.edge_done"))
+            return
+        time.sleep(1)
+    log(tr("v79.edge_left", rc=rc))
+    ctx.fail("Edge")
+
+
+f_edge.check = lambda live: None if edge_installed() is None else not edge_installed()
+
+
 COPILOT_APP = "Microsoft.Copilot"
 
 
@@ -3720,7 +3819,26 @@ METRO = [
     ("remove_tips", ["Microsoft.Getstarted", "Microsoft.GetHelp"]),
     ("remove_powerautomate", ["Microsoft.PowerAutomateDesktop"]),
     ("remove_cortana", ["Microsoft.549981C3F5F10"]),
+    # 7.9
+    ("remove_365", ["Microsoft.MicrosoftOfficeHub"]),
+    ("remove_widgets", ["MicrosoftWindows.Client.WebExperience", "Microsoft.StartExperiencesApp"]),
+    ("remove_phonelink", ["Microsoft.YourPhone"]),
+    ("remove_promo", ["king.com.", "7EE7776C.LinkedInforWindows"]),
 ]
+# 7.9: «Вибрати зайве» — без додатків, якими часто користуються (камера, фото, програвач, Xbox, зв'язок із телефоном,
+# батьківський контроль, список справ, віддалена допомога). Edge — лише коли є інший браузер
+JUNK_APPS = ("remove_edge", "remove_copilot", "remove_365", "remove_widgets", "remove_news", "remove_teams",
+             "remove_outlook", "remove_clipchamp", "remove_devhome", "remove_feedback", "remove_tips",
+             "remove_powerautomate", "remove_cortana", "remove_solitaire", "remove_promo", "remove_3dbuilder",
+             "remove_money")
+
+
+def junk_apps() -> list:
+    """Що вибирає «Вибрати зайве»: лише те, що на цьому ПК ще є."""
+    return [i for i in JUNK_APPS if not probe(BY_ID[i]) and (i != "remove_edge" or other_browsers())]
+
+
+tw("remove_edge", "metro", [F(f_edge)], reversible=False, impact="habits", risky="irrev")
 for _id, _pk in METRO:
     tw(_id, "metro", [F(f_appx(_pk))], reversible=False, impact="habits",
        risky="xbox" if _id == "remove_xbox" else "irrev")

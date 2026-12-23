@@ -124,6 +124,10 @@ class Section(QFrame):
         h = card_head(tr(f"grp.{gid}"), tr(f"grp.{gid}.d"), GROUP_ICON.get(gid, "sliders"), (14, 0, 8, 8))
         self.cnt = label("", "gcount")
         h.addWidget(self.cnt)
+        if gid == "metro":
+            self.btn_junk = button(tr("v79.junk"), "ghost", self._junk)
+            self.btn_junk.setToolTip(tr("v79.junk_d"))
+            h.addWidget(self.btn_junk)
         self.btn = button(tr("opt.select_all"), "ghost", self._bulk)
         h.addWidget(self.btn)
         v.addLayout(h)
@@ -153,6 +157,12 @@ class Section(QFrame):
         on = not all(r.isChecked() for r in vis)
         for r in vis:
             r.setChecked(on)
+
+    def _junk(self):
+        ids = set(E.junk_apps())
+        for r in self.visible_rows():
+            if r.t.id in ids:
+                r.setChecked(True)
 
     def filter(self, q: str) -> int:
         shown = 0

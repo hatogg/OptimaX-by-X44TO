@@ -2,7 +2,7 @@
 
 [← Back to the main page](../../README.en.md) · [Українська](../uk/tweaks.md)
 
-Generated from the program code (130 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
+Generated from the program code (135 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
 
 Before applying, OptimaX checks compatibility with your hardware and Windows version: irrelevant items are disabled, items harmful to your PC (for example, turning off Game Bar on AMD X3D) are blocked, and the reason is shown under the item.
 
@@ -239,6 +239,7 @@ Remove unneeded Windows 10 and 11 apps: from Clipchamp and Teams to Copilot.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
+| 🔴 | Remove Microsoft Edge <sub>(irreversible)</sub> | The browser itself. WebView2, which other apps rely on, stays, and so do Edge bookmarks and passwords. Another browser is required. A Windows update may bring Edge back. | — | no |
 | 🔴 | Remove 3D Builder <sub>(irreversible)</sub> |  | — | no |
 | 🔴 | Remove Camera <sub>(irreversible)</sub> |  | — | no |
 | 🔴 | Remove Mail, Calendar and Maps <sub>(irreversible)</sub> |  | — | no |
@@ -262,6 +263,10 @@ Remove unneeded Windows 10 and 11 apps: from Clipchamp and Teams to Copilot.
 | 🔴 | Remove Tips and Get Help <sub>(irreversible)</sub> | The Tips (Get Started) and Get Help apps. | — | no |
 | 🔴 | Remove Power Automate <sub>(irreversible)</sub> | Office task automation. | — | no |
 | 🔴 | Remove the Cortana app <sub>(irreversible)</sub> | The Cortana assistant (Windows 10 and early Windows 11). | — | no |
+| 🔴 | Remove Microsoft 365 Copilot <sub>(irreversible)</sub> | The Office (Microsoft 365) hub app. Word, Excel and PowerPoint themselves stay. | — | no |
+| 🔴 | Remove Widgets <sub>(irreversible)</sub> | The news and weather widgets board and its background processes. | — | no |
+| 🔴 | Remove Phone Link <sub>(irreversible)</sub> | Keep it if you read phone notifications or texts on the PC. | — | no |
+| 🔴 | Remove promoted apps <sub>(irreversible)</sub> | Candy Crush and other King games, and LinkedIn, which Windows installs by itself. | — | no |
 
 ## Removed from OptimaX
 

@@ -817,7 +817,10 @@ class GameBooster:
         log(tr("g.boost_off"))
         if E.IS_WIN:
             import winkey as WK
+            if WK.BLOCKER.active:  # 7.9: щоб із журналу було видно, чи блокування справді спрацьовувало
+                log(tr("v79.winkey_n", n=WK.BLOCKER.blocked))
             WK.BLOCKER.stop()
+            WK.BLOCKER.blocked = 0
         # 6.14: стан режиму гри лежить у settings.json, куди може писати будь-яка програма користувача, а ці команди
         # виконуються з правами адміністратора. Тож із файлу беремо лише те, що режим гри сам міг туди записати
         # (служби зі свого списку, GUID схеми живлення), і передаємо аргументи списком — без cmd.exe.

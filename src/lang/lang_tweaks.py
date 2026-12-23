@@ -667,6 +667,24 @@ TEXTS = {
                     "Remove Tips and Get Help", "The Tips (Get Started) and Get Help apps."),
     "remove_powerautomate": ("Видалити Power Automate", "Автоматизація дій для офісу.",
                              "Remove Power Automate", "Office task automation."),
+    "remove_edge": ("Видалити Microsoft Edge",
+                    "Сам браузер. WebView2, на якому працюють інші програми, лишається; закладки й паролі Edge — теж. "
+                    "Потрібен інший браузер. Оновлення Windows може повернути Edge.",
+                    "Remove Microsoft Edge",
+                    "The browser itself. WebView2, which other apps rely on, stays, and so do Edge bookmarks and "
+                    "passwords. Another browser is required. A Windows update may bring Edge back."),
+    "remove_365": ("Видалити Microsoft 365 Copilot", "Додаток-вітрина Office (Microsoft 365). Самі Word, Excel і "
+                   "PowerPoint лишаються.",
+                   "Remove Microsoft 365 Copilot", "The Office (Microsoft 365) hub app. Word, Excel and PowerPoint "
+                   "themselves stay."),
+    "remove_widgets": ("Видалити віджети", "Панель віджетів із новинами й погодою разом із її фоновими процесами.",
+                       "Remove Widgets", "The news and weather widgets board and its background processes."),
+    "remove_phonelink": ("Видалити «Зв'язок із телефоном»", "Не видаляйте, якщо читаєте сповіщення чи SMS телефона на "
+                         "ПК.",
+                         "Remove Phone Link", "Keep it if you read phone notifications or texts on the PC."),
+    "remove_promo": ("Видалити рекламні додатки", "Candy Crush та інші ігри King і LinkedIn, які Windows ставить сама.",
+                     "Remove promoted apps", "Candy Crush and other King games, and LinkedIn, which Windows installs "
+                     "by itself."),
     "remove_cortana": ("Видалити додаток Cortana", "Сам асистент Cortana (Windows 10 і ранні Windows 11).",
                        "Remove the Cortana app", "The Cortana assistant (Windows 10 and early Windows 11)."),
 }

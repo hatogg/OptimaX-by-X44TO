@@ -8,6 +8,10 @@ OptimaX 7.6 — блокування клавіші Win у грі (переми�
 • Блокуються лише ліва й права Win і лише тоді, коли на передньому плані гра (те саме визначення, що в FPS-оверлея:
   вікно на весь монітор, гра з бібліотеки чи «Моїх ігор», віконна гра з папки ігор). У браузері, провіднику, на
   робочому столі Win працює як завжди. Win+L Windows не дає перехопити жодній програмі — блокування екрана лишається.
+• Гачок, що не встиг відповісти, Windows мовчки знімає й програмі про це не каже (документація LowLevelKeyboardProc).
+  Під важкою грою (ARC Raiders на Windows 11) блокування так і зникало, хоча OptimaX вважала його ввімкненим. Тому
+  7.9: гачок ставиться наново щоразу, коли гра виходить наперед (вхід у гру, Alt+Tab назад), а не посеред неї; його
+  потік — найвищого пріоритету, а Windows 11 не пригальмовує OptimaX у треї, поки він діє.
 • Решта клавіш одразу йде далі (CallNextHookEx) — гачок нічого не записує й не зберігає.
 """
 from __future__ import annotations
@@ -20,11 +24,12 @@ import time
 import engine as E
 
 WH_KEYBOARD_LL = 13
-WM_QUIT = 0x0012
+WM_QUIT, WM_TIMER = 0x0012, 0x0113
 LLKHF_INJECTED = 0x10
 LLKHF_UP = 0x80  # KBDLLHOOKSTRUCT.flags: клавішу відпущено
 WIN_KEYS = (0x5B, 0x5C)  # VK_LWIN, VK_RWIN
 PROBE_S = 0.5  # чи на передньому плані гра — перевіряє окремий потік, гачок лише читає готову відповідь
+TICK_MS = 500
 SWITCH_S = 0.001  # поки гачок стоїть, Python частіше віддає GIL — натискання не чекає інших потоків OptimaX
 
 
@@ -48,6 +53,8 @@ def game_in_front() -> bool:
         if time.monotonic() - _KNOWN[0] > 60:
             _KNOWN[:] = [time.monotonic(), OV.known_games()]
         fg = OV.foreground()
+        if fg and not fg.get("exe"):  # античіт не дав дізнатися назву процесу: вікно на весь монітор — гра
+            return bool(fg.get("full"))
         return bool(fg) and OV.is_game(fg, _KNOWN[1], dict(F.CFG["overlay"] or {}, auto=True))
     except (OSError, ValueError, TypeError, AttributeError, KeyError):
         return False  # не знаємо, чи це гра — Win не блокуємо
@@ -60,6 +67,7 @@ class Blocker:
         self.tid = 0
         self.hooked = False
         self.blocked = 0
+        self.hook = None
         self.error = ""
         self.front = False
         self._switch = None
@@ -108,7 +116,11 @@ class Blocker:
         u.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t, ctypes.c_ssize_t]
         u.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
         k32.GetModuleHandleW.restype = ctypes.c_void_p
-        hook = None
+        u.SetTimer.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_uint, ctypes.c_void_p]
+        u.SetTimer.restype = ctypes.c_size_t
+        u.KillTimer.argtypes = [ctypes.c_void_p, ctypes.c_size_t]
+        k32.GetCurrentThread.restype = ctypes.c_void_p
+        k32.SetThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]
 
         swallowed = set()  # 7.8 (аудит): Win, чиє натискання ми ковтнули, — лише їхнє відпускання ковтаємо теж
 
@@ -134,26 +146,49 @@ class Blocker:
             # виняток у колбеку Windows не має ламати клавіатуру: записуємо й пропускаємо клавішу далі
             except Exception as e:  # noqa: BLE001
                 self.error = self.error or f"{type(e).__name__}: {e}"
-            return u.CallNextHookEx(hook, code, wparam, lparam)
+            return u.CallNextHookEx(None, code, wparam, lparam)
 
         cb = proto(proc)  # посилання тримаємо до кінця потоку — інакше збирач сміття прибере колбек
         self.tid = k32.GetCurrentThreadId()
-        hook = u.SetWindowsHookExW(WH_KEYBOARD_LL, cb, k32.GetModuleHandleW(None), 0)
-        self.hooked = bool(hook)
-        if hook:
+        mod = k32.GetModuleHandleW(None)
+        k32.SetThreadPriority(k32.GetCurrentThread(), 15)  # THREAD_PRIORITY_TIME_CRITICAL: потік майже весь час спить
+
+        def rehook() -> None:
+            """Новий гачок — до зняття старого, тож проміжку без блокування немає."""
+            new = u.SetWindowsHookExW(WH_KEYBOARD_LL, cb, mod, 0)
+            if new:
+                if self.hook:
+                    u.UnhookWindowsHookEx(self.hook)
+                self.hook = new
+
+        self.hook = None
+        rehook()
+        self.hooked = hooked = bool(self.hook)
+        if hooked:
+            E.no_throttle(E.THROTTLE_SPEED)
             self._switch = sys.getswitchinterval()
             sys.setswitchinterval(SWITCH_S)
             threading.Thread(target=self._watch, name="OptimaX Win key game", daemon=True).start()
         ready.set()
-        if not hook:
+        if not hooked:
             return
+        timer = u.SetTimer(None, 0, TICK_MS, None)
+        was = False
         try:
             msg = W.MSG()
             while u.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                if msg.message == WM_TIMER:
+                    front = self.front
+                    if front and not was:  # чи Windows не зняла гачок, дізнатися не можна — ставимо наново
+                        rehook()
+                    was = front
+                    continue
                 u.TranslateMessage(ctypes.byref(msg))
                 u.DispatchMessageW(ctypes.byref(msg))
         finally:
-            u.UnhookWindowsHookEx(hook)
+            u.KillTimer(None, timer)
+            u.UnhookWindowsHookEx(self.hook)
+            E.no_throttle(E.THROTTLE_SPEED, False)
             self.hooked = False
             self.front = False
             if self._switch:

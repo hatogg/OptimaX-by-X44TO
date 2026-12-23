@@ -12,6 +12,10 @@
   фізику PhysX, яку ці ігри рахують на одному ядрі, на всі ядра. OptimaX бере лише незмінний офіційний архів
   (сума вписана в програму): з релізу OptimaX або файлом, завантаженим зі сторінки автора; розпаковує в захищену
   папку й перевіряє файли перед кожним запуском. Файли гри змінює й повертає сама панель UnhobbleX.
+- **Видалення Edge й іншого зайвого з Windows 11.** «Оптимізація» → експертне меню → «Вбудовані додатки»: Microsoft
+  Edge (WebView2, закладки й паролі лишаються; без іншого браузера не видаляється), Microsoft 365 Copilot, віджети,
+  «Зв'язок із телефоном», Candy Crush і LinkedIn. Кнопка «Вибрати зайве» позначає все, що Windows ставить сама, — разом
+  із Copilot, Teams, новинами й Clipchamp, які вже були; перед видаленням видно список.
 - **Анонімні результати тестів — повніші й надійніші.** Хто дозволив, у того результат іде автору сам після кожного
   тесту з відсотком: «Розумна оптимізація», пара замірів FPS, GPU-тест. Тепер у ньому ще вердикт, скільки змін
   OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі. Немає мережі — ще дві спроби, а не втрата запису.
@@ -84,6 +88,10 @@
 - **«Оновити аналіз»** більше не запускає PowerShell щоразу: час завантаження Windows читається раз на
   завантаження, служби — напряму, перевірка після збою — раз на запуск програми. Короткий стрибок навантаження
   процесора до 20–25 % зник.
+- **«Блокувати Win» переставало діяти посеред важкої гри** (ARC Raiders на Windows 11). Коли процесор зайнятий, Windows
+  мовчки знімає перехоплення клавіш, що не встигло відповісти, а OptimaX про це не знала. Тепер вона ставить його
+  наново щоразу, коли гра виходить наперед (вхід у гру чи Alt+Tab назад); у журналі видно, скільки натискань
+  заблоковано.
 - **Нічний аудит 7.9** — весь код ще раз, частинами. Що помітно людині:
   - **Режим гри** не викидає кеш файлів через хвилину після старту гри: раніше він рахував лише порожні сторінки, яких
     Windows завжди тримає мало, тож очищав кеш навіть за вільних десятків гігабайтів, і гра перечитувала файли з диска.
@@ -115,6 +123,9 @@
   the unchanged official archive is accepted (checksum pinned in OptimaX), from the OptimaX release or a file
   downloaded from the author's page; files are checked before every launch; the UnhobbleX panel itself changes and
   restores game files.
+- Remove Edge and other Windows 11 junk (Built-in apps): Microsoft Edge (WebView2, bookmarks and passwords stay; refused
+  if there is no other browser), Microsoft 365 Copilot, Widgets, Phone Link, Candy Crush and LinkedIn; "Select junk"
+  ticks everything Windows installs by itself, including Copilot, Teams, News and Clipchamp.
 - Anonymous test results (still opt-in) are sent after every test that shows a percentage and now include the verdict,
   how many changes OptimaX rolled back itself, and whether it is a laptop on mains or battery. Two retries when offline.
 - Game profile: NVIDIA color vibrance 70–100% while the game runs, restored afterwards (and after an OptimaX crash).
@@ -152,6 +163,8 @@
 - 7.9 audit: rollback after interrupted changes, honest failures instead of "done", restore point, trial mode, settings
   transfer; even letter spacing at 100% scaling; vibrance changed mid-game applies at once; Ryzen note for Ultimate
   Performance in game profiles; the timer note no longer claims to work where Windows limits it to OptimaX.
+- "Block the Win key" no longer stops working in heavy games (ARC Raiders on Windows 11): Windows silently drops a
+  keyboard hook that answers late, so OptimaX now reinstalls it every time a game comes to the front.
 - 7.9 night audit, the whole code once more. Game mode no longer drops the file cache a minute into a game (it counted
   only empty pages, which Windows always keeps low); smart optimization no longer says "harmful removed" while FPS is
   still lower and stops if the charger is unplugged; your own power plan, vibrance and refresh rate come back reliably;
