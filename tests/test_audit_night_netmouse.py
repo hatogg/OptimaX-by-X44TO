@@ -339,6 +339,7 @@ def test_lost_server_does_not_keep_the_old_ping(monkeypatch):
 
 # ───────── миші ─────────
 def test_second_mouse_on_the_same_receiver_is_not_changed_without_its_snapshot(monkeypatch, tmp_path):
+    monkeypatch.setattr(E, "IS_WIN", False)  # миша — у пам'яті (DEMO_STATE), і на Windows
     monkeypatch.setattr(E, "JOURNAL", E.Journal(str(tmp_path / "back.json")))
     monkeypatch.setattr(MC, "DEMO_STATE", dict(mode=MC.HOST, dpi=800, ms=1))
     a = dict(vid=0x046D, pid=0xC52B, index=1, name="A", source="hidpp")

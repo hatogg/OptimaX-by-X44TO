@@ -130,8 +130,8 @@ print("RESULT " + json.dumps(R))
 
 
 @pytest.mark.skipif(not has_qt(), reason="PyQt6 не встановлено")
-def test_window_phone_and_gpu_check(tmp_path):
-    r = subprocess.run([sys.executable, "-c", CODE], cwd=ROOT, env=env_for(tmp_path), capture_output=True, text=True,
+def test_window_phone_and_gpu_check():
+    r = subprocess.run([sys.executable, "-c", CODE], cwd=ROOT, env=env_for(), capture_output=True, text=True,
                        encoding="utf-8", timeout=120)
     line = next((x for x in r.stdout.splitlines() if x.startswith("RESULT ")), None)
     assert line, tail(r)

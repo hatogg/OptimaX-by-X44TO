@@ -74,6 +74,7 @@ def test_game_mode_waits_while_profile_switches_the_plan(boost, monkeypatch):
 
 # ───────── потоки гри ─────────
 def test_threads_edited_or_removed_mid_game_are_given_back(boost, monkeypatch):
+    monkeypatch.setattr(E, "IS_WIN", False)  # маски — у пам'яті (_DEMO_AFF), і на Windows
     game = dict(key="g", name="G", dir="C:\\Games\\G", exes=["g.exe"], main="C:\\Games\\G\\g.exe")
     prof = dict(GP.DEFAULT, threads="no_cpu0")
     w = {"g": (game, prof)}
@@ -99,6 +100,7 @@ def test_threads_edited_or_removed_mid_game_are_given_back(boost, monkeypatch):
 
 # ───────── сценарії після аварії ─────────
 def test_failed_recovery_is_not_forgotten_by_the_next_game(boost, monkeypatch):
+    monkeypatch.setattr(E, "IS_WIN", False)  # екран — у пам'яті (_DEMO), і на Windows
     import vibrance as VB
     screen = {"cur": 63, "min": -63, "max": 63, "default": 0}
     monkeypatch.setattr(VB, "_DEMO", {0: screen})

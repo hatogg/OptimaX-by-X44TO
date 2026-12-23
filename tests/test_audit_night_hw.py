@@ -194,6 +194,7 @@ def test_finished_test_is_not_a_crash(monkeypatch, tmp_path):
 
     def load(f):
         d = real(f)
+        f.close()  # Windows не дає замінити відкритий файл
         if not done:
             HT._write(tp.out, dict(state="done"))
             done.append(1)
