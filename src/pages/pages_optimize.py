@@ -1353,7 +1353,7 @@ class HomePage(QWidget):
             r = QFrame()
             r.setObjectName("row")
             h = hbox(r, (14, 10, 14, 10), 12)
-            h.addWidget(dot(T["warn"] if c["level"] == "warn" else T["acc"], 10), 0, Qt.AlignmentFlag.AlignTop)
+            h.addWidget(dot(T["warn"] if c["level"] == "warn" else T["acc2"], 10), 0, Qt.AlignmentFlag.AlignTop)
             tv = vbox(spacing=2)
             tv.addWidget(label(c["title"], "rowTitle", wrap=True))
             tv.addWidget(label(c.get("detail") or "", "desc", wrap=True))

@@ -695,7 +695,7 @@ class Main(QWidget):
         if res["ended"]:
             self._mguard_ended(res["ended"])
         if res["started"] or res["ended"]:
-            lib = self.pages.get("library")
+            lib = self.pages.built("library")  # 7.9 (аудит): get() будував сторінку саме в мить запуску гри
             if lib and lib.isVisible():
                 lib.on_show()
         lb = self.lib_boost
@@ -1153,8 +1153,13 @@ class Main(QWidget):
     def run_quick(self, title: str, job, busy: QPushButton = None, on_done=None, ok_msg: str = None,
                   silent: bool = False):
         """Коротка дія у фоні; журнал — у спільний лог, підсумок — спливаючим повідомленням."""
-        old = busy.text() if busy else None
         if busy:
+            # 7.9 (аудит): дві дії поспіль з однією кнопкою — друга запам'ятовувала вже «Виконується…», і підпис лишався
+            # таким назавжди. Справжній підпис бере перша дія, повертає остання
+            n = busy.property("ox_busy") or 0
+            if not n:
+                busy.setProperty("ox_text", busy.text())
+            busy.setProperty("ox_busy", n + 1)
             busy.setEnabled(False)
             busy.setText(tr("btn.working"))
         w = Worker(job)
@@ -1163,8 +1168,11 @@ class Main(QWidget):
         def finished(res):
             if busy:
                 try:
-                    busy.setEnabled(True)
-                    busy.setText(old)
+                    left = busy.property("ox_busy") - 1
+                    busy.setProperty("ox_busy", left)
+                    if not left:
+                        busy.setEnabled(True)
+                        busy.setText(busy.property("ox_text"))
                 except RuntimeError:
                     pass
             if on_done:
@@ -1215,6 +1223,7 @@ class Main(QWidget):
     def _hw_ready(self, res):
         if not isinstance(res, dict) or "hw" not in res:
             self.pages["home"].an_state.setText(tr("home.analysis_fail"))
+            self.pages["home"].score_verdict.setText("—")  # 7.9 (аудит): інакше заголовок лишався «зачекайте»
             self.pages["home"].btn_an.setEnabled(True)
             return
         self.hw, self.analysis, self.checks = res["hw"], res["an"], res["checks"]

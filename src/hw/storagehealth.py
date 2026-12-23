@@ -102,9 +102,12 @@ def ata_summary(attrs: dict, sector: int = 512, ssd=None, vendor: str = "") -> d
             d["life_left"] = life["current"] if life["current"] <= 100 else None
         if vendor == "crucial" and 202 in attrs and attrs[202]["raw"] <= 100:  # Percent Lifetime Used
             d["life_left"] = 100 - attrs[202]["raw"]
-    lbas = raw(241) or raw(246)
-    if lbas:
-        d["tb_written"] = round(lbas * sector / 1e12, 2)
+    # 7.9 (аудит): одиниця F1 — своя в кожного виробника SSD (у Kingston / WD — ГіБ: 24 ТБ показувалися як 0.0 TB);
+    # невідомий SSD — не вгадуємо, як і host_io. HDD і невідомий тип — LBA
+    unit = host_unit(vendor, sector) or (None if ssd else sector / 1e9)
+    written = raw(246) if vendor == "crucial" else raw(241) or raw(246)
+    if written and unit:
+        d["tb_written"] = round(written * unit / 1e3, 2)
     d["failing"] = sorted(a["name"] for a in attrs.values() if attr_level(a.get("id") or 0, a) == BAD)
     return d
 
@@ -350,6 +353,15 @@ def attr_level(aid: int, a: dict) -> str:
     return GOOD
 
 
+def host_unit(vendor: str, sector: int = 512):
+    """ГБ в одній одиниці F1 / F2 (Crucial — F6); None — виробник невідомий."""
+    gib, lba = 2 ** 30 / 1e9, sector / 1e9
+    # 7.1: SanDisk F1/F2 — GiB; невідомий виробник — не вгадуємо (у різних це LBA, GiB чи 32 MiB)
+    # 7.9 (аудит): SSD від WD — теж GiB (Host_Writes_GiB у базі smartmontools), а не сектори
+    return {"kingston": gib, "sandisk": gib, "wd": gib, "intel": 32 * 2 ** 20 / 1e9, "samsung": lba,
+            "crucial": lba}.get(vendor)
+
+
 def host_io(model: str, attrs: dict, sector: int = 512) -> dict:
     """Записано / прочитано хостом і в NAND, ГБ — одиниці залежать від виробника; невідомі — не вигадуємо."""
     v = vendor_of(model)
@@ -357,13 +369,9 @@ def host_io(model: str, attrs: dict, sector: int = 512) -> dict:
     def raw(aid):
         a = attrs.get(aid) or attrs.get(str(aid))
         return (a or {}).get("raw")
-    gib, lba = 2 ** 30 / 1e9, sector / 1e9
-    # 7.1: SanDisk F1/F2 — GiB; невідомий виробник — не вгадуємо (у різних це LBA, GiB чи 32 MiB)
-    unit = {"kingston": gib, "sandisk": gib, "intel": 32 * 2 ** 20 / 1e9, "samsung": lba, "wd": lba}.get(v)
+    gib, unit = 2 ** 30 / 1e9, host_unit(v, sector)
     out = {}
     w, r = (raw(0xF6), None) if v == "crucial" else (raw(0xF1), raw(0xF2))
-    if v == "crucial":
-        unit = lba
     if w and unit:
         out["host_writes_gb"] = round(w * unit)
     if r and unit:
@@ -760,6 +768,8 @@ def disk_health(disk: dict, rel: dict = None, extra: dict = None) -> dict:
         info["rel"] = (rel or {}).get(str(num), {})
         x = (extra or {}).get(str(num), {})
         info["firmware"], info["serial"], info["link"] = x.get("fw") or None, x.get("sn") or None, pcie_link(x)
+    if info["media"] == "HDD":  # 7.9 (аудит): Windows пише HDD «Wear 0» — вигадані «100 %» ресурсу
+        info["wear"] = None
     info["assess"] = assess(info)
     info["rows"] = rows(info)
     return info

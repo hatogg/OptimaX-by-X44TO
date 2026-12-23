@@ -101,6 +101,8 @@ def install(log, progress=None) -> None:
         log("  " + tr("v79.dx_run"))
         os.makedirs(out)
         E.run([pkg, "/Q", "/C", f"/T:{out}"], 300, log)
+        if E.CANCEL.is_set():  # 7.9 (аудит): «Зупинити» під час розпакування — DXSETUP з половини файлів не запускаємо
+            raise RuntimeError(tr("e.stopped").strip())
         setup = os.path.join(out, "DXSETUP.exe")
         if not os.path.isfile(setup):
             raise RuntimeError(tr("v79.dx_unpack"))

@@ -829,7 +829,10 @@ class Journal:
     @staticmethod
     def _rec_key(r: dict) -> tuple:
         """Що саме повертає запис: той самий параметр, службу, задачу, файл чи команду."""
-        return (r.get("t"), r.get("p"), r.get("n"), r.get("kv"), r.get("g"), r.get("s"), r.get("st"), r.get("m"),
+        kv = r.get("kv")
+        if isinstance(kv, dict):  # 7.9 (аудит): у «gcfg» це словник — у множині він кидав TypeError, і зміна зривалася
+            kv = tuple(sorted(kv.items()))
+        return (r.get("t"), r.get("p"), r.get("n"), kv, r.get("g"), r.get("s"), r.get("st"), r.get("m"),
                 r.get("c"), r.get("k"))
 
     def put(self, tid: str, undo: list, title: str = None, group: str = None) -> None:
@@ -1465,16 +1468,21 @@ def exec_op(op, ctx: Ctx) -> None:
             return
         if old == start:
             return
-        ctx.undo.append({"t": "svc", "n": name, "old": old})
+        rec = {"t": "svc", "n": name, "old": old}
+        ctx.undo.append(rec)
         # 7.1.1: списки аргументів, без cmd.exe — %ЗМІННІ% середовища користувача в імені не розгортаються
-        if start == "disabled":
-            run(["sc", "stop", name], 12, log)
         rc, out = run(["sc", "config", name, "start=", start], 12, log)
+        if start == "disabled" and rc == 0:  # 7.9 (аудит): зупиняємо, лише коли режим змінився, а не до відмови
+            run(["sc", "stop", name], 12, log)
         # 6.14: «[DISABLED] ім'я» лише тоді, коли режим справді змінився (захищену службу Windows не дає змінити)
         now = start if DRY_RUN else svc_get_start(name)
         if rc != 0 or now != start:
             log(tr("e.svc_fail", name=name, why=first_line(out, 60) or tr("e.code", rc=rc)))
             ctx.fail(f"svc {name}")
+            if rc not in (0, TIMEOUT_RC) and now == old:
+                # 7.9 (аудит): Windows відмовила — нічого не змінено. Із записом відкат діставав би ту саму відмову
+                # щоразу, і зміна назавжди «висіла» б у журналі
+                ctx.undo.discard(rec)
         else:
             log(f"  [{start.upper()}] {name}")
     elif k == "task":
@@ -1641,7 +1649,8 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
                 raise RuntimeError(tr("e.reg_denied", where=f"{rec['p']}\\{rec['n']}")) from None
     elif t == "svc":
         rc, out = run(["sc", "config", rec["n"], "start=", rec["old"]], 15, log)
-        if rc not in (0, 1060):  # 1060 — служби вже немає: повертати нічого
+        # 1060 — служби вже немає: повертати нічого. 7.9 (аудит): відмова, але режим і так початковий — теж
+        if rc not in (0, 1060) and svc_get_start(rec["n"]) != rec["old"]:
             raise RuntimeError(f"sc config {rec['n']}: {first_line(out, 70) or rc}")
         if rc == 0 and rec["old"] in ("auto", "delayed-auto"):
             # 7.4: служба, яку твік зупинив, — знову запущена, а не лише «автоматично з наступного запуску Windows».
@@ -4404,9 +4413,15 @@ def create_restore_point(log: Callable) -> dict:
     if not DRY_RUN and IS_WIN and sr is not None and sr[1] == 0:
         log(tr("e.rp_off"))
         return {"ok": False, "off": True}
-    try:
-        if not DRY_RUN:  # без цього Windows пропускає точку, якщо за 24 години вже була інша
+    if not DRY_RUN:  # без цього Windows пропускає точку, якщо за 24 години вже була інша
+        try:
             reg_set(key, name, 0, "dword")
+        except OSError as e:
+            # 7.9 (аудит): без прав адміністратора виняток зривав увесь пакет: не застосовувалося нічого
+            log(f"  ⚠ {type(e).__name__}: {e}")
+            log(tr("e.rp_fail"))
+            return {"ok": False}
+    try:
         rc, out = ps(f"Checkpoint-Computer -Description '{RESTORE_POINT_NAME}' "
                      "-RestorePointType MODIFY_SETTINGS", 120, log)
         if DRY_RUN:

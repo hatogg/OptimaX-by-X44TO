@@ -545,9 +545,9 @@ STRINGS = {
                     "nothing changed."),
     "irq.stale": ("процесора немає", "CPU missing"),
     "irq.stale_toast": ("Переривання {n} пристр. прив'язані до процесора, якого зараз немає (вимкнули ядра чи SMT?). "
-                        "Hardware Center → «Перевірка збірки» → MSI Mode → «Авто».",
+                        "«Ігри» → «Переривання для шутерів» → «Налаштувати» → «Авто».",
                         "Interrupts of {n} device(s) are bound to a CPU that no longer exists (cores or SMT disabled?). "
-                        "Hardware Center → Build check → MSI Mode → Auto."),
+                        "Games → Interrupts for shooters → Set up → Auto."),
     "irq.tip": ("Драйвер відеокарти обслуговуватиме переривання й DPC на вибраному ядрі. Ядро 0 і так зайняте "
                 "службами Windows, тому радимо друге продуктивне ядро. Ефект залежить від системи — порівняйте "
                 "«Тест затримки» до й після. Потрібне перезавантаження; «Авто» повертає як було.",

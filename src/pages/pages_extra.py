@@ -1005,7 +1005,9 @@ class PickRow(QFrame):
         h.addLayout(v, 1)
 
     def mouseReleaseEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
+        # 7.9 (аудит): toggle() діє й на вимкнену позначку — вже встановлену програму клік по рядку вибирав знову
+        if e.button() == Qt.MouseButton.LeftButton and self.check.isEnabled() and \
+                self.rect().contains(e.position().toPoint()):
             self.check.toggle()
         super().mouseReleaseEvent(e)
 

@@ -77,13 +77,16 @@ def current_dns() -> list:
         "$ns=(Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\' + $g) "
         "-Name NameServer -ErrorAction SilentlyContinue).NameServer; "
         "$r += @{idx=$c.InterfaceIndex; alias=$c.InterfaceAlias; guid=$g; "
+        "ns6=[string](Get-ItemProperty -Path ('HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip6\\Parameters\\"
+        "Interfaces\\' + $g) -Name NameServer -ErrorAction SilentlyContinue).NameServer; "
         "servers=@($c.DNSServer | Where-Object { $_.AddressFamily -eq 2 } | ForEach-Object { $_.ServerAddresses }); "
         "static=[bool]$ns} }; $r | ConvertTo-Json -Depth 3 -Compress", 40)
     out = []
     for d in E.as_list(data):
         if isinstance(d, dict) and d.get("idx"):
             out.append(dict(idx=int(d["idx"]), alias=str(d.get("alias") or ""), guid=str(d.get("guid") or ""),
-                            servers=[str(x) for x in E.as_list(d.get("servers")) if x], static=bool(d.get("static"))))
+                            servers=[str(x) for x in E.as_list(d.get("servers")) if x], static=bool(d.get("static")),
+                            ns6=[x for x in re.split(r"[\s,;]+", str(d.get("ns6") or "")) if x]))
     return out
 
 
@@ -188,6 +191,10 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
                 back = f"{target} -ServerAddresses ({old})"
             else:
                 back = f"{target} -ResetServerAddresses"
+                # 7.9 (аудит): скидання стирає DNS обох родин — ваші ручні IPv6-адреси (IPv4 — з DHCP) ставимо назад
+                old6 = _ps_ips(c.get("ns6") or [])
+                if old6:
+                    back += f" -ErrorAction Stop; {target.split('; ')[-1]} -ServerAddresses ({old6})"
             # 7.1.1: запис відкату — до зміни і на кожен адаптер окремо (раніше — один, після всіх адаптерів:
             # збій посередині лишав змінені адаптери без відкату); прибираємо лише за точної відмови, не за тайм-аутом
             rec = {"t": "ps", "c": "try { " + back + " -ErrorAction Stop } catch { exit 1 }; ipconfig /flushdns"}
@@ -353,7 +360,9 @@ def bufferbloat(log, progress, seconds: int = 10) -> dict:
     t0 = time.perf_counter()
     th.start()
     loaded = []
-    while time.perf_counter() - t0 < seconds and not E.CANCEL.is_set():
+    # 7.9 (аудит): міряємо, лише поки йде завантаження. Раніше на гігабіті файл закінчувався за 2 с, а коли сервер
+    # відмовив — і не починався: решта замірів ішла без навантаження, і будь-який канал отримував «A+»
+    while time.perf_counter() - t0 < seconds and th.is_alive() and not E.CANCEL.is_set():
         if progress:
             progress(3 + int(time.perf_counter() - t0), seconds + 3, tr("net.bb.loaded"))
         st = tcp_ping(host, port, 1, gap=0.25)
@@ -362,7 +371,7 @@ def bufferbloat(log, progress, seconds: int = 10) -> dict:
     stop.set()
     span = time.perf_counter() - t0
     th.join(2)
-    if idle["avg"] is None or not loaded:
+    if idle["avg"] is None or not loaded or not got[0]:
         raise RuntimeError(tr("net.bb.fail"))
     lo = statistics.median(loaded)
     res = dict(idle=idle["avg"], loaded=round(lo, 1), increase=round(lo - idle["avg"], 1),

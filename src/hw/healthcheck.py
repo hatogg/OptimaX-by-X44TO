@@ -163,6 +163,24 @@ def time_offset():
     return round(vals[len(vals) // 2], 2)
 
 
+def fresh_disks(hw: dict) -> dict:
+    """7.9 (аудит): hw прочитано під час запуску програми (а то й раніше — з кешу), і «Перевірити» показувало той самий
+    стан, знос і температуру, хоч би скільки днів минуло. Диски читаємо заново; не вдалося — ті, що є."""
+    if not E.IS_WIN:
+        return hw
+    import hardware as H
+    disks = H.read_disks()
+    if not disks:
+        return hw
+    old = {(str(d.get("id")), d.get("name")): d for d in (hw or {}).get("disks") or []}
+    for d in disks:  # SMART цього разу міг не відповісти: збій і знос самі не минають — уже побачене лишаємо
+        was = old.get((str(d.get("id")), d.get("name"))) or {}
+        d.update({k: was[k] for k in ("smart_fail", "smart_predict") if was.get(k) and not d.get(k)})
+        if was.get("wear") is not None:
+            d["wear"] = max(d.get("wear") or 0, was["wear"])
+    return dict(hw or {}, disks=disks)
+
+
 def disk_facts(hw: dict) -> list:
     out = []
     for d in (hw or {}).get("disks") or []:
@@ -272,7 +290,7 @@ def collect(hw: dict, only=None, log=lambda *_: None) -> dict:
             devs = []
         facts["devices"] = devs
     if "disk" in want:
-        facts["disks"] = disk_facts(hw)
+        facts["disks"] = disk_facts(fresh_disks(hw))
     if "stability" in want:
         log(tr("hc.log.stability"))
         import crashlog as CL

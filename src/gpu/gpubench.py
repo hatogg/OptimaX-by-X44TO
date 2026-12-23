@@ -801,14 +801,19 @@ def _arg(argv, name: str, default: str = "") -> str:
     return default
 
 
-def _write(path: str, data: dict) -> None:
-    try:
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-        os.replace(tmp, path)
-    except OSError:
-        pass
+def _write(path: str, data: dict, final: bool = False) -> None:
+    """final — підсумок: 7.9 (аудит) поки програма чи антивірус саме читає файл, Windows не дає його замінити. Проміжний
+    стан можна пропустити, а загублений підсумок виглядав як «тест упав» після вдалого тесту — пробуємо ще."""
+    for i in range(20 if final else 1):
+        try:
+            tmp = path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False)
+            os.replace(tmp, path)
+            return
+        except OSError:
+            if final and i < 19:
+                time.sleep(0.05)
 
 
 _MESA_LIBS = []  # підвантажені бібліотеки Mesa: тримаємо посилання, доки живе процес тесту
@@ -943,8 +948,11 @@ def run_child(argv) -> int:
                         state["want_gpu"] = want["name"]
                 self.r.check()  # еталонний контрольний кадр
             except Exception as e:
+                # 7.9 (аудит): закриття вікна (app.quit) і кінець процесу писали поверх помилки «скасовано» — людина не
+                # бачила, чому тест не пішов (немає OpenGL 3.3, шейдер не зібрався)
+                self.finished = True
                 state.update(state="error", error=str(e)[:400])
-                _write(out, state)
+                _write(out, state, final=True)
                 QTimer.singleShot(0, app.quit)
                 return
             self.frameSwapped.connect(self.update)
@@ -1084,7 +1092,7 @@ def run_child(argv) -> int:
             res["series_temp"] = state["series_temp"]
             res["verdict"] = verdict(res)
             state.update(state=how, result=res)
-            _write(out, state)
+            _write(out, state, final=True)
             QTimer.singleShot(150, app.quit)
 
         def keyPressEvent(self, e):
@@ -1099,7 +1107,7 @@ def run_child(argv) -> int:
             if not self.finished:
                 self.finished = True
                 state.update(state="cancelled")
-                _write(out, state)
+                _write(out, state, final=True)
                 QTimer.singleShot(0, app.quit)
 
     w = Win()
@@ -1132,7 +1140,7 @@ def run_child(argv) -> int:
     nv.close()
     if not w.finished:
         state.update(state="cancelled")
-        _write(out, state)
+        _write(out, state, final=True)
     return 0 if code == 0 else code
 
 
@@ -1248,6 +1256,7 @@ class Run:
 
     def poll(self) -> dict:
         data = {}
+        rc = self.proc.poll()  # 7.9 (аудит): до читання файла — інакше щойно дописане «done» ставало «збоєм»
         try:
             with open(self.out, encoding="utf-8") as f:
                 data = json.load(f)
@@ -1257,7 +1266,6 @@ class Run:
         if data.get("result") and data.get("state") in ("done", "lost", "cancelled") and self.adapter.get("name"):
             data["result"] = self._decorate(data["result"])
         self._check_hang(data)
-        rc = self.proc.poll()
         if self.hung:
             rc = -1 if rc is None else rc
         if rc is not None and self.stopped and data.get("state") not in ("done", "error", "lost"):

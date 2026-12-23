@@ -86,6 +86,9 @@ def _battery() -> bool:
     return True
 
 
+VCACHE_MIN = 64 << 20  # байтів L3 на кристал
+
+
 def cpu_topology() -> dict:
     """Маски логічних процесорів (група 0): P-ядра, кристал із 3D V-Cache, перший NUMA-вузол."""
     k32 = ctypes.windll.kernel32
@@ -112,7 +115,9 @@ def cpu_topology() -> dict:
     if cores and len({e for e, _ in cores}) > 1:
         top = max(e for e, _ in cores)
         res["p_mask"] = sum(m for e, m in cores if e == top)
-    if len(l3) >= 2 and len({c for c, _ in l3}) > 1:
+    # 7.9 (аудит): різний L3 — ще не V-Cache: у мобільних Ryzen AI (Zen 5 + Zen 5c) кеші 16 і 8 МБ, і «переривання для
+    # шутерів» відправляли б миш і відеокарту на повільні ядра. Кристал із 3D V-Cache має 96 МБ, звичайний — до 32
+    if len(l3) >= 2 and len({c for c, _ in l3}) > 1 and max(l3)[0] >= VCACHE_MIN:
         res["vcache_mask"] = max(l3)[1]
     if len(numa) >= 2:
         res["numa_mask"], res["numa_nodes"] = numa[0], len(numa)
@@ -311,7 +316,8 @@ def _finish(hw: dict) -> dict:
     # «спить», тож план «Максимальна продуктивність», заборона паркування й мінімум 100% лише забирають запас
     hw["amd_cpu"] = hw["cpu_vendor"] == "amd"
     hw["x3d"] = "X3D" in cpu
-    hw["x3d_dual"] = bool(re.search(r"\b(79[05]0|99[05]0)X3D", cpu))
+    # 7.9 (аудит): і ноутбучні 7945HX3D / 9955HX3D — ті самі два кристали, драйверу AMD так само потрібен Game Bar
+    hw["x3d_dual"] = bool(re.search(r"\b(79[05]0X|99[05]0X|7945HX|9955HX)3D", cpu))
     hw["xeon"] = "xeon" in cpu.lower()
     vendors = [_gpu_vendor(n) for n, _, _ in hw["gpus"]]
     hw["nvidia"] = "nvidia" in vendors
@@ -464,7 +470,7 @@ def apply_smart(disks: list, smart: list) -> None:
             sm = smart_summary(base64.b64decode(s.get("v") or ""), base64.b64decode(s.get("t") or ""), s.get("pf"))
         except (ValueError, TypeError):
             continue
-        if sm.get("life") is not None:
+        if sm.get("life") is not None and d.get("media") != "HDD":  # 7.9 (аудит): у HDD 0xCA — збої, а не знос
             d["wear"] = max(d.get("wear") or 0, 100 - sm["life"])
         if sm.get("fail"):
             d["smart_fail"] = [f"{a:02X}" for a in sm["fail"]]
@@ -516,6 +522,20 @@ def merge_disks(ps_disks: list, parts: list, native: list) -> list:
         d["letters"] = sorted(d["letters"])
         res.append(d)
     return res
+
+
+def read_disks() -> list:
+    """Диски просто зараз (служба сховища, SMART, драйвер), без кешу запуску. [] — служба сховища не відповіла."""
+    st = E.ps_json(STORAGE_SCRIPT, 45)
+    if not isinstance(st, dict) or not E.as_list(st.get("disks")):  # самі дані драйвера — без стану й зносу
+        return []
+    try:
+        native = HN.disks()
+    except Exception:  # noqa: BLE001 — драйвер не відповів: вистачить служби сховища
+        native = []
+    disks = merge_disks(E.as_list(st.get("disks")), E.as_list(st.get("parts")), native)
+    apply_smart(disks, [s for s in E.as_list(st.get("smart")) if isinstance(s, dict)])
+    return disks
 
 
 def _parallel(jobs: dict, timeout: int) -> dict:
@@ -573,13 +593,18 @@ def _hw_cache_path() -> str:
     return os.path.join(E.admin_dir("state"), "hwcache.json")
 
 
+HW_CACHE_S = 24 * 3600  # 7.9 (аудит): у відповідях — і стан дисків (SMART, знос, °C). Зі «Швидким запуском» Windows не
+# перезавантажується тижнями: диск, що почав відмовляти, увесь цей час лишався б «у нормі»
+
+
 def _hw_cache_load(key: str):
     import json
     try:
         with open(_hw_cache_path(), encoding="utf-8") as f:
             d = json.load(f)
         if isinstance(d, dict) and d.get("key") == key and isinstance(d.get("got"), dict) and \
-                isinstance(d["got"].get("core"), dict):
+                isinstance(d["got"].get("core"), dict) and isinstance(d.get("ts"), int) and \
+                0 <= time.time() - d["ts"] < HW_CACHE_S:
             return d["got"]
     except (OSError, ValueError):
         pass
@@ -587,7 +612,9 @@ def _hw_cache_load(key: str):
 
 
 def _hw_cache_save(key: str, got: dict) -> None:
-    if not isinstance(got.get("core"), dict) or got.get("_errors"):  # неповну відповідь не запам'ятовуємо
+    # неповну відповідь не запам'ятовуємо. 7.9 (аудит): і без дисків — служба сховища після входу в систему не встигала
+    # відповісти, а стан SMART лишався невідомим аж до перезавантаження
+    if not isinstance(got.get("core"), dict) or not (got.get("storage") or {}).get("disks") or got.get("_errors"):
         return
     try:
         E._write_atomic(_hw_cache_path(), {"key": key, "ts": int(time.time()),
@@ -1007,23 +1034,25 @@ def build_check(hw: dict, games=None) -> list:
         add("disk", "warn")
     elif hw.get("disk_type") not in (None, "", "?"):
         add("disk", "ok", type=disk_kind(hw))
-    # здоров'я дисків (SMART)
-    worst = None
+    # здоров'я дисків (SMART). 7.9 (аудит): показуємо найгірше, а не перше — SSD із зносом 50 % ховав диск, що відмовляє
+    found = []
     for d in disks:
         h = (d.get("health") or "").lower()
         wear, temp = d.get("wear"), d.get("temp")
         if h and h not in ("healthy", "0", "здоровий", "исправен"):
-            worst = worst or ("warn", "health_bad", dict(name=d["name"], state=d.get("health")))
+            found.append((0, "warn", "health_bad", dict(name=d["name"], state=d.get("health"))))
         elif d.get("smart_fail"):
-            worst = worst or ("warn", "health_bad", dict(name=d["name"], state="SMART " + ", ".join(d["smart_fail"])))
+            found.append((0, "warn", "health_bad", dict(name=d["name"], state="SMART " + ", ".join(d["smart_fail"]))))
+        elif d.get("smart_predict"):  # 7.9 (аудит): диск сам передбачає відмову — «Диски в нормі» було б неправдою
+            found.append((0, "warn", "health_bad", dict(name=d["name"], state="SMART PredictFailure")))
         elif isinstance(wear, (int, float)) and wear >= 80:
-            worst = worst or ("warn", "wear_high", dict(name=d["name"], wear=int(wear)))
+            found.append((1, "warn", "wear_high", dict(name=d["name"], wear=int(wear))))
         elif isinstance(temp, (int, float)) and temp >= 70:
-            worst = worst or ("warn", "hot", dict(name=d["name"], temp=int(temp)))
+            found.append((2, "warn", "hot", dict(name=d["name"], temp=int(temp))))
         elif isinstance(wear, (int, float)) and wear >= 50:
-            worst = worst or ("info", "wear_mid", dict(name=d["name"], wear=int(wear)))
-    if worst:
-        lvl, kind, kw = worst
+            found.append((3, "info", "wear_mid", dict(name=d["name"], wear=int(wear))))
+    if found:
+        _r, lvl, kind, kw = min(found, key=lambda x: x[0])
         res.append(dict(id="health", level=lvl, title=tr(f"bc.health.{kind}.t", **kw),
                         detail=tr(f"bc.health.{kind}.d", **kw), fix=("hint", "backup")))
     elif disks:
@@ -1914,14 +1943,16 @@ $s=(Get-Service | Where-Object {$_.Status -eq 'Running'}).Count
 
 
 BOOT_SCRIPT = r"""
-$b=$null
+$b=$null; $t=$null
 try {
   $e=Get-WinEvent -FilterHashtable @{LogName='Microsoft-Windows-Diagnostics-Performance/Operational';Id=100} -MaxEvents 1 -ErrorAction Stop
   $x=[xml]$e.ToXml(); $b=[int](($x.Event.EventData.Data | Where-Object {$_.Name -eq 'BootTime'}).'#text')
+  $t=([DateTimeOffset]$e.TimeCreated).ToUnixTimeSeconds()
 } catch {}
-@{boot=$b} | ConvertTo-Json -Compress
+@{boot=$b; at=$t} | ConvertTo-Json -Compress
 """
 _BOOT_TRY = 600  # с: Windows записує час завантаження через кілька хвилин після входу — доти пробуємо не частіше
+_BOOT_KEEP = 24 * 3600  # «Швидкий запуск» — нове завантаження без перезавантаження ядра: раз на добу питаємо знову
 
 
 def _boot_ms():
@@ -1937,16 +1968,18 @@ def _boot_ms():
     except (OSError, ValueError):
         d = None
     if isinstance(d, dict) and d.get("boot") == boot:
-        ms = d.get("ms")
-        if isinstance(ms, int) and not isinstance(ms, bool) and ms > 0:
-            return ms
-        tried = d.get("tried")
-        if isinstance(tried, (int, float)) and time.time() - tried < _BOOT_TRY:
-            return None
-    ms = (E.ps_json(BOOT_SCRIPT, 60) or {}).get("boot")
+        ms, tried = d.get("ms"), d.get("tried")
+        if isinstance(tried, (int, float)) and 0 <= time.time() - tried < (_BOOT_KEEP if d.get("own") else _BOOT_TRY):
+            return ms if isinstance(ms, int) and not isinstance(ms, bool) and ms > 0 else None
+    data = E.ps_json(BOOT_SCRIPT, 60) or {}
+    ms, at = data.get("boot"), data.get("at")
     ms = ms if isinstance(ms, int) and not isinstance(ms, bool) and ms > 0 else None
+    # 7.9 (аудит): перші хвилини після входу найновіша подія — ще від попереднього завантаження. Її час запам'ятовувався
+    # до наступного перезавантаження, і «після» показувало завантаження до змін. Доки свіжої події немає (але не
+    # довше години — Windows пише її не завжди), питаємо знову
+    own = bool(ms) and (isinstance(at, int) and at >= boot * 60 or time.time() - boot * 60 > 3600)
     try:
-        E._write_atomic(path, {"boot": boot, "ms": ms, "tried": int(time.time())}, durable=False)
+        E._write_atomic(path, {"boot": boot, "ms": ms, "own": own, "tried": int(time.time())}, durable=False)
     except Exception:  # noqa: BLE001 — кеш лише економить запуск PowerShell
         pass
     return ms

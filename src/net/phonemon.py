@@ -67,6 +67,16 @@ def lan_ip() -> str:
     return "127.0.0.1"
 
 
+def own_ip(ip: str) -> bool:
+    """Чи ця адреса зараз належить ПК (пакети не надсилаються)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.bind((ip, 0))
+        return True
+    except OSError:
+        return False
+
+
 def allowed(ip: str) -> bool:
     try:
         a = ipaddress.ip_address(ip.split("%")[0])
@@ -275,7 +285,18 @@ def page_html() -> str:
                        off=js(tr("ph.offline")), boost=js(tr("ph.boost")))
 
 
+class _Http(ThreadingHTTPServer):
+    daemon_threads = True
+
+    @property
+    def allow_reuse_address(self) -> bool:
+        """7.9 (аудит): на Windows SO_REUSEADDR пускає на вже зайнятий порт — телефон бачив би іншу програму, а
+        наступний порт не пробувався."""
+        return not E.IS_WIN
+
+
 class _Handler(BaseHTTPRequestHandler):
+    timeout = 15  # 7.9 (аудит): з'єднання «наперед» із телефона, що вийшов із мережі, тримало потік вічно
     server_version = "OptimaX"
     sys_version = ""
 
@@ -327,7 +348,15 @@ class Monitor:
         return self.httpd is not None
 
     def url(self) -> str:
-        return f"http://{self.ip}:{self.port}/{self.token}/" if self.running else ""
+        if not self.running:
+            return ""
+        # 7.9 (аудит): з автозапуском монітор стартує до Wi-Fi, а DHCP може дати іншу адресу. Поки стара ще наша — вона:
+        # інакше ввімкнений VPN підставив би в QR адресу тунелю, яку телефон не відкриє
+        if self.ip.startswith("127.") or not own_ip(self.ip):
+            ip = lan_ip()
+            if self.ip.startswith("127.") or not ip.startswith("127."):
+                self.ip = ip
+        return f"http://{self.ip}:{self.port}/{self.token}/"
 
     def start(self, log=lambda *_: None) -> dict:
         if self.running:
@@ -335,15 +364,16 @@ class Monitor:
         st = settings()
         self.token = st["token"]
         err = None
-        for port in range(int(st.get("port") or PORT), int(st.get("port") or PORT) + 10):
+        first = st.get("port")  # settings.json — лише дані: порт поза межами валив запуск
+        first = first if isinstance(first, int) and 1024 <= first <= 65500 else PORT
+        for port in range(first, first + 10):
             try:
-                httpd = ThreadingHTTPServer(("0.0.0.0", port), _Handler)
+                httpd = _Http(("0.0.0.0", port), _Handler)
                 break
             except OSError as e:
                 err = e
         else:
             return {"error": str(err)}
-        httpd.daemon_threads = True
         httpd.monitor = self
         self.httpd, self.port, self.ip = httpd, port, lan_ip()
         self.stats = Stats()

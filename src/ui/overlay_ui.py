@@ -500,6 +500,8 @@ class OverlayController(QObject):
                                  "ok")
             except Exception as e:  # noqa: BLE001
                 LOG.write(tr("e.err", err=f"{type(e).__name__}: {e}"))
+                # 7.9 (аудит): запис утрачено — людина чекає на «збережено» і має про це знати
+                self.notify.emit(tr("toast.failed", what=tr("ov.sessions")), "bad")
         if wait:
             work()
             return

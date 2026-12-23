@@ -48,6 +48,7 @@ RETRY_S = 60.0          # сервер не знайдено (гра ще в м�
 PING_EVERY_S = 2.0
 PING_TIMEOUT_MS = 1000
 NO_REPLY_TRACE = 3      # стільки ping поспіль без жодної відповіді від сервера — трасування
+LOST_AFTER = 5          # стільки ping поспіль без відповіді після вдалих — старе число вже не показуємо
 TRACE_HOPS = 30
 TRACE_TIMEOUT_MS = 700
 TRACE_SILENT_STOP = 6   # стільки вузлів поспіль мовчать — далі трасувати марно
@@ -892,7 +893,9 @@ class Watcher:
                                 target, approx = hop[0], True
                                 server = dict(server, hop=hop[0], approx=True)
                                 save_server(exe, server)
-                        self._set(exe, ping=median(list(pings)[-5:]), approx=approx, traced=traced)
+                        # 7.9 (аудит): сервер замовк (матч скінчився, зник інтернет) — не старий пінг, ніби все гаразд
+                        self._set(exe, ping=None if misses >= LOST_AFTER else median(list(pings)[-5:]), approx=approx,
+                                  traced=traced)
                     elif none:
                         self._set(exe, inet=ping_once(INET_HOST))
                 if server and pings and now >= next_save:

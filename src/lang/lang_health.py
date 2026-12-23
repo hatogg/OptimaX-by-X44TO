@@ -321,9 +321,9 @@ STRINGS = {
                     "With less than 10 GB free, Windows can't install updates, games can't update and the system "
                     "slows down. A worn or hot drive risks losing files."),
     "hc.todo.disk": ("Звільніть місце («Очищення») або перенесіть ігри на інший диск. Якщо стан диска не «Справний» — "
-                     "збережіть важливі файли й відкрийте «Накопичувачі» в Hardware Center.",
+                     "збережіть важливі файли й відкрийте «Інструменти» → «Диски».",
                      "Free up space (Cleanup) or move games to another drive. If the drive isn't Healthy, back up "
-                     "important files and open Storage in Hardware Center."),
+                     "important files and open Tools → Storage."),
     "hc.why.stability": ("Сині екрани й раптові вимкнення — ознака проблем із драйвером, пам'яттю, живленням чи "
                          "перегрівом. Кожне таке вимкнення може пошкодити файли.",
                          "Blue screens and sudden shutdowns point to driver, memory, power or overheating problems. "

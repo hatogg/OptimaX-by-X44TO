@@ -373,6 +373,7 @@ def device_lines(m: dict, measured=None) -> tuple:
 
 def _elide(lb, text: str, width: int) -> None:
     lb.setToolTip(text)
+    lb.ensurePolished()  # 7.9 (аудит): шрифт зі стилю — до скорочення, інакше довга назва виходила ширшою
     lb.setText(lb.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, width))
 
 

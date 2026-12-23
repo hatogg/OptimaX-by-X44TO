@@ -448,6 +448,13 @@ def undo_lines(rec: dict) -> list:
         c = str(rec["c"])
         if _ctl(c.replace("\t", " ")) != c.replace("\t", " "):  # CR/LF почали б новий рядок скрипта поза обліком кроку
             return [f"rem {_echo(tr('e.undo_bad', what=c[:60]))}"]
+        m = E._PWR_UNDO.fullmatch(c.strip())
+        if m:  # 7.9 (аудит): схеми вже немає — як engine._undo_powercfg: «Збалансована», а видаляти нічого
+            verb, g = m.group(1).lower(), m.group(2).lower()
+            if verb == "delete":
+                return [_When(f"powercfg -delete {g}", f"powercfg /query {g} >nul 2>&1")]
+            back = "" if g == E.BALANCED else f" >nul 2>&1 || powercfg -setactive {E.BALANCED}"
+            return [f"powercfg -setactive {g}{back}"]
         return [c.replace("%", "%%")]
     if t == "ps":
         code = str(rec.get("c") or "")
@@ -562,7 +569,9 @@ def build_script(journal: E.Journal = None) -> str:
          f"rem {E.APP_TITLE} {E.VERSION}: emergency rollback, generated {time.strftime('%Y-%m-%d %H:%M')}.",
          "rem Reverts changes from the OptimaX journal without starting the program (also in Safe Mode).",
          "rem Without a menu: OptimaX-Rescue.cmd /last (last batch) or /all (everything); exit code = failed steps.",
-         "net session >nul 2>&1", "if not errorlevel 1 goto admin",
+         # 7.9 (аудит): net session відповідає лише за працюючої служби «Сервер» — у безпечному режимі (чи коли її
+         # вимкнено) скрипт не бачив прав і без кінця запитував їх знову. fltmc теж потребує прав, але не служби
+         "net session >nul 2>&1 && goto admin", "fltmc >nul 2>&1 && goto admin",
          f"echo {_echo(tr('rs.cmd_admin'))}",
          'if "%~1"=="" goto elevate',
          "powershell -NoProfile -Command \"Start-Process -FilePath '%~f0' -ArgumentList '%~1' -Verb RunAs\" >nul 2>&1",
@@ -629,8 +638,11 @@ def build_script(journal: E.Journal = None) -> str:
                 elif cmd.lower().startswith(GONE_OK):  # уже видалено (наприклад, іншим твіком) — мети досягнуто
                     L.append(f"{cmd} >nul 2>&1")
                 else:  # невдалий крок — у failed.txt поруч зі скриптом: видно, що саме не повернулося
-                    step = (f'{cmd} >nul 2>&1 || (set /a FAIL+=1 & >>"%~dp0failed.txt" echo '
-                            f'{note}: {_echo_block(_cut(cmd))})')
+                    bad = f'(set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: {_echo_block(_cut(cmd))})'
+                    if cmd.lower().startswith("dism "):
+                        # 7.9 (аудит): 3010 — успіх, потрібне перезавантаження (як у програмі), а не збій
+                        bad = f"(if errorlevel 3011 {bad} else if not errorlevel 3010 {bad})"
+                    step = f"{cmd} >nul 2>&1 || {bad}"
                     L.append(f"{cmd.cond} && ({step})" if isinstance(cmd, _When) else step)
         L += ["if not %FAIL%==%XF% exit /b 0", f'>>"%~dp0done.txt" echo {_echo_id(tid)}', "exit /b 0"]
     L += dns_sub
@@ -683,6 +695,16 @@ def state() -> dict:
     except OSError:
         mtime = 0
     return dict(path=p, updated=mtime, n=E.JOURNAL.count(), last=len((batches() or [[]])[0]))
+
+
+def _sync_before_apply(_log=None) -> None:
+    """7.9 (аудит): Rescue запустили, поки OptimaX працює: done.txt чекав наступного запуску, а зміну тим часом
+    застосовували знову — і sync() прибирав уже її запис відкату. Тепер done.txt враховується до нових змін."""
+    sync()
+
+
+if _sync_before_apply not in E.BEFORE_APPLY:
+    E.BEFORE_APPLY.append(_sync_before_apply)
 
 
 def _on_journal_change(journal) -> None:

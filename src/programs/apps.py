@@ -92,6 +92,15 @@ def winget_path():
     return None  # як і раніше: «winget не знайдено»
 
 
+WG_NEWEST, WG_NOT_FOUND = -1978335189, -1978335212  # 0x8A15002B — вже найновіша; 0x8A150014 — нічого не знайдено
+
+
+def signed_rc(rc: int) -> int:
+    """7.9 (аудит): Python на Windows віддає код процесу без знака (0x8A15002B = 2316632107), а коди winget у
+    документації й тут — зі знаком (-1978335189): «вже найновіша версія» рахувалася невдачею."""
+    return rc - 2**32 if rc >= 2**31 else rc
+
+
 def _rows(out: str) -> list:
     """Рядки таблиці winget після лінії з дефісів."""
     lines = out.replace("\r", "\n").splitlines()
@@ -128,7 +137,12 @@ def list_upgrades(log) -> list:
         log(tr("apps.found_upd", n=len(DEMO_UPGRADES)))
         return [dict(u) for u in DEMO_UPGRADES]
     rc, out = E.run([wg, "upgrade", "--include-unknown", "--accept-source-agreements"], 180, ro=True, enc="utf-8")
-    ups = parse_upgrades(out)
+    ups, rc = parse_upgrades(out), signed_rc(rc)
+    if not ups and rc not in (0, WG_NEWEST, WG_NOT_FOUND):
+        if E.CANCEL.is_set():
+            raise RuntimeError(tr("e.stopped").strip())
+        # 7.9 (аудит): winget не відповів (тайм-аут, джерело недоступне) — це не «усі програми свіжі»
+        raise RuntimeError(tr("apps.fail_code", rc=rc).strip())
     log(tr("apps.found_upd", n=len(ups)))
     return ups
 
@@ -162,11 +176,12 @@ def _winget_job(args_list, log, progress, verb: str) -> dict:
         cut = pkg.endswith(("…", "..."))
         cmd = [wg, verb, "--id", pkg.rstrip("….")] + WG_FLAGS if cut else [wg, verb, "-e", "--id", pkg] + WG_FLAGS
         rc, out = E.run(cmd, 1800, log, enc="utf-8")
+        rc = signed_rc(rc)
         lines = [x.strip() for x in out.replace("\r", "\n").splitlines()
                  if x.strip() and not re.fullmatch(r"[\s█▒░\-\\|/.0-9%KMGBkmgb]+", x.strip())]
         for x in lines[-3:]:
             log(f"  {x[:110]}")
-        if rc in (0, -1978335189):  # -1978335189 = вже найновіша версія
+        if rc in (0, WG_NEWEST):
             ok += 1
             log(tr("e.done"))
         else:

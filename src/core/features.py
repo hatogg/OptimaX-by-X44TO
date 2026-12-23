@@ -633,7 +633,10 @@ class GameBooster:
             # 7.3: лише коли вільної пам'яті справді мало. Standby — це кеш файлів (зокрема самої гри): Windows і так
             # віддає його під потреби миттєво, а очищення без потреби змушує гру перечитувати файли з диска
             import hardware as H
-            free = H.memory_lists().get("free_mb", 0)
+            m = H.memory_lists()
+            # 7.9 (аудит): free_mb — лише порожні сторінки, а їх Windows тримає мало й при 32 ГБ: очищення спрацьовувало
+            # майже завжди, і гра перечитувала свої файли з диска. «Мало пам'яті» — це мало разом із standby
+            free = m.get("free_mb", 0) + m.get("standby_mb", 0)
             if free < PURGE_FREE_MB:
                 E.purge_standby()
                 log(tr("g.purged"))

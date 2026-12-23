@@ -28,6 +28,8 @@ class GameReadyPage(QWidget):
         self.main = main
         self.res = None
         self.why = ""  # 7.9: чому не встановився компонент
+        self.checking = self.again = False
+        self._gp_seq = 0
         outer = vbox(self)
         top = hbox(spacing=8)
         self.state = badge(tr("grd.never"), "muted")
@@ -83,12 +85,19 @@ class GameReadyPage(QWidget):
             self.check()
 
     def check(self):
+        # 7.9 (аудит): перевірка ще йде (пішли зі сторінки й повернулися, встановили компонент) — друга поруч лишала на
+        # кнопці «Виконується…» назавжди; натомість — ще раз після неї
+        if self.checking:
+            self.again = True
+            return
+        self.checking = True
         self.btn.setEnabled(False)
         self.main.run_quick(tr("tools.t.gameready"), lambda log, p: GR.run_check(log, self.main.checks or []),
                             busy=self.btn, silent=True, on_done=self._done)
 
     def _done(self, res):
         self.btn.setEnabled(True)
+        self.checking = False
         if isinstance(res, dict) and isinstance(res.get("rows"), list):
             F.CFG["gameready_last"] = res
             self.show(GR.from_cache(res))
@@ -97,14 +106,18 @@ class GameReadyPage(QWidget):
             err = res.get("error") if isinstance(res, dict) else "?"
             style_badge(self.state, tr("grd.failed"), "warn")
             self.main.toast(tr("grd.failed") + f": {str(err)[:80]}", "warn")
+        if self.again:
+            self.again = False
+            self.check()
 
     def show(self, res: dict):
         self.res = res
         clear_layout(self.rt_box)
         for r in res["rows"]:
             self.rt_box.addWidget(self._row(r))
-        if self.why:
+        if self.why and not self.again:
             self.rt_box.addWidget(self._muted(self.why))
+            self.why = ""  # 7.9 (аудит): причина — про це встановлення; після наступної перевірки її вже немає
         n = GR.issues_count(res) or 0
         style_badge(self.state, tr("tools.s.issues", n=n) if n else tr("tools.s.ready"), "warn" if n else "ok")
 
@@ -158,7 +171,11 @@ class GameReadyPage(QWidget):
     def scan_presets(self):
         """Пошук файлів налаштувань і скільки параметрів зміниться для вибраного упору — у фоні (диск, реєстр)."""
         hw = self.main.hw or {}
-        self.main.run_quick("presets", lambda log, p: self._scan(hw), silent=True, on_done=self.fill_presets)
+        # 7.9 (аудит): як у «Бібліотеці» — відповідь старішого пошуку, що прийшла пізніше, не показує колишній упор:
+        # «Застосувати» бере збережений вибір, тобто застосувалося б не те, що видно
+        self._gp_seq = seq = self._gp_seq + 1
+        self.main.run_quick("presets", lambda log, p: self._scan(hw), silent=True,
+                            on_done=lambda r: self.fill_presets(r) if seq == self._gp_seq else None)
 
     @staticmethod
     def _scan(hw: dict) -> dict:

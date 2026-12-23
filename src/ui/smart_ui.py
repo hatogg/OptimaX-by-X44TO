@@ -473,6 +473,14 @@ class SmartDialog(QDialog):
                 # 7.8: генерацію кадрів увімкнули чи вимкнули посеред оптимізації — заміри вже не порівняти
                 self._fail(tr("v78f.mismatch_smart"))
                 return
+            import power as PW
+            power = "ac" if PW.on_ac() else "battery"
+            if self.s.power and self.s.power != power:
+                # 7.9 (аудит): як і в GPU-тесті (7.5.1) — зарядку від'єднали чи під'єднали посеред замірів у грі: FPS
+                # змінився від живлення, а «гірше» отримали б зміни OptimaX
+                self._fail(tr("sm.power_changed"))
+                return
+            self.s.power = power
             self._fed(m)
         elif self.stopping:
             self._stopped()
@@ -620,8 +628,7 @@ class SmartDialog(QDialog):
         # ноутбуці, а 34 зміни лишались, поки людина не натисне «Відкотити»)
         # 7.8: тест не бачить різниці, а FPS скоріше впав — приросту не доведено, тож зміни продуктивності теж
         # відкочуємо (звіт i5-3570K + P106: −9,8% з похибкою ±10% лишав 11 змін під написом «без змін»)
-        auto = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)] if res == "unexplained" or AB.lean_down(sm) \
-            else []
+        auto = self._perf_left() if res == "unexplained" or AB.lean_down(sm) else []
         if not auto:  # 7.9: з автоматичним відкатом — після нього, щоб піти зі справжнім числом відкочених
             self._offer_stats(sm)
         F.CFG["tweak_evidence"] = AB.update_evidence(F.CFG["tweak_evidence"], sm)
@@ -693,6 +700,11 @@ class SmartDialog(QDialog):
         if auto:
             self._auto_revert(auto, sm)
 
+    def _perf_left(self) -> list:
+        """Зміни продуктивності сесії, які зараз застосовано. 7.9 (аудит): і skipped — ті, що їх не вдалося тимчасово
+        відкотити під час пошуку: вони діють і далі, а підсумок казав «зміни продуктивності відкочено» й «0%»."""
+        return [i for i in dict.fromkeys(self.s.live + self.s.boot + self.s.skipped) if E.JOURNAL.has(i)]
+
     def _offer_stats(self, sm: dict, reverted=()):
         import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
         tele = dict(sm, kept=[i for i in sm["kept"] if i not in reverted], reverted=len(reverted))
@@ -713,7 +725,8 @@ class SmartDialog(QDialog):
             self._offer_stats(sm, [i for i in ids if i not in left])
             F.CFG["smart_last"] = dict(sm, reverted=n)
             self.res_t.setText(tr(f"sm.r.{k}.auto_t", n=n))
-            text = tr(f"sm.r.{k}.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else "")
+            # 7.9 (аудит): одну винну прибрали, а FPS досі нижчий — не «окрему винну зміну не знайдено» поруч із її назвою
+            text = tr("v79.sm_more_d" if k == "unexplained" and self.s.removed else f"sm.r.{k}.auto_d") + (" " + tr("sm.auto_revert_reboot") if boot else "")
             if n and not left:
                 # 7.9: усе повернуто — великим показуємо, що є зараз (0%), а заміряний мінус — словами: «−2,9%» поруч із
                 # «відкочено» читали як «OptimaX забрала FPS»
@@ -823,7 +836,7 @@ class SmartDialog(QDialog):
 
     # ── після завершення ──
     def revert_all(self):
-        ids = [i for i in self.s.live + self.s.boot if E.JOURNAL.has(i)]
+        ids = self._perf_left()
         if not ids or not Ask.ask(self, tr("sm.revert_all"), tr("sm.revert_all_q", n=len(ids)), tr("bk.undo"), "danger"):
             return
         self._start_worker(lambda log, p: E.undo_ids(ids, log, p),

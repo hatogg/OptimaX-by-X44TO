@@ -354,7 +354,7 @@ class MiningCard(QFrame):
             self.gl_seg.select(0)
             return
         self.main.run_quick(tr("gr.gl_t"), lambda log, p: MG.set_gl_driver(drv, log), silent=True,
-                            on_done=lambda r: self._busy(r) or self.refresh_rows())
+                            on_done=lambda r: self._after(r, tr("gr.gl_t")))
 
     # ── список ігор ──
     def sync_layers(self):
@@ -408,7 +408,8 @@ class MiningCard(QFrame):
             self._listed(res)
             if isinstance(res, dict) and res.get("nvpair"):  # призначено, але поки монітор на NVIDIA — не діє
                 self.main.toast(tr("mg.nvpair_toast", gpu=self.gpu), "warn")
-            elif isinstance(res, dict) and res.get("failed"):  # 7.8 (аудит): частину не призначено — так і кажемо
+            elif not isinstance(res, dict) or res.get("failed") or res.get("error"):
+                # 7.8 (аудит): частину не призначено (7.9: чи пошук перервала помилка) — так і кажемо
                 self.main.toast(tr("toast.failed", what=tr("mg.scan")), "warn")
             elif isinstance(res, dict) and not res.get("error"):
                 self.main.toast(tr("mg.done", gpu=self.gpu, n=res.get("assigned", 0) + res.get("already", 0)))
@@ -424,6 +425,15 @@ class MiningCard(QFrame):
             self._toast_ok(r, tr("mg.reverted"), tr("mg.revert"))
         self.main.run_quick(tr("mg.revert"), lambda log, p: MG.revert(log), busy=self.btn_revert, silent=True,
                             on_done=done)
+
+    def _after(self, r, what: str) -> None:
+        """7.9 (аудит): дія без власного «готово» — про збій усе одно кажемо, а не лише оновлюємо рядки."""
+        if self._busy(r):
+            return
+        self.refresh_rows()
+        import ui_kit as UK
+        if UK.outcome(r)[0] != "ok":
+            self.main.toast(tr("toast.failed", what=what), "bad")
 
     def _toast_ok(self, r, ok_text: str, what: str) -> None:
         """7.8 (аудит): «відкочено» — лише коли відкат справді вдався."""
@@ -571,14 +581,14 @@ class MiningCard(QFrame):
             return
         hw = self.hw
         self.main.run_quick(g["name"], lambda log, p: MG.apply_mode(g, prev, log, hw), busy=row.btn_more, silent=True,
-                            on_done=lambda r: self._busy(r) or self.refresh_rows())
+                            on_done=lambda r: self._after(r, g["name"]))
 
     def reset_game(self, row: MiningGameRow):
         g = row.g
         if not Ask.ask(self, tr("gr.reset"), tr("gr.reset_q", game=g["name"]), tr("gr.reset"), "danger"):
             return
         self.main.run_quick(g["name"], lambda log, p: MG.reset_game(g, log), busy=row.btn_more, silent=True,
-                            on_done=lambda r: self._busy(r) or self.refresh_rows())
+                            on_done=lambda r: self._after(r, g["name"]))
 
     # ── власні профілі ──
     def export_profiles(self):

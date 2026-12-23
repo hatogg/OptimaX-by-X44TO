@@ -56,6 +56,8 @@ ALWAYS_ALLOW = {"msftconnecttest.com", "msftncsi.com", "api.github.com", "github
                 "small.oisd.nl", "big.oisd.nl", "urlhaus.abuse.ch", "localhost"}
 LOCAL_SUFFIXES = ("lan", "home", "home.arpa", "internal", "localdomain", "router", "fritz.box", "local", "intranet",
                   "corp", "private")
+PUBLIC_ZONES = {"com", "net", "org", "info", "biz", "edu", "gov", "mil", "app", "dev", "xyz", "online", "site", "store",
+                "shop", "cloud", "live", "arpa"}  # двобуквені (ua, io, me, tv) — усі публічні
 PRIVATE_PTR = ("10.in-addr.arpa", "168.192.in-addr.arpa", "254.169.in-addr.arpa", "d.f.ip6.arpa", "8.e.f.ip6.arpa") + \
     tuple(f"{i}.172.in-addr.arpa" for i in range(16, 32))
 QTYPES = {1: "A", 2: "NS", 5: "CNAME", 6: "SOA", 12: "PTR", 15: "MX", 16: "TXT", 28: "AAAA", 33: "SRV", 64: "SVCB",
@@ -365,7 +367,8 @@ def download_lists(ids, log, progress=None) -> dict:
                 wild |= b
             except Exception as e:
                 err = str(e)[:160]
-        if exact or wild:
+        # 7.9 (аудит): список із кількох файлів, один не завантажився — лишаємо попередній повний, а не його частину
+        if (exact or wild) and not (err and os.path.exists(_path("lists", lid + ".txt"))):
             save_compiled(lid, exact, wild)
             meta[lid] = dict(count=len(exact) + len(wild), updated=int(time.time()), error=err if err else None)
             log(tr("ab.list_ok", name=item["name"], n=f"{len(exact) + len(wild):,}".replace(",", " ")))
@@ -461,9 +464,11 @@ class Doh:
         body = b"\x00\x00" + wire[2:]  # RFC 8484: ID = 0
         last = None
         for attempt in range(3):
+            pooled = True
             try:
                 conn = self.pool.get_nowait()
             except queue.Empty:
+                pooled = False
                 self.n += 1
                 conn = _PinnedHTTPS(self.host, self.ips[(self.n + attempt) % len(self.ips)], self.port, timeout,
                                     self.ctx)
@@ -483,6 +488,13 @@ class Doh:
             except Exception as e:  # з'єднання могло застаріти — пробуємо нове
                 last = e
                 conn.close()
+                # 7.9 (аудит): застаріло найсвіжіше з пулу — решта ще старіші. Раніше після простою чи сну всі три
+                # спроби йшли на мертві з'єднання, і хвилину запити йшли звичайним, незашифрованим DNS
+                while pooled:
+                    try:
+                        self.pool.get_nowait().close()
+                    except queue.Empty:
+                        break
         raise OSError(f"DoH {self.host}: {last}")
 
 
@@ -558,11 +570,18 @@ class Resolver:
         up = UPSTREAMS.get(cfg.get("upstream"), UPSTREAMS["cloudflare"])
         self.plain = list(upstream_override or up["ips"])
         self.doh = Doh(up["host"], up["ips"]) if cfg.get("doh", True) and not upstream_override else None
-        self.local = [s for s in local if s and s not in ("127.0.0.1", "::1")]
-        self.suffixes = tuple(sorted({s.strip(".").lower() for s in list(LOCAL_SUFFIXES) + list(suffixes) if s},
-                                     key=len, reverse=True))
+        self.local, self.suffixes = [], ()
+        self.set_local(local, suffixes)
         self.doh_fail_until = 0.0
         self.port = UPSTREAM_PORT
+
+    def set_local(self, local, suffixes) -> bool:
+        """DNS роутера й суфікси поточної мережі. -> чи щось змінилося."""
+        old = (self.local, self.suffixes)
+        self.local = [s for s in local if s and s not in ("127.0.0.1", "::1")]
+        self.suffixes = tuple(sorted({s.strip(".").lower() for s in list(LOCAL_SUFFIXES) + list(suffixes) if s},
+                                     key=lambda s: (-len(s), s)))
+        return (self.local, self.suffixes) != old
 
     def is_local(self, name: str) -> bool:
         if "." not in name:
@@ -1080,6 +1099,11 @@ def dns_pending() -> bool:
     return bool(_read_json(_path("dns-backup.json"), {}))
 
 
+def _public_zone(suffix: str) -> bool:
+    s = str(suffix or "").strip(".").lower()
+    return "." not in s and (len(s) == 2 or s in PUBLIC_ZONES)
+
+
 def local_servers(info: dict) -> tuple:
     """DNS роутера (для імен домашньої мережі) і DNS-суфікси."""
     backup = _read_json(_path("dns-backup.json"), {}) or {}
@@ -1093,7 +1117,20 @@ def local_servers(info: dict) -> tuple:
             suffixes.append(a["dom"])
     if info.get("domain"):
         suffixes.append(info["domain"])
-    return servers[:3], suffixes
+    # 7.9 (аудит): домен дає мережа (DHCP). «com» чи «ua» віддав би їй усі такі сайти незашифрованим DNS
+    return servers[:3], [s for s in suffixes if not _public_zone(s)]
+
+
+def _bind_lan(svc) -> None:
+    """Слухати на домашніх адресах цього ПК, на яких ще не слухаємо (режим «для домашньої мережі»)."""
+    if not svc.cfg.get("lan"):
+        return
+    for a in svc.info.get("adapters", []):
+        for ip in a.get("ips", []):
+            # 6.17: _bind_ok, а не _client_ok — без 100.64/10 (CGNAT з боку провайдера)
+            if ip not in svc.lan_ips and _bind_ok(ip) and not ip.startswith("169.254.") \
+                    and svc.server.bind(ip, svc.port):
+                svc.lan_ips.append(ip)
 
 
 # ───────────────────────── служба ─────────────────────────
@@ -1161,6 +1198,15 @@ class ApiHandler(http.server.BaseHTTPRequestHandler):
             self._send(200, {"ok": True})
         else:
             self._send(404, {"error": "not found"})
+
+
+class LocalHttp(http.server.ThreadingHTTPServer):
+    """7.9 (аудит): Windows із SO_REUSEADDR (типово в http.server) дозволяє сісти на вже зайнятий порт — запуск
+    «вдавався», а запити отримувала інша програма; інший порт, як задумано, не пробувався."""
+
+    @property
+    def allow_reuse_address(self) -> bool:
+        return not E.IS_WIN
 
 
 class Service:
@@ -1237,7 +1283,7 @@ class Service:
     def _api(self) -> None:
         for port in (API_PORT, 0):
             try:
-                srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), ApiHandler)
+                srv = LocalHttp(("127.0.0.1", port), ApiHandler)
                 break
             except OSError:
                 continue
@@ -1252,13 +1298,18 @@ class Service:
     def bind_all(self) -> bool:
         ok = self.server.bind("127.0.0.1", self.port)
         self.ipv6 = socket.has_ipv6 and self.server.bind("::1", self.port, quiet=True)
-        if self.cfg.get("lan"):
-            for a in self.info.get("adapters", []):
-                for ip in a.get("ips", []):
-                    # 6.17: _bind_ok, а не _client_ok — без 100.64/10 (CGNAT з боку провайдера)
-                    if _bind_ok(ip) and not ip.startswith("169.254.") and self.server.bind(ip, self.port):
-                        self.lan_ips.append(ip)
+        _bind_lan(self)
         return ok
+
+    def network_changed(self) -> None:
+        """7.9 (аудит): мережа з'явилася чи змінилася після старту служби (Wi-Fi піднявся пізніше за задачу «під час
+        запуску», ноутбук перенесли, DHCP дав іншу адресу). Раніше DNS роутера й адреси для домашньої мережі бралися
+        лише на старті: імена роутера, NAS і сторінка входу в готелі не відкривалися, а телефони лишалися без DNS."""
+        if self.server.resolver.set_local(*local_servers(self.info)):
+            self.server.cache.clear()
+        _bind_lan(self)
+        now = {ip for a in self.info["adapters"] for ip in a.get("ips", [])}
+        self.lan_ips.sort(key=lambda ip: ip not in now)  # підказка «вкажіть DNS …» бере першу — чинну
 
     def run(self) -> int:
         self.slog(f"start {E.APP_TITLE} {E.VERSION}, pid {os.getpid()}")
@@ -1273,7 +1324,9 @@ class Service:
         if self.system_dns:
             self.info = point_system_dns(self.slog, self.ipv6, self.cfg.get("strict", False))
             self.reload()
-        last_save = last_ensure = time.time()
+        last_save = time.time()
+        # 7.9 (аудит): перша перевірка — за 30 с (після ввімкнення ПК мережа часто з'являється пізніше за службу)
+        last_ensure = last_save - ENSURE_S + 30
         while self.stop_requested is None:
             time.sleep(1)
             now = time.time()
@@ -1286,7 +1339,10 @@ class Service:
             if self.system_dns and now - last_ensure >= ENSURE_S:
                 last_ensure = now
                 try:
-                    self.info = point_system_dns(self.slog, self.ipv6, self.cfg.get("strict", False))
+                    info = point_system_dns(self.slog, self.ipv6, self.cfg.get("strict", False))
+                    if info.get("adapters"):  # мережі немає або PowerShell не відповів — лишаємо, що знали
+                        self.info = info
+                        self.network_changed()
                 except Exception as e:
                     self.slog(f"ensure: {e}")
             if self.cfg.get("auto_update", True) and not self.updating and \
@@ -1438,6 +1494,11 @@ def _refresh_rescue() -> None:
         pass
 
 
+# 7.9 (аудит): вимкнення й перезапуск служби — кілька секунд PowerShell, а сторінка тим часом опитує фільтр і, не
+# отримавши відповіді, кличе ensure_running: задачу вже видалено — він ставив її наново, і вимкнений фільтр повертався
+SVC_LOCK = threading.Lock()
+
+
 class Backend:
     """Те, чим користується сторінка «Блок реклами». Поза Windows (і в режимі перегляду) — правдоподібна імітація."""
 
@@ -1532,6 +1593,8 @@ class Backend:
         if cfg.get("lan"):
             set_firewall(True, log)
         if not install_task(log):
+            if cfg.get("lan"):  # 7.9 (аудит): фільтр не запустився — порт 53 не лишаємо відкритим
+                set_firewall(False, log)
             raise RuntimeError(tr("ab.task_fail"))
         log(tr("ab.starting"))
         for _ in range(60):
@@ -1547,6 +1610,8 @@ class Backend:
                 break
         s = _read_json(_path("status.json"), {}) or {}
         remove_task(log)
+        if cfg.get("lan"):
+            set_firewall(False, log)
         restore_system_dns(log)
         raise RuntimeError(tr("ab.start_fail", err="; ".join(s.get("errors") or []) or "timeout"))
 
@@ -1561,6 +1626,10 @@ class Backend:
             log("  [dry-run] OptimaX DNS: stop, restore DNS, delete task")
             self._set_ui(mode="off")
             return {"ok": True}
+        with SVC_LOCK:
+            return self._disable_filter(log)
+
+    def _disable_filter(self, log) -> dict:
         c = Client()
         if c.call("POST", "/api/shutdown", {"restore": True}):
             for _ in range(30):  # служба сама поверне DNS і завершиться
@@ -1581,6 +1650,14 @@ class Backend:
         """Після оновлення програми чи збою: якщо фільтр має працювати, але не відповідає — перезапускаємо."""
         if self.demo or self.mode != "filter":
             return True
+        if not SVC_LOCK.acquire(blocking=False):  # 7.9 (аудит): фільтр саме вимикають чи перезапускають
+            return False
+        try:
+            return self._ensure_running(log) if self.mode == "filter" else True
+        finally:
+            SVC_LOCK.release()
+
+    def _ensure_running(self, log) -> bool:
         if Client().call("GET", "/api/status", timeout=1.0):
             return True
         if task_exists():
@@ -1591,11 +1668,12 @@ class Backend:
             return False
         return install_task(log)
 
-    def pause(self, seconds: int) -> None:
+    def pause(self, seconds: int):
         if self.demo:
             self._set_ui(paused_until=int(time.time()) + seconds if seconds else 0)
-            return
-        Client().call("POST", "/api/pause", {"seconds": seconds})
+            return {"ok": True}
+        # 7.9 (аудит): служба не відповіла — не «Призупинено»
+        return {"ok": Client().call("POST", "/api/pause", {"seconds": seconds}) is not None}
 
     # ── легкий режим ──
     def set_light(self, pid: str, doh: bool, log) -> dict:
@@ -1649,14 +1727,19 @@ class Backend:
                 download_lists(missing, log, progress)
         if self.mode == "filter" and not self.demo:
             Client().call("POST", "/api/reload")
-        log(tr("ab.lists_saved", n=len(ids)))
-        return {"ok": True}
+        lost = [i for i in missing if not os.path.exists(_path("lists", i + ".txt"))]
+        log(tr("ab.lists_saved", n=len(ids) - len(lost)))
+        return {"ok": not lost}  # 7.9 (аудит): вибраний список не завантажився — не «готово»
 
     def restart(self) -> bool:
         """7.8 (аудит): перезапуск служби фільтра. Раніше — фіксовані 1,5 с між зупинкою й запуском: стара служба ще
         тримала порт 53, нова не запускалася, а адаптери вже дивились на 127.0.0.1 — інтернет «зникав». Тепер чекаємо,
         поки стара справді завершиться, і що нова відповіла; не відповіла — повертаємо DNS адаптерів (інтернет
         працює без фільтра, поки фоновий такт не запустить службу знову)."""
+        with SVC_LOCK:
+            return self._restart()
+
+    def _restart(self) -> bool:
         c = Client()
         before = c.call("GET", "/api/status", timeout=1.0)
         old_pid = before.get("pid") if isinstance(before, dict) else None

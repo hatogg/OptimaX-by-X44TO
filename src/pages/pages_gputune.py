@@ -224,8 +224,20 @@ def _set_enabled(page, on: bool) -> None:
         stop_run(page)
     t = _tuner()
     if t is not None and st.get("active"):  # вимикаючи розділ, не лишаємо змін, якими вже ніде керувати
-        GT.SESSION.stop_fans()
-        GT.restore_original(F.CFG, t)
+        ok = _change_lock(page)  # 7.9 (аудит): як apply_uv і reset — не посеред іншої зміни
+        if ok:
+            try:
+                GT.SESSION.stop_fans()
+                ok = GT.restore_original(F.CFG, t)
+            finally:
+                E.CHANGE_LOCK.release()
+            if not ok:  # карта не скинулась — розділ лишаємо ввімкненим, а не ховаємо зміни мовчки
+                page.main.toast(tr("gt.fail_d", e=t.last_error or "?"), "bad")
+        if not ok:
+            page.gt_enable.blockSignals(True)
+            page.gt_enable.setChecked(True)
+            page.gt_enable.blockSignals(False)
+            return
     GT.SESSION.close()
     st = GT.state(F.CFG)
     st.update(enabled=False, on_start=False)
@@ -332,7 +344,7 @@ def _fill(page, t) -> None:
         w.setVisible(bool(mf))
     if mf:
         page.gt_mf.setRange(mf["min"], mf["max"])
-        page.gt_mf.setValue(int(prof.get("maxfreq") or mf.get("cur") or mf["max"]) if mine else
+        page.gt_mf.setValue(int(prof.get("clock") or mf.get("cur") or mf["max"]) if mine else
                             int(mf.get("cur") or mf["max"]))
     vv = t.caps.get("voltage")
     for w in (page.gt_v_l, page.gt_v):
@@ -568,7 +580,17 @@ def start_verify(page) -> None:
     st = GT.state(F.CFG)
     st["tuning"] = dict(key=t.key, ts=int(time.time()))  # поки йде перевірка, позначка не знімається за часом
     GT.save_state(F.CFG, st)
-    page.gt.update(run=_run_fn(page, t)(VERIFY_SECONDS), kind="verify", started=time.time(), samples=[])
+    try:
+        run = _run_fn(page, t)(VERIFY_SECONDS)
+    except Exception as e:  # noqa: BLE001
+        # 7.9 (аудит): тест не запустився — без позначок, інакше наступний запуск казав «був збій» і скидав карту
+        st = GT.state(F.CFG)
+        st.pop("tuning", None)
+        GT.save_state(F.CFG, st)
+        GT.clear_pending(F.CFG)
+        page.main.toast(tr("gt.fail_d", e=e), "bad")
+        return
+    page.gt.update(run=run, kind="verify", started=time.time(), samples=[])
     _enable(page, True)
     page.gt_progress.setText(tr("gt.verify_run", t=0, d=VERIFY_SECONDS))
 

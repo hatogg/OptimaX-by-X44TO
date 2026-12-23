@@ -123,8 +123,8 @@ PRESETS = {
     # Minecraft Java: %APPDATA%\.minecraft\options.txt («ключ:значення»)
     "minecraft": dict(fmt="opt", section="", file="options.txt", exes=("javaw.exe", "minecraft.exe"), keys={
         "graphicsMode": "0",  # «Швидко»
-        "renderDistance": "8",
-        "simulationDistance": "6",
+        "renderDistance": "<=8",  # 7.9 (аудит): лише знижуємо — у кого було 4–6, тому «Більше FPS» додавало чанків
+        "simulationDistance": "<=6",
         "particles": "2",  # «Мінімум»
         "entityShadows": "false",
         "ao": "false",
@@ -140,7 +140,7 @@ PRESETS = {
     # (роздільність рендера sg.ResolutionQuality не чіпаємо — це вибір гравця)
     "fortnite": dict(fmt="ini", section="ScalabilityGroups", file="GameUserSettings.ini",
                      exes=("fortniteclient-win64-shipping.exe", "fortnitelauncher.exe"), keys={
-                         "sg.ViewDistanceQuality": "1",
+                         "sg.ViewDistanceQuality": "<=1",  # 7.9 (аудит): «Близько» (0) не піднімаємо
                          "sg.AntiAliasingQuality": "0",
                          "sg.ShadowQuality": "0",
                          "sg.GlobalIlluminationQuality": "0",
@@ -861,8 +861,13 @@ def fixed_location_ok(gid: str, path: str) -> bool:
     if ".." in _parts(path):
         return False
     pp = [x.lower() for x in _parts(path)]
-    if gid == "rust" and (len(pp) < 3 or pp[-3] != "rust"):
-        return False  # папка гри з Бібліотеки — дані settings.json: лише …\Rust\cfg\client.cfg
+    if gid == "rust":
+        if len(pp) < 3 or pp[-3:-1] != ["rust", "cfg"]:
+            return False  # папка гри з Бібліотеки — дані settings.json: лише …\Rust\cfg\client.cfg
+        if pp[-5:-3] == ["steamapps", "common"]:
+            # 7.9 (аудит): Rust з іншого диска видалили — у Бібліотеці її вже немає, а client.cfg Steam лишає; без
+            # цього «Повернути» відмовляло б щоразу, і запис лишався б у журналі назавжди
+            return True
     want = os.path.normcase(os.path.abspath(path))
     return any(os.path.normcase(os.path.abspath(c)) == want for c in candidates(gid))
 
@@ -1253,6 +1258,12 @@ def preset_tweak(gid: str, paths=None, mode: str = "fps", low_vram: bool = False
     def fn(ctx):
         if E.DRY_RUN:
             ctx.log(f"  [dry-run] {gid}: {mode}, cap={cap}")
+            return
+        if E.JOURNAL.has(PREFIX + gid):
+            # 7.9 (аудит): застосовано з іншої сторінки, а ця ще показує «Застосувати». Другий запис поверх першого
+            # журнал не приймає (TypeError і відкат посеред роботи) — як і в інтерфейсі: спершу «Повернути»
+            ctx.log("  ⚠ " + tr("v78p.locked"))
+            ctx.fail(gid)
             return
         if running(gid):
             ctx.log(tr("gp.running", game=name))

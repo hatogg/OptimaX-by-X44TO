@@ -563,6 +563,7 @@ class Manager:
             for key in [k for k in self.active if k not in live]:
                 a = self.active.pop(key)
                 self._restore_prio(a, log, res)  # профіль прибрали, а гра ще працює
+                self._restore_threads(a, log, res)
                 self._hist(key, a)
                 res["ended"].append(a["name"])
                 log(tr("gprof.log_off", game=a["name"]))
@@ -580,6 +581,11 @@ class Manager:
                     # 7.2.2: пріоритет у профілі змінили під час гри — повертаємо поставлений нами й застосовуємо
                     # новий до всіх процесів гри (раніше новий діяв лише після перезапуску гри)
                     self._restore_prio(a, log, res)
+                    a["done"] = set()
+                if a.get("threads", p["threads"]) != p["threads"]:
+                    # 7.9 (аудит): і потоки — раніше «не змінювати» посеред гри нічого не робило, і гра до перезапуску
+                    # лишалася на обмежених ядрах
+                    self._restore_threads(a, log, res)
                     a["done"] = set()
                 if key not in started and p["boost"] and not a.get("boost"):
                     boost_on.append(key)  # 7.3: режим гри ввімкнули в профілі під час гри — це прохання, а не збіг
@@ -619,6 +625,7 @@ class Manager:
         if ac and not a.get("ac") and (PRIO_CLASS.get(p["prio"]) or p["threads"] != "keep" or a["prio"]):
             log(tr("v78ac.log_skip", game=g["name"], ac=AC.label(ac)))
             self._restore_prio(a, log, res)
+            self._restore_threads(a, log, res)
         a["ac"] = ac
 
     def _apply_prio(self, a: dict, pids: dict, log, res: dict) -> None:
@@ -647,7 +654,7 @@ class Manager:
                 log(tr("gprof.prio_fail", exe=name))
 
     def _apply_threads(self, a: dict, pids: dict, log, res: dict) -> None:
-        """7.6: потоки гри. Повертати нічого: маску процесу Windows забуває разом із процесом."""
+        """7.6: потоки гри. Після гри повертати нічого: маску процесу Windows забуває разом із процесом."""
         mode = a.get("threads") or "keep"
         if mode == "keep" or not pids or a.get("ac"):  # 7.8: обережний режим — спорідненість не змінюємо
             return
@@ -660,6 +667,7 @@ class Manager:
         import monitor as M
         for pid, name in sorted(pids.items()):
             if _set_affinity(pid, mask):
+                a.setdefault("aff", {})[pid] = name
                 res["ok"] += 1
                 log(tr("gprof.threads_set", exe=name, cpus=M.mask_text(mask)))
             else:  # античит не дає змінювати свій процес — це не помилка OptimaX, кажемо як є
@@ -678,6 +686,22 @@ class Manager:
                     res["fail"] += 1
                     log(tr("gprof.prio_fail", exe=name))
         a["prio"] = {}
+
+    def _restore_threads(self, a: dict, log, res: dict) -> None:
+        """7.9 (аудит): профіль змінили, прибрали чи OptimaX закривають, а гра ще працює — їй знову всі процесори."""
+        aff, full = a.pop("aff", None), _all_mask()
+        if not aff or not full:
+            return
+        import monitor as M
+        alive = {pid: (n or "").lower() for pid, n in _procs()}
+        for pid, name in aff.items():
+            if alive.get(pid) != name.lower():
+                continue
+            if _set_affinity(pid, full):
+                log(tr("gprof.threads_set", exe=name, cpus=M.mask_text(full)))
+            else:
+                res["fail"] += 1
+                log(tr("gprof.threads_fail", exe=name))
 
     def _undo_power(self, log, res: dict) -> bool:
         if not E.JOURNAL.has(POWER_ID):
@@ -716,13 +740,17 @@ class Manager:
         if not self._retry(self._undo_power(log, res)):
             return
         self.power, self.power_wait = want, False
-        if _booster_plan():
-            # схему вже змінив режим гри — він її й поверне. 7.3: а коли вимкнеться (вручну чи з профілю) під час
-            # гри — застосуємо схему профілю (раніше вона так і не вмикалася до перезапуску гри)
-            self.power_wait = True
-            log(tr("gprof.power_booster"))
-            return
-        r = E.apply_tweaks([power_tweak(want)], log, header=False, by="gameprof")
+        # 7.9 (аудит): перевірка й зміна — під замком режиму гри. Автоматичний режим гри й профіль стартують в одному
+        # такті: режим гри вмикав свою схему між перевіркою і читанням «початкової», профіль запам'ятовував її як вашу —
+        # і після гри лишалася «Максимальна продуктивність»
+        with F._BOOST_LOCK:
+            if _booster_plan():
+                # схему вже змінив режим гри — він її й поверне. 7.3: а коли вимкнеться (вручну чи з профілю) під час
+                # гри — застосуємо схему профілю (раніше вона так і не вмикалася до перезапуску гри)
+                self.power_wait = True
+                log(tr("gprof.power_booster"))
+                return
+            r = E.apply_tweaks([power_tweak(want)], log, header=False, by="gameprof")
         res["ok"] += int(r.get("ok") or 0)
         res["fail"] += int(r.get("fail") or 0) + int(r.get("partial") or 0)
 
@@ -756,6 +784,7 @@ class Manager:
             res = {"ok": 0, "fail": 0, "ended": []}
             for key, a in list(self.active.items()):
                 self._restore_prio(a, log, res)
+                self._restore_threads(a, log, res)
                 self._hist(key, a)
                 res["ended"].append(a["name"])
             self.active.clear()

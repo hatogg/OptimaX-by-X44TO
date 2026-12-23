@@ -204,17 +204,17 @@ STRINGS = {
     "mg.conf_kept": ("  · {path} — свій dxvk.conf гри чи користувача, не замінюємо",
                      "  · {path} — the game's or user's own dxvk.conf, not replaced"),
     "mg.guard_uncap": ("{game}: після {why} OptimaX прибрала «без ліміту кадрів». Повернути — вибрати режим гри ще "
-                       "раз на сторінці «Майнінгова карта».",
+                       "раз у розділі «Ігри».",
                        "{game}: after {why} OptimaX removed the no-frame-cap setting. To restore it, choose the "
-                       "game's mode again on the Mining card page."),
+                       "game's mode again on the Games page."),
     "mg.guard_original": ("{game}: після {why} OptimaX повернула гру до оригіналу. Повернути — вибрати режим гри ще "
-                          "раз на сторінці «Майнінгова карта».",
+                          "раз у розділі «Ігри».",
                           "{game}: after {why} OptimaX returned the game to original. To restore it, choose the "
-                          "game's mode again on the Mining card page."),
+                          "game's mode again on the Games page."),
     "mg.guard_fail": ("{game}: після {why} OptimaX не змогла повністю відкотити зміни для гри — подробиці в журналі "
-                      "дій; спробуйте «Повернути все» на сторінці «Майнінгова карта».",
+                      "дій; спробуйте «Повернути все» у розділі «Ігри».",
                       "{game}: after {why} OptimaX couldn't fully undo the game's changes — see the action log; try "
-                      "Revert all on the Mining card page."),
+                      "Revert all on the Games page."),
     "fps.not_intel": ("{name}: немає дійсного підпису Intel Corporation — файл не запускаємо",
                       "{name}: no valid Intel Corporation signature — the file won't be run"),
     "mg.guard_why_pc": ("перезавантаження ПК під час гри", "a PC restart during the game"),

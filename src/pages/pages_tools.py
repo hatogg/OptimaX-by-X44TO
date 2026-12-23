@@ -100,9 +100,9 @@ class GameRow(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         v = vbox(self, (14, 10, 14, 10), 6)
         top = hbox(spacing=12)
-        av = QLabel()  # 7.9: мініатюра гри — рядки легше розрізнити, ніж за самими шляхами
-        av.setPixmap(avatar(F.game_name(g["path"]), g["path"]))
-        top.addWidget(av)
+        self.av = QLabel()  # 7.9: мініатюра гри — рядки легше розрізнити, ніж за самими шляхами
+        self.retheme()
+        top.addWidget(self.av)
         tv = vbox(spacing=1)
         tv.addWidget(label(F.game_name(g["path"]), "rowTitle"))
         p = label(g["path"], "muted")
@@ -126,6 +126,9 @@ class GameRow(QFrame):
             self.chips[opt] = c
         chips.addStretch()
         v.addLayout(chips)
+
+    def retheme(self):
+        self.av.setPixmap(avatar(F.game_name(self.g["path"]), self.g["path"]))
 
     def _sync_prof(self):
         p = self.g.get("profile") or ""
@@ -197,8 +200,11 @@ class GamesPage(QWidget):
         self.btn = button(tr("g.btn_on"), "primary", main.toggle_booster)
         self.btn.setMinimumWidth(190)
         brow.addWidget(self.btn)
-        brow.addWidget(GU.keycaps(("Ctrl", "Alt", "G")), 0, Qt.AlignmentFlag.AlignVCenter)
-        brow.addWidget(label(tr("v79g.hotkey"), "desc"), 0, Qt.AlignmentFlag.AlignVCenter)
+        caps = GU.keycaps(("Ctrl", "Alt", "G"))
+        caps.setToolTip(tr("v79g.hotkey"))
+        brow.addWidget(caps, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.hot_l = label(tr("v79g.hotkey"), "desc")
+        brow.addWidget(self.hot_l, 0, Qt.AlignmentFlag.AlignVCenter)
         brow.addStretch()
         brow.addWidget(label(tr("g.profile"), "desc"))
         self.prof = Segmented([tr("g.prof.custom"), tr("g.prof.latency"), tr("g.prof.stable")])
@@ -327,6 +333,12 @@ class GamesPage(QWidget):
         self.update_state()
         if main.hw:
             self._mining_card(main.hw)
+
+    def resizeEvent(self, e):
+        # 7.9 (аудит): із закріпленим меню чи в найменшому вікні шапка була ширша за сторінку, і разом із нею за правий
+        # край виходили всі плитки з перемикачами (прокрутки вбік тут немає) — пояснення клавіш тоді лише в підказці
+        self.hot_l.setVisible(e.size().width() >= 1160)
+        super().resizeEvent(e)
 
     @staticmethod
     def _tile(key: str, title: str, full: str):
@@ -813,7 +825,8 @@ class BuildCheck:
         """Тривалість виміру: 30 с — швидко, 2 хв — рекомендовано, 5 хв — найточніше."""
         if self.irq_run:
             return
-        m = QMenu(row.pick)
+        # 7.9 (аудит): батько — сторінка, а не кнопка рядка: перелік перебудовували, поки меню відкрите, і m зникало
+        m = QMenu(self.page)
         for s in IRQ_MEASURE_CHOICES:
             key = "irq.dur_rec" if s == IRQ_MEASURE_S else "irq.dur_best" if s == max(IRQ_MEASURE_CHOICES) \
                 else "irq.dur"
@@ -1095,6 +1108,8 @@ class LaptopPage(QWidget):
         def done(path):
             if isinstance(path, str) and os.path.exists(path):
                 SF.open_external(path)
+            else:  # 7.9 (аудит): Windows не дала звіту — раніше кнопка мовчки нічого не робила
+                self.main.toast(tr("toast.failed", what=tr("lp.full_report")), "bad")
         self.main.run_quick(tr("lp.full_report"), lambda log, p: H.battery_html_report(), busy=self.btn_full_report,
                             silent=True, on_done=done)
 
@@ -1529,6 +1544,9 @@ class BackupPage(QWidget):
                             silent=True, on_done=self._baseline_checked)
 
     def _baseline_checked(self, res):
+        if UK.outcome(res)[0] == "error":  # 7.9 (аудит): збій перевірки — не «усе є в журналі»
+            self.main.toast(tr("toast.failed", what=tr("bl.title")), "bad")
+            return
         self.orphans = (res or {}).get("orphans") or [] if isinstance(res, dict) else []
         clear_layout(self.bl_box)
         titles = list(dict.fromkeys(E.entry_title(t) for o in self.orphans for t in o["tweaks"][:1]))
@@ -1678,6 +1696,7 @@ class SettingsPage(QWidget):
         r2.addWidget(label(tr("sched.day"), "desc"))
         self.day_seg = Segmented([tr(f"day.{d}") for d in range(7)])
         self.day = int(sch.get("day", 6))
+        self._sched_busy, self._sched_next = False, None
         self.day_seg.select(self.day)
         self.day_seg.changed.connect(self.pick_day)
         r2.addWidget(self.day_seg)
@@ -1813,7 +1832,7 @@ class SettingsPage(QWidget):
 
     def on_show(self):
         self.main.run_quick("autostart", lambda log, p: F.autostart_enabled(), silent=True,
-                            on_done=lambda on: self.sw_autostart.set_quiet(bool(on)))
+                            on_done=lambda on: self.sw_autostart.set_quiet(on is True))  # збій — словник
         self.sync_sched()
         self.sync_updates()
 
@@ -1822,9 +1841,19 @@ class SettingsPage(QWidget):
         self.save_schedule(self.sw_sched.isChecked())
 
     def save_schedule(self, on: bool):
+        # 7.9 (аудит): по одній зміні задачі: кожен крок лічильника годин запускав свій schtasks, вони йшли навипередки,
+        # і в планувальнику лишалася година, яка завершилась останньою, а не вибрана
+        if self._sched_busy:
+            self._sched_next = on
+            return
+        self._sched_busy, self._sched_next = True, None
         day, hour = self.day, self.hour.value()
 
         def done(r):
+            self._sched_busy = False
+            if self._sched_next is not None:
+                self.save_schedule(self._sched_next)
+                return
             # 7.8 (аудит): результат — {"ok": bool}: голий False run_quick вважав успіхом і показував «Увімкнено»
             if not (isinstance(r, dict) and r.get("ok")):
                 self.sw_sched.set_quiet(bool(F.CFG["schedule"].get("enabled")))

@@ -26,7 +26,7 @@ from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, dot, clear_layout, section_card, Switch, Ask, outcome, page_header, \
     scroller
 
-LEVEL = {"bsod": "bad", "power": "warn", "button": "acc"}
+LEVEL = {"bsod": "bad", "power": "warn", "button": "info"}
 
 
 def when(ts) -> str:
@@ -34,10 +34,11 @@ def when(ts) -> str:
 
 
 def row(level: str, title: str, desc: str = "", btns=()) -> QFrame:
+    """7.9 (аудит): довідка («info») — нейтральною крапкою, як усюди: червона виглядала гіршою за попередження."""
     r = QFrame()
     r.setObjectName("row")
     h = hbox(r, (14, 10, 14, 10), 12)
-    h.addWidget(dot(T[{"bad": "bad", "warn": "warn", "ok": "ok"}.get(level, "acc")], 10), 0, Qt.AlignmentFlag.AlignTop)
+    h.addWidget(dot(T[{"bad": "bad", "warn": "warn", "ok": "ok"}.get(level, "acc2")], 10), 0, Qt.AlignmentFlag.AlignTop)
     v = vbox(spacing=2)
     v.addWidget(label(title, "rowTitle", wrap=True))
     if desc:
@@ -123,7 +124,7 @@ class CrashCard:
         self.btn_dumps.setVisible(bool(d))
         if d:
             codes = ", ".join(sorted({f"0x{x['code']:X}" for x in d if x.get("code")})) or "—"
-            self.box.addWidget(row("acc", tr("crash.dumps_n", n=len(d), codes=codes)))
+            self.box.addWidget(row("info", tr("crash.dumps_n", n=len(d), codes=codes)))
 
     def to_original(self, exe: str):
         card = self.main.pages["games"].mining
@@ -147,7 +148,7 @@ class CrashCard:
 
 
 # ───────────────────────── «Чому зависає?» ─────────────────────────
-FZ_LEVEL = {"hw": "bad", "driver": "warn", "firmware": "warn", "soft": "acc", "unknown": "acc"}
+FZ_LEVEL = {"hw": "bad", "driver": "warn", "firmware": "warn", "soft": "info", "unknown": "info"}
 
 
 def fz_cfg() -> dict:
@@ -291,7 +292,7 @@ class FreezeCard:
                 head = tr("fz.sum_mixed", n=s["n"], causes=", ".join(tr(f"fz.short.{c}") for c in s["tied"]))
             else:
                 head = tr("fz.sum", n=s["n"], cause=tr(f"fz.short.{s['cat']}"), share=s["share"])
-            self.box.addWidget(row(FZ_LEVEL.get(s["kind"], "acc"), head,
+            self.box.addWidget(row(FZ_LEVEL.get(s["kind"], "info"), head,
                                    tr(f"fz.kind.{s['kind']}") + ("\n" + adv if adv else "")))
             for f in fr[:6]:
                 title, text = fz_explain(f)
@@ -300,9 +301,9 @@ class FreezeCard:
                     b = button(tr("fz.etl"), "ghost")
                     b.clicked.connect(lambda _=False, p=f["etl"]: self.open_etl(p))
                     btns.append(b)
-                self.box.addWidget(row(FZ_LEVEL.get(f.get("kind"), "acc"), title, text, btns))
+                self.box.addWidget(row(FZ_LEVEL.get(f.get("kind"), "info"), title, text, btns))
         else:
-            self.box.addWidget(row("ok" if on else "acc", tr("fz.none_on") if on else tr("fz.none_off")))
+            self.box.addWidget(row("ok" if on else "info", tr("fz.none_on") if on else tr("fz.none_off")))
         self.btn_clear.setVisible(bool(fr))
         self.btn_folder.setVisible(E.IS_WIN and os.path.isdir(FZ.DIR))
 
@@ -358,6 +359,7 @@ class PhoneCard:
         self.body_w.setLayout(body)
         v.addWidget(self.body_w)
         lay.addWidget(self.card)
+        self.public = False
         self.sync()
 
     def toggle(self, on: bool):
@@ -373,6 +375,7 @@ class PhoneCard:
         self.sync(res.get("public") if isinstance(res, dict) else False)
 
     def sync(self, public: bool = False):
+        self.public = bool(public)
         on = PH.MONITOR.running
         self.sw.set_quiet(on)
         self.body_w.setVisible(on)
@@ -413,6 +416,10 @@ class PhonePage(QWidget):
         self.card = PhoneCard(main, v)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        self.card.sync(self.card.public)  # 7.9 (аудит): Wi-Fi піднявся пізніше — QR і посилання з новою адресою
 
 
 # ───────────────────────── перенесення налаштувань ─────────────────────────

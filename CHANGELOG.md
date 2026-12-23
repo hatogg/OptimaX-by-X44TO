@@ -84,6 +84,28 @@
 - **«Оновити аналіз»** більше не запускає PowerShell щоразу: час завантаження Windows читається раз на
   завантаження, служби — напряму, перевірка після збою — раз на запуск програми. Короткий стрибок навантаження
   процесора до 20–25 % зник.
+- **Нічний аудит 7.9** — весь код ще раз, частинами. Що помітно людині:
+  - **Режим гри** не викидає кеш файлів через хвилину після старту гри: раніше він рахував лише порожні сторінки, яких
+    Windows завжди тримає мало, тож очищав кеш навіть за вільних десятків гігабайтів, і гра перечитувала файли з диска.
+  - **«Розумна оптимізація»** не пише «шкідливі прибрано», коли FPS досі нижчий, ніж до змін, а відкочує решту; заміри у
+    грі зупиняються, якщо посеред них від'єднали зарядку.
+  - **Після гри** повертається саме ваша схема живлення, навіть коли режим гри й профіль увімкнулися разом; насиченість
+    і частота екрана повертаються після збою OptimaX і з другої спроби; «Потоки гри», змінені під час гри, діють одразу.
+  - **Відкат.** OptimaX-Rescue.cmd працює в безпечному режимі; видалення OptimaX повертає й зміну, обірвану збоєм; служба,
+    яку Windows не дає змінити, не зупиняється й не «висить» у журналі; DNS повертається разом із ручними IPv6-адресами;
+    дві миші Logitech на одному приймачі не змішують свої записи.
+  - **Відеокарта.** Вентилятори не застрягають на 100 % після збою датчика; «Скинути» не каже про невдачу на GTX 10xx і
+    P106; Еко й андервольт беруть дискретну Radeon, а не вбудовану; GPU-тест показує справжню помилку, а готовий
+    результат не губиться; на майнінговій карті зайняті грою файли — це «не вдалося», а не «готово».
+  - **Залізо.** Перевірка збірки показує найгірший диск, а не перший, і бачить диск, що передбачає відмову; стан дисків
+    не старший за добу; записане на SATA SSD — в одиницях виробника; 7945HX3D / 9955HX3D і Ryzen AI визначаються
+    правильно; час завантаження Windows — від цього запуску, а не попереднього.
+  - **«Блок реклами»** не вмикається сам після вимкнення, працює, коли мережа з'явилася пізніше за ПК, і після сну не
+    переходить на незашифрований DNS. Тест bufferbloat не ставить «A+» без навантаження. Оверлей не показує старий пінг.
+  - **Ігри й програми.** «Більше FPS» не піднімає дальність у Minecraft і Fortnite; «вже найновіша версія» — не помилка;
+    winget не відповів — так і пишемо; «Зупинити» справді зупиняє DirectX.
+  - **Вікна.** Кнопка не лишається «Виконується…»; «Ігри» вміщуються в найменше вікно; розклад зберігає вибрану годину;
+    довгі сповіщення не обрізаються; підказки ведуть у розділи, які справді є.
 
 <details>
 <summary>English</summary>
@@ -130,6 +152,15 @@
 - 7.9 audit: rollback after interrupted changes, honest failures instead of "done", restore point, trial mode, settings
   transfer; even letter spacing at 100% scaling; vibrance changed mid-game applies at once; Ryzen note for Ultimate
   Performance in game profiles; the timer note no longer claims to work where Windows limits it to OptimaX.
+- 7.9 night audit, the whole code once more. Game mode no longer drops the file cache a minute into a game (it counted
+  only empty pages, which Windows always keeps low); smart optimization no longer says "harmful removed" while FPS is
+  still lower and stops if the charger is unplugged; your own power plan, vibrance and refresh rate come back reliably;
+  OptimaX-Rescue.cmd works in Safe Mode, uninstalling also reverts a change interrupted by a crash, refused services no
+  longer get stuck, manual IPv6 DNS is kept; GPU fans no longer stick at 100%, reset works on GTX 10xx and P106, Eco
+  picks the discrete Radeon, finished GPU tests are not lost; the build check shows the worst drive and drive data is at
+  most a day old; the ad blocker no longer turns itself back on and follows network changes; "More FPS" never raises view
+  distance; "already the newest version" is not an error; buttons no longer stick on "Working…", Games fits the smallest
+  window, and hints point to sections that exist.
 
 </details>
 

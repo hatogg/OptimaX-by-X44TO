@@ -1054,7 +1054,9 @@ class ActionTile(QAbstractButton):
             tight = x + tw + 24 > r.right() - 14 - p.fontMetrics().horizontalAdvance(self.badge)
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(14, QFont.Weight.Medium))
-        p.drawText(QRectF(x, r.top() + 13, r.width() - x - 16, 20), Qt.AlignmentFlag.AlignVCenter, self.title)
+        # 7.9 (аудит): із закріпленим меню довга назва обривалася посеред літери — «…», як у плиток «Інструментів»
+        p.drawText(QRectF(x, r.top() + 13, r.width() - x - 14, 20), Qt.AlignmentFlag.AlignVCenter,
+                   p.fontMetrics().elidedText(self.title, Qt.TextElideMode.ElideRight, int(r.width() - x - 14)))
         p.setPen(QColor(T["sub"]))
         p.setFont(make_font(12))
         fm = p.fontMetrics()

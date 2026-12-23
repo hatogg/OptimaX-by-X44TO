@@ -287,7 +287,7 @@ def run_child(argv) -> int:
     ctx.setFormat(fmt)
     if not ctx.create() or not ctx.makeCurrent(surf):
         state.update(state="error", error="OpenGL 3.3 context")
-        _write(out, state)
+        GB._write(out, state, final=True)
         return 1
     try:
         gl = GLB(lambda n: int(ctx.getProcAddress(n) or 0))
@@ -312,7 +312,7 @@ def run_child(argv) -> int:
     except Exception as e:  # noqa: BLE001
         state.update(state="error", error=f"{type(e).__name__}: {e}"[:300])
     state["t"] = round(time.time() - t0, 1)
-    _write(out, state)
+    GB._write(out, state, final=True)  # 7.9 (аудит): загублений підсумок виглядав як збій тесту
     ctx.doneCurrent()
     del app
     return 0
@@ -342,6 +342,7 @@ class Run:
     kill_at = 0.0
 
     def poll(self) -> dict:
+        rc = self.proc.poll()  # 7.9 (аудит): до читання файла — інакше щойно дописане «done» ставало «збоєм»
         try:
             with open(self.out, encoding="utf-8") as f:
                 data = json.load(f)
@@ -350,7 +351,6 @@ class Run:
         if self.stopped and self.kill_at and time.time() >= self.kill_at and self.alive:
             self.kill_at = 0.0
             E.kill_tree(self.proc)  # не зупинився сам — разом із дочірнім процесом onefile
-        rc = self.proc.poll()
         if rc is not None and data.get("state") not in ("done", "error", "cancelled"):
             data = dict(data, state="cancelled" if self.stopped else "crash", exit_code=rc)
         return data

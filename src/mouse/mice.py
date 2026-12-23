@@ -1137,6 +1137,13 @@ def change_tweak(m: dict, dpi: int = None, hz: int = None):
         try:
             with open_device(m["vid"], m["pid"], m.get("index") or WIRED) as dev:
                 rec = _snapshot(m, dev)
+                prev = next((u for u in (E.JOURNAL.get(tweak_id(m)) or {}).get("undo") or []
+                             if isinstance(u, dict) and u.get("t") == "hidpp"), None)
+                if prev and prev.get("i") != rec["i"]:
+                    # 7.9 (аудит): друга миша на тому самому приймачі Logitech — журнал лишив би знімок лише першої
+                    ctx.log(tr("mouse.set.other_mouse"))
+                    ctx.fail("HID++")
+                    return
                 lost = _unrestorable(m, rec, dpi, hz)
                 if lost:  # не змінюємо те, що потім не повернемо, — і не кажемо «готово»
                     ctx.log(tr("mouse.set.no_snap", what=", ".join(lost)))

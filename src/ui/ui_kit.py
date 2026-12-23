@@ -793,7 +793,9 @@ def page_header(title: str, sub: str, right: QWidget = None) -> QWidget:
     # 7.6: «←» до «Інструментів» — головне вікно показує її, коли сторінку відкрито з плитки (Main.go)
     back = QPushButton()
     back.setObjectName("pageBack")
-    back.setIcon(QIcon(icon_pixmap("back", T["sub"], 20)))
+    # 7.9 (аудит): стрілка — зображення; після зміни теми наживо лишалася кольору попередньої (remap_widget → retheme)
+    back.retheme = lambda: back.setIcon(QIcon(icon_pixmap("back", T["sub"], 20)))
+    back.retheme()
     back.setIconSize(QSize(20, 20))
     back.setFixedSize(36, 36)
     back.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1257,12 +1259,13 @@ class ProfileCard(QAbstractButton):
         p.drawRoundedRect(QRectF(14, 16, 4, r.height() - 32), 2, 2)
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(14, QFont.Weight.Medium))
+        cut = lambda t: p.fontMetrics().elidedText(t, Qt.TextElideMode.ElideRight, int(r.width() - 34))  # noqa: E731
         p.drawText(QRectF(28, 13, r.width() - 34, 22), Qt.AlignmentFlag.AlignVCenter,
-                   tr(f"prof.{self.pd['key']}.name"))
+                   cut(tr(f"prof.{self.pd['key']}.name")))
         p.setPen(QColor(T["text"] if self.active else T["sub"]))
         p.setFont(make_font(12))
         p.drawText(QRectF(28, 35, r.width() - 34, 18), Qt.AlignmentFlag.AlignVCenter,
-                   tr(f"prof.{self.pd['key']}.sub"))
+                   cut(tr(f"prof.{self.pd['key']}.sub")))
         if self.recommended:
             p.setPen(QColor(T["ok"]))
             p.setFont(make_font(11, QFont.Weight.Medium))
@@ -1498,8 +1501,15 @@ class Toast(QFrame):
     def show_msg(self, text: str, kind: str = "ok", area: QRectF = None) -> None:
         self.dot.setStyleSheet(f"background:{T.get(kind, T['ok'])};border-radius:4px;")
         self.text.setText(text)
-        self.adjustSize()
         a = area or QRectF(self.parent().rect())
+        # 7.9 (аудит): довге повідомлення (переривання без ядра, захист майнінгової гри) — у кілька рядків: одним
+        # рядком воно було ширше за вікно, і обидва кінці обрізались
+        room = int(a.width()) - 100
+        self.text.ensurePolished()
+        w = self.text.fontMetrics().size(0, text).width() + 4
+        self.text.setWordWrap(w > room)
+        self.text.setFixedWidth(max(80, min(w, room)))
+        self.adjustSize()
         end = QPoint(int(a.left() + (a.width() - self.width()) / 2), int(a.bottom() - self.height() - 92))
         start = self.eff.opacity() if self.isVisible() else 0.0
         self.anim.stop()

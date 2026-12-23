@@ -454,6 +454,10 @@ class Session:
         return self.next()
 
     def _finish(self, result: str) -> dict:
+        if result == "fixed" and self.final and self.verdict(self.final) == "worse":
+            # 7.9 (аудит): одну винну прибрано, а FPS досі нижчий, ніж до змін (шкодить ще щось, зокрема зміни після
+            # перезавантаження: їх поодинці не міряємо). Зелене «шкідливі прибрано» лишало людині цей мінус
+            result = "unexplained"
         self.result = result
         self.stage = "done"
         self.pending = None

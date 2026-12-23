@@ -147,8 +147,10 @@ STRINGS = {
                     "The background didn't get in the way ({n} noticeable processes)."),
     "pm.sum.warn": ("Фонові процеси могли заважати: {s} із {n}.",
                     "Background processes may have interfered: {s} of {n}."),
-    "pm.toast": ("{game}: фонові процеси навантажували систему ({n}) — деталі в Hardware Center.",
-                 "{game}: background processes loaded the system ({n}) — details in Hardware Center."),
+    "pm.toast": ("{game}: фонові процеси навантажували систему ({n}) — деталі: «Інструменти» → "
+                 "«Що обмежує FPS» → «Фонові процеси».",
+                 "{game}: background processes loaded the system ({n}) — details: Tools → "
+                 "What limits FPS → Background processes."),
 
     # ── діагностика продуктивності ──
     "pd.title": ("Що обмежує продуктивність", "What limits performance"),
@@ -230,8 +232,8 @@ STRINGS = {
         "disk": {"t": ("Повільний чи перевантажений диск", "A slow or overloaded disk"),
                  "what": ("Гра чекає на диск (часто HDD чи диск, зайнятий фоном).",
                           "The game waits on the disk (often an HDD or a disk busy with background tasks)."),
-                 "do": ("Перенесіть гру на SSD, перевірте стан диска в Hardware Center, приберіть фонові оновлення.",
-                        "Move the game to an SSD, check the disk health in Hardware Center, stop background updates."),
+                 "do": ("Перенесіть гру на SSD, перевірте стан диска («Інструменти» → «Диски»), приберіть фонові оновлення.",
+                        "Move the game to an SSD, check disk health (Tools → Storage), stop background updates."),
                  "gain": ("Менше фризів під час завантаження локацій.",
                           "Fewer hitches while loading areas."),
                  "risk": ("Немає.", "None.")},
@@ -531,8 +533,10 @@ STRINGS = {
                 "важливо, вимкніть оверлей у цій грі.",
                 "{game}: after the overlay appeared the game moved from Independent Flip to Composed, adding a little "
                 "latency. If that matters, turn the overlay off for this game."),
-    "ov.no_pm": ("Для FPS в оверлеї потрібен PresentMon — Hardware Center → Ігри → FPS-оверлей.",
-                 "The overlay needs PresentMon for FPS — Hardware Center → Gaming → FPS overlay."),
+    "ov.no_pm": ("Для FPS в оверлеї потрібен PresentMon: «Інструменти» → «Оверлей і телефон» → "
+                 "«FPS-оверлей».",
+                 "The overlay needs PresentMon for FPS: Tools → Overlay & phone → "
+                 "FPS overlay."),
     # 7.4: чому FPS немає
     "ov.err_admin": ("FPS: потрібні права адміністратора",
                      "FPS: needs admin rights"),

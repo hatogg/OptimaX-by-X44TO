@@ -69,8 +69,8 @@ STRINGS = {
                      "Check cooling: dust, thermal paste, fans."),
     "crash.a.psu": ("Блок живлення: чи вистачає потужності й чи не старий він; без подовжувачів і трійників.",
                     "Power supply: is it powerful enough and not too old; avoid extension strips and splitters."),
-    "crash.a.disk_check": ("Перевірте диск: «Залізо» → стан дисків (SMART).",
-                           "Check the drive: Hardware → drive health (SMART)."),
+    "crash.a.disk_check": ("Перевірте диск: «Інструменти» → «Диски» (SMART).",
+                           "Check the drive: Tools → Storage (SMART)."),
     "crash.a.sata": ("Перепідключіть кабель SATA (або переставте M.2).",
                      "Reseat the SATA cable (or the M.2 drive)."),
     "crash.a.hang": ("Якщо екран завмирав перед вимкненням — це зависання: перевірте драйвери й пам'ять.",
@@ -238,20 +238,20 @@ STRINGS = {
     "fz.e.etl": ("Збережено запис WPR — кнопка праворуч",
                  "A WPR recording was saved — button on the right"),
     # поради
-    "fz.a.whea": ("Подивіться «Чому впав комп?» вище й Hardware Center: апаратні помилки WHEA, тести пам'яті й процесора.",
-                  "Check Why did the PC crash? above and Hardware Center: WHEA hardware errors, memory and CPU tests."),
+    "fz.a.whea": ("Подивіться «Чому впав комп?» (апаратні помилки WHEA) і перевірте пам'ять та процесор в «Інструментах».",
+                  "See Why did the PC crash? (WHEA hardware errors) and test the memory and CPU under Tools."),
     "fz.a.oc_off": ("Поверніть заводські частоти: вимкніть розгін процесора, пам'яті (XMP / EXPO) й відеокарти та "
                     "андервольт — і перевірте, чи зникнуть фризи.",
                     "Go back to stock clocks: turn off CPU, memory (XMP / EXPO) and GPU overclocks and undervolts, "
                     "then see whether the freezes stop."),
-    "fz.a.heat": ("Перевірте температури під навантаженням (Hardware Center → датчики).",
-                  "Check temperatures under load (Hardware Center → sensors)."),
+    "fz.a.heat": ("Перевірте температури під навантаженням («Інструменти» → «Датчики»).",
+                  "Check temperatures under load (Tools → Sensors)."),
     "fz.a.disk_fw": ("Оновіть прошивку SSD (утиліта виробника диска) і драйвер чипсета чи накопичувача з сайту "
                      "виробника ноутбука або плати.",
                      "Update the SSD firmware (the drive maker's tool) and the chipset or storage driver from the laptop "
                      "or motherboard maker's site."),
-    "fz.a.disk_smart": ("Перевірте здоров'я диска: Hardware Center → накопичувачі (SMART).",
-                        "Check the drive's health: Hardware Center → drives (SMART)."),
+    "fz.a.disk_smart": ("Перевірте здоров'я диска: «Інструменти» → «Диски» (SMART).",
+                        "Check the drive's health: Tools → Storage (SMART)."),
     "fz.a.disk_aspm": ("Спробуйте оптимізацію «Вимкнути енергозбереження PCIe» — NVMe перестане засинати (її можна "
                        "відкотити).",
                        "Try the Turn off PCIe power saving optimization — the NVMe drive will stop dozing off (it can be "

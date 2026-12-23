@@ -150,13 +150,14 @@ def install(item: dict, log, progress=None) -> dict:
     log(f"[►] {item['name']}")
     cmd = [wg, "install", "-e", "--id", item["pkg"]] + item.get("wg_extra", []) + A.WG_FLAGS
     rc, out = E.run(cmd, 1800, log, enc="utf-8")
+    rc = A.signed_rc(rc)
     if not E.IS_WIN:
         DEMO_INSTALLED.add(item["id"])
     lines = [x.strip() for x in out.replace("\r", "\n").splitlines()
              if x.strip() and not re.fullmatch(r"[\s█▒░\-\\|/.0-9%KMGBkmgb]+", x.strip())]
     for x in lines[-3:]:
         log(f"  {x[:110]}")
-    ok = rc in (0, -1978335189)
+    ok = rc in (0, A.WG_NEWEST)
     log(tr("e.done") if ok else tr("apps.fail_code", rc=rc))
     if progress:
         progress(1, 1, tr("e.finished"))

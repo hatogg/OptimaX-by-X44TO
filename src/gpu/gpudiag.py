@@ -445,7 +445,11 @@ def shader_backup_clear(log) -> dict:
             except OSError:
                 skipped += 1
         log(f"  · {src}")
-    if old and moved:  # аудит 7.9: нічого не перенесли — без порожньої «копії», що ховала б попередню справжню
+    if not moved:
+        # 7.9 (аудит): усі файли зайняті — папки (і копії, які shutil.move устиг зробити) уже створено; порожня «копія»
+        # ховала б попередню справжню. Самі файли кешу лишилися на місці
+        shutil.rmtree(dest_root, ignore_errors=True)
+    elif old:
         shutil.rmtree(old["dir"], ignore_errors=True)
     log(tr("sc.cleared", n=moved, mb=f"{size / 2**20:.0f}", skipped=skipped))
     return dict(moved=moved, size=size, skipped=skipped)

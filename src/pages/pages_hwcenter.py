@@ -451,7 +451,7 @@ class HwCenterPage(QWidget):
             tv = vbox(tile, (14, 12, 14, 12), 6)
             th = hbox(spacing=10)
             th.addWidget(IconChip(SEC_ICON[sec], st in (HT.FAIL, HT.WARN), 32))
-            th.addWidget(label(tr(f"hwc.sec.{sec}"), "h3"), 1)
+            th.addWidget(label(tr(f"hwc.sec.{sec}"), "h3", wrap=True), 1)
             th.addWidget(status_badge(st) if st else badge(tr("hwc.ov.not_run"), "muted"))
             tv.addLayout(th)
             when = max((r.get("ts") or 0 for r in res), default=0)

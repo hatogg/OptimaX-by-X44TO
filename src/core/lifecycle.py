@@ -117,6 +117,9 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     """Перед видаленням: (за бажанням) відкотити всі зміни, повернути режим гри, прибрати задачі планувальника."""
     res = {"undone": 0}
     log(f"{E.APP_TITLE} {E.VERSION} — {tr('lc.cleanup')}")
+    # 7.9 (аудит): OptimaX упала посеред зміни, і її видаляють, не запускаючи знову: запис «напівзастосованого» — лише
+    # в попередньому записі журналу. Без цього «відкотити все» його не бачило, а інсталятор стирав
+    E.recover_interrupted(log)
     import wuhold as WU
     # 7.8: і зсунутий режимом гри період активності Windows Update (запис у журналі лишився після збою повернення) —
     # «тимчасове на час гри» не має пережити видалення OptimaX, навіть якщо інші зміни лишаються
@@ -161,7 +164,7 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     F.CFG["schedule"] = s
     # 6.14: зміни, яких не відкотили, — інсталятор тоді не видалить журнал і аварійний відкат (OX-021)
     # 7.5.1: журнал не прочитався — невідомо, що лишилося; інсталятор не має видаляти ні журнал, ні Rescue
-    res["left"] = E.JOURNAL.count() or (1 if E.JOURNAL.unreadable else 0)
+    res["left"] = E.JOURNAL.count() or (1 if E.JOURNAL.unreadable or E.JOURNAL.interrupted() else 0)
     if res["left"]:
         try:  # аварійний відкат має відповідати журналу, бо лишиться єдиним способом повернути зміни
             import rescue as RS

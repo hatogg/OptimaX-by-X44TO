@@ -160,6 +160,7 @@ class GameTile(QFrame):
         self.fps.move(8, 8)
         name = label(g["name"], "rowTitle")
         name.setFixedWidth(TILE_W)
+        name.ensurePolished()  # 7.9 (аудит): шрифт зі стилю — до скорочення, інакше «…» і кінець назви обрізались
         name.setText(name.fontMetrics().elidedText(g["name"], Qt.TextElideMode.ElideRight, TILE_W))
         name.setToolTip(g["name"])
         v.addWidget(name)
@@ -751,7 +752,8 @@ class LibraryPage(QWidget):
             return
 
         def installed(r):
-            self.sync_ux(g)
+            if self.sel:  # 7.9 (аудит): поки завантажували, вибрали іншу гру — її картка, а не блок попередньої
+                self.sync_ux(self.sel)
             if isinstance(r, dict) and r.get("ok"):
                 self._ux_launch()
 

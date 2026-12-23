@@ -279,6 +279,10 @@ STRINGS = {
                    "The DirectX package has no valid Microsoft signature, so OptimaX did not run it."),
     "v79.dx_unpack": ("Пакет DirectX не розпакувався: перевірте вільне місце на диску C і антивірус.",
                       "The DirectX package did not unpack: check free space on drive C and the antivirus."),
+    "v79.sm_more_d": ("Одну винну зміну знайдено, але й без неї FPS нижчий, ніж був, тож OptimaX сам повернув ваші "
+                      "початкові значення.",
+                      "One harmful change was found, but FPS is still lower without it, so OptimaX restored your "
+                      "original values."),
     "v79.dx_left": ("DirectX не встановився (код {rc}), бракує: {files}. Причина від Windows — у журналі внизу.",
                     "DirectX did not install (code {rc}), missing: {files}. Windows' reason is in the log below."),
 }

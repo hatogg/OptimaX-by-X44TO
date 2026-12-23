@@ -277,13 +277,16 @@ def enable(cfg, log, auto: bool = False) -> dict:
     log(tr("eco.on_t"))
     # режим гри чи профіль гри тримають «Максимальну продуктивність» — спершу повертаємо їхню схему, інакше
     # «Продуктивність» потім увімкнула б не вашу схему, а схему режиму гри
-    if F.BOOSTER.active:
-        F.BOOSTER.stop(log)
-    if E.JOURNAL.has(F.PROFILE_POWER_ID):
-        E.undo_ids([F.PROFILE_POWER_ID], log, by="eco")
-    st = {"ts": int(time.time()), "auto": bool(auto)}
-    cfg["eco_state"] = st  # одразу: аварія посеред перемикання не має загубити, що повертати
-    res = E.apply_tweaks([tweak()], log, header=False, by="eco")
+    # 7.9 (аудит): під замком режиму гри — «Еко» вмикається кілька секунд (зупинка служб), а фоновий такт за 4 с знову
+    # вмикав режим гри: запису «Еко» в журналі ще не було, тож «Максимальна продуктивність» лягала поверх «Еко»
+    with F._BOOST_LOCK:
+        if F.BOOSTER.active:
+            F.BOOSTER.stop(log)
+        if E.JOURNAL.has(F.PROFILE_POWER_ID):
+            E.undo_ids([F.PROFILE_POWER_ID], log, by="eco")
+        st = {"ts": int(time.time()), "auto": bool(auto)}
+        cfg["eco_state"] = st  # одразу: аварія посеред перемикання не має загубити, що повертати
+        res = E.apply_tweaks([tweak()], log, header=False, by="eco")
     if s["gpu_limit"]:
         st["gpu"] = _gpu_apply(cfg, log)
         cfg["eco_state"] = st

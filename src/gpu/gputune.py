@@ -110,7 +110,10 @@ class FanCurve:
             return self.hi  # датчик не відповів — безпечніше на повну
         want = 100.0 if temp >= FAN_FORCE_TEMP else max(curve_speed(self.points, temp), FAN_MIN_SAFE)
         want = int(round(min(self.hi, max(self.lo, want))))
-        if self.speed is not None and want < self.speed and temp > (self.temp_at or temp) - FAN_HYST:
+        # 7.9 (аудит): temp_at None — швидкість підняв один збій датчика (100 %), а не нагрів: відлічувати гістерезис
+        # ні від чого. Раніше порівняння «temp > temp − 3» було істинним завжди, і вентилятори застрягали на 100 %
+        if self.speed is not None and want < self.speed and self.temp_at is not None \
+                and temp > self.temp_at - FAN_HYST:
             return self.speed
         return want
 
@@ -393,6 +396,8 @@ class NvmlTuner(Tuner):
             rc2 = self._call("nvmlDeviceSetFanControlPolicy", i, NVML_FAN_AUTO)
             if rc == NVML_OK or rc2 == NVML_OK:
                 self._fans_set.discard(i)
+            elif i not in self._fans_set and {rc, rc2} <= {NVML_NOT_SUPPORTED, NVML_NO_FUNCTION}:
+                continue  # 7.9 (аудит): драйвер ним не керує (Kepler: GT 710), і ми не міняли — нема чого повертати
             else:
                 ok = False
         return ok
@@ -412,7 +417,10 @@ class NvmlTuner(Tuner):
         if not c:
             return False
         if mhz is None:
-            return self._err("clock", self._call("nvmlDeviceResetGpuLockedClocks"))
+            rc = self._call("nvmlDeviceResetGpuLockedClocks")
+            # 7.9 (аудит): обмеження частоти NVML дає від Volta; на Pascal (GTX 10xx, P106) його й поставити не можна,
+            # тож знімати нема чого. Раніше це була «невдача»: --gpu-reset завжди повертав 1, і запис журналу не зникав
+            return self._err("clock", rc) or rc in (NVML_NOT_SUPPORTED, NVML_NO_FUNCTION)
         mhz = int(min(c["max"], max(c["min"], mhz)))
         return self._err("clock", self._call("nvmlDeviceSetGpuLockedClocks", ctypes.c_uint(c["min"]),
                                              ctypes.c_uint(mhz)))
@@ -442,9 +450,11 @@ class NvmlTuner(Tuner):
         # а не весь діапазон драйвера; нечисло — заводське значення, а не виняток посеред відновлення
         if "offset" in self.caps:
             off = _num(snap.get("offset"), 0)
-            ok = self.offset_set(int(min(OFFSET_LIMIT, max(-OFFSET_LIMIT, off)))) and ok
+            # 7.9 (аудит): «не підтримується» прибирає можливість із caps (_err) — змінити її ми не могли, це не невдача
+            ok = (self.offset_set(int(min(OFFSET_LIMIT, max(-OFFSET_LIMIT, off)))) or "offset" not in self.caps) and ok
         if "power" in self.caps:
-            ok = self.power_set(int(_num(snap.get("power"), self.caps["power"]["default"]))) and ok
+            w = int(_num(snap.get("power"), self.caps["power"]["default"]))
+            ok = (self.power_set(w) or "power" not in self.caps) and ok
         return ok
 
     def reset(self) -> bool:
@@ -656,7 +666,7 @@ class AdlxTuner(Tuner):
             return
         self._refs.append(lst)
         n = _vcall(lst, LIST_SIZE, ctypes.c_uint, [])
-        best = None
+        best = top = None
         for i in range(min(int(n), 8)):
             g = ctypes.c_void_p()
             if not self._ok(_vcall(lst, GPULIST_AT, ctypes.c_int, [ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)],
@@ -669,8 +679,14 @@ class AdlxTuner(Tuner):
             if want_index is not None:
                 if i == want_index:
                     best = (i, g, name)
-            elif best is None or (want and want.lower() in name.lower()):
-                best = (i, g, name)
+            else:
+                # 7.9 (аудит): як у AdlxMonitor — збіг назви, далі найбільша відеопам'ять. Раніше без назви (Еко)
+                # бралася перша в переліку: на Ryzen із графікою це могла бути вбудована, а не Radeon RX
+                vram = ctypes.c_uint(0)
+                _vcall(g, GPU_TOTAL_VRAM, ctypes.c_int, [ctypes.POINTER(ctypes.c_uint)], ctypes.byref(vram))
+                score = (bool(want) and want.lower() in name.lower(), int(vram.value))
+                if top is None or score > top:
+                    top, best = score, (i, g, name)
         if not best:
             return
         self.index, self.gpu, self.name = best
@@ -1570,18 +1586,26 @@ def startup_fans(cfg) -> bool:
 TUNE_HANG_GRACE = 120  # с понад тривалість кроку: тест так і не завершився — вважаємо збоєм (зависання драйвера)
 
 
-def wrong_gpu(res: dict) -> bool:
+def wrong_gpu(res: dict, vendor: str = "") -> bool:
     """7.1.1: стрес-тест малювала не та карта, яку налаштовуємо: NVIDIA простоювала (idle_gpu), OpenGL віддав іншу
     карту (render_match == other) чи лічильники GPU Engine показали іншу (gpu_check: wrong)."""
     res = res or {}
-    return bool(res.get("idle_gpu")) or res.get("render_match") == "other" or \
+    idle = bool(res.get("idle_gpu"))
+    if idle and vendor == "amd":
+        # 7.9 (аудит): налаштовуємо Radeon, а в ПК є ще й NVIDIA — її простій під час тесту Radeon і є нормою; без
+        # цього автопідбір і перевірка на такому ПК завжди закінчувалися «тест малювала інша карта»
+        import gpuselect as GS
+        idle = GS.gl_vendor(res.get("renderer") or "") != "amd"
+    return idle or res.get("render_match") == "other" or \
         (res.get("gpu_check") or {}).get("status") == "wrong"
 
 
-def run_ok(st: dict) -> tuple:
-    """Підсумок стрес-тесту для автопідбору й перевірки -> (стабільно?, причина невдачі або "")."""
+def run_ok(st: dict, vendor: str = "") -> tuple:
+    """Підсумок стрес-тесту для автопідбору й перевірки -> (стабільно?, причина невдачі або "").
+    vendor — чию карту налаштовуємо; без нього — відкрита карта сеансу (SESSION)."""
     res = (st or {}).get("result") or {}
-    if (st or {}).get("state") == "done" and wrong_gpu(res):
+    vendor = vendor or getattr(SESSION.tuner, "vendor", "")
+    if (st or {}).get("state") == "done" and wrong_gpu(res, vendor):
         return False, "gt.tune.wrong_gpu"
     ok = (st or {}).get("state") == "done" and res.get("verdict") not in ("errors", "crash") and not res.get("errors")
     return ok, ""
@@ -1685,7 +1709,7 @@ class AutoTune:
         except Exception:
             pass
         res = st.get("result") or {}
-        ok, why = run_ok(st)
+        ok, why = run_ok(st, self.t.vendor)
         if self.stopped or st.get("state") == "cancelled":
             return self._finish("cancelled")
         rec = dict(value=self.value, ok=ok, power=_avg(self.samples, "power"), temp=_max(self.samples, "temp"),

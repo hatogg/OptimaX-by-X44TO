@@ -1591,6 +1591,7 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
         undo.insert(0, conf_id(g))
     if undo:
         E.undo_ids(undo, log, by="mining")
+    left = sum(E.JOURNAL.has(i) for i in undo)
     for d, (a, names) in p["dxvk"].items():
         if not E.JOURNAL.has(layer_id("dxvk", d)):
             files = layer_info("dxvk")["arch"][a]  # суми звіряються ще раз — безпосередньо перед копіюванням
@@ -1609,6 +1610,9 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
              if x["path"].lower() in want_gpu and exe_state(x["path"]) == "free"]
     res = E.apply_tweaks(todo, log, header=False, by="mining") if todo else {"ok": 0, "fail": 0}
     res["new"] = [t.id for t in todo if E.JOURNAL.has(t.id)]
+    # 7.9 (аудит): файли гри зайняті (вона запущена) — відкат частковий, шар лишився. Це невдача: інакше в інтерфейсі
+    # «Оригінал» і «режим застосовано», а d3d9.dll і далі в папці гри
+    res["fail"] = (res.get("fail") or 0) + left
     if bool(profile(g).get("conf")) != E.JOURNAL.has(conf_id(g)):  # 7.7: чи стоїть dxvk.conf (див. assign)
         set_profile(g, conf=E.JOURNAL.has(conf_id(g)))
     if E.JOURNAL.has(ENV_ID) and not any(t.startswith(LAYERS["mesa"]["prefix"]) for t in E.JOURNAL.newest_first()):
@@ -1659,6 +1663,10 @@ def reset_game(g: dict, log) -> dict:
     res = E.undo_ids(ids, log, by="mining") if ids else {"undone": 0}
     if E.JOURNAL.has(ENV_ID) and not any(t.startswith(LAYERS["mesa"]["prefix"]) for t in E.JOURNAL.newest_first()):
         E.undo_ids([ENV_ID], log, by="mining")
+    left = [i for i in ids if E.JOURNAL.has(i)]
+    if left:  # 7.9 (аудит): щось лишилося (файли зайняті грою) — не «видалено», і профіль потрібен далі
+        log(tr("toast.failed", what=g["name"]))
+        return dict(res, fail=len(left))
     drop_profile(g)
     log(tr("mg.reset_done", game=g["name"]))
     return res
@@ -1814,8 +1822,6 @@ def _strike(g: dict, why: str, cat: str, ts: int, log, hw: dict) -> dict:
     return dict(game=g["name"], step="original", why=why)
 
 
-@E._serial
-@_exclusive
 def _int(v) -> int:
     """Число з settings.json (дані): рядок, список чи bool — 0, а не виняток посеред фонової перевірки."""
     if isinstance(v, bool) or not isinstance(v, (int, float, str)):
@@ -1826,6 +1832,8 @@ def _int(v) -> int:
         return 0
 
 
+@E._serial  # 7.9 (аудит): з 7.8 обидва замки помилково стояли на _int вище, а відкат ішов без них
+@_exclusive
 def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
     res = {"acted": []}
     done = set()

@@ -120,10 +120,14 @@ def cpu_family(name: str) -> dict:
         if gen >= 12 and not mobile:
             return dict(vendor="intel", gen=gen, mobile=False, state="bios")
         return dict(vendor="intel", gen=gen, mobile=mobile, state="possible")
+    import hardware as H
+    if H.ARROW_DESKTOP.search(n):  # 7.9 (аудит): настільні Core Ultra 200S — напруга в BIOS, а не «заблоковано»
+        return dict(vendor="intel", gen=15, mobile=False, state="bios")
     if re.search(r"Core\(TM\) Ultra|Core Ultra", n):
         return dict(vendor="intel", gen=14, mobile=True, state="locked_likely")
     if re.search(r"Ryzen", n, re.I):
-        mobile = bool(re.search(r"\d{4}(H|HS|HX|U)\b", n))
+        # 7.9 (аудит): Ryzen AI (HX 370, 350, Max+) і 7945HX3D — ноутбучні, поради для настільних не їхні
+        mobile = bool(re.search(r"\d{4}(H|HS|HX|HX3D|U)\b|Ryzen AI\b", n, re.I))
         return dict(vendor="amd", mobile=mobile, state="curve_optimizer" if not mobile else "limited")
     return dict(vendor="other", state="unknown")
 

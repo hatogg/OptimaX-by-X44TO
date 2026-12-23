@@ -52,6 +52,10 @@ class IrqPanel(QWidget):
     def fill_shooter(self, devs: list, cpus: list) -> None:
         """7.9: «Переривання для шутерів» — що і на яке ядро переїде саме на цьому процесорі, і одна кнопка."""
         clear_layout(self.shooter)
+        if not cpus:  # 7.9 (аудит): перелік не прочитався — це не «менше 6 ядер»
+            self.shooter.addWidget(label(tr("toast.failed", what=tr("v79.sh_t")), "desc", wrap=True))
+            self.shooter.addWidget(button(tr("msi.reload"), None, self.ctl.load_msi), 0, Qt.AlignmentFlag.AlignLeft)
+            return
         s = H.irq_shooter(devs, cpus)
         if s["why"]:
             self.shooter.addWidget(label(tr(f"v79.sh_{s['why']}", n=H.IRQ_SHOOTER_CORES), "desc", wrap=True))

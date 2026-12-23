@@ -154,6 +154,7 @@ def child_main(argv) -> int:
     return 0
 
 
+STOP_CHECK = 0.25  # с: як часто тест диска дивиться, чи не просили зупинитися
 STOP_GRACE = 8.0  # с: стільки процес тесту має, щоб зупинитися сам після «Зупинити», далі — примусово
 
 
@@ -182,6 +183,9 @@ class TestProc:
         self.started = time.time()
 
     def poll(self) -> dict:
+        # 7.9 (аудит): спершу — чи живий процес, потім — файл. Навпаки процес міг дописати «done» і вийти між читанням
+        # і перевіркою, і пройдений тест ставав «збоєм» (а Rust-версія вимикалася)
+        rc = self.proc.poll()
         try:
             with open(self.out, encoding="utf-8") as f:
                 data = json.load(f)
@@ -190,7 +194,6 @@ class TestProc:
         if self.stopped and self.kill_at and time.time() >= self.kill_at and self.alive:
             self.kill_at = 0.0
             E.kill_tree(self.proc)  # не зупинився сам за STOP_GRACE с — разом із дочірнім процесом onefile
-        rc = self.proc.poll()
         if rc is not None and data.get("state") not in ("done", "error", "cancelled"):
             data = dict(data, state="cancelled" if self.stopped else "crash", exit_code=rc)
         if self.native and (data.get("state") == "crash" or (data.get("state") == "error"
@@ -842,15 +845,19 @@ class _RawFile:
 
 def _bench_seq(f: _RawFile, size: int, write: bool, buf, state: dict, out: str) -> float:
     blk = len(buf)
-    t0 = time.perf_counter()
+    t0 = checked = time.perf_counter()
     done = 0
     while done < size:
         (f.pwrite if write else f.pread)(buf, done)
         done += blk
-        if done % (64 << 20) == 0:
-            state["done_mb"] = (state.get("base_mb", 0) + done) >> 20
+        # 7.9 (аудит): «Зупинити» — за часом, а не за обсягом: повільний диск не встигав до STOP_GRACE, процес
+        # завершували примусово, і файл тесту (до 4 ГБ) лишався на диску
+        if time.perf_counter() - checked > STOP_CHECK:
+            checked = time.perf_counter()
             if _stop_requested(out):
                 raise KeyboardInterrupt
+        if done % (64 << 20) == 0:
+            state["done_mb"] = (state.get("base_mb", 0) + done) >> 20
             _write(out, state)
     if write:
         f.sync()
@@ -863,7 +870,7 @@ def _bench_rand(f: _RawFile, size: int, write: bool, buf, seconds: float, out: s
     slots = max(1, size // blk)
     rnd = random.Random(99 if write else 98)
     n, lat = 0, []
-    t0 = time.perf_counter()
+    t0 = checked = time.perf_counter()
     end = t0 + seconds
     while time.perf_counter() < end:
         o = rnd.randrange(slots) * blk
@@ -871,8 +878,10 @@ def _bench_rand(f: _RawFile, size: int, write: bool, buf, seconds: float, out: s
         (f.pwrite if write else f.pread)(buf, o)
         lat.append(time.perf_counter() - s)
         n += 1
-        if n % 2048 == 0 and _stop_requested(out):
-            raise KeyboardInterrupt
+        if time.perf_counter() - checked > STOP_CHECK:  # 7.9 (аудит): HDD робить 2048 читань довше за весь замір
+            checked = time.perf_counter()
+            if _stop_requested(out):
+                raise KeyboardInterrupt
     if write:
         f.sync()
     dt = time.perf_counter() - t0

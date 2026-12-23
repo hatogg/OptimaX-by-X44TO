@@ -194,10 +194,12 @@ def parse_lhm(data):
         cpu = under_cpu or img.endswith("cpu.png") or sid.startswith(("/intelcpu/", "/amdcpu/"))
         text = str(node.get("Text") or "").strip().lower()
         val = str(node.get("Value") or "")
-        if cpu and text in LHM_LABELS and ("°c" in val.lower() or "/temperature/" in sid):
+        if cpu and text in LHM_LABELS and ("°c" in val.lower() or "°f" in val.lower() or "/temperature/" in sid):
             m = re.search(r"-?\d+(?:[.,]\d+)?", val)
             if m:
                 v = float(m.group(0).replace(",", "."))
+                if "°f" in val.lower():  # 7.9 (аудит): LHM у Фаренгейтах — 158 °F відкидалися б, а 120 ставали 120 °C
+                    v = (v - 32) * 5 / 9
                 if plausible(v):
                     rank = LHM_LABELS.index(text)
                     if best is None or rank < best[0]:
