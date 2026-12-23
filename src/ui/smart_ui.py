@@ -63,8 +63,9 @@ def set_resume_task(on: bool, log=lambda *_: None) -> None:
         if not F.elevated_tasks_ok(log):
             return
         cmd = subprocess.list2cmdline(F._self_command() + ["--smart"])
-        E.run(["schtasks", "/Create", "/TN", SMART_TASK, "/TR", cmd, "/SC", "ONLOGON", "/RL", "HIGHEST", "/IT",
-               "/DELAY", "0000:20", "/F"], 20, log)
+        if E.run(["schtasks", "/Create", "/TN", SMART_TASK, "/TR", cmd, "/SC", "ONLOGON", "/RL", "HIGHEST", "/IT",
+                  "/DELAY", "0000:20", "/F"], 20, log)[0] == 0:
+            E.task_anywhere(SMART_TASK, log)
     else:
         E.run(["schtasks", "/Delete", "/TN", SMART_TASK, "/F"], 20)
 

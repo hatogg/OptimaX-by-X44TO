@@ -388,6 +388,10 @@ def _power_fn(target: str):
         if lock and not (target == "high" and lock == E.HIGH_PERF):  # 7.9: до створення схеми — нічого не змінюємо
             raise E.SkipTweak(tr("v79.power_gp"))
         old = E.active_scheme()
+        if not old:
+            log(tr("e.scheme_unread"))
+            ctx.fail("powercfg /getactivescheme")
+            return
         created = False
         if target == "ultimate" and E.IS_WIN and not E.DRY_RUN:
             new, created = E.ensure_ultimate(log)

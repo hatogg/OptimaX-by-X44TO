@@ -68,8 +68,9 @@ def record_batch(before: set, kind: str = "apply", log=lambda *_: None) -> list:
     F.CFG["safety"] = dict(ts=int(time.time()), ids=new, kind=kind, boot=G.boot_time(), checked=False)
     if E.IS_WIN and not E.DRY_RUN and not F.autostart_enabled() and F.elevated_tasks_ok():
         cmd = subprocess.list2cmdline(F._self_command() + ["--check-crash"])
-        E.run(["schtasks", "/Create", "/TN", SAFETY_TASK, "/TR", cmd, "/SC", "ONLOGON", "/RL", "HIGHEST", "/IT",
-               "/DELAY", "0000:30", "/F"], 20, log)
+        if E.run(["schtasks", "/Create", "/TN", SAFETY_TASK, "/TR", cmd, "/SC", "ONLOGON", "/RL", "HIGHEST", "/IT",
+                  "/DELAY", "0000:30", "/F"], 20, log)[0] == 0:
+            E.task_anywhere(SAFETY_TASK, log)
     write_rescue()
     return new
 
@@ -245,7 +246,7 @@ def _unecho_id(s: str) -> str:
 
 _REG_HIVE_NET = {"HKLM": "LocalMachine", "HKCU": "CurrentUser", "HKCR": "ClassesRoot", "HKU": "Users"}
 _REG_KIND_NET = {1: "String", 2: "ExpandString", 7: "MultiString"}  # рядкові типи: у reg add — лише _reg_exe_ok
-_REG_NUM_NET = {3: "Binary", 4: "DWord", 11: "QWord"}  # для шляху чи імені, яких не можна лишити в лапках .cmd
+_REG_NUM_NET = {0: "None", 3: "Binary", 4: "DWord", 11: "QWord"}  # для шляху чи імені, яких не можна лишити в лапках .cmd
 
 
 def _ps_text(s) -> str:
@@ -272,6 +273,8 @@ def _reg_ps(rec: dict) -> str:
     if old is None:  # як reg delete: значення вже немає — мети досягнуто
         return head + "$k=$h.OpenSubKey($s,$true);if ($k) { $k.DeleteValue($n,$false);$k.Close() }} catch { exit 1 };exit 0"
     rtype, val = old[0], E._dec(old[1])
+    if rtype in (0, 3) and val is None:  # 7.9 (аудит): порожні REG_NONE / REG_BINARY winreg читає як None
+        val = b""
     if rtype == 7:
         v = "[string[]]@(" + ",".join(_ps_text(x) for x in (val or [])) + ")"
     elif rtype in (1, 2):
@@ -282,7 +285,7 @@ def _reg_ps(rec: dict) -> str:
     elif rtype == 11:
         x = int(val) & 0xFFFFFFFFFFFFFFFF
         v = f"[long]({x - (1 << 64) if x >> 63 else x})"
-    elif rtype == 3 and isinstance(val, (bytes, bytearray)):
+    elif rtype in (0, 3) and isinstance(val, (bytes, bytearray)):
         v = f"[byte[]][Convert]::FromBase64String('{base64.b64encode(bytes(val)).decode('ascii')}')"
     else:
         return ""
@@ -302,10 +305,13 @@ def _reg_exe_ok(rtype, val) -> bool:
 def _reg_lines(rec: dict) -> list:
     path, name, old = rec["p"], rec["n"], rec.get("old")
     rtype, val = (old[0], E._dec(old[1])) if old is not None else (None, None)
+    if rtype in (0, 3) and val is None:
+        val = b""
     # Рядкові значення (і шлях чи ім'я, які не можна безпечно лишити в лапках) — лише через PowerShell у base64:
     # жоден символ значення не проходить розбір cmd.exe. Інакше «a" & whoami & rem "» чи «\r\ncalc.exe» у старому
     # значенні стали б окремою командою з правами адміністратора.
-    if not (_cmd_safe(path) and _cmd_safe(name)) or (rtype in _REG_KIND_NET and not _reg_exe_ok(rtype, val)):
+    if (not (_cmd_safe(path) and _cmd_safe(name)) or rtype == 0
+            or (rtype in _REG_KIND_NET and not _reg_exe_ok(rtype, val))):
         code = _reg_ps(rec)
         if code:
             return [_ps_line(code)]
@@ -636,7 +642,9 @@ def build_script(journal: E.Journal = None) -> str:
                     L.append(f'{cmd} >nul 2>&1 || ({query} >nul 2>&1 && (set /a FAIL+=1 & >>"%~dp0failed.txt" echo '
                              f'{note}: {_echo_block(_cut(cmd))}))')
                 elif cmd.lower().startswith(GONE_OK):  # уже видалено (наприклад, іншим твіком) — мети досягнуто
-                    L.append(f"{cmd} >nul 2>&1")
+                    # 7.9 (аудит): bcdedit відмовив (доступ заборонено), а параметр і далі є — це збій, а не «видалено»
+                    L.append(f'{cmd} >nul 2>&1 || (bcdedit /enum {{current}} 2>nul | find /i "{_qa(cmd.split()[-1])}" '
+                             f'>nul && (set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: {_echo_block(_cut(cmd))}))')
                 else:  # невдалий крок — у failed.txt поруч зі скриптом: видно, що саме не повернулося
                     bad = f'(set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: {_echo_block(_cut(cmd))})'
                     if cmd.lower().startswith("dism "):

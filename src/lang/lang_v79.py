@@ -297,4 +297,9 @@ STRINGS = {
                       "original values."),
     "v79.dx_left": ("DirectX не встановився (код {rc}), бракує: {files}. Причина від Windows — у журналі внизу.",
                     "DirectX did not install (code {rc}), missing: {files}. Windows' reason is in the log below."),
+    # повний аудит 7.9 (23.12)
+    "e.scheme_unread": ("  ⚠ Windows не відповіла, який план живлення активний, — його не змінюємо",
+                        "  ⚠ Windows did not say which power plan is active — it is left alone"),
+    "e.sysmain_keep": ("  · {gb} ГБ пам'яті — SysMain лишаємо: без неї Windows не стискає пам'ять",
+                       "  · {gb} GB of RAM — SysMain stays: without it Windows cannot compress memory"),
 }

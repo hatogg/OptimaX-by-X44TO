@@ -665,11 +665,16 @@ def task_command(name: str) -> str:
 
 
 def active_scheme() -> str:
+    """GUID активної схеми живлення; "" — Windows не відповіла. 7.9 (аудит): раніше тоді поверталася «Збалансована»:
+    зміна параметра вмикала її замість схеми користувача, а відкат його схему вже не повертав."""
     if not IS_WIN:
         return BALANCED
-    _, out = run("powercfg /getactivescheme", 10, ro=True)
-    m = GUID_RE.search(out)
-    return m.group(0).lower() if m else BALANCED
+    for _ in range(2):
+        _, out = run("powercfg /getactivescheme", 10, ro=True)
+        m = GUID_RE.search(out or "")
+        if m:
+            return m.group(0).lower()
+    return ""
 
 
 def list_schemes():
@@ -683,15 +688,18 @@ def list_schemes():
     return res
 
 
-def pw_get(guid: str, sub: str, setting: str, mode: str = "ac"):
-    """Поточне значення параметра схеми живлення (від мережі або від батареї) або None."""
+def pw_get(guid: str, sub: str, setting: str, mode: str = "ac", ctx=None):
+    """Поточне значення параметра схеми живлення (від мережі або від батареї) або None. ctx — зміна, для якої читаємо:
+    7.9 (аудит): powercfg не відповів — це «не вдалося», а не «такого параметра немає»."""
     if not IS_WIN:
         return None
     # /qh, а не /query: приховані параметри (паркування ядер тощо) /query не показує зовсім — старе значення
     # тоді не читалося, і зміна лишалася без запису відкату (6.14)
-    _, out = run(["powercfg", "/qh", guid, sub, setting], 10, ro=True)
+    rc, out = run(["powercfg", "/qh", guid, sub, setting], 10, ro=True)
     vals = re.findall(r"0x[0-9a-fA-F]{8}", out)
     if len(vals) < 2:
+        if ctx is not None and rc == TIMEOUT_RC:
+            ctx.fail(f"powercfg {setting}")
         return None
     return int(vals[-1] if mode == "dc" else vals[-2], 16)
 
@@ -908,13 +916,15 @@ class Journal:
             self.data["applied"].pop(tid, None)
             self._save()
 
-    def replace_undo(self, tid: str, undo: list) -> None:
-        """Після часткового відкату лишаємо в журналі лише кроки, які не вдалося повернути."""
+    def replace_undo(self, tid: str, undo: list, partial: bool = True) -> None:
+        """Після часткового відкату лишаємо в журналі лише кроки, які не вдалося повернути. partial=False — записи
+        лише уточнено (_hand_over), відкату не було."""
         with self.lock:
             e = self.data["applied"].get(tid)
             if e is not None:
                 e["undo"] = list(undo)
-                e["partial"] = True
+                if partial:
+                    e["partial"] = True
                 self._save()
 
     # ── попередній запис (write-ahead) однієї оптимізації ──
@@ -1336,7 +1346,8 @@ def _cmd_pre(pre) -> str:
         val = (out or "").strip().splitlines()[-1].strip() if rc == 0 and (out or "").strip() else ""
         if val.lower() == str(pre[3]).lower():
             return "absent"
-        return "already" if val.lower() == str(pre[2]).lower() else ""
+        want = pre[2] if isinstance(pre[2], tuple) else (pre[2],)
+        return "already" if val.lower() in [str(x).lower() for x in want] else ""
     return ""
 
 
@@ -1455,6 +1466,10 @@ def exec_op(op, ctx: Ctx) -> None:
         _, path, name, value, rt = op
         if callable(value):
             value = value()
+            if value == "":  # 7.9 (аудит): активну схему не прочитано — порожню політику не пишемо
+                log(tr("e.scheme_unread"))
+                ctx.fail(f"reg {name}")
+                return
         old = reg_get(path, name)
         ctx.undo.append({"t": "reg", "p": path, "n": name,
                          "old": None if old is None else [old[0], _enc(old[1])]})
@@ -1574,8 +1589,12 @@ def exec_op(op, ctx: Ctx) -> None:
         # 7.1.1: активну схему читаємо один раз на ряд параметрів живлення поспіль (кеш скидає будь-яка інша
         # операція — вона могла перемкнути схему), а не окремим powercfg для кожного параметра
         g = ctx.scheme or active_scheme()
+        if not g:
+            log(tr("e.scheme_unread"))
+            ctx.fail(f"powercfg {setting}")
+            return
         ctx.scheme = g
-        old = pw_get(g, sub, setting, mode)
+        old = pw_get(g, sub, setting, mode, ctx)
         if old is None and not DRY_RUN:
             # 6.14: старе значення не прочиталося — параметр не змінюємо: його не було б як повернути
             log(tr("e.pw_na", setting=setting))
@@ -1641,6 +1660,15 @@ def exec_op(op, ctx: Ctx) -> None:
 # Команда відкату, яка «не знайшла що видаляти», — не збій: значення вже таке, як до OptimaX
 # (те саме правило, що й в OptimaX-Rescue.cmd: rescue.GONE_OK)
 UNDO_GONE_OK = ("reg delete ", "bcdedit /deletevalue ")
+
+
+def _undo_target_left(cmd: str) -> bool:
+    """Команда видалення з UNDO_GONE_OK відмовила: чи лишилося те, що вона мала прибрати."""
+    c = cmd.strip()
+    if c.lower().startswith("reg delete "):
+        return run("reg query " + re.sub(r"\s+/f$", "", c[len("reg delete "):], flags=re.I), 15, ro=True)[0] == 0
+    rc, out = run("bcdedit /enum {current}", 15, ro=True)
+    return rc != 0 or re.search(rf"^{re.escape(c.split()[-1])}\s", out or "", re.I | re.M) is not None
 
 
 def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
@@ -1714,7 +1742,10 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
             _undo_powercfg(m.group(1).lower(), m.group(2).lower(), log)
             return
         rc, out = run(rec["c"], 1800, log)
-        gone_ok = rec["c"].lower().startswith(UNDO_GONE_OK) and rc != TIMEOUT_RC  # 6.17: тайм-аут — не «вже немає»
+        # 6.17: тайм-аут — не «вже немає». 7.9 (аудит): і відмова (доступ заборонено) — теж: перевіряємо, чи значення
+        # справді зникло, а не лише те, що команда відмовила
+        gone_ok = (rc not in (0, 3010, TIMEOUT_RC) and rec["c"].lower().startswith(UNDO_GONE_OK)
+                   and not _undo_target_left(rec["c"]))
         if rc not in (0, 3010) and not gone_ok:
             raise RuntimeError(f"{rec['c'][:60]}: {first_line(out, 70) or rc}")
     elif t == "ps":
@@ -1812,6 +1843,47 @@ def _rollback(records: list, log: Callable, deferred: set = None) -> list:
     return list(reversed(failed))
 
 
+def _undo_target(rec: dict):
+    """Що змінює запис відкату: параметр реєстру, служба чи параметр живлення. None — інші типи (не порівнюємо)."""
+    t = rec.get("t")
+    keys = {"reg": ("p", "n", "kv"), "svc": ("n",), "pw": ("g", "s", "st", "m")}.get(t)
+    return (t,) + tuple(str(rec.get(k) or "").lower() for k in keys) if keys and valid_undo(rec) else None
+
+
+def _hand_over(tid: str, records: list) -> list:
+    """7.9 (аудит): те саме значення змінила й новіша зміна, а відкочують старішу. Раніше старіша повертала початкове
+    значення (новіша мовчки переставала діяти), а відкат новішої записував своє «було» — проміжне значення OptimaX, і
+    воно лишалося назавжди без запису в журналі. Тепер початкове значення переходить до найближчої новішої зміни, а
+    система не змінюється. Закріплення схеми (LOCK_KEY) ще й повертаємо одразу: інакше Windows і далі тримала б
+    схему. -> записи, які треба виконати."""
+    order = JOURNAL.newest_first()
+    newer = order[:order.index(tid)][::-1] if tid in order else []
+    left, moved = [], {}
+    for rec in records:
+        key = _undo_target(rec)
+        if key in moved:  # пізніший запис того самого значення в цій зміні: початкове вже передано
+            if rec.get("p") == LOCK_KEY:
+                left.append(rec)
+            continue
+        heir = None
+        for other in newer if key else ():
+            undo = [dict(r) for r in JOURNAL.get(other)["undo"]]
+            heir = next((r for r in undo if _undo_target(r) == key), None)
+            if heir is not None:
+                for k in ("old", "kvold"):
+                    if k in rec:
+                        heir[k] = rec[k]
+                JOURNAL.replace_undo(other, undo, partial=False)
+                break
+        if heir is None:
+            left.append(rec)
+            continue
+        moved[key] = True
+        if rec.get("p") == LOCK_KEY:
+            left.append(rec)
+    return left
+
+
 @_serial
 def undo_one(tid: str, log: Callable, deferred: set = None):
     """-> True — повернуто; "partial" — частину кроків повернути не вдалося (вони лишаються в журналі, щоб
@@ -1819,11 +1891,15 @@ def undo_one(tid: str, log: Callable, deferred: set = None):
     entry = JOURNAL.get(tid)
     if not entry:
         return False
-    failed = _rollback(entry["undo"], log, deferred)
+    failed = _rollback(_hand_over(tid, entry["undo"]), log, deferred)
     if failed:
         JOURNAL.replace_undo(tid, failed)
     else:
         JOURNAL.pop(tid)
+        if tid == "timer_resolution" and IS_WIN and not DRY_RUN:
+            import features as F
+            if not F.timer_wanted():  # 7.9 (аудит): відкочено — OptimaX більше не тримає 0.5 мс до свого закриття
+                set_timer_resolution(False)
     if JOURNAL.save_error:  # 6.14: відкат зроблено, але журнал на диску лишився старим — кажемо про це
         log(tr("e.journal_stale", err=JOURNAL.save_error))
     return "partial" if failed else True
@@ -1855,6 +1931,19 @@ def restart_explorer(log=None) -> None:
 USER_TASK = "OptimaX Launch"
 
 
+def task_anywhere(name: str, log=None) -> bool:
+    """7.9 (аудит): задача, яку щойно створив schtasks /Create, — без його типових обмежень. Типові: не запускати від
+    батареї, зупинити, щойно ноутбук від'єднали від мережі (разом із самою OptimaX), знімати через 72 години й
+    пріоритет 7 — нижчий за звичайний, а його успадковує все, що запущено із задачі. Ключів для цього в schtasks немає."""
+    if not IS_WIN or DRY_RUN:
+        return True
+    rc, _ = ps("$ErrorActionPreference='Stop';$t=Get-ScheduledTask -TaskName " + _psq(name) + " -TaskPath '\\';"
+               "$t.Settings.DisallowStartIfOnBatteries=$false;$t.Settings.StopIfGoingOnBatteries=$false;"
+               "$t.Settings.ExecutionTimeLimit='PT0S';$t.Settings.Priority=5;Set-ScheduledTask -InputObject $t | Out-Null",
+               30, log, stoppable=False)
+    return rc == 0
+
+
 def start_as_user(path: str, args: str = "", log=None) -> bool:
     """Запускає програму зі звичайними правами користувача, а не з правами адміністратора, з якими працює OptimaX
     (6.14). Одноразова задача планувальника з рівнем LIMITED: на відміну від explorer.exe <шлях>, їй можна
@@ -1866,6 +1955,7 @@ def start_as_user(path: str, args: str = "", log=None) -> bool:
                  "/RL", "LIMITED", "/IT", "/F"], 20, log)
     if rc != 0:
         return False
+    task_anywhere(USER_TASK, log)  # від батареї /Run відповідав «успішно», а програма не запускалася
     rc, _ = run(["schtasks", "/Run", "/TN", USER_TASK], 20, log)
     run(["schtasks", "/Delete", "/TN", USER_TASK, "/F"], 20, log)
     return rc == 0
@@ -2077,9 +2167,11 @@ def _has_link(path: str) -> bool:
         p = parent
 
 
-def clean_dir(path: str) -> int:
-    """Видаляє вміст папки (зайняті файли пропускає). -> звільнено байтів."""
+def clean_dir(path: str, older: int = 0) -> int:
+    """Видаляє вміст папки (зайняті файли пропускає). older — лише файли, старші за стільки секунд. -> звільнено
+    байтів."""
     freed = 0
+    limit = time.time() - older if older else None
     if not path or not os.path.isdir(path):
         return 0
     # 6.14: шлях приходить зі змінних середовища (%TEMP%, %LOCALAPPDATA%), які користувач — і будь-яка його
@@ -2117,10 +2209,17 @@ def clean_dir(path: str) -> int:
                 continue
             if e.is_dir(follow_symlinks=False):
                 stack.append(fp)
-                dirs_seen.append(fp)
+                try:
+                    if limit is None or e.stat(follow_symlinks=False).st_ctime <= limit:
+                        dirs_seen.append(fp)
+                except OSError:
+                    pass
                 continue
             try:
-                sz = e.stat(follow_symlinks=False).st_size
+                st = e.stat(follow_symlinks=False)
+                if limit is not None and max(st.st_mtime, st.st_ctime) > limit:
+                    continue
+                sz = st.st_size
                 if moved(cur):
                     break
                 os.remove(fp)
@@ -2302,6 +2401,10 @@ def f_ultimate(ctx: Ctx) -> None:
         ctx.undo.append({"t": "cmd", "c": f"powercfg -setactive {BALANCED}"})
         return
     old = active_scheme()
+    if not old:
+        log(tr("e.scheme_unread"))
+        ctx.fail("powercfg /getactivescheme")
+        return
     new, created = ensure_ultimate(log)
     if new == HIGH_PERF:
         log(tr("e.plan_fallback"))
@@ -2656,8 +2759,9 @@ def msi_key(instance_id: str) -> str:
     return f"{ENUM_ROOT}\\{instance_id}\\{MSI_SUB}"
 
 
-def pnp_devices(classes=("Display",)) -> list:
-    """Присутні PCI-пристрої: [{'id', 'name', 'cls'}]. Лише читання."""
+def pnp_devices(classes=("Display",), ctx=None) -> list:
+    """Присутні PCI-пристрої: [{'id', 'name', 'cls'}]. Лише читання. ctx — зміна, для якої читаємо: 7.9 (аудит): запит
+    не вдався — це «не вдалося», а не «готово» без жодної дії."""
     if not IS_WIN:
         demo = {"Display": ("PCI\\VEN_10DE&DEV_2786\\4&1", "NVIDIA GeForce RTX 4070"),
                 "Net": ("PCI\\VEN_8086&DEV_15F3\\3&2", "Intel(R) Ethernet Controller I225-V"),
@@ -2666,16 +2770,19 @@ def pnp_devices(classes=("Display",)) -> list:
                 "MEDIA": ("PCI\\VEN_10DE&DEV_22BC\\4&5", "NVIDIA High Definition Audio")}
         return [{"id": demo[c][0], "name": demo[c][1], "cls": c} for c in classes if c in demo]
     cls = ",".join(f"'{c}'" for c in classes)
-    data = ps_json(f"Get-PnpDevice -PresentOnly -Class {cls} -ErrorAction SilentlyContinue | "
-                   "Where-Object { $_.InstanceId -like 'PCI\\*' } | "
-                   "Select-Object @{n='id';e={$_.InstanceId}}, @{n='name';e={$_.FriendlyName}}, "
-                   "@{n='cls';e={$_.Class}} | ConvertTo-Json -Compress", 40)
+    rc, out = ps(f"Get-PnpDevice -PresentOnly -Class {cls} -ErrorAction SilentlyContinue | "
+                 "Where-Object { $_.InstanceId -like 'PCI\\*' } | "
+                 "Select-Object @{n='id';e={$_.InstanceId}}, @{n='name';e={$_.FriendlyName}}, "
+                 "@{n='cls';e={$_.Class}} | ConvertTo-Json -Compress", 40, ro=True)
+    data = parse_json_out(out)
+    if ctx is not None and data is None and rc == TIMEOUT_RC:
+        ctx.fail("Get-PnpDevice")
     return [d for d in as_list(data) if isinstance(d, dict) and d.get("id")]
 
 
 @cmd_doc(r"Enum\PCI\<GPU>\...\MessageSignaledInterruptProperties: MSISupported=1")
 def dyn_msi_gpu(ctx: Ctx):
-    return [R(msi_key(d["id"]), "MSISupported", 1) for d in pnp_devices(("Display",))]
+    return [R(msi_key(d["id"]), "MSISupported", 1) for d in pnp_devices(("Display",), ctx)]
 
 
 def _integrated_gpu(desc: str) -> bool:
@@ -2708,16 +2815,25 @@ def dyn_nvidia_tasks(ctx: Ctx):
     if not IS_WIN:
         return [TK(r"\NvTmRep_CrashReport1_{demo}")]
     masks = tuple(m.lower() for m in NV_TASK_MASKS)
-    names = [p for p in all_tasks() if p.rsplit("\\", 1)[-1].lower().startswith(masks)]
+    tasks = all_tasks()
+    if not tasks:  # 7.9 (аудит): у Windows завжди є задачі — список не прочитався, а не «немає що вимикати»
+        ctx.fail("tasks: list unavailable")
+    names = [p for p in tasks if p.rsplit("\\", 1)[-1].lower().startswith(masks)]
     return [TK(*names)] if names else []
 
 
 PREFETCH_KEY = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters"
 
 
-@cmd_doc("SSD: SysMain → disabled;  HDD: SysMain → auto, EnablePrefetcher=3")
+@cmd_doc("SSD, >12 GB RAM: SysMain → disabled;  HDD: SysMain → auto, EnablePrefetcher=3")
 def dyn_sysmain(ctx: Ctx):
     if ctx.hw.get("ssd"):
+        ram = float(ctx.hw.get("ram_gb") or 0)
+        if 0 < ram <= 12.5:
+            # 7.9 (аудит): стиснення пам'яті обслуговує SysMain — без неї ПК із 8 ГБ раніше йде у файл підкачки, а
+            # memory_compression у тому ж плані вмикає саме стиснення
+            ctx.log(tr("e.sysmain_keep", gb=f"{ram:.0f}"))
+            return []
         return [S("SysMain", "disabled")]
     return [S("SysMain", "auto"), R(PREFETCH_KEY, "EnablePrefetcher", 3)]
 
@@ -3048,6 +3164,9 @@ def _display_version() -> str:
     if v and v[1]:
         return str(v[1])
     b = win_build()
+    rid = reg_get(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion", "ReleaseId")
+    if b < 19042 and rid and re.fullmatch(r"\d{4}", str(rid[1])):  # до 20H2 версія — лише в ReleaseId (1809, 1909, 2004)
+        return str(rid[1])
     return "25H2" if b >= 26200 else "24H2" if b >= 26100 else "23H2" if b >= 22631 else "22H2"
 
 
@@ -3283,11 +3402,20 @@ def edge_setups() -> list:
     return out
 
 
+NOT_BROWSERS = ("msedge.exe", "iexplore.exe", "vmwarehostopen.exe")  # VMware Tools теж реєструється як браузер
+
+
 def other_browsers() -> list:
-    """Браузери, крім Edge й Internet Explorer, як їх бачить Windows («Програми за замовчуванням»)."""
+    """Браузери, крім Edge й Internet Explorer, як їх бачить Windows («Програми за замовчуванням»). 7.9 (аудит): лише
+    ті, чий exe справді є: запис лишається й після видаленого браузера, і Edge прибирався б останнім."""
     names = set()
     for root in (r"HKLM\SOFTWARE\Clients\StartMenuInternet", r"HKCU\SOFTWARE\Clients\StartMenuInternet"):
-        names |= {n for n in reg_subkeys(root) if n.lower() not in ("microsoft edge", "iexplore.exe")}
+        for n in reg_subkeys(root):
+            v = reg_get(rf"{root}\{n}\shell\open\command", "")
+            m = re.match(r'\s*"([^"]+)"|\s*(.+?\.exe)\b', str(v[1]) if v else "", re.I)
+            exe = os.path.expandvars(m.group(1) or m.group(2)) if m else ""
+            if exe and os.path.basename(exe).lower() not in NOT_BROWSERS and os.path.isfile(exe):
+                names.add(n)
     return sorted(names)
 
 
@@ -3669,8 +3797,10 @@ tw("ai_recall", "ai", [R(WAI, "AllowRecallEnablement", 0), R(WAI, "DisableAIData
                        R(HPOL + r"\WindowsAI", "DisableAIDataAnalysis", 1),
                        C("DISM /Online /Disable-Feature /FeatureName:Recall /NoRestart",
                          "DISM /Online /Enable-Feature /FeatureName:Recall /NoRestart", 240,
+                         # 7.9 (аудит): «без файлів» і «вимкнеться після перезавантаження» — теж уже вимкнено; інакше
+                         # відкат УВІМКНУВ би Recall, якого до OptimaX не було
                          pre=("ps", pre_state("Get-WindowsOptionalFeature -Online -FeatureName Recall", "State"),
-                              "Disabled", "absent"))],
+                              ("Disabled", "DisabledWithPayloadRemoved", "DisablePending"), "absent"))],
    p="FMLTOX", win11=True, reboot=True, impact="medium")
 tw("ai_click_to_do", "ai", [R(WAI, "DisableClickToDo", 1), R(HPOL + r"\WindowsAI", "DisableClickToDo", 1)],
    p="FMLTOX", win11=True, impact="medium")
@@ -3999,7 +4129,7 @@ class LiveState:
                 return None
             if self._scheme is None:
                 self._scheme = active_scheme()
-            self._pw[key] = pw_get(self._scheme, sub, setting, mode)
+            self._pw[key] = pw_get(self._scheme, sub, setting, mode) if self._scheme else None
         return self._pw[key]
 
     def apps(self):
@@ -4268,7 +4398,8 @@ def a_clear_thumbs(ctx: Ctx) -> None:
 
 
 def a_clear_clipboard(ctx: Ctx) -> None:
-    run('cmd /c "echo off | clip"', 8, ctx.log)
+    # 7.9 (аудит): без вкладеного cmd — той запускався без /d і виконав би AutoRun із HKCU з правами адміністратора
+    run("echo off | clip", 8, ctx.log)
 
 
 def a_flush_dns(ctx: Ctx) -> None:
@@ -4523,7 +4654,7 @@ def integrity_check(log: Callable, progress: Optional[Callable], done: int, tota
     if progress:
         progress(done, total, "SFC /scannow")
     log("\n[►] SFC /scannow")
-    ok = stream("sfc /scannow", log, _pct_parser("SFC"), 900, enc="utf-16-le")
+    ok = stream("sfc /scannow", log, _pct_parser("SFC"), 3600, enc="utf-16-le")
     log(tr("e.sfc_ok") if ok else tr("e.sfc_warn"))
     if CANCEL.is_set():
         return False

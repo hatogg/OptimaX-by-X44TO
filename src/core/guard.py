@@ -166,8 +166,9 @@ def start_trial(ids: list, log) -> dict:
     F.CFG["trial"] = dict(ids=ids, ts=int(time.time()), boot=boot_time())
     if E.IS_WIN and not E.DRY_RUN and not F.autostart_enabled() and F.elevated_tasks_ok():
         # з автозапуском OptimaX і так стартує сам; портативна копія запитає під час наступного запуску
-        E.run(["schtasks", "/Create", "/TN", TRIAL_TASK, "/TR", _self_cmd("--trial"), "/SC", "ONLOGON", "/RL",
-               "HIGHEST", "/IT", "/DELAY", "0000:15", "/F"], 20, log)
+        if E.run(["schtasks", "/Create", "/TN", TRIAL_TASK, "/TR", _self_cmd("--trial"), "/SC", "ONLOGON", "/RL",
+                  "HIGHEST", "/IT", "/DELAY", "0000:15", "/F"], 20, log)[0] == 0:
+            E.task_anywhere(TRIAL_TASK, log)
     log(tr("trial.started", n=len(ids)))
     return {"ok": True, "n": len(ids)}
 
@@ -225,7 +226,8 @@ def run_maintenance(log) -> dict:
         for d in MAINT_DIRS:
             path = _maint_dir(d)
             if path:
-                freed += E.clean_dir(path)
+                # 7.9 (аудит): лише файли, старші за добу, — у %TEMP% саме зараз може працювати інсталятор
+                freed += E.clean_dir(path, 86400)
     else:
         log("  [dry-run] TEMP, Windows\\Temp, CrashDumps, WER")
     log(tr("e.freed_mb", mb=f"{freed / 2**20:.0f}"))

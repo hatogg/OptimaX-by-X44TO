@@ -276,9 +276,11 @@ TEXTS = {
         "Turns off Edge startup boost and background mode — a few processes and hundreds of MB freed."),
     "sysmain_smart": (
         "Розумний SysMain",
-        "На SSD вимикає SysMain (Superfetch), на HDD — залишає й налаштовує префетч, бо там він пришвидшує запуск.",
+        "На SSD вимикає SysMain (Superfetch), якщо пам'яті понад 12 ГБ: без неї Windows не стискає пам'ять. На HDD "
+        "залишає й налаштовує префетч — там він пришвидшує запуск.",
         "Smart SysMain",
-        "Turns SysMain (Superfetch) off on SSDs and tunes prefetch on HDDs, where it speeds up launches."),
+        "Turns SysMain (Superfetch) off on SSDs when there is more than 12 GB of RAM: Windows cannot compress memory "
+        "without it. On HDDs it stays on with tuned prefetch, where it speeds up launches."),
     "defender_limit": (
         "Обмежити Defender до 20% процесора",
         "Захист працює, але сканування не гальмує ПК і запускається лише під час простою.",

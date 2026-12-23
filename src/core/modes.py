@@ -86,7 +86,8 @@ def _base(mode: str, hw: dict) -> list:
     if mode == "safe":
         return [t.id for t in E.TWEAKS if "L" in t.p and t.impact == "safe" and not t.risky and t.reversible]
     if mode == "lowend":
-        return [t.id for t in E.TWEAKS if "O" in t.p]
+        # 7.9 (аудит): гібернація рятує роботу, коли ноутбук сідає, — автоматичний план її на ноутбуці не вимикає
+        return [t.id for t in E.TWEAKS if "O" in t.p and not (laptop and t.id == "hibernation_off")]
     if mode == "gaming":
         dev = ("handheld" if hw.get("device") == "handheld" else "laptop" if laptop else
                hw.get("device") if hw.get("device") in ("gaming", "xeon") else "gaming")

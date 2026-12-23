@@ -31,6 +31,7 @@ DEFAULTS = {
     "games_prio_done": [],  # 7.4: exe, яким пріоритет поставила сама синхронізація (відкат користувача — не вертаємо)
     "cleaner": {"enabled": False, "standby_mb": 1024, "free_mb": 1024},
     "timer_hold": False,
+    "autostart_anywhere": False,  # 7.9: задача автозапуску вже без типових обмежень schtasks (fix_autostart)
     "snapshot": None,  # заміри «до»
     "first_run": True,
     "guard": {"enabled": True},
@@ -560,6 +561,9 @@ class GameBooster:
             log(tr(f"v79.power_skip_{why}"))
         if opt.get("power"):
             old = E.active_scheme()
+            if not old:  # 7.9 (аудит): не знаємо, що повертати після гри, — схему не чіпаємо
+                log(tr("e.scheme_unread"))
+        if opt.get("power") and old:
             new, created = E.ensure_ultimate(log, known=self.cfg["ult_plan"]) if E.IS_WIN else (E.HIGH_PERF, False)
             if created:  # 7.5.1: на німецькій, польській… Windows назва схеми інша — знаходимо її за GUID наступного разу
                 self.cfg["ult_plan"] = new
@@ -1325,6 +1329,7 @@ def audit_tasks(log=lambda *_: None) -> list:
             E.run(["schtasks", "/Delete", "/TN", name, "/F"], 20, log)
         log(tr("e.task_removed", name=name, path=cmd))
         gone.append(name)
+    fix_autostart()
     return gone
 
 
@@ -1352,8 +1357,17 @@ def set_autostart(on: bool, log=lambda *_: None) -> bool:
         tr_cmd = subprocess.list2cmdline(_self_command() + ["--tray"])
         rc, out = E.run(["schtasks", "/Create", "/TN", TASK_NAME, "/TR", tr_cmd, "/SC", "ONLOGON", "/RL", "HIGHEST",
                          "/IT", "/DELAY", "0000:20", "/F"], 20, log)
+        if rc == 0:
+            CFG["autostart_anywhere"] = E.task_anywhere(TASK_NAME, log)
         return rc == 0
     return delete_task(TASK_NAME, log)
+
+
+def fix_autostart() -> None:
+    """7.9 (аудит): задачу автозапуску, створену до 7.9, один раз позбавити типових обмежень (E.task_anywhere):
+    ноутбук від батареї OptimaX не запускав, а від'єднаний від мережі — закривав її."""
+    if not CFG["autostart_anywhere"] and E.IS_WIN and not E.DRY_RUN and autostart_enabled():
+        CFG["autostart_anywhere"] = E.task_anywhere(TASK_NAME)
 
 
 # ───────────────────────── експорт / імпорт ─────────────────────────

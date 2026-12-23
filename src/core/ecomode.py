@@ -112,6 +112,10 @@ def f_eco_scheme(ctx) -> None:
     old = E.active_scheme()
     if old == ECO_GUID:  # наша схема вже активна без запису журналу (збій минулого разу) — повертати на «Збалансовану»
         old = E.BALANCED
+    if not old:
+        log(tr("e.scheme_unread"))
+        ctx.fail("powercfg /getactivescheme")
+        return
     if E.DRY_RUN or not E.IS_WIN:
         log(f"  [dry-run] powercfg: {ECO_NAME} (CPU ≤ {s['cpu_max']}%, turbo {'off' if s['turbo_off'] else 'on'})")
         ctx.undo.append({"t": "ps", "c": _restore_cmd(old)})
