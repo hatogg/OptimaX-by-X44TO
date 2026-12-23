@@ -518,8 +518,14 @@ def boost_options(game_path: str = None) -> dict:
     return opt
 
 
+# 7.9 (аудит): «Розумна оптимізація» міряє гру на вашій схемі живлення. Поки її вікно відкрите, режим гри й профілі
+# свою схему не вмикають — інакше «до» і «після» міряли б на різних
+OWN_PLAN = False
+
+
 class GameBooster:
     """Тимчасовий режим гри: усе, що змінено, повертається після вимкнення (навіть після збою)."""
+    profile_again = False  # release_plan забрав схему профілю гри — gameprof має ввімкнути її знову
 
     def __init__(self, cfg: Config = CFG):
         self.cfg = cfg
@@ -571,24 +577,7 @@ class GameBooster:
             opt["power"] = False
             log(tr(f"v79.power_skip_{why}"))
         if opt.get("power"):
-            old = E.active_scheme()
-            if not old:  # 7.9 (аудит): не знаємо, що повертати після гри, — схему не чіпаємо
-                log(tr("e.scheme_unread"))
-        if opt.get("power") and old:
-            new, created = E.ensure_ultimate(log, known=self.cfg["ult_plan"]) if E.IS_WIN else (E.HIGH_PERF, False)
-            if created:  # 7.5.1: на німецькій, польській… Windows назва схеми інша — знаходимо її за GUID наступного разу
-                self.cfg["ult_plan"] = new
-            if new != old:
-                # 7.3: що повертати — у файл ДО зміни (як записи журналу): аварійне завершення посеред режиму гри
-                # інакше лишало б «Максимальну продуктивність» назавжди
-                state["plan"] = old
-                state["plan_set"] = new
-                self.cfg["booster_state"] = state
-                rc, out = E.run(f"powercfg -setactive {new}", 15, log)
-                if rc == 0:  # 7.5.1: не «схему ввімкнено», якщо powercfg відмовив
-                    log(tr("g.plan"))
-                else:  # 7.9: і не мовчки
-                    log(tr("v79.power_gp") if E.scheme_locked(out) else tr("e.plan_fail", msg=E.first_line(out)))
+            self._take_plan(state, log)
         heavy = {k: bool(opt.get(k)) for k in HEAVY_KEYS}
         if auto:  # 7.9 (аудит): гра вже йде — очищення кешу пам'яті лише змусило б її перечитувати свої файли
             heavy["purge"] = False
@@ -603,6 +592,44 @@ class GameBooster:
         self._light(state, opt, game, log)
         self.cfg["booster_state"] = state
         return {"ok": True}
+
+    def _take_plan(self, state: dict, log) -> None:
+        """Схема режиму гри: «Максимальна продуктивність» до кінця гри."""
+        old = E.active_scheme()
+        if not old:  # 7.9 (аудит): не знаємо, що повертати після гри, — схему не чіпаємо
+            log(tr("e.scheme_unread"))
+            return
+        new, created = E.ensure_ultimate(log, known=self.cfg["ult_plan"]) if E.IS_WIN else (E.HIGH_PERF, False)
+        if created:  # 7.5.1: на німецькій, польській… Windows назва схеми інша — знаходимо її за GUID наступного разу
+            self.cfg["ult_plan"] = new
+        if new == old:
+            return
+        # 7.3: що повертати — у файл ДО зміни (як записи журналу): аварійне завершення посеред режиму гри
+        # інакше лишало б «Максимальну продуктивність» назавжди
+        state["plan"] = old
+        state["plan_set"] = new
+        self.cfg["booster_state"] = state
+        rc, out = E.run(f"powercfg -setactive {new}", 15, log)
+        if rc == 0:  # 7.5.1: не «схему ввімкнено», якщо powercfg відмовив
+            log(tr("g.plan"))
+        else:  # 7.9: і не мовчки
+            log(tr("v79.power_gp") if E.scheme_locked(out) else tr("e.plan_fail", msg=E.first_line(out)))
+
+    def plan_again_due(self) -> bool:
+        """7.9 (аудит): release_plan віддав схему посеред гри, ваші зміни вже записано — час увімкнути її знову."""
+        st = self.cfg["booster_state"]
+        return isinstance(st, dict) and st.get("plan_again") is True and not OWN_PLAN
+
+    @E._serial  # спершу замок змін: не посеред вашого пакета, який саме пише у вашу схему
+    @_boost_locked
+    def plan_again(self, log) -> None:
+        if not self.plan_again_due():
+            return
+        state = self.cfg["booster_state"]
+        state.pop("plan_again")
+        self.cfg["booster_state"] = state
+        if not (E.JOURNAL.has(PROFILE_POWER_ID) or eco_active() or boost_power_skip()):
+            self._take_plan(state, log)
 
     def deferred_due(self) -> bool:
         st = self.cfg["booster_state"]
@@ -855,9 +882,11 @@ class GameBooster:
         інакше зміни лягли б у тимчасову, а записом відкату стала б вона."""
         if E.JOURNAL.has(PROFILE_POWER_ID):
             E.undo_one(PROFILE_POWER_ID, log)
+            self.profile_again = True
         state = self.cfg["booster_state"]
         if isinstance(state, dict) and state.get("plan") and self._plan_back(state, log):
             state["plan"] = None
+            state["plan_again"] = True
             self.cfg["booster_state"] = state
 
     def session_end(self) -> None:

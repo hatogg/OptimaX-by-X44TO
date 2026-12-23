@@ -228,10 +228,10 @@ STRINGS = {
                       "рамки (параметр -window-mode borderless).",
                       "Unity: in exclusive fullscreen the card with the monitor may render — use borderless window "
                       "(-window-mode borderless)."),
-    "db.note.mafia_de": ("Mafia: Definitive Edition відома чорним екраном на старті. Найнадійніше — режим DXVK; "
-                         "запускайте mafiadefinitiveedition.exe напряму, а не лаунчер.",
-                         "Mafia: Definitive Edition is known for a black screen at start. DXVK is the most reliable "
-                         "way; start mafiadefinitiveedition.exe directly, not the launcher."),
+    "db.note.mafia_de": ("Mafia: Definitive Edition відома чорним екраном на старті. У лаунчері гри вимкніть повний "
+                         "екран (Fullscreen), тут виберіть режим DXVK і запускайте mafiadefinitiveedition.exe напряму.",
+                         "Mafia: Definitive Edition is known for a black screen at start. Turn Fullscreen off in the "
+                         "game launcher, choose DXVK here and start mafiadefinitiveedition.exe directly."),
     "db.note.java": ("Java (Minecraft): Mesa поруч з javaw.exe змінила б усі програми цієї Java — OptimaX цього не "
                      "робить.",
                      "Java (Minecraft): Mesa next to javaw.exe would change every app on that Java — OptimaX doesn't "

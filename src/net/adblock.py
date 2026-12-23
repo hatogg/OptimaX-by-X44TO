@@ -1059,8 +1059,12 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
         if E.IS_WIN and not E.DRY_RUN:
             rc, out = 1, "bad interface index"
             if _ps_idx(a.get("idx")) is not None and _ps_servers(servers):
-                rc, out = E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {_ps_idx(a['idx'])} "
-                               f"-ServerAddresses ({_ps_servers(servers)}) -ErrorAction Stop", 30)
+                # на адаптері вимкнено IPv6 — ::1 може не прийнятися, тоді ставимо лише IPv4
+                for want in [servers] + ([[s for s in servers if ":" not in s]] if ipv6 else []):
+                    rc, out = E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {_ps_idx(a['idx'])} "
+                                   f"-ServerAddresses ({_ps_servers(want)}) -ErrorAction Stop", 30)
+                    if rc == 0:
+                        break
             if rc != 0:  # 7.9 (аудит): Windows відмовила — не «dns: … -> 127.0.0.1»
                 ok = False
                 slog(f"dns: {a.get('alias')} FAILED ({rc}) {E.first_line(out, 160)}")
@@ -1424,11 +1428,11 @@ class Service:
                             self.network_changed()
                             self.dns_ok = info.get("dns_ok", True)
                             seen, misses, refused = state, 0, not self.dns_ok
-                        else:
-                            misses += 1
+                        else:  # seen — і тут: без мережі повторюємо 5 разів, далі чекаємо зміни в реєстрі
+                            seen, misses = state, misses + 1
                 except Exception as e:
                     self.slog(f"ensure: {e}")
-                every = WATCH_S if misses or state is not None and not refused else ENSURE_S
+                every = WATCH_S if 0 < misses <= 5 or state is not None and not refused else ENSURE_S
             if self.cfg.get("auto_update", True) and not self.updating and \
                     now - (self.cfg.get("updated") or 0) > 7 * 86400 and now - self.started > 120:
                 self.cfg["updated"] = int(now)  # щоб не повторювати спробу щосекунди, якщо мережі немає
@@ -1683,6 +1687,10 @@ class Backend:
             log("  [dry-run] Set-DnsClientServerAddress → 127.0.0.1, ::1, 192.168.1.1")
             self._set_ui(mode="filter", light=None, since=int(time.time()))
             return {"ok": True}
+        with SVC_LOCK:  # restore_pending (старт програми) саме повертає DNS і стирає копію, яку читає служба
+            return self._start_filter(cfg, log)
+
+    def _start_filter(self, cfg: dict, log) -> dict:
         owner = port_owner(53)
         if owner and "optimax" not in owner.lower():
             raise RuntimeError(tr("ab.port_busy", who=owner))

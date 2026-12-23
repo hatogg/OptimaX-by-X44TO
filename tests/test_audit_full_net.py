@@ -77,6 +77,13 @@ def test_refused_dns_change_is_reported(abdir, monkeypatch):
     assert AB.point_system_dns(quiet, False, False)["dns_ok"] is False
 
 
+def test_ipv6_refused_on_an_adapter_still_gets_the_ipv4_filter(abdir, monkeypatch):
+    windows(monkeypatch, lambda cmd, *_a, **_k: (1, "") if "::1" in cmd else (0, ""))
+    monkeypatch.setattr(AB, "adapters", one_adapter)
+    assert AB.point_system_dns(quiet, True, True)["dns_ok"] is True
+    assert AB.point_system_dns(quiet, False, True)["dns_ok"] is True
+
+
 def test_absent_adapter_is_restored_through_the_registry():
     script = AB._restore_one_ps(G, ["9.9.9.9", "1.1.1.1", "fe80::1"])
     gone = script.split("if (-not $a)", 1)[1]
@@ -156,6 +163,30 @@ def test_network_is_rechecked_after_sleep_and_only_on_changes(abdir, monkeypatch
     # старт, перша перевірка і зміна мережі — більше PowerShell не запускався
     assert len(calls) == 3 and 3700 <= calls[2] <= 3750, calls
     assert svc.status()["dns_ok"] is True
+
+
+def test_offline_pc_does_not_start_powershell_forever(abdir, monkeypatch):
+    AB.save_cfg(dict(AB.DEFAULT_CFG, lists=[], doh=False, auto_update=False))
+    svc = AB.Service(port=5399, system_dns=False, slog=quiet)
+    svc.system_dns = True
+    clock, calls = [1000.0], []
+
+    def tick(_s):
+        clock[0] += 1
+        if clock[0] > 1000 + 2 * 3600:
+            svc.stop_requested = "keep"
+
+    def point(*_a):
+        calls.append(clock[0])
+        return dict(adapters=[], dns_ok=False)
+    monkeypatch.setattr(AB, "point_system_dns", point)
+    monkeypatch.setattr(AB, "_net_state", lambda: "cable out")
+    monkeypatch.setattr(svc.server, "bind", lambda *_a, **_k: True)
+    monkeypatch.setattr(svc, "_api", quiet)
+    monkeypatch.setattr(AB, "time", types.SimpleNamespace(time=lambda: clock[0], sleep=tick, strftime=time.strftime,
+                                                          perf_counter=time.perf_counter))
+    assert svc.run() == 0
+    assert len(calls) <= 8, len(calls)
 
 
 def _enable(monkeypatch, status):

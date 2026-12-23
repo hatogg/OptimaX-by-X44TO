@@ -885,7 +885,9 @@ class Journal:
     def put(self, tid: str, undo: list, title: str = None, group: str = None) -> None:
         with self.lock:
             old = self.data["applied"].get(tid)
+            now = time.time()  # last — коли застосовано востаннє (для _hand_over); ts лишається першим
             if old is not None:
+                old["last"] = now
                 # 6.17: після часткового відкату в записі лишилися лише кроки, що не повернулися. Повторне
                 # застосування знову змінило й решту — дописуємо їхні записи (найперший знімок кожного параметра
                 # лишається), інакше ці зміни вже ніщо не поверне.
@@ -900,8 +902,10 @@ class Journal:
                     if not self._save():
                         old["undo"] = prev
                         raise JournalError(self.save_error)
+                else:
+                    self._save()
                 return
-            entry = {"ts": int(time.time()), "undo": list(undo)}
+            entry = {"ts": int(now), "last": now, "undo": list(undo)}
             if title:
                 entry["title"] = title
             if group:
@@ -1850,14 +1854,38 @@ def _undo_target(rec: dict):
     return (t,) + tuple(str(rec.get(k) or "").lower() for k in keys) if keys and valid_undo(rec) else None
 
 
+def _heir_of(rec: dict, key: tuple, undo: list):
+    """Запис новішої зміни (undo) про те саме значення, у який передано початкове з rec, або None. Рядок із кількома
+    параметрами одні зміни пишуть цілим (журнали 7.8), інші — одним параметром (kv): це теж те саме значення."""
+    for r in undo:
+        k = _undo_target(r)
+        if k == key:
+            r.update({f: rec[f] for f in ("old", "kvold") if f in rec})
+            return r
+        if not k or k[0] != "reg" or k[:3] != key[:3] or "" not in (k[3], key[3]):
+            continue
+        if k[3]:  # старіша писала весь рядок, новіша — параметр
+            r["kvold"] = kv_get((rec["old"] or [1, ""])[1], r["kv"])
+            r["old"] = rec["old"]
+        else:
+            s = kv_restored((r["old"] or [1, ""])[1], rec)
+            r["old"] = None if s is None else [1, s]
+        return r
+    return None
+
+
 def _hand_over(tid: str, records: list) -> list:
     """7.9 (аудит): те саме значення змінила й новіша зміна, а відкочують старішу. Раніше старіша повертала початкове
     значення (новіша мовчки переставала діяти), а відкат новішої записував своє «було» — проміжне значення OptimaX, і
     воно лишалося назавжди без запису в журналі. Тепер початкове значення переходить до найближчої новішої зміни, а
     система не змінюється. Закріплення схеми (LOCK_KEY) ще й повертаємо одразу: інакше Windows і далі тримала б
-    схему. -> записи, які треба виконати."""
+    схему; так само — коли старішу застосували ще раз після новішої: у системі зараз її значення.
+    -> записи, які треба виконати."""
     order = JOURNAL.newest_first()
     newer = order[:order.index(tid)][::-1] if tid in order else []
+
+    def last(entry: dict):
+        return entry.get("last") or entry.get("ts") or 0
     left, moved = [], {}
     for rec in records:
         key = _undo_target(rec)
@@ -1868,18 +1896,15 @@ def _hand_over(tid: str, records: list) -> list:
         heir = None
         for other in newer if key else ():
             undo = [dict(r) for r in JOURNAL.get(other)["undo"]]
-            heir = next((r for r in undo if _undo_target(r) == key), None)
-            if heir is not None:
-                for k in ("old", "kvold"):
-                    if k in rec:
-                        heir[k] = rec[k]
+            if _heir_of(rec, key, undo) is not None:
+                heir = JOURNAL.get(other)
                 JOURNAL.replace_undo(other, undo, partial=False)
                 break
         if heir is None:
             left.append(rec)
             continue
         moved[key] = True
-        if rec.get("p") == LOCK_KEY:
+        if rec.get("p") == LOCK_KEY or last(JOURNAL.get(tid)) > last(heir):
             left.append(rec)
     return left
 
@@ -2841,12 +2866,6 @@ PREFETCH_KEY = r"HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Ma
 @cmd_doc("SSD, >12 GB RAM: SysMain → disabled;  HDD: SysMain → auto, EnablePrefetcher=3")
 def dyn_sysmain(ctx: Ctx):
     if ctx.hw.get("ssd"):
-        ram = float(ctx.hw.get("ram_gb") or 0)
-        if 0 < ram <= 12.5:
-            # 7.9 (аудит): стиснення пам'яті обслуговує SysMain — без неї ПК із 8 ГБ раніше йде у файл підкачки, а
-            # memory_compression у тому ж плані вмикає саме стиснення
-            ctx.log(tr("e.sysmain_keep", gb=f"{ram:.0f}"))
-            return []
         return [S("SysMain", "disabled")]
     return [S("SysMain", "auto"), R(PREFETCH_KEY, "EnablePrefetcher", 3)]
 
@@ -3773,7 +3792,9 @@ tw("widgets_off", "lite", [R(r"HKLM\SOFTWARE\Policies\Microsoft\Dsh", "AllowNews
                            R(POL + r"\Windows Feeds", "EnableFeeds", 0)], p="FMLTOX", relogin=True, impact="medium")
 tw("edge_bg_off", "lite", [R(r"HKLM\SOFTWARE\Policies\Microsoft\Edge", "StartupBoostEnabled", 0),
                            R(r"HKLM\SOFTWARE\Policies\Microsoft\Edge", "BackgroundModeEnabled", 0)], p="FMLTOX")
-tw("sysmain_smart", "lite", [D(dyn_sysmain)], p="FMTOX")
+# 7.9 (аудит): стиснення пам'яті обслуговує SysMain — без неї ПК із 8 ГБ раніше йде у файл підкачки, а
+# memory_compression у тому ж плані вмикає саме стиснення
+tw("sysmain_smart", "lite", [D(dyn_sysmain)], p="FMTOX", block_on=("low_ram_ssd",))
 tw("defender_limit", "lite", [F(f_defender_limit)], p="MLTOX", conflicts=("disable_defender",))
 tw("startup_delay", "lite", [R(EXPL + r"\Serialize", "StartupDelayInMSec", 0),
                              R(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "SyncForegroundPolicy",

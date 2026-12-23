@@ -330,6 +330,7 @@ def _finish(hw: dict) -> dict:
     hw["laptop"] = bool(hw.get("battery") or hw.get("lid") or set(hw.get("chassis", [])) & LAPTOP_CHASSIS)
     hw["ssd"] = hw.get("disk_type") in ("SSD", "NVMe") or hw.get("disk_bus") == "NVMe"
     hw["hdd"] = hw.get("disk_type") == "HDD"
+    hw["low_ram_ssd"] = hw["ssd"] and 0 < hw["ram_gb"] <= 12.5  # 7.9: SysMain потрібна для стиснення пам'яті
     weak_cpu = bool(re.search(r"Celeron|Pentium|Atom|Athlon|A[46]-\d|E[12]-\d", cpu, re.I)) or hw["cores"] <= 2
     hw["old"] = hw["ram_gb"] <= 4.5 or weak_cpu or (hw["hdd"] and hw["ram_gb"] <= 8 and hw["cores"] <= 4)
     if hw["old"]:

@@ -300,6 +300,10 @@ STRINGS = {
     # повний аудит 7.9 (23.12)
     "e.scheme_unread": ("  ⚠ Windows не відповіла, який план живлення активний, — його не змінюємо",
                         "  ⚠ Windows did not say which power plan is active — it is left alone"),
-    "e.sysmain_keep": ("  · {gb} ГБ пам'яті — SysMain лишаємо: без неї Windows не стискає пам'ять",
-                       "  · {gb} GB of RAM — SysMain stays: without it Windows cannot compress memory"),
+    "block.low_ram_ssd": ("Пам'яті до 12 ГБ — SysMain лишаємо: без неї Windows не стискає пам'ять.",
+                          "Up to 12 GB of RAM — SysMain stays: without it Windows cannot compress memory."),
+    "wn.790.audit": ("Повний аудит: «Розумна оптимізація» не лишає мінуса, відкат повертає початкове в будь-якому "
+                     "порядку, на ноутбуці OptimaX працює й від батареї, у «Бібліотеці» є Xbox і Game Pass.",
+                     "Full audit: smart optimization never keeps a loss, rollback returns the original in any order, "
+                     "OptimaX also runs on battery, and the Library shows Xbox and Game Pass games."),
 }

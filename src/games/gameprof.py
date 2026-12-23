@@ -530,7 +530,7 @@ class Manager:
             w = watched()
             if not w and not self.active:
                 return bool(self.booster_ours or self.power)
-            if self.power_wait and not _booster_plan():
+            if (self.power_wait and not _booster_plan() or self.active and F.BOOSTER.profile_again) and not F.OWN_PLAN:
                 return True
             now = time.time()  # 7.6: настала затримка профілю — застосувати пріоритет і потоки
             if any(due <= now for a in self.active.values() for _n, due in (a.get("pending") or {}).values()):
@@ -731,9 +731,13 @@ class Manager:
         if want is None:
             if self.power is not None or self.retry_at:
                 self._retry(self._undo_power(log, res))
-            self.power, self.power_wait = None, False
+            self.power, self.power_wait, F.BOOSTER.profile_again = None, False, False
             return
-        if want == self.power and not (self.power_wait and not _booster_plan()):
+        if F.OWN_PLAN:
+            return
+        # 7.9 (аудит): схему віддали на час ваших змін живлення (release_plan) — тепер беремо знову
+        again, F.BOOSTER.profile_again = F.BOOSTER.profile_again, False
+        if want == self.power and not again and not (self.power_wait and not _booster_plan()):
             self.retry_at = 0.0
             return  # уже пробували (вдалося, не вдалося чи схему повернули вручну) — не повторюємо
         # інша ціль: спершу повертаємо початкову схему, потім нову. 7.2: не вдалося — self.power лишається старим,

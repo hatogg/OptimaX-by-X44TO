@@ -133,6 +133,7 @@ class SmartDialog(QDialog):
         self.finished_ok = False
         self.gpu_plan = None  # 7.4.3: план вибору карти для GPU-тесту — один на всю сесію (None — ще не готували)
         self.own_plan = False  # 7.9: схему живлення повернуто з тимчасової (режим гри) до першого заміру
+        self.finished.connect(lambda _r: setattr(F, "OWN_PLAN", False))
         self.gpu_tried = set()  # способи, якими вже переводили тест на ігрову карту (pref, mesa)
         self.setWindowTitle(f"{E.APP_TITLE} — {tr('sm.title')}")
         self.setModal(True)
@@ -284,6 +285,7 @@ class SmartDialog(QDialog):
     @staticmethod
     def _release_plan(log, _p):
         with E.CHANGE_LOCK:  # той самий порядок замків, що й у apply_tweaks: спершу зміни, потім режим гри
+            F.OWN_PLAN = True  # до закриття вікна: інакше фоновий такт повернув би схему гри посеред замірів
             F.BOOSTER.release_plan(log)
 
     def _measure(self, a: dict):
@@ -295,7 +297,8 @@ class SmartDialog(QDialog):
             if any(map(F.touches_plan, s.live + s.boot + s.other)):
                 # 7.9 (аудит): режим гри тримає свою схему, а зміни живлення лягають у вашу: без цього «до» міряли б на
                 # одній схемі, а «після» — на іншій, і корисна зміна виглядала б шкідливою
-                self._start_worker(self._release_plan, lambda _r: self._measure(a))
+                self._start_worker(self._release_plan,
+                                   lambda _r: self._stopped() if self.stopping else self._measure(a))
                 return
         if self.s.provider == "game":
             self._measure_game()

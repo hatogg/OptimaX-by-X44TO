@@ -100,8 +100,7 @@ E.undo_ids(["dynamic_tick"], log)
 R["bcd_end"] = [FAKE["BCD"].get("disabledynamictick"), E.JOURNAL.has("dynamic_tick")]
 
 # 7. SysMain на ПК із 8 ГБ лишається; обслуговування не чіпає щойно створених файлів
-R["sysmain_8"] = [E.dyn_sysmain(E.Ctx(log, hw={"ssd": True, "ram_gb": 7.9})),
-                  len(E.dyn_sysmain(E.Ctx(log, hw={"ssd": True, "ram_gb": 16})))]
+R["sysmain_8"] = [E.compat(E.BY_ID["sysmain_smart"], {"low_ram_ssd": v})[0] for v in (True, False)]
 R["rescue"] = [RS.undo_lines({"t": "reg", "p": r"HKLM\SOFTWARE\X", "n": "B", "old": o})[0][:4]
                for o in ([3, None], [0, {"hex": "01"}], [0, None])]
 print("RESULT " + json.dumps(R))

@@ -716,6 +716,9 @@ class HwCenterPage(QWidget):
             self.gpu_tdr_btn.setEnabled(True)
             if not isinstance(res, dict):
                 return
+            if res.get("error"):  # 7.9 (аудит): журнал не прочитався — це не «0 скидань драйвера»
+                self.main.toast(tr("toast.failed", what=tr("hwc.gpu.tdr")), "bad")
+                return
             g = res.get("gpu") or {}
             text = tr("hwc.gpu.tdr_v", n=g.get("n", 0), d=CL.DAYS) if isinstance(g, dict) else str(g)
             Ask.info(self, tr("hwc.gpu.tdr"), text)

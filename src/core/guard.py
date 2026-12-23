@@ -251,7 +251,8 @@ def game_running() -> bool:
     if F.CFG["booster_state"]:
         return True
     import overlay as OV
-    return bool({(n or "").lower() for _pid, n in E.processes()} & OV.known_games())
+    # Wallpaper Engine, SteamVR, Blender — теж у списку Steam, але працюють увесь день
+    return bool({(n or "").lower() for _pid, n in E.processes()} & (OV.known_games() - F.NOT_GAME_EXES))
 
 
 def _maint_file() -> str:

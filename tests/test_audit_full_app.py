@@ -183,9 +183,15 @@ r.tick({"enabled": True}, log)
 PW.set_rate(144)
 r.tick({"enabled": False}, log)
 R["off"] = [PW.current_rate(), F.CFG["refresh_user_hz"]]
+# частоту між тим обрали самі — вихід її не чіпає
+PW._demo.update(hz=120)
+F.CFG["refresh_user_hz"] = 144
+PW.restore_user_rate(log)
+R["own"] = [PW.current_rate(), F.CFG["refresh_user_hz"]]
 """)
     assert r["battery"] == 60 and r["after"] == [144, 13, False], r
     assert r["off"] == [120, None], r
+    assert r["own"] == [120, None], r
 
 
 def test_transfer_keeps_cores_profile_and_hotkeys():
@@ -280,3 +286,64 @@ def test_library_tick_and_startup_wiring():
     close = s.split("def closeEvent(self, e):", 1)[1].split("def apply_theme", 1)[0]
     assert close.index("GT.on_quit()") < close.index("GT.SESSION.close()")
     assert "PW.restore_user_rate(" in close
+
+
+def test_game_plan_returns_after_user_changes_but_not_during_smart_measurements():
+    """Незалежна перевірка 1, 4: профіль і режим гри повертають свою схему після ваших змін; під час замірів — ні."""
+    r = _run(r"""
+import gameprof as GP
+E.IS_WIN, E.DRY_RUN = True, False
+E.is_admin = lambda: True
+E.BEFORE_APPLY[:] = [F._own_plan_first]
+E.live_refresh = lambda *a, **k: None
+class Live:
+    def __init__(self, *a, **k): pass
+E.LiveState = Live
+E.tweak_state = lambda *a, **k: False
+E.pw_get = lambda *a, **k: 1
+E.ensure_ultimate = lambda *a, **k: (ULT, False)
+F.boost_power_skip = lambda: ""
+sync = lambda m: m._sync_power(log, {"ok": 0, "fail": 0})
+def manager():
+    m = GP.Manager()
+    m.ready, m.active = True, {"g": {"power": "ultimate"}}
+    return m
+m = manager()
+sync(m)
+R["profile"] = [PLAN["act"] == ULT]
+E.apply_tweaks([E.BY_ID["core_parking"]], log, header=False)
+R["profile"].append(PLAN["act"] == ULT)
+sync(m)
+R["profile"].append(PLAN["act"] == ULT)
+E.undo_ids([F.PROFILE_POWER_ID], log)
+# режим гри взяв схему першим, профіль чекає
+booster(power=True)
+F.BOOSTER._start(log)
+m = manager()
+sync(m)
+R["wait"] = m.power_wait
+F.OWN_PLAN = True
+F.BOOSTER.release_plan(log)
+sync(m)
+F.BOOSTER.plan_again(log)
+R["measuring"] = [PLAN["act"] == ULT, F.BOOSTER.plan_again_due()]
+F.OWN_PLAN = False
+F.BOOSTER.plan_again(log)
+R["after"] = [PLAN["act"] == ULT, F.BOOSTER.plan_again_due()]
+F.BOOSTER.stop(log)
+R["end"] = PLAN["act"] == BAL
+""")
+    assert r["profile"] == [True, False, True] and r["wait"] is True, r
+    assert r["measuring"] == [False, False] and r["after"] == [True, False] and r["end"] is True, r
+
+
+def test_wallpaper_engine_does_not_block_scheduled_maintenance():
+    r = _run(r"""
+import guard as G, overlay as OV
+F.CFG["booster_state"] = None
+OV.known_games = lambda: {"wallpaper64.exe", "cs2.exe"}
+for exe in ("wallpaper64.exe", "cs2.exe"):
+    E.processes = lambda exe=exe: [(9, exe)]
+    R[exe] = G.game_running()
+""")
+    assert r == {"wallpaper64.exe": False, "cs2.exe": True}

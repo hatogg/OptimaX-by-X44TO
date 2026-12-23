@@ -1404,6 +1404,10 @@ class Main(QWidget):
             self._boost_deferring = True
             self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.finish_deferred(log), silent=True,
                            on_done=lambda _r: setattr(self, "_boost_deferring", False))
+        if F.BOOSTER.active and F.BOOSTER.plan_again_due() and not getattr(self, "_boost_deferring", False):
+            self._boost_deferring = True
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.plan_again(log), silent=True,
+                           on_done=lambda _r: setattr(self, "_boost_deferring", False))
         # 7.8: служби Windows Update, які Windows знову запустила посеред гри (раз на 2 хв, лише ctypes)
         if F.BOOSTER.active and F.BOOSTER.wu_due() and not getattr(self, "_wu_busy", False):
             self._wu_busy = True

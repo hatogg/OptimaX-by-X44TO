@@ -51,7 +51,10 @@ def test_refused_bcdedit_keeps_the_journal_record(r):
 
 
 def test_sysmain_stays_on_8_gb_and_rescue_knows_empty_values(r):
-    assert r["sysmain_8"] == [[], 1]
+    import hardware as H
+    assert r["sysmain_8"] == ["block", "ok"]
+    hw = dict(cpu="Intel Core i5-3570", cores=4, gpus=[], disk_type="SSD")
+    assert [H._finish(dict(hw, ram_gb=g))["low_ram_ssd"] for g in (7.9, 16.0, 0.0)] == [True, False, False]
     assert r["rescue"] == ["reg ", "powe", "powe"]
 
 
@@ -77,3 +80,47 @@ def test_clipboard_is_cleared_without_a_nested_cmd(monkeypatch):
     monkeypatch.setattr(E, "run", lambda cmd, *_a, **_k: seen.append(cmd) or (0, ""))
     E.a_clear_clipboard(E.Ctx(lambda *_a: None))
     assert seen == ["echo off | clip"]
+
+
+def test_hand_over_of_one_dx_value_and_of_a_reapplied_change(monkeypatch, tmp_path):
+    """Незалежна перевірка 3, 6: рядок цілком і один його параметр — те саме значення; старіша зміна, застосована
+    ще раз після новішої, справді повертається."""
+    import engine as E
+    reg = {}
+    monkeypatch.setattr(E, "reg_get", lambda p, n: (1, reg[(p, n)]) if (p, n) in reg else None)
+    monkeypatch.setattr(E, "reg_set", lambda p, n, v, _t: reg.__setitem__((p, n), v))
+    monkeypatch.setattr(E, "reg_del_value", lambda p, n: reg.pop((p, n), None))
+    monkeypatch.setattr(E, "DRY_RUN", False)
+    at = (E.DX_PREF, r"C:\g\a.exe")
+
+    def full(old):
+        return {"t": "reg", "p": at[0], "n": at[1], "old": old}
+
+    def kv(old, was):
+        return dict(full(old), kv="GpuPreference", kvold=was)
+
+    def run(a, b, cur):
+        reg.clear()
+        reg[at] = cur
+        monkeypatch.setattr(E, "JOURNAL", E.Journal(str(tmp_path / f"{len(list(tmp_path.iterdir()))}.json")))
+        E.JOURNAL.put("old", [a])
+        E.JOURNAL.put("new", [b])
+        E.undo_ids(["old"], lambda *_: None)
+        mid = reg.get(at)
+        E.undo_ids(["new"], lambda *_: None)
+        return mid, reg.get(at)
+    one, two = "GpuPreference=1;", "GpuPreference=2;"
+    assert run(kv(None, None), full([1, one]), two) == (two, None)
+    assert run(full(None), kv([1, two], "2"), one) == (one, None)
+    assert run(kv([1, "AutoHDR=1;"], None), full([1, "AutoHDR=1;" + one]), two) == (two, "AutoHDR=1;")
+
+    reg.clear()
+    monkeypatch.setattr(E, "JOURNAL", E.Journal(str(tmp_path / "re.json")))
+    E.JOURNAL.put("a", [full([1, "x"])])
+    E.JOURNAL.put("b", [full([1, "a"])])
+    E.JOURNAL.put("a", [full([1, "b"])])
+    reg[at] = "a"
+    E.undo_ids(["a"], lambda *_: None)
+    assert reg[at] == "x"
+    E.undo_ids(["b"], lambda *_: None)
+    assert reg[at] == "x" and not E.JOURNAL.count()

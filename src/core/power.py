@@ -81,6 +81,12 @@ def set_rate(hz: int) -> bool:
     return u.ChangeDisplaySettingsExW(None, ctypes.byref(dm), None, CDS_UPDATEREGISTRY, None) == 0
 
 
+def _targets(avail: list, cfg: dict) -> tuple:
+    """(від мережі, від батареї) — частоти, які ставить OptimaX."""
+    want = int(cfg.get("battery_hz") or 60)
+    return max(avail), min([r for r in avail if r >= want] or [min(avail)])
+
+
 def restore_user_rate(log) -> None:
     """7.9 (аудит): повернути частоту, яка була до «60 Гц на батареї» (вихід, видалення, вимкнення опції): вона
     записана в реєстрі, і крім OptimaX її ніхто не поверне."""
@@ -88,7 +94,10 @@ def restore_user_rate(log) -> None:
     hz = F.CFG["refresh_user_hz"]
     if hz is None or F.eco_active():  # «Еко» саме тримає низьку частоту — повернемо після нього
         return
-    if type(hz) is int and hz in rates() and hz != current_rate():
+    avail = rates()
+    # лише якщо зараз частота, яку ставили ми: іншу ви вже обрали самі
+    ours = _targets(avail, F.CFG["refresh_power"]) if avail else ()
+    if type(hz) is int and hz in avail and hz != current_rate() and current_rate() in ours:
         if not set_rate(hz):
             return
         log(tr("v79a.hz_back", hz=hz))
@@ -113,11 +122,7 @@ class RefreshByPower:
         avail = rates()
         if not avail:
             return
-        if ac:
-            target = max(avail)
-        else:
-            want = int(cfg.get("battery_hz") or 60)
-            target = min([r for r in avail if r >= want] or [min(avail)])
+        target = _targets(avail, cfg)[0 if ac else 1]
         cur = current_rate()
         if target == cur:
             return

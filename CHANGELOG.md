@@ -116,6 +116,30 @@
     winget не відповів — так і пишемо; «Зупинити» справді зупиняє DirectX.
   - **Вікна.** Кнопка не лишається «Виконується…»; «Ігри» вміщуються в найменше вікно; розклад зберігає вибрану годину;
     довгі сповіщення не обрізаються; підказки ведуть у розділи, які справді є.
+- **Повний аудит 7.9** — ще раз увесь код, дев'ятьма незалежними перевірками. Що помітно людині:
+  - **FPS.** «Розумна оптимізація» не лишає мінуса й тоді, коли винну зміну знайшла, а решта досі тягне вниз; план для
+    ноутбука не будується, доки OptimaX не розпізнала залізо (раніше в ці секунди ноутбук вважався настільним ПК);
+    на ПК із 8 ГБ SysMain лишається, бо без неї Windows не стискає пам'ять; GPU-тест більше не гальмує сам себе раз на
+    секунду (1% low був хибно низький — старі бали з новими не порівнюються); на процесорах до 4 потоків фонових замірів
+    під час гри немає; бібліотека не сканує диски, коли гра саме завантажується.
+  - **Відкат.** Якщо дві зміни писали те саме значення, порядок відкату вже не важливий: повертається саме те, що було до
+    OptimaX. Зміни живлення, застосовані посеред гри, лягають у вашу схему, а не в тимчасову. Windows не відповіла на
+    запит — «не вдалося», а не «готово». Старе «ввімкнути брандмауер» більше не може вимкнути його під час відкату.
+  - **Ноутбуки.** Автозапуск і відкладені задачі OptimaX працюють і від батареї, а від'єднана зарядка не закриває
+    програму. «Слабкий ПК» не вимикає гібернацію. Після «60 Гц на батареї» повертається ваша частота екрана.
+  - **P106 та інші майнінгові карти.** У базі — Mafia: Definitive Edition (режим DXVK). Режим DXVK працює й з іграми, чий
+    exe не каже, на якому DirectX він працює, а коли не може — пише чому. Чужий launcher.exe, що впав, не повертає вашу
+    гру на вбудовану графіку. Якщо гра малює не на тій карті, OptimaX радить DXVK. Античит у глибоких папках видно.
+  - **Ігри.** Xbox і Game Pass з'явилися в «Бібліотеці»; оверлей не зникає раз на 15 хвилин; AFMF розпізнається; два
+    процеси гри не псують FPS у «Чому лагає?» і не подвоюють час у грі.
+  - **«Блок реклами».** Список URLhaus знову працює: його автор закрив стару адресу. DNS повертається й адаптеру, який
+    саме від'єднано, і після збою фільтра; мережа, що блокує шифрований DNS, не дає пауз по 12 с.
+  - **Диски й датчики.** Ресурс SSD — лише там, де атрибут справді його означає (WD, SanDisk і Silicon Motion показували
+    100 %); є температура Samsung SATA; кілька відеокарт і дисків у «Чому лагає?» не змішуються.
+  - **Безпека.** Змінні середовища користувача не завантажують чужих бібліотек в OptimaX; оновлення перевіряють лише
+    сертифікати комп'ютера; чужий текст у вікнах — завжди просто текст. Порад додавати ігри у винятки антивіруса немає.
+  - **Оновлення й закриття.** Оновлення ставиться й тоді, коли ввімкнено режим гри чи йде дія; «Вихід» із трею не обриває
+    застосування змін; вимкнення ПК посеред гри одразу повертає схему живлення й сповіщення.
 
 <details>
 <summary>English</summary>
@@ -177,6 +201,19 @@
   most a day old; the ad blocker no longer turns itself back on and follows network changes; "More FPS" never raises view
   distance; "already the newest version" is not an error; buttons no longer stick on "Working…", Games fits the smallest
   window, and hints point to sections that exist.
+- 7.9 full audit, nine independent passes over the whole code. FPS: smart optimization no longer keeps a loss after
+  removing one culprit; no plan is built before the hardware is known (a laptop could pass for a desktop); SysMain stays
+  on PCs with up to 12 GB of RAM because memory compression needs it; the GPU test no longer stalls itself once a second
+  (old scores are not comparable); no background sampling in games on CPUs with up to 4 threads. Rollback: two changes to
+  one value return to the original in any order; power changes made during a game go to your own plan; no answer from
+  Windows is a failure, not "done". Laptops: autostart and delayed tasks work on battery and unplugging no longer closes
+  OptimaX; Weak PC keeps hibernation; your refresh rate comes back. Mining cards: Mafia: Definitive Edition in the
+  database, DXVK works when the exe hides its API and says why when it cannot, another game's crashed launcher no longer
+  resets your game. Games: Xbox / Game Pass in the Library, AFMF is detected, the overlay no longer hides every 15
+  minutes. Ad blocker: the URLhaus list works again (its author closed the old address), DNS is restored for unplugged
+  adapters and after a filter crash. Drives: SSD life only where the attribute really means it. Security: user environment
+  variables cannot load foreign libraries into OptimaX, updates trust only machine certificates, foreign text is always
+  plain text. Updates install while game mode is on; quitting from the tray no longer cuts off a running change.
 
 </details>
 
