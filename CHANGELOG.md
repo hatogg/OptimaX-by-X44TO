@@ -88,6 +88,8 @@
 - **«Оновити аналіз»** більше не запускає PowerShell щоразу: час завантаження Windows читається раз на
   завантаження, служби — напряму, перевірка після збою — раз на запуск програми. Короткий стрибок навантаження
   процесора до 20–25 % зник.
+- **Хибний час замірів** (14:17 показувалося як 04:17). OptimaX звіряє свій час із годинником Windows і виправляє його,
+  якщо часовий пояс змінився після її запуску чи не прочитався. Старі заміри теж показуються правильно.
 - **«Блокувати Win» переставало діяти посеред важкої гри** (ARC Raiders на Windows 11). Коли процесор зайнятий, Windows
   мовчки знімає перехоплення клавіш, що не встигло відповісти, а OptimaX про це не знала. Тепер вона ставить його
   наново щоразу, коли гра виходить наперед (вхід у гру чи Alt+Tab назад); у журналі видно, скільки натискань
@@ -163,6 +165,7 @@
 - 7.9 audit: rollback after interrupted changes, honest failures instead of "done", restore point, trial mode, settings
   transfer; even letter spacing at 100% scaling; vibrance changed mid-game applies at once; Ryzen note for Ultimate
   Performance in game profiles; the timer note no longer claims to work where Windows limits it to OptimaX.
+- Wrong time on measurements (14:17 shown as 04:17): OptimaX now checks itself against the Windows clock.
 - "Block the Win key" no longer stops working in heavy games (ARC Raiders on Windows 11): Windows silently drops a
   keyboard hook that answers late, so OptimaX now reinstalls it every time a game comes to the front.
 - 7.9 night audit, the whole code once more. Game mode no longer drops the file cache a minute into a game (it counted

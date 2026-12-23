@@ -7,6 +7,7 @@ OptimaX by X44TO — ядро: запуск команд, реєстр, журн
 from __future__ import annotations
 
 import base64
+import calendar
 import ctypes
 import glob
 import json
@@ -170,6 +171,44 @@ def _oem() -> str:
 
 
 OEM = _oem()
+
+
+def _clock_offset() -> int:
+    """Зсув місцевого часу від UTC у хвилинах — той, що показує годинник Windows."""
+    k32 = ctypes.WinDLL("kernel32")
+    loc, utc = (ctypes.c_ushort * 8)(), (ctypes.c_ushort * 8)()  # SYSTEMTIME: рік, місяць, день тижня, день, год, хв…
+    k32.GetSystemTime(ctypes.byref(utc))
+    k32.GetLocalTime(ctypes.byref(loc))
+    a, b = (calendar.timegm((t[0], t[1], t[3], t[4], t[5], t[6])) for t in (loc, utc))
+    return round((a - b) / 60)
+
+
+def _python_offset() -> int:
+    now = int(time.time())
+    return round((calendar.timegm(time.localtime(now)) - now) / 60)
+
+
+def sync_timezone() -> bool:
+    """7.9 (скарга: замір о 14:17 підписано 04:17, хоча годинник Windows правильний). Python бере місцевий час із
+    бібліотеки C, а та читає пояс один раз за запуск: Windows змінила його пізніше (автовизначення після входу) або
+    пояс не прочитався — і лишається запасний тихоокеанський. Звіряємо з годинником Windows; розійшлися — просимо
+    прочитати пояс знову, не допомогло — задаємо зсув самі (лише в процесі OptimaX). -> чи час тепер збігається."""
+    if not IS_WIN:
+        return True
+    try:
+        want = _clock_offset()
+        if _python_offset() == want:
+            return True
+        crt = ctypes.CDLL("ucrtbase")
+        crt._putenv_s(b"TZ", b"")
+        crt._tzset()
+        if _python_offset() != want:
+            h, m = divmod(abs(want), 60)
+            crt._putenv_s(b"TZ", f"OXT{'-' if want > 0 else ''}{h:02d}:{m:02d}".encode())  # у TZ знак навпаки
+            crt._tzset()
+        return _python_offset() == want
+    except (AttributeError, OSError, ValueError):
+        return False
 
 
 def is_admin() -> bool:

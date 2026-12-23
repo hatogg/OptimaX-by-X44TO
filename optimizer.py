@@ -1324,6 +1324,7 @@ class Main(QWidget):
         self.tray_ab.setVisible(AB.Backend(F.CFG).mode == "filter")
 
     def _background_tick(self):
+        E.sync_timezone()  # 7.9: дешево (два виклики Windows), доки пояс не змінився
         if self.quitting:  # 7.8 (аудит): програма закривається — нових дій не починаємо
             return
         self._ticks += 1
@@ -2275,6 +2276,7 @@ def main():
         if not E.DRY_RUN and not ADMIN and relaunch(True):
             sys.exit(0)
     F.apply_ui_scale()  # 7.6: «Масштаб інтерфейсу» — лише до створення QApplication
+    E.sync_timezone()
     app = QApplication(sys.argv)
     app.setApplicationName(E.APP_NAME)
     app.setQuitOnLastWindowClosed(False)
