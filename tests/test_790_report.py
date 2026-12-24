@@ -213,3 +213,62 @@ print("RESULT " + json.dumps(dict(a=a, b=b[-2:], rules=F.CFG["bg_rules"], text=t
     assert r["b"] == ["Не чіпати", "Не чіпати"] and r["rules"] == {"cp.exe": {"heavy.exe": "low"}}
     assert "88" in r["text"] and "накопичувач — 2" in r["text"] and "зупинено служб — 3" in r["text"]
     assert r["hidden"] and r["toasts"] == ["ok"]
+
+
+def test_quieting_on_real_windows():
+    """Справжні процеси: програма отримує нижчий пріоритет, її дочірній процес його успадковує, після гри в обох —
+    звичайний. Режим гри тут без служб і схеми живлення."""
+    if not IS_WIN:
+        skip("real Windows only")
+    r = _run(r"""
+import json, os, shutil, subprocess, tempfile, time, optimax_path
+import engine as E, features as F, monitor as M, bgrules as BR, library as LB, secfs as SF, procmon as PM
+d = tempfile.mkdtemp()
+cmd = os.path.join(SF.system_dir(), "cmd.exe")
+def app(folder, name):
+    os.makedirs(os.path.join(d, folder))
+    p = shutil.copy(cmd, os.path.join(d, folder, name))
+    return subprocess.Popen([p, "/q", "/k"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, creationflags=0x08000000)
+LB.known_exes = lambda: {"oxgame.exe": "Game"}
+b = dict.fromkeys(F.CFG["booster"], False); b.update(profile="custom", bg_low=True)
+F.CFG["booster"] = b
+BR.set_rule(["oxgame.exe"], "oxheavy.exe", "low")
+real = M.session_id(os.getpid())
+if real == 0:  # агент CI може працювати службою — тоді й наші процеси в сеансі 0
+    M.session_id = lambda pid: 1
+rec = PM.LightRecorder("oxgame.exe")
+game, heavy = app("game", "oxgame.exe"), app("heavy", "oxheavy.exe")
+logs = []
+kids = []
+try:
+    time.sleep(1)
+    before = M._get_priority(heavy.pid)
+    F.BOOSTER.start(logs.append)
+    due = F.BOOSTER.bg_due({"oxgame.exe"}, E.processes())
+    F.BOOSTER.bg_watch({"oxgame.exe"}, logs.append)
+    low = M._get_priority(heavy.pid)
+    heavy.stdin.write(b"ping -n 60 127.0.0.1\r\n"); heavy.stdin.flush()
+    for _ in range(50):
+        kids = [p for p, parent in M.parents().items() if parent == heavy.pid and
+                (E.process_path(p) or "").lower().endswith("ping.exe")]
+        if kids:
+            break
+        time.sleep(0.2)
+    kid_low = M._get_priority(kids[0]) if kids else None
+    game_prio = M._get_priority(game.pid)
+    sess = rec.finish()
+    res = F.BOOSTER.stop(logs.append)
+    out = dict(before=before, due=due, low=low, kid=kid_low, game=game_prio, back=M._get_priority(heavy.pid),
+               kid_back=M._get_priority(kids[0]) if kids else None, ok=res.get("ok"), light=sess["light"],
+               older=M.older(heavy.pid, kids[0]) if kids else None, logs=[str(x) for x in logs])
+finally:
+    for p in kids:
+        subprocess.run(["taskkill", "/f", "/pid", str(p)], capture_output=True)
+    game.kill(); heavy.kill()
+print("RESULT " + json.dumps(out))
+""")
+    normal, low = 0x20, 0x4000
+    assert (r["before"], r["due"], r["low"], r["kid"]) == (normal, True, low, low), r
+    assert (r["game"], r["back"], r["kid_back"]) == (normal, normal, normal), r
+    assert r["ok"] and r["light"] and r["older"], r
