@@ -65,7 +65,8 @@ def test_weak_pc_plan_keeps_hibernation_on_a_laptop():
     assert "hibernation_off" in M.plan("lowend", pc, {}, {}, set())["ids"]
 
 
-def test_maintenance_keeps_fresh_temp_files(tmp_path):
+def test_maintenance_keeps_fresh_temp_files(tmp_path, monkeypatch):
+    monkeypatch.setattr(E.SF, "data_root", lambda: "")  # з правами адміністратора тимчасова папка — у даних OptimaX
     new, old = tmp_path / "setup.tmp", tmp_path / "old.tmp"
     new.write_text("x")
     old.write_text("x")

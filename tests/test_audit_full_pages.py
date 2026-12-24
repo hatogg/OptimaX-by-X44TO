@@ -250,3 +250,23 @@ HomePage.tick(type("P", (), {"window": lambda self: Win()})())
 out(calls=len(calls))
 """)
     assert r == {"calls": 0}
+
+
+def test_game_mode_header_names_the_running_game():
+    """Режим увімкнули кнопкою, а гру запустили потім — у шапці була «—» замість назви."""
+    r = run(r"""
+import types
+from pages_tools import GamesPage
+main.tracker = types.SimpleNamespace(active={})
+page = GamesPage(main)
+seen = []
+page.hero.set_state = lambda on, ts, game: seen.append(game)
+F.CFG["booster_state"] = {"ts": 1, "game": ""}
+page.update_state()
+main.tracker.active = {"mafiadefinitiveedition.exe": 0}
+page.update_state()
+F.CFG["booster_state"] = None
+page.update_state()
+out(seen=seen)
+""")
+    assert r["seen"] == ["", "Mafiadefinitiveedition", ""], r

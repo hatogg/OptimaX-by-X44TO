@@ -91,6 +91,7 @@ def test_service_learns_the_network_that_appears_after_start(abdir, monkeypatch)
             svc.stop_requested = "keep" if svc.server.resolver.local[:1] == ["10.0.0.1"] or clock[0] > 5000 else None
     svc.system_dns = True
     monkeypatch.setattr(AB, "point_system_dns", point)
+    monkeypatch.setattr(AB, "_net_state", lambda: None)  # адаптери підмінено, а реєстр справжнього Windows — ні
     monkeypatch.setattr(svc.server, "bind", lambda ip, port, quiet=False: True)
     monkeypatch.setattr(svc, "_api", quiet)
     monkeypatch.setattr(AB, "time", types.SimpleNamespace(time=lambda: clock[0], sleep=tick, strftime=time.strftime,
@@ -119,6 +120,7 @@ def test_silent_powershell_does_not_forget_the_router(abdir, monkeypatch):
             svc.stop_requested = "keep"
     svc.system_dns = True
     monkeypatch.setattr(AB, "point_system_dns", lambda *_a: infos.pop(0))
+    monkeypatch.setattr(AB, "_net_state", lambda: None)  # адаптери підмінено, а реєстр справжнього Windows — ні
     monkeypatch.setattr(svc.server, "bind", lambda ip, port, quiet=False: True)
     monkeypatch.setattr(svc, "_api", quiet)
     monkeypatch.setattr(AB, "time", types.SimpleNamespace(time=lambda: clock[0], sleep=tick, strftime=time.strftime,

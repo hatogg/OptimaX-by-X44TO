@@ -462,7 +462,8 @@ class GamesPage(QWidget):
         self._count()
         on = F.BOOSTER.active
         st = F.CFG["booster_state"] if isinstance(F.CFG["booster_state"], dict) else {}
-        ts, game = st.get("ts"), st.get("game")
+        # режим увімкнули кнопкою чи гру знайдено в Steam — у стані гри немає: показуємо ту, що зараз працює
+        ts, game = st.get("ts"), st.get("game") or (next(iter(self.main.tracker.active), "") if on else "")
         self.hero.set_state(on, int(ts) if isinstance(ts, (int, float)) and not isinstance(ts, bool) else 0,
                             self._game_title(game) if isinstance(game, str) and game else "")
         self.btn.setText(tr("g.btn_off") if on else tr("g.btn_on"))

@@ -699,6 +699,8 @@ class Main(QWidget):
             lib = self.pages.built("library")  # 7.9 (аудит): get() будував сторінку саме в мить запуску гри
             if lib and lib.isVisible():
                 lib.on_show()
+            if F.BOOSTER.active:  # назва гри в шапці режиму гри
+                self.update_booster_ui()
         lb = self.lib_boost
         if lb:
             on = bool(names & lb["names"])
