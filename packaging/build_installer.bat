@@ -154,6 +154,13 @@ if errorlevel 1 (
     )
 )
 
+rem 7.9: Sound page - the audio engine (packaging\soundengine, unmodified files of the official Equalizer APO installer)
+if not exist packaging\soundengine\EqualizerAPO.dll !PY! packaging\release.py soundengine packaging\soundengine
+if exist packaging\soundengine\EqualizerAPO.dll (
+    xcopy /e /i /y /q packaging\soundengine dist\OptimaX\soundengine >nul
+) else (
+    echo [WARN] No audio engine files - the Sound page will not work in this build.
+)
 rem 7.9: Sound page - optimax_sound.dll (microphone processing inside Equalizer APO) and optimax-sound.exe (soundboard).
 rem Without cargo the program works, only the microphone and the soundboard are unavailable.
 where cargo >nul 2>nul

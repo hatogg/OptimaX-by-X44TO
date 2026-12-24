@@ -4,73 +4,50 @@ STRINGS = {
     "nav.sound": ("Звук", "Sound"),
     "snd.sub": ("Еквалайзер, мікрофон і саундпад — одразу для всіх програм та ігор.",
                 "Equalizer, microphone and soundboard for every app and game at once."),
-    "snd.tweak": ("Звук: конфігурація Equalizer APO від OptimaX", "Sound: OptimaX configuration for Equalizer APO"),
+    "snd.tweak": ("Звук: обробка для всіх програм", "Sound: processing for every app"),
+    "snd.tweak_dev": ("Звук: {name}", "Sound: {name}"),
     "snd.t.out": ("Навушники", "Headphones"), "snd.t.mic": ("Мікрофон", "Microphone"),
     "snd.t.board": ("Саундпад", "Soundboard"), "snd.t.plug": ("Плагіни", "Plugins"),
     # ── двигун ──
     "snd.h.on": ("Обробка звуку працює", "Sound processing is on"),
     "snd.h.off": ("Обробку звуку вимкнено", "Sound processing is off"),
-    "snd.h.none": ("Потрібен звуковий двигун", "A sound engine is needed"),
     "snd.h.on_d": ("Зміни чути одразу, і вони лишаються, навіть коли OptimaX закрита.",
                    "Changes are heard at once and stay even when OptimaX is closed."),
-    "snd.h.off_d": ("Двигун встановлено. Під час увімкнення звук Windows пропаде на 2–3 секунди; Discord чи гру, "
-                    "можливо, доведеться перезапустити.",
-                    "The engine is installed. Windows sound stops for 2–3 seconds when you turn this on; you "
-                    "may have to "
-                    "restart Discord or the game."),
-    "snd.h.none_d": ("Windows дає змінювати звук усіх програм лише модулю всередині її звукової служби. OptimaX "
-                     "завантажить безкоштовний Equalizer APO 1.4.2 (12 МБ, відкритий код). У його вікні позначте свої "
-                     "навушники на вкладці «Playback», а мікрофон — на «Capture». Для цього Windows дозволить звукові "
-                     "модулі без підпису Microsoft; деякі відеосервіси із захистом DRM можуть не грати. Усе повертає "
-                     "кнопка «Видалити двигун».",
-                     "Windows only lets a module inside its audio service change the sound of every app. OptimaX will "
-                     "download the free, open-source Equalizer APO 1.4.2 (12 MB). In its window, tick your "
-                     "headphones on "
-                     "the Playback tab and your microphone on Capture. Windows will then allow audio modules without a "
-                     "Microsoft signature; some DRM-protected video services may stop playing. “Remove engine” "
-                     "undoes it "
-                     "all."),
-    "snd.b.install": ("Встановити й увімкнути", "Install and turn on"),
+    "snd.h.off_d": ("Одна кнопка — і еквалайзер, мікрофон та саундпад діють на всіх ваших пристроях. Звук пропаде на "
+                    "2–3 секунди; Discord чи гру, можливо, доведеться перезапустити. Поки «Звук» увімкнено, Windows "
+                    "приймає звукові модулі без підпису Microsoft, а деякі відеосервіси із захистом DRM можуть не грати. "
+                    "«Вимкнути» повертає все, як було.",
+                    "One button and the equalizer, microphone and soundboard work on all your devices. Sound stops for "
+                    "2–3 seconds; you may have to restart Discord or the game. While Sound is on, Windows accepts audio "
+                    "modules without a Microsoft signature, and some DRM-protected video services may not play. “Turn "
+                    "off” puts everything back."),
     "snd.b.on": ("Увімкнути", "Turn on"), "snd.b.off": ("Вимкнути", "Turn off"),
-    "snd.b.devs": ("Вибрати пристрої", "Choose devices"), "snd.b.remove": ("Видалити двигун", "Remove engine"),
-    "snd.b.file": ("Взяти з файлу", "Use a file"),
-    "snd.file_filter": ("Інсталятор Equalizer APO (*.exe)", "Equalizer APO installer (*.exe)"),
-    "snd.rm_t": ("Видалити звуковий двигун?", "Remove the sound engine?"),
-    "snd.rm_d": ("Відкриється програма видалення Equalizer APO: вона поверне пристроям початковий звук. Ваші пресети й "
-                 "звуки в OptimaX лишаться.",
-                 "The Equalizer APO uninstaller will open and give your devices their original sound back. Your "
-                 "OptimaX "
-                 "presets and sounds stay."),
+    "snd.b.devs": ("Додати нові пристрої", "Add new devices"),
     "snd.r.out": ("Навушники", "Headphones"), "snd.r.mic": ("Мікрофон", "Microphone"),
     "snd.r.board": ("Звуків", "Sounds"),
     "snd.v.on": ("увімк.", "on"), "snd.v.off": ("вимк.", "off"),
-    "snd.setup_run": ("  · відкрито інсталятор Equalizer APO: позначте навушники (Playback) і мікрофон (Capture)",
-                      "  · the Equalizer APO installer is open: tick your headphones (Playback) and microphone "
-                      "(Capture)"),
-    "snd.dl_fail": ("Не вдалося завантажити Equalizer APO. Завантажте його самі й натисніть «Взяти з файлу».",
-                    "Couldn't download Equalizer APO. Download it yourself and press “Use a file”."),
-    "snd.bad_setup": ("Це не той інсталятор: потрібен незмінний EqualizerAPO-x64-1.4.2.exe.",
-                      "Wrong installer: the original EqualizerAPO-x64-1.4.2.exe is needed."),
-    "snd.not_installed": ("Equalizer APO не встановлено", "Equalizer APO is not installed"),
+    "snd.no_engine": ("У цій збірці немає звукових файлів. Перевстановіть OptimaX.",
+                      "This build has no sound files. Reinstall OptimaX."),
+    "snd.no_devs": ("Не знайдено навушників, колонок чи мікрофона", "No headphones, speakers or microphone found"),
     "snd.audio_fail": ("  ⚠ Служба звуку Windows не запустилася. Перезавантажте ПК.",
                        "  ⚠ The Windows audio service did not start. Restart the PC."),
     "snd.no_tool": ("У цій збірці немає звукового модуля OptimaX: мікрофон і саундпад недоступні.",
                     "This build has no OptimaX sound module: the microphone and soundboard are unavailable."),
     "snd.toast_on": ("Звук увімкнено", "Sound is on"),
+    "snd.toast_devs": ("Пристрої додано", "Devices added"),
     "snd.toast_off": ("Звук — як був до OptimaX", "Sound is back to how it was"),
     "snd.fail": ("Не вдалося змінити звук", "Couldn't change the sound"),
     "snd.dev_all": ("Усі пристрої", "All devices"),
-    "snd.dev_off": ("{name} — без двигуна", "{name} — no engine"),
-    "snd.dev_warn": ("На цьому пристрої двигуна немає, тож змін не буде чути. Натисніть «Вибрати пристрої» й "
-                     "позначте його.",
-                     "This device has no engine, so you won't hear any change. Press “Choose devices” and tick it."),
+    "snd.dev_off": ("{name} — ще не додано", "{name} — not added yet"),
+    "snd.dev_warn": ("Цей пристрій під'єднали пізніше, тож змін на ньому не чути. Натисніть «Додати нові пристрої».",
+                     "This device was connected later, so you won't hear any change on it. Press “Add new devices”."),
     "snd.vol": ("Гучність", "Volume"),
     # ── навушники ──
     "snd.o.on": ("Еквалайзер", "Equalizer"),
     "snd.o.auto": ("Пресет під гру", "Preset per game"),
     "snd.o.auto_d": ("Запустили CS2 чи Warzone — вмикається її пресет, закрили — повертається ваш.",
                      "Start CS2 or Warzone and its preset turns on; close it and yours comes back."),
-    "snd.g.games": ("Ігри", "Games"), "snd.g.music": ("Музика й кіно", "Music & movies"),
+    "snd.g.games": ("Ігри", "Games"), "snd.g.music": ("Музика й кіно", "Music and movies"),
     "snd.g.comfort": ("Комфорт", "Comfort"), "snd.g.own": ("Свої", "Mine"),
     "snd.p.cs2": ("CS2", "CS2"), "snd.p.valorant": ("Valorant", "Valorant"), "snd.p.tarkov": ("Tarkov", "Tarkov"),
     "snd.p.pubg": ("PUBG", "PUBG"), "snd.p.apex": ("Apex", "Apex"), "snd.p.warzone": ("Warzone", "Warzone"),
@@ -229,8 +206,8 @@ STRINGS = {
                        "That key is needed for normal typing."),
     "snd.sb.key_taken": ("Ця клавіша вже зайнята.", "That key is already taken."),
     "snd.sb.key_busy": ("Клавішу зайняла інша програма: {keys}", "Another app holds the key: {keys}"),
-    "snd.sb.no_mic": ("Щоб звук чули інші, увімкніть двигун і позначте в ньому мікрофон",
-                      "For others to hear it, turn the engine on and tick your microphone in it"),
+    "snd.sb.no_mic": ("Щоб звук чули інші, увімкніть «Звук»: кнопка вгорі сторінки",
+                      "For others to hear it, turn Sound on with the button at the top of the page"),
     # ── плагіни ──
     "snd.pl.d": ("Свої ефекти VST 2 (64-біт) — після обробки OptimaX. Плагін завантажується в службу звуку "
                  "Windows, тож "
@@ -239,17 +216,15 @@ STRINGS = {
                  "service, so "
                  "only use sources you trust."),
     "snd.pl.add": ("Додати плагін", "Add plugin"), "snd.pl.edit": ("Налаштувати", "Set up"),
-    "snd.pl.edit_tip": ("Відкриває редактор Equalizer APO. Біля рядка Include натисніть «Open file», а в "
-                        "плагіні — «Open panel».",
-                        "Opens the Equalizer APO editor. Press “Open file” on the Include line, then “Open "
-                        "panel” on the plugin."),
     "snd.pl.none": ("Плагінів немає.", "No plugins."),
     "snd.pl.filter": ("Плагін VST 2 (*.dll)", "VST 2 plugin (*.dll)"),
     "snd.pl.up": ("Вище", "Move up"), "snd.pl.del": ("Прибрати", "Remove"),
     "snd.pl_bad": ("Це не бібліотека VST", "This is not a VST library"),
     "snd.pl_x64": ("Плагін 32-бітний, а потрібен 64-бітний", "The plugin is 32-bit; a 64-bit one is needed"),
-    "snd.pl_vst2": ("Це не VST 2 (формат VST 3 двигун не підтримує)",
-                    "This is not VST 2 (the engine doesn't support VST 3)"),
+    "snd.pl_vst2": ("Це не VST 2 (формат VST 3 не підтримується)",
+                    "This is not VST 2 (VST 3 is not supported)"),
+    "snd.pl_noui": ("У цього плагіна немає вікна налаштувань", "This plugin has no settings window"),
+    "snd.pl_fail": ("Плагін не відкрився", "The plugin did not open"),
     "snd.pl_dup": ("Такий плагін уже додано", "This plugin is already added"),
     "snd.auto_on": ("Звук: пресет «{name}»", "Sound: “{name}” preset"),
     "wn.790.sound": ("Новий розділ «Звук»: еквалайзер із пресетами під ігри, мікрофон із шумодавом, голосами й "

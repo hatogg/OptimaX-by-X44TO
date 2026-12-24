@@ -498,10 +498,8 @@ class SoundPage(QWidget):
         b = hbox(spacing=10)
         self.b_main = button("", "primary", self._main)
         self.b_main.setMinimumWidth(190)
-        self.b_file = button(tr("snd.b.file"), None, self._from_file)
         self.b_devs = button(tr("snd.b.devs"), None, self._devices)
-        self.b_rm = button(tr("snd.b.remove"), "ghost", self._remove)
-        for w in (self.b_main, self.b_file, self.b_devs, self.b_rm):
+        for w in (self.b_main, self.b_devs):
             b.addWidget(w)
         b.addStretch()
         v.addLayout(b)
@@ -536,22 +534,11 @@ class SoundPage(QWidget):
     def _main(self):
         if self.st["active"]:
             self._job(lambda log, p: SE.disable(log), tr("snd.toast_off"), self.b_main)
-        elif self.st["engine"]:
-            self._job(lambda log, p: SE.enable(log), tr("snd.toast_on"), self.b_main, self._first_on)
         else:
-            self._job(lambda log, p: SE.install(log, p), tr("snd.toast_on"), self.b_main, self._first_on)
-
-    def _from_file(self):
-        f, _ = QFileDialog.getOpenFileName(self, tr("snd.b.file"), "", tr("snd.file_filter"))
-        if f:
-            self._job(lambda log, p: SE.install(log, p, f), tr("snd.toast_on"), self.b_file, self._first_on)
+            self._job(lambda log, p: SE.enable(log), tr("snd.toast_on"), self.b_main, self._first_on)
 
     def _devices(self):
-        self._job(lambda log, p: SE.pick_devices(log), tr("snd.toast_on"), self.b_devs, self.commit)
-
-    def _remove(self):
-        if Ask.ask(self, tr("snd.rm_t"), tr("snd.rm_d"), tr("snd.b.remove"), "danger"):
-            self._job(lambda log, p: SE.remove(log), tr("snd.toast_off"), self.b_rm)
+        self._job(lambda log, p: SE.enable(log), tr("snd.toast_devs"), self.b_devs, self.commit)
 
     # ── спільне ──
     def commit(self) -> None:
@@ -589,17 +576,18 @@ class SoundPage(QWidget):
             cb.clear()
             cb.addItem(tr("snd.dev_all"), "")
             for d in ds:
-                cb.addItem(d["name"] if d["on"] else tr("snd.dev_off", name=d["name"]), d["id"])
+                cb.addItem(d["name"] if d["on"] or not self.st["active"] else tr("snd.dev_off", name=d["name"]), d["id"])
             cb.setCurrentIndex(max(0, cb.findData(self.s[f"{kind}_dev"])))
             cb.blockSignals(False)
             self._device_state(kind)
+        self.b_devs.setVisible(self.st["active"] and any(not d["on"] for ds in self.devs.values() for d in ds))
 
     def _device_state(self, kind: str) -> None:
         cur = self.s[f"{kind}_dev"]
         ds = [d for d in self.devs[kind] if (d["id"] == cur if cur else d["default"])]
         w = getattr(self, f"warn_{kind}")
         w.setText(tr("snd.dev_warn"))
-        w.setVisible(bool(self.st["engine"] and ds and not ds[0]["on"]))
+        w.setVisible(bool(self.st["active"] and ds and not ds[0]["on"]))
         vol = SE.volume(kind, cur)
         sl = getattr(self, f"vol_{kind}")
         sl.setEnabled(vol is not None)
@@ -1166,27 +1154,22 @@ class SoundPage(QWidget):
 
     # ── плагіни ──
     def _tab_plug(self, v):
-        self.pl = {}
+        self.pl, self._editing = {}, set()
         for i, kind in enumerate(("out", "mic")):
             c, cv = section_card(tr(f"snd.t.{kind}"), tr("snd.pl.d") if not i else None, "box")
             box = vbox(margins=(6, 0, 6, 4), spacing=2)
             cv.addLayout(box)
             h = hbox(margins=(14, 6, 14, 8), spacing=10)
             h.addWidget(button(tr("snd.pl.add"), None, lambda k=kind: self._add_plugin(k)))
-            b = button(tr("snd.pl.edit"), "ghost", lambda k=kind: self.main.run_quick(
-                tr("snd.pl.edit"), lambda log, p: SE.edit_plugins(k, log), silent=True))
-            b.setToolTip(tr("snd.pl.edit_tip"))
-            h.addWidget(b)
             h.addStretch()
             cv.addLayout(h)
-            self.pl[kind] = (box, b)
+            self.pl[kind] = box
             v.addWidget(c)
 
     def _fill_plugins(self) -> None:
-        for kind, (box, edit) in self.pl.items():
+        for kind, box in self.pl.items():
             clear_layout(box)
             items = SE.plugins(kind)
-            edit.setEnabled(bool(items) and self.st["engine"])
             if not items:
                 w = label(tr("snd.pl.none"), "sub")
                 w.setContentsMargins(8, 4, 8, 4)
@@ -1201,6 +1184,7 @@ class SoundPage(QWidget):
                 sw.clicked.connect(lambda on, k=kind, i=i: self._plug(k, i, "on", on))
                 h.addWidget(sw)
                 h.addWidget(label(p["name"], "rowTitle"), 1)
+                h.addWidget(button(tr("snd.pl.edit"), "ghost", lambda k=kind, n=p["name"]: self._setup_plugin(k, n)))
                 if i:
                     h.addWidget(button(tr("snd.pl.up"), "ghost", lambda k=kind, i=i: self._plug(k, i, "up")))
                 h.addWidget(button(tr("snd.pl.del"), "ghost", lambda k=kind, n=p["name"]: self._drop(k, n)))
@@ -1215,6 +1199,17 @@ class SoundPage(QWidget):
                 items[i]["on"] = bool(on)
             SE.set_plugins(kind, items)
         QTimer.singleShot(0, self._fill_plugins)
+
+    def _setup_plugin(self, kind: str, name: str) -> None:
+        if name in self._editing:
+            return
+        self._editing.add(name)
+
+        def done(r):
+            self._editing.discard(name)
+            if not (isinstance(r, dict) and r.get("ok")):
+                self.main.toast((r or {}).get("error") or tr("snd.pl_fail"), "bad")
+        self.main.run_quick(tr("snd.pl.edit"), lambda log, p: SE.edit_plugin(kind, name, log), silent=True, on_done=done)
 
     def _drop(self, kind: str, name: str) -> None:
         SE.drop_plugin(kind, name)
@@ -1283,19 +1278,17 @@ class SoundPage(QWidget):
         s, st = self.s, self.st
         if not hasattr(self, "devs"):
             self.fill_devices()
-        key = "on" if st["active"] else "off" if st["engine"] else "none"
+        key = "on" if st["active"] else "off"
         self.h_t.setText(tr(f"snd.h.{key}"))
         self.h_d.setText(tr(f"snd.h.{key}_d"))
         self.hero.set_on(st["active"])
-        self.b_main.setText(tr({"on": "snd.b.off", "off": "snd.b.on", "none": "snd.b.install"}[key]))
+        self.b_main.setText(tr({"on": "snd.b.off", "off": "snd.b.on"}[key]))
         self.b_main.setObjectName("" if st["active"] else "primary")
         self.b_main.style().unpolish(self.b_main)
         self.b_main.style().polish(self.b_main)
-        self.b_file.setVisible(key == "none")
-        self.b_devs.setVisible(key != "none")
-        self.b_rm.setVisible(key != "none")
-        self.h_warn.setText(tr("snd.no_tool"))
-        self.h_warn.setVisible(not st["tool"])
+        self.b_main.setEnabled(st["engine"])
+        self.h_warn.setText(tr("snd.no_tool" if st["engine"] else "snd.no_engine"))
+        self.h_warn.setVisible(not (st["tool"] and st["engine"]))
         for k, f in (("out", "on"), ("mic", "mic_on")):
             self.r[k].set(tr("snd.v.on" if st["active"] and s[f] else "snd.v.off"))
         self.r["board"].set(str(len(s["board"])))

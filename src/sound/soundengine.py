@@ -1,23 +1,21 @@
 """
 OptimaX 7.9 — «Звук»: двигун. Обробка звуку «для всіх програм одразу» у Windows можлива лише всередині самої звукової
-системи (audiodg.exe). Туди ставить свій модуль Equalizer APO (Jonas Thedering, GPL-2.0-or-later,
-https://sourceforge.net/projects/equalizerapo/) — OptimaX запускає його власний інсталятор і дає йому свою конфігурацію.
+системи (audiodg.exe). Туди OptimaX ставить модуль Equalizer APO 1.4.2 (Jonas Thedering, GPL-2.0-or-later,
+https://sourceforge.net/projects/equalizerapo/): файли з офіційного інсталятора, незмінні, лежать у нашому інсталяторі.
 
-Що змінюється в системі:
-• інсталятор Equalizer APO: модуль на вибраних пристроях і DisableProtectedAudioDG=1 (без цього Windows не
-  завантажує модулі без підпису Microsoft; деякі захищені DRM плеєри можуть не грати). Усе повертає його видалення;
-• OptimaX: лише значення ConfigPath в HKLM\\SOFTWARE\\EqualizerAPO — через журнал відкату. Ваша власна конфігурація
-  Equalizer APO лишається на місці, вимкнули «Звук» — діє знову вона.
+Що змінюється в системі — усе через журнал відкату, і все повертає «Вимкнути»:
+• sound:engine — розділ HKLM\\SOFTWARE\\EqualizerAPO, реєстрація модуля (regsvr32) і DisableProtectedAudioDG=1 (без
+  цього Windows не завантажує звукові модулі без підпису Microsoft; деякі захищені DRM плеєри можуть не грати);
+• sound:dev:… — для кожного пристрою: наш модуль перед модулем виробника, який працює далі всередині нього.
+Якщо Equalizer APO вже встановила сама людина — беремо її двигун і міняємо лише ConfigPath (та додаємо пристрої).
 
-Межа довіри: інсталятор — лише з вписаною сумою; конфігурація, модуль і плагіни — у ProgramData\\OptimaX\\sound, куди
-пишуть тільки адміністратори (власна папка config в Equalizer APO відкрита на запис усім користувачам, а рядок VSTPlugin
-у ній завантажує будь-яку бібліотеку в службу звуку — тому нею не користуємось).
+Межа довіри: двигун, конфігурація, модуль і плагіни — у ProgramData\\OptimaX\\sound, куди пишуть тільки адміністратори
+(рядок VSTPlugin завантажує будь-яку бібліотеку в службу звуку, тож чужа папка конфігурації не годиться).
 """
 from __future__ import annotations
 
 import ctypes
 import glob
-import hashlib
 import json
 import os
 import re
@@ -34,16 +32,17 @@ import soundcfg as SC
 from i18n import tr
 
 VERSION = "1.4.2"
-SETUP = f"EqualizerAPO-x64-{VERSION}.exe"
-URL = f"https://downloads.sourceforge.net/project/equalizerapo/{VERSION}/{SETUP}"
-PAGE = "https://sourceforge.net/projects/equalizerapo/files/"
-SETUP_SHA256 = "7403be7427bbe1936a40dded082829b6e217fc4f5990fee5cba501f0ae055afa"
-MAX_SETUP = 40 << 20
+ENGINE_FILES = ("EqualizerAPO.dll", "fftw3f.dll", "sndfile.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+                "vcruntime140.dll", "vcruntime140_1.dll")
 REG = r"HKLM\SOFTWARE\EqualizerAPO"
 MMDEV = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio"
-APO_GUIDS = ("{eacd2258-fcac-4ff4-b36d-419e924a6d79}", "{ec1cc9ce-faed-4822-828a-82a81a6f018f}")
-FX_VALUES = tuple("{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}," + str(i) for i in (1, 2, 5, 6, 7))
-TWEAK = "sound:engine"
+APO_GUIDS = ("{eacd2258-fcac-4ff4-b36d-419e924a6d79}", "{ec1cc9ce-faed-4822-828a-82a81a6f018f}")  # до змішування, після
+FX = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},"  # 1 LFX, 2 GFX, 5 SFX, 6 MFX, 7 EFX; 13–15 — їхні списки (Windows 10+)
+FX_MODES = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},"
+MODE_DEFAULT = "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}"
+FX_OFF = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"  # «Вимкнути всі покращення» у властивостях пристрою
+FX_VALUES = tuple(FX + str(i) for i in (1, 2, 5, 6, 7))
+TWEAK, TWEAK_DEV = "sound:engine", "sound:dev:"
 EXE, DLL = "optimax-sound.exe", "optimax_sound.dll"
 _LOCK = threading.RLock()
 
@@ -76,6 +75,8 @@ def _shipped(name: str) -> str:
     """Файл із папки програми, якому можна довіряти (як native.exe_path), або ""."""
     if getattr(sys, "frozen", False):
         p = os.path.join(os.path.dirname(os.path.abspath(sys.executable)), name)
+    elif name.startswith("soundengine"):
+        p = os.path.join(optimax_path.ROOT, "packaging", name)
     else:
         if not E.IS_WIN:
             name = {EXE: "optimax-sound", DLL: "liboptimax_sound.so"}[name]
@@ -278,28 +279,48 @@ def volume(kind: str, guid: str = "", set_to: float = None):
 
 
 # ───────────────────────── Equalizer APO ─────────────────────────
-_DEMO_ON = {"installed": True}
+def own_dir() -> str:
+    return path("engine", VERSION)
 
 
-def install_dir() -> str:
-    """Папка Equalizer APO, з якої можна запускати файли (Program Files), або ""."""
+def shipped_engine() -> list:
+    """Файли двигуна поруч із програмою або [], якщо бракує хоч одного."""
+    fs = [_shipped(os.path.join("soundengine", n)) for n in ENGINE_FILES]
+    return fs if all(fs) else []
+
+
+def foreign_dir() -> str:
+    """Папка Equalizer APO, який людина встановила сама, або ""."""
     if demo():
-        return "/demo" if _DEMO_ON["installed"] else ""
+        return ""
     v = E.reg_get(REG, "InstallPath")
     d = str(v[1]) if v else ""
-    if not d or not os.path.isfile(os.path.join(d, "EqualizerAPO.dll")):
+    if not d or os.path.normcase(d) == os.path.normcase(own_dir()):
+        return ""
+    dll = os.path.join(d, "EqualizerAPO.dll")
+    if not os.path.isfile(dll):
         return ""
     import secfs as SF
-    return d if SF.trusted_location(os.path.join(d, "EqualizerAPO.dll")) else ""
+    return d if SF.trusted_location(dll) else ""
+
+
+def _put_engine() -> None:
+    """Двигун — у захищену папку: файли в папці програми служба звуку тримала б відкритими під час оновлення."""
+    os.makedirs(own_dir(), exist_ok=True)
+    for src in shipped_engine():
+        dst = os.path.join(own_dir(), os.path.basename(src))
+        if not os.path.isfile(dst) or E.file_sha256(dst) != E.file_sha256(src):
+            shutil.copyfile(src, dst)
 
 
 def status() -> dict:
-    """{engine — двигун встановлено, active — діє наша конфігурація, tool — є звуковий модуль}"""
+    """{engine — двигун є (у програмі чи встановлений людиною), active — діє наша конфігурація, tool — є модуль}"""
     active = E.JOURNAL.has(TWEAK)
     if active and not demo():
         v = E.reg_get(REG, "ConfigPath")
         active = bool(v) and os.path.normcase(str(v[1])) == os.path.normcase(path("config"))
-    return dict(engine=bool(install_dir()), active=active, tool=bool(tool() and _shipped(DLL)))
+    return dict(engine=demo() or active or bool(shipped_engine() or foreign_dir()), active=active,
+                tool=bool(tool() and _shipped(DLL)))
 
 
 def restart_audio(log) -> bool:
@@ -316,125 +337,115 @@ def restart_audio(log) -> bool:
     return False
 
 
+def _registered() -> bool:
+    v = E.reg_get(r"HKLM\SOFTWARE\Classes\CLSID\%s\InprocServer32" % APO_GUIDS[0], "")
+    return bool(v) and os.path.normcase(str(v[1])) == os.path.normcase(os.path.join(own_dir(), "EqualizerAPO.dll"))
+
+
 def tweak() -> E.Tweak:
-    t = E.Tweak(TWEAK, "game", [E.R(REG, "ConfigPath", path("config"), "sz")])
+    ops = [E.R(REG, "ConfigPath", path("config"), "sz")]
+    if not foreign_dir():
+        dll = os.path.join(own_dir(), "EqualizerAPO.dll")
+        ops = [E.R(REG, "InstallPath", own_dir(), "sz"), *ops, E.R(REG, "EnableTrace", "false", "sz"),
+               E.R(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio", "DisableProtectedAudioDG", 1),
+               E.C(f'regsvr32 /s "{dll}"', f'regsvr32 /u /s "{dll}"', 60, ("fn", _registered))]
+    t = E.Tweak(TWEAK, "game", ops)
     t._title = tr("snd.tweak")
     return t
 
 
-def check_setup(data: bytes) -> bool:
-    return bool(SETUP_SHA256) and hashlib.sha256(data).hexdigest() == SETUP_SHA256
-
-
-def download(log, progress=None) -> str:
-    """Інсталятор Equalizer APO з офіційного SourceForge. Звідки б не прийшов — довіряємо лише вписаній сумі."""
-    import secfs as SF
-    import updater as U
-    dst = path(SETUP)
-    try:
-        with U._open(URL, 60) as r:
-            total, buf = int(r.headers.get("Content-Length") or 0), bytearray()
-            while chunk := r.read(1 << 17):
-                if E.CANCEL.is_set():
-                    raise RuntimeError(tr("e.stopped").strip())
-                buf += chunk
-                if len(buf) > MAX_SETUP:
-                    raise RuntimeError(tr("snd.bad_setup"))
-                if progress and total:
-                    progress(len(buf), total, tr("upd.downloading", mb=f"{len(buf) / 2**20:.0f}"))
-    except OSError as e:
-        log(f"  · {type(e).__name__}: {str(e)[:120]}")
-        raise RuntimeError(tr("snd.dl_fail")) from None
-    if not check_setup(bytes(buf)):
-        raise RuntimeError(tr("snd.bad_setup"))
-    with SF.remove_then_create(dst, "wb") as f:
-        f.write(buf)
-    return dst
-
-
-def install(log, progress=None, file: str = "") -> dict:
-    """Поставити двигун. file — інсталятор, який людина завантажила сама. Пристрої вибирає людина у вікні Equalizer
-    APO: його код уміє повернути кожному пристрою те, що було."""
-    if demo():
-        _DEMO_ON["installed"] = True
-        log(f"  [dry-run] {SETUP}")
-        return enable(log)
-    import secfs as SF
-    _dirs(log)
-    if file:
-        with open(file, "rb") as f:
-            data = f.read(MAX_SETUP + 1)
-        if not check_setup(data):
-            raise RuntimeError(tr("snd.bad_setup"))
-        exe = path(SETUP)
-        with SF.remove_then_create(exe, "wb") as f:
-            f.write(data)
+def device_ops(kind: str, guid: str) -> list:
+    """Зміни одного пристрою — ті самі, що робить власний вибір пристроїв Equalizer APO (DeviceAPOInfo::install): модуль
+    виробника не зникає, а стає вкладеним (PreMixChild / PostMixChild)."""
+    key = MMDEV + ("\\Render\\" if kind == "out" else "\\Capture\\") + guid
+    fx, child, out = key + "\\FxProperties", REG + "\\Child APOs\\" + guid, kind == "out"
+    cur = {}
+    for i in (1, 2, 5, 6, 7, 13, 14, 15):
+        v = E.reg_get(fx, FX + str(i))
+        if v and not (i < 13 and str(v[1]).lower() in APO_GUIDS):
+            cur[i] = v[1] if i > 7 else str(v[1])
+    fresh = "fxproperties" not in [k.lower() for k in E.reg_subkeys(key)]
+    if fresh or ((1 in cur or 2 in cur) and not any(i in cur for i in (5, 6, 7, 13, 14, 15))):
+        pre, post, alt = 1, 2, (5, 6)
+    else:  # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
+        pre, post, alt = 5, 6 if E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41") else 7, (1, 2)
+    if pre not in cur and post not in cur:
+        a, b = cur.get(alt[0], ""), cur.get(alt[1], "")
     else:
-        exe = download(log, progress)
-    try:
-        log(tr("snd.setup_run"))
-        # без E.run: вікно вибору пристроїв чекає на людину скільки треба
-        subprocess.run([exe], cwd=root())
-    finally:
-        try:
-            os.remove(exe)
-        except OSError:
-            pass
-    if not install_dir():
-        return {"ok": False, "error": tr("snd.not_installed")}
-    return enable(log)
+        a, b = cur.get(pre, ""), cur.get(post, "")
+    ops = [E.R(child, "PreMixChild", a, "sz"), E.R(child, "PostMixChild", b if out else "", "sz"),
+           # тиша в мікрофоні — не привід мовчати саундпаду
+           E.R(child, "AllowSilentBufferModification", "false" if out else "true", "sz"), E.R(child, "Version", "2", "sz")]
+    if fresh:
+        ops.append(E.R(fx, "{b725f130-47ef-101a-a5f1-02608c9eebac},10", "OptimaX", "sz"))
+    ops += [E.RD(fx, FX + str(i)) for i in ((5, 6, 7) if pre == 1 else (1, 2)) if E.reg_get(fx, FX + str(i))]
+    for n, g in ((pre, APO_GUIDS[0]), (post, APO_GUIDS[1]))[:2 if out else 1]:
+        ops.append(E.R(fx, FX + str(n), g.upper(), "sz"))
+        if pre == 5 and not E.reg_get(fx, FX_MODES + str(n)):
+            ops.append(E.R(fx, FX_MODES + str(n), [MODE_DEFAULT], "multi"))
+    if E.reg_get(fx, FX_OFF):
+        ops.append(E.RD(fx, FX_OFF))
+    return ops
 
 
-def pick_devices(log) -> dict:
-    """Вікно Equalizer APO з вибором пристроїв (навушники, мікрофон)."""
-    d = install_dir()
-    if not d or demo():
-        log("  [dry-run] DeviceSelector.exe")
-        return {"ok": True}
-    exe = os.path.join(d, "DeviceSelector.exe")
-    if not os.path.isfile(exe):
-        return {"ok": False}
-    subprocess.run([exe], cwd=d)
-    return {"ok": True}
-
-
-def remove(log) -> dict:
-    """Видалити двигун його ж програмою видалення — вона повертає пристроям їхні початкові модулі."""
-    r = disable(log)
-    d = install_dir()
-    if demo():
-        _DEMO_ON["installed"] = False
-        return r
-    exe = os.path.join(d, "Uninstall.exe") if d else ""
-    if exe and os.path.isfile(exe):
-        subprocess.run([exe], cwd=d)
-        for _ in range(240):  # програма видалення NSIS продовжує роботу копією з тимчасової папки
-            if not os.path.isfile(exe):
-                break
-            time.sleep(1)
-    return {"ok": not install_dir()}
+def device_tweaks() -> list:
+    """Усі під'єднані навушники, колонки й мікрофони, на яких двигуна ще немає."""
+    out = []
+    for kind in ("out", "mic") if not demo() else ():
+        for d in devices(kind):
+            if not d["on"]:
+                t = E.Tweak(TWEAK_DEV + kind + ":" + d["id"].strip("{}"), "game", device_ops(kind, d["id"]))
+                t._title = tr("snd.tweak_dev", name=d["name"])
+                out.append(t)
+    return out
 
 
 # ───────────────────────── увімкнути / застосувати ─────────────────────────
 @E._serial
 def enable(log) -> dict:
+    """Увімкнути; коли вже ввімкнено — додати нові пристрої."""
+    if not status()["engine"]:
+        return {"ok": False, "error": tr("snd.no_engine")}
     with _LOCK:
-        if not status()["engine"]:
-            return {"ok": False, "error": tr("snd.not_installed")}
         prepare(log)
+        if not demo() and not foreign_dir():
+            _put_engine()
         apply(state(), log)
-    r = E.apply_tweaks([tweak()], log, header=False)
-    if r.get("fail"):
-        return dict(r, ok=False)
-    return {"ok": restart_audio(log)}
+    items = ([] if status()["active"] else [tweak()]) + device_tweaks()
+    r = E.apply_tweaks(items, log, header=False) if items else {}
+    st = r.get("status", {})
+    if st.get(TWEAK, "ok") not in ("ok", "already"):
+        disable(log)
+        return {"ok": False, "error": tr("snd.fail")}
+    on = [d for k in ("out", "mic") for d in devices(k) if d["on"]]
+    if not on:
+        disable(log)
+        return {"ok": False, "error": tr("snd.no_devs")}
+    if not restart_audio(log):  # без звуку не лишаємо
+        disable(log)
+        return {"ok": False, "error": tr("snd.fail")}
+    return {"ok": True}
 
 
 @E._serial
 def disable(log) -> dict:
-    if not E.JOURNAL.has(TWEAK):
+    ids = [i for i in list(E.JOURNAL.data["applied"]) if i.startswith(TWEAK_DEV)]
+    ids += [TWEAK] if E.JOURNAL.has(TWEAK) else []
+    if not ids:
         return {"ok": True}
-    ok = E.undo_one(TWEAK, log) is True
-    return {"ok": restart_audio(log) and ok}
+    ok = True
+    for i in ids:
+        if i.startswith(TWEAK_DEV) and not demo():
+            kind, guid = i[len(TWEAK_DEV):].split(":", 1)
+            base = MMDEV + ("\\Render" if kind == "out" else "\\Capture")
+            if "{%s}" % guid not in [g.lower() for g in E.reg_subkeys(base)]:
+                E.JOURNAL.pop(i)  # Windows уже забула цей пристрій: повертати нічого
+                continue
+        ok = E.undo_one(i, log) is True and ok
+    ok = restart_audio(log) and ok
+    if ok and not demo():
+        shutil.rmtree(path("engine"), ignore_errors=True)
+    return {"ok": ok}
 
 
 def targets(s: dict) -> tuple:
@@ -473,7 +484,7 @@ def _plug_file(kind: str) -> str:
 
 
 def plugins(kind: str) -> list:
-    """[{name, on, tail}] — лише бібліотеки з нашої папки plugins; tail — налаштування, які записав редактор."""
+    """[{name, on, tail}] — лише бібліотеки з нашої папки plugins; tail — налаштування плагіна."""
     out = []
     try:
         with open(path("config", _plug_file(kind)), encoding="utf-8-sig", errors="replace") as f:
@@ -538,12 +549,28 @@ def drop_plugin(kind: str, name: str) -> None:
             pass  # служба звуку ще тримає файл
 
 
-def edit_plugins(kind: str, log) -> dict:
-    """Вікна самих плагінів — у редакторі Equalizer APO: він зберігає їхні налаштування в наш файл."""
-    d = install_dir()
-    exe = os.path.join(d, "Editor.exe") if d else ""
-    if demo() or not os.path.isfile(exe):
-        log("  [dry-run] Editor.exe")
-        return {"ok": demo()}
-    subprocess.Popen([exe, path("config", _plug_file(kind))], cwd=d)
+def edit_plugin(kind: str, name: str, log) -> dict:
+    """Вікно самого плагіна — в окремому процесі: його збій не зачепить ні OptimaX, ні звук. Після закриття вікна нові
+    налаштування — у наш файл."""
+    if demo():
+        log(f"  [dry-run] VST: {name}")
+        return {"ok": True}
+    cur = next((p for p in plugins(kind) if p["name"] == name), None)
+    if not cur:
+        return {"ok": False}
+    f = path("edit.txt")
+    with open(f, "w", encoding="utf-8", newline="") as h:
+        h.write(cur["tail"])
+    r = tool_run(["vst", path("plugins", name), f, name], 24 * 3600)
+    if not r.get("ok"):
+        return {"ok": False, "error": tr("snd.pl_noui" if r.get("err") == "noeditor" else "snd.pl_fail")}
+    with open(f, encoding="utf-8", errors="replace") as h:
+        tail = h.read(5 << 20)
+    if len(tail) > 4 << 20 or any(c in tail for c in "\r\n\0"):
+        return {"ok": False, "error": tr("snd.pl_fail")}
+    items = plugins(kind)  # поки вікно було відкрите, список міг змінитися
+    for p in items:
+        if p["name"] == name:
+            p["tail"] = tail
+    set_plugins(kind, items)
     return {"ok": True}

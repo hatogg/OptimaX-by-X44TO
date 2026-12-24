@@ -13,8 +13,7 @@
     велетень…), «Мій голос» за записом 15 секунд і «Перевірити голос».
   - *Саундпад:* mp3, wav, ogg, flac, m4a — у мікрофон чи лише собі, з клавішами; гучність вирівнюється сама.
   - *Плагіни:* свої VST 2.
-  - Потрібен безкоштовний Equalizer APO: OptimaX завантажить його з сайту автора, звірить суму й відкриє інсталятор.
-    «Вимкнути» повертає попередню конфігурацію, «Видалити двигун» — усе, як було.
+  - Усе потрібне вже в інсталяторі: одна кнопка вмикає «Звук» на всіх пристроях, «Вимкнути» повертає все, як було.
 - **Звіт після гри** («Ігри» → «Остання гра»): FPS, 1% low і фризи, хто вантажив процесор і що зробив режим гри. Чого не
   виміряно, так і написано. Біля кожної програми — «Приглушувати» чи «Не чіпати» саме для цієї гри. На процесорах до
   4 потоків фон рахується з двох знімків, до й після гри: посеред гри OptimaX нічого не опитує.
@@ -274,7 +273,7 @@
   plain text. Updates install while game mode is on; quitting from the tray no longer cuts off a running change.
 - **New Sound section** for every app and game at once: a headphone equalizer with game presets, per-ear tuning and night
   mode; a microphone with RNNoise noise reduction, ready voices, effects and a 15-second "My voice" setup; a soundboard with
-  hotkeys; VST 2 plugins. Uses the free Equalizer APO, downloaded from its author's site with a pinned checksum.
+  hotkeys; VST 2 plugins. Everything is in the installer: one button turns it on, one puts it all back.
 - **After-game report** (Games → Last game): FPS, 1% low, stutters, who loaded the CPU and what game mode did, with a
   "Quiet it" / "Leave it" choice for every app in that game.
 - **Quieter background goes by facts:** besides browsers and launchers, game mode quiets apps that loaded the CPU in at least

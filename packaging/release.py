@@ -13,6 +13,7 @@ OptimaX — допоміжний скрипт збірки релізу.
                                                        doitsujin/dxvk + dxvk.json
     python packaging/release.py unhobblex <папка>    — OptimaX-UnhobbleX-<версія>.zip (7.9): незмінна копія офіційного
                                                        релізу villevu/UnhobbleX (MIT), звірена із закріпленою сумою
+    python packaging/release.py soundengine <папка>  — двигун сторінки «Звук» (7.9) з офіційного інсталятора
     python packaging/release.py winget-app <папка>   — OptimaX-WinGet-<версія>.zip: «Інсталятор програм» (winget) і його
                                                        залежності з релізу microsoft/winget-cli + winget.json
 
@@ -482,6 +483,45 @@ def build_unhobblex(out_dir: str) -> str:
     return out
 
 
+# 7.9: двигун сторінки «Звук» — файли з офіційного інсталятора Equalizer APO, звіреного із вписаною сумою
+SOUND_VERSION = "1.4.2"
+SOUND_SHA256 = "7403be7427bbe1936a40dded082829b6e217fc4f5990fee5cba501f0ae055afa"
+SOUND_FILES = ("EqualizerAPO.dll", "fftw3f.dll", "sndfile.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+               "vcruntime140.dll", "vcruntime140_1.dll")
+
+
+def build_soundengine(out_dir: str) -> str:
+    import shutil
+    import subprocess
+    import tempfile
+    name = f"EqualizerAPO-x64-{SOUND_VERSION}.exe"
+    url = f"https://downloads.sourceforge.net/project/equalizerapo/{SOUND_VERSION}/{name}"
+    err = None
+    for i in range(4):  # дзеркала SourceForge час від часу відмовляють
+        try:
+            with _get(url) as r:
+                data = r.read(64 << 20)
+            sha = hashlib.sha256(data).hexdigest()
+            if sha == SOUND_SHA256:
+                break
+            err = f"sha256 {sha}, expected {SOUND_SHA256}"
+        except OSError as e:
+            err = e
+        time.sleep(5 * (i + 1))
+    else:
+        raise SystemExit(f"Equalizer APO {SOUND_VERSION}: {err}")
+    with tempfile.TemporaryDirectory() as tmp:
+        exe = os.path.join(tmp, name)
+        with open(exe, "wb") as f:
+            f.write(data)
+        subprocess.run([_seven_zip(), "e", "-y", "-o" + os.path.join(tmp, "x"), exe, *SOUND_FILES], check=True,
+                       stdout=subprocess.DEVNULL)
+        os.makedirs(out_dir, exist_ok=True)
+        for n in SOUND_FILES:
+            shutil.copyfile(os.path.join(tmp, "x", n), os.path.join(out_dir, n))
+    return out_dir
+
+
 def write_checksums(paths) -> str:
     out = os.path.join(ROOT, "Output", "SHA256SUMS.txt")
     os.makedirs(os.path.dirname(out), exist_ok=True)
@@ -530,6 +570,8 @@ if __name__ == "__main__":
         print(build_dxvk(sys.argv[2]))
     elif cmd == "unhobblex" and len(sys.argv) > 2:
         print(build_unhobblex(sys.argv[2]))
+    elif cmd == "soundengine" and len(sys.argv) > 2:
+        print(build_soundengine(sys.argv[2]))
     elif cmd == "winget-app" and len(sys.argv) > 2:
         print(build_winget(sys.argv[2]))
     else:

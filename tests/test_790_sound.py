@@ -123,19 +123,17 @@ import json, os, optimax_path
 import engine as E, features as F, soundengine as SE, soundcfg as SC
 log = []
 s = SC.choose_preset(SE.state(), "cs2"); s["on"] = s["mic_on"] = True; SE.save(s)
-SE._DEMO_ON["installed"] = False
-none = SE.enable(log.append)
-inst = SE.install(log.append)
+inst = SE.enable(log.append)
 st = SE.status()
 cfg = open(SE.path("config", "config.txt"), encoding="utf-8").read()
 off = SE.disable(log.append)
-print("RESULT " + json.dumps(dict(none=none["ok"], inst=inst["ok"], active=st["active"], off=off["ok"],
+print("RESULT " + json.dumps(dict(inst=inst["ok"], active=st["active"], off=off["ok"],
       after=SE.status()["active"], eq=cfg.count("Filter:"), files=sorted(os.listdir(SE.path("config"))),
-      stops=sum("Audiosrv" in str(x) for x in log), op=SE.tweak().ops[0][1:3])))
+      stops=sum("Audiosrv" in str(x) for x in log), op=[o[2] for o in SE.tweak().ops if o[0] == "reg"])))
 """)
-    assert r["none"] is False and r["inst"] and r["active"] and r["off"] and not r["after"]
+    assert r["inst"] and r["active"] and r["off"] and not r["after"]
     assert r["eq"] == 5 and r["files"] == ["config.txt", "plugins_mic.txt", "plugins_out.txt"] and r["stops"] == 2
-    assert r["op"] == ["HKLM\\SOFTWARE\\EqualizerAPO", "ConfigPath"]
+    assert r["op"] == ["InstallPath", "ConfigPath", "EnableTrace", "DisableProtectedAudioDG"]
 
 
 def test_windows_devices_are_read_without_a_crash():
@@ -159,7 +157,7 @@ p = PS.SoundPage(Main()); p.show()
 for t in PS.TABS:
     p.show_tab(t); p._tick(); app.processEvents()
 p.close_sound()
-R["page"] = p.b_file.isVisible()
+R["page"] = p.b_main.isVisible()
 print("RESULT " + json.dumps(R))
 """, "--real")
     print(r)
@@ -168,7 +166,7 @@ print("RESULT " + json.dumps(R))
         assert isinstance(r[k][0], list) and r[k][3] is None
 
 
-def test_setup_and_plugins_are_checked():
+def test_plugins_are_checked():
     r = _run("""
 import json, os, tempfile, optimax_path
 import soundengine as SE
@@ -182,7 +180,7 @@ log = lambda *_: None
 good = pe("Good One.dll")
 R = dict(ok=SE.add_plugin("mic", good, log)["ok"], dup=SE.add_plugin("mic", good, log)["ok"],
          x86=SE.is_vst2(pe("a.dll", 0x14c)), v3=SE.is_vst2(pe("b.dll", body=b"GetPluginFactory")),
-         name=SE.add_plugin("mic", pe("q;%.dll"), log)["ok"], setup=SE.check_setup(b"MZ"), sha=len(SE.SETUP_SHA256))
+         name=SE.add_plugin("mic", pe("q;%.dll"), log)["ok"])
 f = SE.path("config", "plugins_mic.txt")
 t = open(f, encoding="utf-8").read()
 t = t.replace(".dll\\"", ".dll\\" ChunkData \\"QUJD\\"")
@@ -196,7 +194,6 @@ R["left"] = [SE.plugins("mic"), os.listdir(SE.path("plugins"))]
 print("RESULT " + json.dumps(R))
 """)
     assert r["ok"] and not r["dup"] and r["x86"] == "snd.pl_x64" and r["v3"] == "snd.pl_vst2" and not r["name"]
-    assert not r["setup"] and r["sha"] == 64, "інсталятор — лише з вписаною сумою"
     assert r["items"] == [{"name": "Good One.dll", "on": False, "tail": ' ChunkData "QUJD"'}], "чужі шляхи відкидаємо"
     assert r["left"] == [[], []]
 
@@ -220,9 +217,8 @@ def spin(t=0.3):
     e = time.time() + t
     while time.time() < e: app.processEvents(); time.sleep(0.005)
 cfg = lambda: open(SE.path("config", "config.txt"), encoding="utf-8").read()
-SE._DEMO_ON["installed"] = False
 p = PS.SoundPage(Main()); p.resize(1100, 900); p.show(); spin()
-R = {"none": p.b_file.isVisible()}
+R = {"none": p.b_main.isEnabled() and not p.st["active"]}
 p.b_main.click(); spin()
 R["on"] = [p.st["active"], p.s["on"], "Filter" in cfg()]
 p.chips["cinema"].click(); spin()
@@ -299,13 +295,16 @@ def test_real_equalizer_apo():
     import winreg
     import soundengine as SE
     d = tempfile.mkdtemp(prefix="oxapo_")
-    setup = os.path.join(d, SE.SETUP)
+    sys.path.insert(0, os.path.join(ROOT, "packaging"))
+    import release
+    name = f"EqualizerAPO-x64-{SE.VERSION}.exe"
+    setup, url = os.path.join(d, name), f"https://downloads.sourceforge.net/project/equalizerapo/{SE.VERSION}/{name}"
     try:
-        with urllib.request.urlopen(urllib.request.Request(SE.URL, headers={"User-Agent": "OptimaX"}), timeout=90) as r:
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "OptimaX"}), timeout=90) as r:
             data = r.read()
     except OSError as e:
         skip(f"SourceForge is unavailable: {e}")
-    assert hashlib.sha256(data).hexdigest() == SE.SETUP_SHA256, (hashlib.sha256(data).hexdigest(), len(data), data[:64])
+    assert hashlib.sha256(data).hexdigest() == release.SOUND_SHA256, (hashlib.sha256(data).hexdigest(), len(data), data[:64])
     with open(setup, "wb") as f:
         f.write(data)
     app = os.path.join(d, "app")
@@ -370,74 +369,34 @@ def get(u):
 def sh(c, t=120):
     p = subprocess.run(c, capture_output=True, timeout=t, shell=isinstance(c, str))
     return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")[-400:]
-# 1. віртуальна звукова карта: що грає в CABLE Input, те чути з мікрофона CABLE Output
+# 1. віртуальна звукова карта (крок CI): що грає в CABLE Input, те чути з мікрофона CABLE Output
 sh("net start Audiosrv")
-try:
-    zipfile.ZipFile(io.BytesIO(get("https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip"))).extractall(d)
-except Exception as e:
-    done(skip=f"VB-CABLE: {e}")
-ps = ("$s=Get-ChildItem '%s' -Filter *.cat | %%{(Get-AuthenticodeSignature $_.FullName).SignerCertificate} | "
-      "select -First 1; $t=New-Object System.Security.Cryptography.X509Certificates.X509Store('TrustedPublisher',"
-      "'LocalMachine'); $t.Open('ReadWrite'); $t.Add($s); $t.Close()") % d
-R["cert"] = sh(["powershell", "-NoProfile", "-Command", ps])
-try:
-    subprocess.run([os.path.join(d, "VBCABLE_Setup_x64.exe"), "-h", "-i"], cwd=d, timeout=60)
-except (subprocess.TimeoutExpired, OSError) as e:
-    R["cable"] = str(e)[:200]
-for _ in range(20):
-    outs, mics = SE.devices("out"), SE.devices("mic")
-    if outs and mics:
-        break
-    time.sleep(1)
+sh(r'reg delete HKLM\SOFTWARE\EqualizerAPO /f /reg:64')  # слід попереднього тесту
+outs, mics = SE.devices("out"), SE.devices("mic")
 R["devs"] = [outs, mics]
 if not (outs and mics):
     done(skip="no virtual audio device")
-out, mic = outs[0]["id"], mics[0]["id"]
+out = next((x for x in outs if "CABLE" in x["name"]), outs[0])["id"]
+mic = next((x for x in mics if "CABLE" in x["name"]), mics[0])["id"]
 R["vol"] = [SE.volume("out", out, 1.0), SE.volume("mic", mic, 1.0)]
-# 2. справжній інсталятор; вікно вибору пристроїв закриваємо, а пристрої позначаємо так само, як воно
-exe = os.path.join(d, SE.SETUP)
-data = get(SE.URL); assert SE.check_setup(data)
-open(exe, "wb").write(data)
-stop = threading.Event()
-def closer():
-    while not stop.is_set():
-        subprocess.run(["taskkill", "/f", "/im", "DeviceSelector.exe"], capture_output=True)
-        time.sleep(1)
-threading.Thread(target=closer, daemon=True).start()
-R["setup"] = subprocess.run([exe, "/S"], timeout=180).returncode
-stop.set()
-R["dir"] = SE.install_dir()
-pre, post = SE.APO_GUIDS
-fx, md, mode = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}", "{d3993a3f-99c2-4402-b5ec-a92a0367664b}", \
-    "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}"
-lines = []
-for kind, g in (("Render", out), ("Capture", mic)):
-    k = SE.MMDEV + "\\" + kind + "\\" + g + "\\FxProperties"
-    c = SE.REG + "\\Child APOs\\" + g
-    lines += [f'reg add "{k}" /v "{fx},5" /t REG_SZ /d "{pre.upper()}" /f',
-              f'reg add "{k}" /v "{md},5" /t REG_MULTI_SZ /d "{mode}" /f',
-              f'reg add "{c}" /v Version /t REG_SZ /d 2 /f', f'reg add "{c}" /v PreMixChild /t REG_SZ /d "" /f',
-              f'reg add "{c}" /v PostMixChild /t REG_SZ /d "" /f',
-              f'reg add "{c}" /v AllowSilentBufferModification /t REG_SZ /d true /f']
-    if kind == "Render":
-        lines += [f'reg add "{k}" /v "{fx},7" /t REG_SZ /d "{post.upper()}" /f',
-                  f'reg add "{k}" /v "{md},7" /t REG_MULTI_SZ /d "{mode}" /f']
-bat = os.path.join(d, "dev.cmd"); log = os.path.join(d, "dev.log")
-open(bat, "w").write("@echo off\r\n" + "\r\n".join(f'{x} >> "{log}" 2>&1' for x in lines) + "\r\n")
-sh(["icacls", d, "/grant", "*S-1-5-18:(OI)(CI)F"])
-sh(["schtasks", "/create", "/tn", "oxsnd", "/tr", bat, "/sc", "once", "/st", "00:00", "/ru", "SYSTEM", "/f"])
-sh(["schtasks", "/run", "/tn", "oxsnd"]); time.sleep(4)
-R["reg"] = open(log).read()[-300:] if os.path.isfile(log) else "none"
-R["on"] = [x["on"] for x in SE.devices("out") + SE.devices("mic")]
-# 3. наш код: увімкнути через журнал, записати файли, перезапустити службу
+def snap():
+    t = ""
+    for k in (SE.MMDEV + "\\Render\\" + out, SE.MMDEV + "\\Capture\\" + mic):
+        t += subprocess.run(["reg", "query", k + "\\FxProperties", "/s", "/reg:64"], capture_output=True).stdout.decode("cp866")
+    return t
+before = snap()
+# 2. наш код: двигун, реєстрація, пристрої, журнал, перезапуск служби
 rel = os.path.join(optimax_path.ROOT, "native", "sound", "target", "release")
-SE._shipped = lambda n: os.path.join(rel, n)
+SE._shipped = lambda n: os.path.join(optimax_path.ROOT, "packaging", n) if n.startswith("soundengine") else os.path.join(rel, n)
+R["shipped"] = all(os.path.isfile(x) for x in SE.shipped_engine())
 s = SC.choose_voice(SC.clean({"on": True, "mic_on": True}), "raw")
 s["bands"]["both"], s["mic_eq"] = [], []
 SE.save(SC.clean(s))
 logs = []
+R["ops"] = [[t.id] + [list(map(str, o)) for o in t.ops] for t in SE.device_tweaks()]
 R["enable"] = SE.enable(lambda x: logs.append(str(x)))
-R["status"], R["logs"] = SE.status(), logs[-8:]
+R["status"], R["logs"] = SE.status(), logs[-25:]
+R["on"] = [x["on"] for x in SE.devices("out") + SE.devices("mic")]
 time.sleep(2)
 R["audiosrv"] = F.service_running("Audiosrv")
 def tone(f, sec, amp=0.2):
@@ -472,7 +431,10 @@ pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
 R["board"] = lev(rec()[1], 700)
 pl.close()
 R["disable"] = SE.disable(lambda x: None); time.sleep(1)
-R["path_back"] = str((E.reg_get(SE.REG, "ConfigPath") or [0, ""])[1])
+R["left"] = [k for k in (("InstallPath", SE.REG), ("ConfigPath", SE.REG), ("PreMixChild", SE.REG + "\\Child APOs\\" + out),
+             ("DisableProtectedAudioDG", r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio")) if E.reg_get(k[1], k[0])]
+R["clsid"], R["same"], R["jr"] = SE._registered(), snap().strip() == before.strip(), E.JOURNAL.has(SE.TWEAK)
+R["diff"] = [before, snap()] if not R["same"] else []
 tl = os.path.join(os.environ.get("SystemRoot", ""), "ServiceProfiles", "LocalService", "AppData", "Local", "Temp",
                   "EqualizerAPO.log")
 R["apo_log"] = open(tl, errors="replace").read()[-900:] if os.path.isfile(tl) else ""
@@ -481,12 +443,12 @@ done()
 
 
 def test_whole_chain_inside_windows_audio():
-    """Служба звуку Windows, справжній інсталятор Equalizer APO, наш журнал, файли, права, модуль і саундпад: тон грає на
+    """Служба звуку Windows, двигун із нашого інсталятора, наш журнал, файли, права, модуль і саундпад: тон грає на
     віртуальну карту, а запис із її мікрофона проходить усю обробку."""
     if not IS_WIN or not os.environ.get("CI"):
         skip("only on the Windows CI runner")
     env = env_for(LANG="uk", PYTHONFAULTHANDLER="1")
-    p = subprocess.run([sys.executable, "-c", REAL, "--lang=uk"], cwd=ROOT, env=env, capture_output=True, timeout=420)
+    p = subprocess.run([sys.executable, "-c", REAL, "--lang=uk"], cwd=ROOT, env=env, capture_output=True, timeout=300)
     out = (p.stdout + p.stderr).decode("utf-8", "replace")
     line = next((x for x in out.splitlines() if x.startswith("RESULT ")), None)
     assert line, (p.returncode, tail(out))
@@ -500,4 +462,34 @@ def test_whole_chain_inside_windows_audio():
     assert r["out_eq"] - r["base"][1] < -7.5, r
     assert r["meter"][0] and r["meter"][1][0] > r["meter"][0][0], ("рівні мають оновлюватися", r)
     assert r["quiet"] < -60 and r["board"] > -30, ("саундпад у мікрофоні", r)
-    assert r["disable"]["ok"] and "OptimaX" not in r["path_back"], r
+    assert r["disable"]["ok"] and not r["left"] and not r["clsid"] and not r["jr"], r
+    assert r["same"] or not r["diff"][0].strip(), ("пристрої — точно як були", r)
+
+
+def test_device_keeps_the_maker_module():
+    """Модуль виробника не зникає, а стає вкладеним; вибір місця — як у Equalizer APO."""
+    r = _run("""
+import json, optimax_path
+import engine as E, soundengine as SE
+FX, G = SE.FX, "{11111111-1111-1111-1111-111111111111}"
+def ops(kind, vals, fresh=False, props=()):
+    base = SE.MMDEV + ("\\\\Render\\\\" if kind == "out" else "\\\\Capture\\\\") + G
+    E.reg_subkeys = lambda p: ["Properties"] + ([] if fresh else ["FxProperties"])
+    E.reg_get = lambda p, n: (1, vals[n]) if p == base + "\\\\FxProperties" and n in vals else (
+        (1, 1) if p.endswith("Properties") and n in props else None)
+    o = SE.device_ops(kind, G)
+    return {x[2]: (x[3] if x[0] == "reg" else None) for x in o}
+V, W = "{aaaaaaaa-0000-0000-0000-000000000001}", "{aaaaaaaa-0000-0000-0000-000000000002}"
+print("RESULT " + json.dumps(dict(
+    new=ops("out", {FX + "5": V, FX + "7": W, SE.FX_OFF: 1}), old=ops("out", {FX + "1": V, FX + "2": W}),
+    fresh=ops("mic", {}, True), bt=ops("out", {FX + "5": V}, props=["{b3f8fa53-0004-438e-9003-51a46e139bfc},41"]),
+    mic=ops("mic", {FX + "5": V, FX + "1": W}))))
+""")
+    f = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},"
+    pre, post = "{EACD2258-FCAC-4FF4-B36D-419E924A6D79}", "{EC1CC9CE-FAED-4822-828A-82A81A6F018F}"
+    n, o, m = r["new"], r["old"], r["mic"]
+    assert (n["PreMixChild"][-3:], n["PostMixChild"][-3:], n[f + "5"], n[f + "7"]) == ("01}", "02}", pre, post)
+    assert n["{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"] is None and "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5" in n
+    assert (o[f + "1"], o[f + "2"], o["PreMixChild"][-3:], o["PostMixChild"][-3:]) == (pre, post, "01}", "02}")
+    assert r["fresh"][f + "1"] == pre and f + "2" not in r["fresh"] and r["bt"][f + "6"] == post
+    assert m[f + "5"] == pre and m[f + "1"] is None and f + "7" not in m and m["PostMixChild"] == ""

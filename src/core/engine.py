@@ -541,11 +541,11 @@ def stream(cmd, log: Callable, parse: Callable, timeout: int = 1800, enc: Option
 # ───────────────────────── реєстр ─────────────────────────
 def _types():
     return {"dword": winreg.REG_DWORD, "sz": winreg.REG_SZ, "expand": winreg.REG_EXPAND_SZ,
-            "qword": winreg.REG_QWORD, "bin": winreg.REG_BINARY}
+            "qword": winreg.REG_QWORD, "bin": winreg.REG_BINARY, "multi": winreg.REG_MULTI_SZ}
 
 
 TYPE_NAMES = {"dword": "REG_DWORD", "sz": "REG_SZ", "expand": "REG_EXPAND_SZ", "qword": "REG_QWORD",
-              "bin": "REG_BINARY"}
+              "bin": "REG_BINARY", "multi": "REG_MULTI_SZ"}
 
 
 def _split(path: str):
@@ -575,11 +575,60 @@ def reg_get(path: str, name: str):
         return None
 
 
+_AUDIO_KEYS = "hklm\\software\\microsoft\\windows\\currentversion\\mmdevices\\audio\\"
+
+
+def _reg_restore(path: str):
+    """7.9: розділи звукових пристроїв Windows закриває на запис навіть адміністраторам. Відкриваємо їх так, як програми
+    відновлення (SeRestorePrivilege + REG_OPTION_BACKUP_RESTORE): права й власник розділу лишаються, як були."""
+    adv, ker = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    ker.GetCurrentProcess.restype = ctypes.c_void_p
+    tok, key = ctypes.c_void_p(), ctypes.c_void_p()
+    if not adv.OpenProcessToken(ctypes.c_void_p(ker.GetCurrentProcess()), 0x28, ctypes.byref(tok)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        for priv in ("SeRestorePrivilege", "SeBackupPrivilege"):
+            tp = (ctypes.c_uint32 * 4)(1, 0, 0, 2)  # TOKEN_PRIVILEGES: кількість, LUID, SE_PRIVILEGE_ENABLED
+            if not adv.LookupPrivilegeValueW(None, priv, ctypes.byref(tp, 4)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            adv.AdjustTokenPrivileges(tok, False, ctypes.byref(tp), 0, None, None)
+    finally:
+        ker.CloseHandle(tok)
+    rc = adv.RegCreateKeyExW(ctypes.c_void_p(winreg.HKEY_LOCAL_MACHINE), ctypes.c_wchar_p(_split(path)[1]), 0, None, 4,
+                             winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY, None, ctypes.byref(key), None)
+    if rc:
+        raise ctypes.WinError(rc)
+    return key.value
+
+
+def _reg_key(path: str, create: bool):
+    hive, sub = _split(path)
+    acc = winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY
+    try:
+        return winreg.CreateKeyEx(hive, sub, 0, acc) if create else winreg.OpenKey(hive, sub, 0, acc)
+    except PermissionError:
+        if not path.lower().startswith(_AUDIO_KEYS):
+            raise
+        return _RawKey(_reg_restore(path))
+
+
+class _RawKey:
+    """Дескриптор розділу з _reg_restore для «with»."""
+
+    def __init__(self, h: int):
+        self.h = h
+
+    def __enter__(self):
+        return self.h
+
+    def __exit__(self, *_a):
+        winreg.CloseKey(self.h)
+
+
 def reg_set(path: str, name: str, value, rtype) -> None:
     if isinstance(rtype, str):
         rtype = _types()[rtype]
-    hive, sub = _split(path)
-    with winreg.CreateKeyEx(hive, sub, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as k:
+    with _reg_key(path, True) as k:
         winreg.SetValueEx(k, name, 0, rtype, value)
 
 
@@ -587,8 +636,7 @@ def reg_del_value(path: str, name: str) -> None:
     if not winreg:
         return
     try:
-        hive, sub = _split(path)
-        with winreg.OpenKey(hive, sub, 0, winreg.KEY_SET_VALUE | winreg.KEY_WOW64_64KEY) as k:
+        with _reg_key(path, False) as k:
             winreg.DeleteValue(k, name)
     except OSError:
         pass

@@ -101,6 +101,12 @@ UnhobbleX 0.0.1 — https://github.com/villevu/UnhobbleX (multithreaded CPU Phys
 9. RustFFT, realfft, easyfft and other small Rust crates listed in native/sound/Cargo.lock
    License: MIT or Apache-2.0
 
-10. Equalizer APO — https://sourceforge.net/projects/equalizerapo/
-   Not included in OptimaX: the user installs it from its author's site with the button on the Sound page.
-   Copyright (C) Jonas Dahlinger. License: GPL-2.0-or-later
+10. Equalizer APO 1.4.2 — https://sourceforge.net/projects/equalizerapo/
+   The soundengine folder: EqualizerAPO.dll and its libraries, unmodified, taken from the official installer
+   (EqualizerAPO-x64-1.4.2.exe, sha256 7403be7427bbe1936a40dded082829b6e217fc4f5990fee5cba501f0ae055afa).
+   Copyright (C) Jonas Dahlinger. License: GPL-2.0-or-later; conveyed here under GPL-3.0, soundengine\LICENSE.txt.
+   No warranty. Complete source code: https://sourceforge.net/p/equalizerapo/code/ (version 1.4.2).
+   FFTW (fftw3f.dll): Copyright (c) Matteo Frigo and MIT, GPL-2.0-or-later, https://www.fftw.org/
+   libsndfile (sndfile.dll): Copyright (C) Erik de Castro Lopo, LGPL-2.1-or-later,
+   https://github.com/libsndfile/libsndfile
+   msvcp140*.dll, vcruntime140*.dll: Microsoft Visual C++ Redistributable, (c) Microsoft Corporation

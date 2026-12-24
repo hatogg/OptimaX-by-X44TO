@@ -4,7 +4,9 @@
 //!   record <с> <вихід.oxs>         запис із типового мікрофона (лише Windows)
 //!   render <папка live> <вхід.oxs> <вихід.oxs>  прогнати запис через обробку мікрофона — без Windows
 //!   blank <папка live>             створити порожні board.bin і meter.bin
+//!   vst <плагін.dll> <файл налаштувань> <заголовок>  вікно плагіна VST 2; нові налаштування — у той самий файл
 //!   board <папка live>             саундпад: команди — рядками зі stdin (див. board())
+mod host;
 use optimax_sound::{chain::Mic, media, shm};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
@@ -67,6 +69,12 @@ fn main() {
                     shm::blank(&p, l).unwrap_or_else(|_| fail("write"));
                 }
             }
+            say("{\"ok\":true}".into());
+        }
+        ("vst", 4) => {
+            let old = std::fs::read_to_string(&a[2]).unwrap_or_default();
+            let t = host::edit(&a[1], &old, a[3].to_str().unwrap_or("VST")).unwrap_or_else(|e| fail(&e));
+            std::fs::write(&a[2], t).unwrap_or_else(|_| fail("write"));
             say("{\"ok\":true}".into());
         }
         ("board", 2) => board(&a[1]),
