@@ -262,7 +262,8 @@ def test_garbage_booster_state_is_dropped():
 
 def test_user_programs_are_started_through_a_limited_task():
     calls = []
-    with patched(run=lambda cmd, *a, **k: (calls.append(cmd), (0, ""))[1]):
+    # task_anywhere (зняти обмеження «лише від мережі») — окремий PowerShell, на справжньому Windows він теж іде через run
+    with patched(run=lambda cmd, *a, **k: (calls.append(cmd), (0, ""))[1], task_anywhere=lambda *_a: True):
         assert E.start_as_user(r"C:\Users\A B\AppData\Local\Microsoft\OneDrive\OneDrive.exe", "/background") is True
         assert E.start_as_user('C:\\x" & calc "\\y.exe') is False
         assert E.start_as_user("") is False
