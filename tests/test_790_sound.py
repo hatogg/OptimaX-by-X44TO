@@ -409,12 +409,12 @@ def timed(mod, name):
         finally:
             T.setdefault(name, []).append(round((time.perf_counter() - t) * 1000))
     setattr(mod, name, w)
-for m, n in ((SE, "prepare"), (SE, "_dirs"), (SE, "_put_engine"), (SE, "apply"), (SE, "status"), (SE, "restart_audio"), (SE, "_attach_quiet"),
+for m, n in ((SE, "prepare"), (SE, "_dirs"), (SE, "_put_engine"), (SE, "apply"), (SE, "status"), (SE, "restart_audio"),
              (SE, "_attach"), (SE, "_probe"), (SE, "_open_stream"), (SE, "settle"), (E, "apply_tweaks"), (E, "undo_one"),
              (SE, "enable"), (SE, "disable")):
     timed(m, n)
 def lap(name):
-    R.setdefault("ms", {})[name] = dict(T); T.clear()
+    R.setdefault("ms", {})[name] = dict(T, hr={k: hex(v) for k, v in SE._HR.items()}); T.clear()
 R["enable"] = SE.enable(lambda x: logs.append(str(x))); SE.settle(); lap("enable")
 R["status"], R["logs"] = SE.status(), logs[-25:]
 R["on"] = [x["on"] for x in SE.devices("out") + SE.devices("mic")]
@@ -528,6 +528,7 @@ def test_whole_chain_inside_windows_audio():
     assert not r["idle"][0] and not r["idle"][1]["bad"] and not r["idle"][2] and r["busy_eq"] - r["base"][1] < -7.5, r
     assert r["find"].get("text"), r
     assert r["again"]["ok"] and r["theirs"] == [True, True, []], r
+    assert r["ms"]["enable, music"]["enable"][0] < 2500 and r["ms"]["disable"]["disable"][0] < 1500, r["ms"]
     assert r["same"] or not r["diff"][0].strip(), ("пристрої — точно як були", r)
 
 

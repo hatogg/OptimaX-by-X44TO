@@ -624,8 +624,14 @@ class _Pipe:
                 return
 
 
+# служба ще прокидається після перезапуску: варто спробувати ще; решта відмов (зайнято, заборонено) за мить не минуть
+_SOON = {0x88890004, 0x8889000F, 0x88890010, 0x800706BA, 0x80070490}
+_HR = {}  # {пристрій: чому не відкрився}
+
+
 def _open_stream(kind: str, guid: str) -> bool:
     """Короткий беззвучний потік: саме під час його створення Windows завантажує модулі пристрою."""
+    _HR.pop(guid, None)
     try:
         with _Com() as c:
             a, f = ctypes.c_void_p(), ctypes.c_void_p()
@@ -640,6 +646,7 @@ def _open_stream(kind: str, guid: str) -> bool:
                               ctypes.c_void_p], 0, 0, 2000000, 0, f, None)
             c.ole.CoTaskMemFree(f)
             if hr < 0:
+                _HR[guid] = hr & 0xFFFFFFFF
                 return False
             _call(a, 10, [])
             time.sleep(0.15)
@@ -698,11 +705,16 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                 kind, d = x
                 if d.get("link") == "bt_call" or kind == "mic" and d.get("link") == "bt":
                     return  # відкрити мікрофон чи телефонний вихід Bluetooth — перемкнути навушники в режим дзвінка
-                opened = any(_open_stream(kind, d["id"]) or time.sleep(0.25) for _ in range(4))
+                opened = False
+                for i in range(6):
+                    opened = _open_stream(kind, d["id"])
+                    if opened or _HR.get(d["id"], 0x88890004) not in _SOON:
+                        break
+                    time.sleep(0.15)
                 if not opened:
-                    log(f"  · {d['name']}: ?")
+                    log(f"  · {d['name']}: ? {_HR.get(d['id'], 0):#x}")
                 want = (d["id"].lower(), "PostMix" if _needs_post(kind, d["id"]) else "PreMix")
-                for _ in range(50):
+                for _ in range(20):  # модуль каже про себе ще під час створення потоку
                     if want in p.got or not opened:
                         break
                     time.sleep(0.02)
@@ -720,16 +732,6 @@ def _mode(kind: str, guid: str) -> str:
     """Місце, яке минулого разу спрацювало на цьому пристрої, — щоб не шукати його знову з перезапусками."""
     m = F.CFG["sound_mode"].get(guid)
     return m if m in MODES[kind] else ""
-
-
-def _attach_quiet(devs: list, log) -> bool:
-    """Нічого не грає — Windows візьме модуль із першим же потоком, тож службу звуку можна не чіпати."""
-    if any(_busy(k, d["id"]) for k in ("out", "mic") for d in devices(k)):
-        return False
-    for k, d in devs:
-        _forget_driver(k, d["id"])
-    E.apply_tweaks([_dev_tweak(k, d, _mode(k, d["id"])) for k, d in devs], log, header=False)
-    return not _probe(devs, log, restart=False)[1]
 
 
 def _attach(devs: list, log) -> tuple:
@@ -844,10 +846,7 @@ def enable(log) -> dict:
             return {"ok": False, "error": tr("snd.fail")}
     devs = missing()
     try:
-        if devs and _attach_quiet(devs, log):
-            ok, bad = True, []
-        else:
-            ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
+        ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
         apply(effective(state()), log)  # тепер відомо, на яких пристроях стоїть обробка
     except OSError as e:
         log(f"  ⚠ {type(e).__name__}: {e}")
