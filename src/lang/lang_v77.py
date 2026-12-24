@@ -211,6 +211,13 @@ STRINGS = {
                           "раз у розділі «Ігри».",
                           "{game}: after {why} OptimaX returned the game to original. To restore it, choose the "
                           "game's mode again on the Games page."),
+    "mg.guard_next": ("{game}: {why} — OptimaX перейшла на «{mode}». Запустіть гру ще раз, результат перевірить сама.",
+                      "{game}: {why} — OptimaX switched to “{mode}”. Start the game again; it will check the result."),
+    "mg.guard_none": ("{game}: {why}, інших режимів не лишилося — повернуто «{mode}». Спробуйте вікно без рамки в "
+                      "налаштуваннях гри.",
+                      "{game}: {why}, and there are no other modes left — back to “{mode}”. Try a borderless window in "
+                      "the game's settings."),
+    "mg.guard_why_igpu": ("малювала не майнінгова карта", "the mining card wasn't rendering"),
     "mg.guard_fail": ("{game}: після {why} OptimaX не змогла повністю відкотити зміни для гри — подробиці в журналі "
                       "дій; спробуйте «Повернути все» у розділі «Ігри».",
                       "{game}: after {why} OptimaX couldn't fully undo the game's changes — see the action log; try "

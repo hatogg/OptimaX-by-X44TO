@@ -527,8 +527,7 @@ class Main(QWidget):
         if not acted:
             return
         for a in acted:
-            key = "mg.guard_fail" if a.get("fail") else f"mg.guard_{a['step']}"
-            self.toast(tr(key, game=a["game"], why=tr(f"mg.guard_why_{a['why']}")), "bad" if a.get("fail") else "warn")
+            self.toast(MG.guard_text(a), "bad" if a.get("fail") else "warn")
         card = self.pages["games"].mining
         if card:
             card.refresh_rows()
@@ -543,7 +542,7 @@ class Main(QWidget):
         hw = self.hw
         # подію Application Error Windows пише за кілька секунд після падіння — перевіряємо трохи згодом
         QTimer.singleShot(15000, lambda: None if self.quitting else self.run_quick(
-            "guard", lambda log, p: MG.guard_scan(log, hw, games=games), silent=True, on_done=self._mguard_done))
+            "guard", lambda log, p: MG.after_game(log, hw, games, ended), silent=True, on_done=self._mguard_done))
 
     # ── простий вигляд, «Що нового», бібліотека ──
     SIMPLE_NAV = ("home", "eco", "library", "games", "diagnose", "backup", "settings")  # 7.6: «Еко» — і в простому
@@ -1473,6 +1472,7 @@ class Main(QWidget):
                 fresh = MG.new_games(games)
                 res = MG.assign(log, hw, games)
                 if not res.get("busy"):
+                    res["pick"] = MG.autopick_all(log, hw, games)
                     res.update(list=games, scanned=True, fresh=[g["name"] for g in fresh])
                 LB.refresh(games)
                 return res
@@ -1561,7 +1561,7 @@ class Main(QWidget):
             if n not in names:
                 seen.pop(n, None)  # гру закрили — наступний запуск перевіримо знову
         g = next((g for g in games for x in g["exes"] if ntpath.basename(x["path"]).lower() in names
-                  and x["api"] != "other"), None)
+                  and (x["api"] != "other" or x is MG.main_exe(g))), None)
         if not g:
             return
         exe = next(ntpath.basename(x["path"]).lower() for x in g["exes"] if ntpath.basename(x["path"]).lower() in names)
@@ -1582,6 +1582,8 @@ class Main(QWidget):
                            display_vendor=s.get("display_vendor") or "")
             if res.get("verdict") in ("mining", "igpu", "warp"):
                 MG.record_check(g, res)
+                # 7.9: режим підбирає OptimaX, і є що спробувати далі
+                res["next"] = MG.profile(g).get("by") == "auto" and MG.pick(g)["mode"] != MG.current_mode(g)
             return res
 
         def done(res):
@@ -1590,7 +1592,8 @@ class Main(QWidget):
             if card:
                 card.refresh_rows()
             if res.get("verdict") in ("igpu", "warp"):
-                self.toast(tr("gr.auto_igpu", game=g["name"], gpu=MG.model(hw)), "warn")
+                key = "gr.auto_next" if res.get("next") else "gr.auto_igpu"
+                self.toast(tr(key, game=g["name"], gpu=MG.model(hw)), "warn")
         self.run_quick("render", job, silent=True, on_done=done)
 
     # ── дії ──

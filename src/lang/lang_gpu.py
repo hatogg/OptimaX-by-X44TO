@@ -3,7 +3,7 @@
 
 STRINGS = {
     # ── режими рендерингу ──
-    "mg.mode.auto": ("Авто", "Auto"),
+    "mg.mode.auto": ("DXVK / Mesa за потреби", "DXVK / Mesa as needed"),
     "mg.mode.native": ("Напряму на карту", "Native GPU"),
     "mg.mode.dxvk": ("DXVK", "DXVK"),
     "mg.mode.opengl": ("OpenGL через Mesa", "OpenGL translation"),
@@ -62,6 +62,16 @@ STRINGS = {
     "mg.rec.anticheat": ("античит — без шарів", "anti-cheat — no layers"),
     "mg.rec.dx9": ("DirectX 9 — лише через DXVK", "DirectX 9 — only via DXVK"),
     "mg.rec.gl": ("OpenGL — лише через Mesa", "OpenGL — only via Mesa"),
+    "mg.rec.user": ("ви позначили «працює»", "you marked it “works”"),
+    "mg.rec.engine": ("так малює рушій гри", "that's how the game's engine renders"),
+    "mg.rec.works": ("перевірено: малює майнінгова карта", "checked: the mining card renders it"),
+    "mg.rec.none": ("жоден режим не підійшов", "none of the modes worked"),
+    "mg.rec.layer": ("бракує DXVK чи Mesa — завантажте їх нижче", "DXVK or Mesa is missing — download it below"),
+    "mg.rec.blocked": ("інші режими для цієї гри недоступні", "the other modes aren't available for this game"),
+    "mg.rec.online": ("мережева гра — без чужих бібліотек", "online game — no extra libraries"),
+    "mg.pick_log": ("{game} · {engine}: {mode} — {why}", "{game} · {engine}: {mode} — {why}"),
+    "mg.pick_need": ("Для частини ігор бракує {what} — завантажте нижче й повторіть",
+                     "Some games need {what} — download it below and try again"),
     "mg.rec.direct": ("DirectX 10+ / Vulkan Windows перемикає сам",
                       "Windows switches DirectX 10+ / Vulkan itself"),
     "mg.t_env_zink": ("Mesa: OpenGL через Zink (Vulkan) на майнінговій карті (змінні MESA_D3D12_DEFAULT_ADAPTER_NAME, "
@@ -99,8 +109,8 @@ STRINGS = {
     "gr.v.none": ("Процес гри не знайдено.", "The game process was not found."),
     "gr.auto_igpu": ("{game} малює не на {gpu} — відкрийте «Ігри», щоб змінити режим.",
                      "{game} is not rendering on the {gpu} — open Games to change its mode."),
-    "gr.not_listed": ("{exe} немає в списку ігор. Натисніть «Знайти й призначити ігри» або додайте exe в «Мої ігри».",
-                      "{exe} is not in the games list. Press “Find and assign games” or add the exe to My games."),
+    "gr.not_listed": ("{exe} немає в списку ігор. Натисніть «Знайти ігри й підібрати режим» або додайте exe в «Мої ігри».",
+                      "{exe} is not in the games list. Press “Find games and pick modes” or add the exe to My games."),
     "gr.mode_btn": ("Режим", "Mode"),
     "gr.check_btn": ("Перевірити", "Check"),
     "gr.st.original": ("оригінал — OptimaX нічого не змінює",
@@ -118,6 +128,18 @@ STRINGS = {
                      "checked {when} ({mode}): game not found"),
     "gr.rec": ("Ще не перевірено на цьому ПК. Рекомендовано: {mode} ({why}).",
                "Not checked on this PC yet. Recommended: {mode} ({why})."),
+    "gr.auto_badge": ("Підібрано: {mode}", "Picked: {mode}"),
+    "gr.picked": ("OptimaX підібрала «{mode}»: {why}. Після запуску гри перевірить, яка карта малює.",
+                  "OptimaX picked “{mode}”: {why}. It will check which card renders once you start the game."),
+    "gr.pick_auto": ("Підбирати автоматично", "Pick automatically"),
+    "gr.pick_auto_d": ("OptimaX визначає рушій гри й починає з режиму, що пасує йому найкраще. Через 40 секунд після "
+                       "запуску перевіряє, яка карта малює. Не та чи гра впала — після закриття гри пробує наступний "
+                       "режим. Почне з цього:",
+                       "OptimaX detects the game's engine and starts with the mode that suits it best. 40 seconds after "
+                       "launch it checks which card renders. If it's the wrong one, or the game crashed, it tries the "
+                       "next mode once you close the game. It will start with this:"),
+    "gr.auto_next": ("{game} малює не на {gpu}. Закрийте гру — OptimaX спробує наступний режим.",
+                     "{game} is not rendering on the {gpu}. Close the game and OptimaX will try the next mode."),
     "gr.gl_t": ("OpenGL через Mesa", "OpenGL via Mesa"),
     "gr.gl_d": ("Чим Mesa малює OpenGL-ігри, для яких її ввімкнено: DirectX 12 (перевірено в CI на WARP) або Zink "
                 "(OpenGL → Vulkan, експериментально). Інші OpenGL-ігри не змінюються.",
@@ -246,15 +268,15 @@ STRINGS = {
                              "fullscreen: use a borderless window or the DXVK mode for the game."),
     "diag.f.render_igpu_dx9.t": ("{game} (DirectX 9) малює не на {gpu}",
                                  "{game} (DirectX 9) is not rendering on the {gpu}"),
-    "diag.f.render_igpu_dx9.d": ("DirectX 9 бачить лише карту з монітором ({path}). Увімкніть для гри режим «Авто» або "
+    "diag.f.render_igpu_dx9.d": ("DirectX 9 бачить лише карту з монітором ({path}). Увімкніть для гри режим «DXVK / Mesa за потреби» або "
                                  "«DXVK» — тоді малюватиме {gpu}.",
-                                 "DirectX 9 only sees the card with the monitor ({path}). Set the game to Auto or DXVK "
+                                 "DirectX 9 only sees the card with the monitor ({path}). Set the game to “DXVK / Mesa as needed” or DXVK "
                                  "mode — then the {gpu} renders."),
     "diag.f.render_igpu_gl.t": ("{game} (OpenGL) малює не на {gpu}",
                                 "{game} (OpenGL) is not rendering on the {gpu}"),
-    "diag.f.render_igpu_gl.d": ("OpenGL бачить лише карту з монітором ({path}). Увімкніть для гри режим «Авто» або "
+    "diag.f.render_igpu_gl.d": ("OpenGL бачить лише карту з монітором ({path}). Увімкніть для гри режим «DXVK / Mesa за потреби» або "
                                 "«OpenGL через Mesa».",
-                                "OpenGL only sees the card with the monitor ({path}). Set the game to Auto or OpenGL "
+                                "OpenGL only sees the card with the monitor ({path}). Set the game to “DXVK / Mesa as needed” or OpenGL "
                                 "translation mode."),
     "diag.f.render_warp.t": ("{game} малює процесором (WARP)",
                              "{game} renders on the CPU (WARP)"),

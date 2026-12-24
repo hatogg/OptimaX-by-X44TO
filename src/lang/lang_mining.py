@@ -42,11 +42,15 @@ STRINGS = {
                "games) and assigns them to the {gpu} — like “High performance” in Windows Graphics settings, but for "
                "every game at once and with rollback. DirectX 9 and OpenGL games only see the card the monitor is "
                "plugged into — DXVK and Mesa below handle those."),
-    "mg.auto": ("Автоматично призначати нові ігри",
-                "Assign new games automatically"),
-    "mg.auto_d": ("Раз на 15 хвилин, поки OptimaX працює.",
-                  "Every 15 minutes while OptimaX is running."),
-    "mg.scan": ("Знайти й призначити ігри", "Find and assign games"),
+    "mg.auto": ("Автоматично підбирати режим для ігор",
+                "Pick modes for games automatically"),
+    "mg.auto_d": ("Раз на 15 хвилин, поки OptimaX працює: нова гра — рушій, API і режим (напряму, DXVK чи Mesa). Не "
+                  "підійшло — після закриття гри пробує наступний. Режим, який ви вибрали самі, не змінює; іграм з "
+                  "античитом і мережевим бібліотек не додає.",
+                  "Every 15 minutes while OptimaX is running: for a new game it detects the engine and API and picks a "
+                  "mode (direct, DXVK or Mesa). If that fails, it tries the next one after you close the game. Modes "
+                  "you chose yourself stay; anti-cheat and online games get no extra libraries."),
+    "mg.scan": ("Знайти ігри й підібрати режим", "Find games and pick modes"),
     "mg.revert": ("Повернути все", "Revert all"),
     "mg.revert_q": ("Повернути ігри на налаштування Windows? Призначення OptimaX, DXVK і Mesa в папках ігор буде "
                     "прибрано.",
@@ -54,9 +58,10 @@ STRINGS = {
                     "removed."),
     "mg.reverted": ("Повернуто: ігри знову на налаштуваннях Windows",
                     "Reverted: games are back on the Windows settings"),
-    "mg.done": ("Призначено на {gpu}: {n}", "Assigned to the {gpu}: {n}"),
-    "mg.empty": ("Натисніть «Знайти й призначити ігри» — OptimaX покаже встановлені ігри й те, що з ними зроблено.",
-                 "Press “Find and assign games” — OptimaX will list your installed games and what was done to each."),
+    "mg.done": ("Ігри на {gpu}: режим підібрано для {n}, ваш вибір збережено для {kept}",
+                "Games on the {gpu}: mode picked for {n}, your choice kept for {kept}"),
+    "mg.empty": ("Натисніть «Знайти ігри й підібрати режим» — OptimaX покаже встановлені ігри й те, що з ними зроблено.",
+                 "Press “Find games and pick modes” — OptimaX will list your installed games and what was done to each."),
     "mg.none_found": ("Ігор не знайдено. Додайте exe гри в «Мої ігри» нижче й повторіть.",
                       "No games found. Add the game's exe to My games below and try again."),
     "mg.st.on": ("малює {gpu}", "renders on the {gpu}"),

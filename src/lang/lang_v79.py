@@ -301,6 +301,10 @@ STRINGS = {
                         "  ⚠ Windows did not say which power plan is active — it is left alone"),
     "block.low_ram_ssd": ("Пам'яті до 12 ГБ — SysMain лишаємо: без неї Windows не стискає пам'ять.",
                           "Up to 12 GB of RAM — SysMain stays: without it Windows cannot compress memory."),
+    "wn.790.pick": ("P106 і подібні карти: OptimaX визначає рушій гри й сама підбирає, на чому її запускати, — напряму, "
+                    "через DXVK чи Mesa. Не спрацювало — пробує наступний режим.",
+                    "P106 and similar cards: OptimaX detects the game's engine and picks what to run it on — direct, "
+                    "DXVK or Mesa. If it doesn't work, it tries the next mode."),
     "wn.790.merge": ("Менше повторів: однакові функції з різних вкладок зведено в одне місце, «Перевірку ПК перед "
                      "покупкою» прибрано. Що обмежує FPS і чому впав ПК — усе в «Діагностиці».",
                      "Fewer repeats: the same features from different tabs now live in one place, and the pre-purchase "

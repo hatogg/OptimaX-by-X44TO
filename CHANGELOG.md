@@ -16,6 +16,10 @@
   Edge (WebView2, закладки й паролі лишаються; без іншого браузера не видаляється), Microsoft 365 Copilot, віджети,
   «Зв'язок із телефоном», Candy Crush і LinkedIn. Кнопка «Вибрати зайве» позначає все, що Windows ставить сама, — разом
   із Copilot, Teams, новинами й Clipchamp, які вже були; перед видаленням видно список.
+- **P106: рушій гри й автоматичний підбір режиму.** OptimaX визначає рушій (Unity, Unreal, Source, Godot, CryEngine, XNA,
+  MonoGame та інші) і справжній графічний API гри та сама вибирає, на чому її запускати: напряму на карту, через DXVK чи
+  Mesa. Під час гри перевіряє, яка карта малює; не та чи гра впала — після закриття пробує наступний режим. Ваш власний
+  вибір не змінює, іграм з античитом і мережевим бібліотек не додає. Режим «Авто» тепер зветься «DXVK / Mesa за потреби».
 - **Анонімні результати тестів — повніші й надійніші.** Хто дозволив, у того результат іде автору сам після кожного
   тесту з відсотком: «Розумна оптимізація», пара замірів FPS, GPU-тест. Тепер у ньому ще вердикт, скільки змін
   OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі. Немає мережі — ще дві спроби, а не втрата запису.
@@ -131,6 +135,8 @@
   - разові дії (очищення, перевірка диска) — лише «Очищення», зміни з відкатом (гібернація, стиснення Windows) — лише
     експертне меню. Прибрано повтори «Скинути DNS і Winsock», «Очистити оперативну пам'ять» і «Перевірити драйвери»: те
     саме вже роблять «Очищення», «Пам'ять» і «Здоров'я ПК».
+- **P106.** Старим іграм Unity OptimaX помилково клала Mesa (exe імпортує OpenGL, а малює на DirectX 11); у рядку гри після
+  перевірки замість «DirectX 11 · NVIDIA» показувався сирий службовий текст; «Повернути все» прибирає й самі режими.
 - **Застарілий стан на сторінках.** Після імпорту профілю перемикачі режиму гри, автоочищення, сторожа й частоти екрана
   показували старе; після відкату в «Резервних копіях» «Переривання для шутерів» далі казали «зроблено»; «Ноутбук» не
   помічав, що зарядку від'єднали; згода на анонімні результати не з'являлася в «Налаштуваннях». «До і після» без різниці
@@ -227,6 +233,10 @@
   optimization or the game mode tile. Game graphics presets and the FPS limit — the game's card in Library; display
   refresh rate — Tools → Display; anti-cheat check — Game readiness; one-time actions — Cleanup only; reversible space
   savers — the Expert menu only.
+- P106: OptimaX detects the game's engine and real graphics API and picks what to run it on — straight on the card, DXVK
+  or Mesa. While you play it checks which card renders; on the wrong card or after a crash it tries the next mode once
+  the game is closed. Your own choice stays; anti-cheat and online games get no extra libraries. The Auto mode is now
+  called "DXVK / Mesa as needed". Old Unity games no longer get Mesa by mistake.
 - Pages no longer show an outdated state after importing a profile, rolling back interrupts, unplugging the charger or
   answering the anonymous results question. Before and after shows 0% instead of a dash when nothing changed; empty rows
   in graphics card details are gone; the update window shows English release notes in English.

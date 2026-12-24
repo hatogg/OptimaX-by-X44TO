@@ -182,6 +182,7 @@ def pe_imports(path: str) -> set:
     return pe_info(path)[1]
 
 
+API_SET = ("dx9", "dx10", "dx11", "dx12", "vulkan", "gl")
 DX10_PLUS = {"d3d10.dll", "d3d10_1.dll", "d3d11.dll", "d3d12.dll", "dxgi.dll"}
 API_DLLS = (("dx9", {"d3d9.dll", "d3d8.dll"}), ("dx10", {"d3d10.dll", "d3d10_1.dll"}), ("dx11", {"d3d11.dll"}),
             ("dx12", {"d3d12.dll"}), ("vulkan", {"vulkan-1.dll"}), ("gl", {"opengl32.dll"}))
@@ -682,8 +683,51 @@ def discover() -> list:
             g["risk"] = _risky_folder(g["dir"])
             g["anticheat"] = anticheat(g["dir"]) or system_anticheat(g, services)
             if g["exes"]:
+                refine(g)
                 games.append(g)
     return sorted(games, key=lambda g: g["name"].lower())
+
+
+# античит Valve (VAC) у файлах гри не видно — такі ігри знаємо за номером у Steam: сама OptimaX бібліотек їм не додає
+VAC_APPS = {"10", "20", "30", "40", "50", "60", "80", "240", "300", "320", "440", "500", "550", "570", "730", "4000"}
+
+
+def main_exe(g: dict) -> dict:
+    """Власний exe гри: з бази сумісності, інакше головний, інакше найбільший; лаунчери не рахуються. {} — невідомо."""
+    import gamedb as DB
+    exes = [x for x in g["exes"] if x.get("arch") in MESA_ARCHES]
+    known = DB.builtin(g).get("exe", "").lower()
+    own = [x for x in exes if known and _base(x["path"]).lower() == known]
+    if not own:
+        exes = [x for x in exes if not LAUNCHER_RE.search(_base(x["path"]))]
+        main = str(g.get("main") or "").lower()
+        own = [x for x in exes if x["path"].lower() == main]
+        if not own and exes:
+            big = max(exes, key=lambda x: _size(x["path"]))
+            own = [big] if _size(big["path"]) else exes if len(exes) == 1 else []
+    return own[0] if own else {}
+
+
+def refine(g: dict) -> dict:
+    """7.9: рушій гри (g["engine"]) і справжній API головного exe, коли таблиця імпорту його не каже: з рушія,
+    бібліотек поруч і рядків exe; а якщо гру вже перевіряли — той, на якому вона малювала насправді."""
+    import gameengine as GE
+    own = main_exe(g)
+    first = [own["path"]] if own else []
+    try:
+        eng = GE.detect(g["dir"], first + [x["path"] for x in g["exes"] if x["path"] not in first], pe_imports)
+        seen = profile(g).get("api")
+        if own and (own["api"] == "other" or (own["api"] == "gl" and eng.get("sure"))):
+            api = eng["api"] if eng.get("sure") else ""
+            if not api and own["api"] == "other":
+                api = seen if seen in API_SET else GE.find_api(own["path"], eng, pe_imports)
+            if api and api != own["api"]:
+                own.update(api=api, guessed=True)
+    except Exception:  # noqa: BLE001 — дивні файли однієї гри не мають зірвати пошук решти
+        eng = {}
+    if eng:
+        g.update(engine=eng["engine"], engine_ver=eng["ver"], order=eng["order"])
+    return g
 
 
 def demo_games() -> list:
@@ -1062,7 +1106,16 @@ def revert(log) -> dict:
     if not ids:
         log(tr("mg.nothing"))
         return {"undone": 0}
-    return E.undo_ids(ids, log, by="mining")
+    res = E.undo_ids(ids, log, by="mining")
+    # 7.9: підібрані режими прибрано разом зі змінами — інакше в рядку гри лишався б «DXVK», якого вже немає
+    import features as F
+    with F.CFG.lock:
+        m = dict(F.CFG["mining"] or {})
+        m["profiles"] = {k: {f: v for f, v in p.items() if f not in ("mode", "by", "why")}
+                         if isinstance(p, dict) and p.get("by") == "auto" else p for k, p in profiles().items()}
+        m["auto"] = False  # інакше фоновий підбір за чверть години повернув би все назад
+        F.CFG["mining"] = m
+    return res
 
 
 def auto_due(cfg, now: float = None) -> bool:
@@ -1452,6 +1505,8 @@ def system_anticheat(g: dict, services: set = None) -> str:
 # original — жодних змін OptimaX у цій грі (і фонове призначення її оминає).
 MODES = ("auto", "native", "dxvk", "opengl", "original")
 KEEP_CHECKS = 5
+PICK_WHY = ("user", "db", "engine", "dx9", "gl", "direct", "igpu", "anticheat", "air", "works", "none", "layer",
+            "blocked", "online")  # пояснення підбору (mg.rec.*)
 
 
 def game_key(g: dict) -> str:
@@ -1503,10 +1558,25 @@ def current_mode(g: dict) -> str:
 def record_check(g: dict, res: dict) -> dict:
     """Результат перевірки рендерингу — у профіль гри (останні KEEP_CHECKS) і в базу сумісності."""
     checks = list(profile(g).get("checks") or [])
-    rec = dict(ts=int(time.time()), mode=current_mode(g), verdict=res.get("verdict"), path=res.get("path") or "",
+    path = res.get("path")
+    # 7.9: шлях — словами: у рядку гри показувався сирий словник {'apis': [...], 'layer': …}
+    rec = dict(ts=int(time.time()), mode=current_mode(g), verdict=res.get("verdict"),
+               path=res.get("path_text") or (path if isinstance(path, str) else ""),
                d3=res.get("mining_3d"), vram=res.get("vram_mb"), exe=res.get("exe", ""))
     checks.append(rec)
-    return set_profile(g, checks=checks[-KEEP_CHECKS:])
+    kw = dict(checks=checks[-KEEP_CHECKS:])
+    api = drawn_api(path)
+    if api:
+        kw["api"] = api
+    return set_profile(g, **kw)
+
+
+def drawn_api(path) -> str:
+    """На чому гра малювала під час перевірки — лише коли це однозначно: поруч із DirectX 11 у процесі часто є й
+    d3d9.dll чи opengl32.dll (відео, оверлеї)."""
+    apis = path.get("apis") if isinstance(path, dict) else None
+    apis = [a for a in apis or [] if a in API_SET and not (a == "vulkan" and path.get("layer"))]
+    return apis[0] if len(apis) == 1 else ""
 
 
 def probe_summary() -> dict:
@@ -1547,22 +1617,11 @@ def dxvk_view(g: dict) -> dict:
     """Гра для явного режиму DXVK: власний exe гри з невизначеним API (вантажить d3d11 сам чи запакований) вважаємо
     DirectX 11. Власний — з бази сумісності, інакше головний, інакше найбільший; лаунчери не рахуються."""
     import gamedb as DB
-    exes = [x for x in g["exes"] if x.get("arch") in MESA_ARCHES]
-    known = DB.builtin(g)
-    api = known.get("api") or "dx11"
-    if api not in DX_APIS:
+    api = DB.builtin(g).get("api") or "dx11"
+    own = main_exe(g)
+    if api not in DX_APIS or not own or own["api"] != "other":
         return g
-    own = [x for x in exes if _base(x["path"]).lower() == known.get("exe", "").lower()]
-    if not own:
-        exes = [x for x in exes if not LAUNCHER_RE.search(_base(x["path"]))]
-        main = str(g.get("main") or "").lower()
-        own = [x for x in exes if x["path"].lower() == main]
-        if not own and exes:
-            big = max(exes, key=lambda x: _size(x["path"]))
-            own = [big] if _size(big["path"]) else []
-    if not own or own[0]["api"] != "other":
-        return g
-    return dict(g, exes=[dict(x, api=api) if x is own[0] else x for x in g["exes"]])
+    return dict(g, exes=[dict(x, api=api) if x is own else x for x in g["exes"]])
 
 
 def compat(g: dict, kind: str, apis: tuple = None) -> list:
@@ -1696,20 +1755,20 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
 
 @_exclusive  # 7.8 (аудит): зайнято — одразу «busy»; далі кілька кроків — одна зміна системи за раз
 @E._serial
-def apply_mode(g: dict, mode: str, log, hw: dict) -> dict:
+def apply_mode(g: dict, mode: str, log, hw: dict, by: str = "user") -> dict:
     """Приводить гру до режиму: прибирає зайве (лише те, що зробила OptimaX) і додає потрібне — через журнал відкату
     (оригінальні файли гри зберігаються поруч як *.optimax-bak і повертаються під час відкату, також з
     OptimaX-Rescue.cmd). Вибір, який користувач сам зробив у «Графіці», не чіпаємо. Якщо щось не вдалося — гра
-    повертається до попереднього режиму."""
+    повертається до попереднього режиму. by — хто вибрав: user чи auto (автоматичний підбір, autopick)."""
     if mode not in MODES:
         return {"ok": 0, "error": "mode"}
     prev = current_mode(g)
     old = profile(g)
-    if old.get("uncap") is False:  # 7.7: користувач сам вибрав режим — «без ліміту», знятий захистом, повертається
+    if by == "user" and old.get("uncap") is False:  # 7.7: користувач сам вибрав режим — «без ліміту», знятий захистом, повертається
         set_profile(g, uncap=True, guard=None)
     res = _apply(g, mode, log, hw)
     if res.get("fail") or res.get("error"):
-        if old.get("uncap") is False:
+        if by == "user" and old.get("uncap") is False:
             set_profile(g, uncap=False, guard=old.get("guard"))
         log(tr("mg.mode_failed", game=g["name"], mode=tr(f"mg.mode.{prev}")))
         if res.get("new"):
@@ -1719,7 +1778,8 @@ def apply_mode(g: dict, mode: str, log, hw: dict) -> dict:
         set_profile(g, conf=E.JOURNAL.has(conf_id(g)))  # 7.7 (аудит): прапорець — за журналом після відкату
         res["rolled_back"] = True
         return res
-    set_profile(g, mode=mode, prev=prev if prev != mode else profile(g).get("prev", ""), applied=int(time.time()))
+    set_profile(g, mode=mode, prev=prev if prev != mode else profile(g).get("prev", ""), applied=int(time.time()),
+                by=by)
     log(tr("mg.mode_applied", game=g["name"], mode=tr(f"mg.mode.{mode}")))
     for kind, why in res["blocked"]:
         log(tr("mg.blocked", what=LAYER_NAMES[kind], why=", ".join(tr(f"mg.why.{w}") for w in why)))
@@ -1761,27 +1821,189 @@ def set_gl_driver(driver: str, log) -> dict:
     return {"ok": 1}
 
 
-def recommend(g: dict) -> dict:
-    """Який режим порадити й чому: {mode, why: [ключі mg.rec.*]} — з бази сумісності, античиту й API."""
+# ───────────────────────── 7.9: автоматичний підбір режиму ─────────────────────────
+# Рушій і API гри дають порядок спроб, а вирішує факт: через 40 секунд гри перевірка (gpuinfo.check) бачить, яка карта
+# малює. Не майнінгова чи гра впала — після закриття гри OptimaX переходить до наступного режиму; малює майнінгова —
+# режим лишається. Режим, який вибрав користувач, підбір не змінює.
+def candidates(g: dict) -> list:
+    """Режими в порядку спроб: [(режим, чому — mg.rec.*)]."""
     import gamedb as DB
-    apis = {x["api"] for x in g["exes"]}
     known = DB.lookup(g)
     if g.get("risk"):
-        return dict(mode="original", why=["air"])
-    # 7.9 (аудит): перевірка показала, що «напряму» гра малює не на майнінговій, — радити те саме марно
-    last = DB.verified(g)
-    if (last.get("verdict") in ("igpu", "warp") and last.get("mode") in ("native", "auto")
-            and known.get("source") != "user" and not known.get("online") and "dxvk" not in known["bad"]
-            and any(x["api"] in ("dx10", "dx11") for x in dxvk_view(g)["exes"])
-            and not g.get("anticheat") and not ac_found(g)):
-        return dict(mode="dxvk", why=["igpu"])
+        return [("original", "air")]
+    guarded = bool(g.get("anticheat")) or ac_found(g)
+    view = g if guarded else dxvk_view(g)
+    api = (main_exe(view) or {}).get("api") or "other"
+    apis = {x["api"] for x in view["exes"]}
+    out = []
     if known.get("mode") in MODES:
-        return dict(mode=known["mode"], why=["db"])
-    if g.get("anticheat"):
-        return dict(mode="native", why=["anticheat"])
-    if apis & {"dx9", "gl"}:
-        return dict(mode="auto", why=["dx9" if "dx9" in apis else "gl"])
-    return dict(mode="native", why=["direct"])
+        out.append((known["mode"], "user" if known["source"] == "user" else "db"))
+    if guarded:
+        return out + [("native", "anticheat")]
+    if known.get("mode") == "original":
+        return out
+    for m in g.get("order") or ():  # рушій точно знає порядок (Godot 4: Vulkan, далі OpenGL)
+        out.append((m, "engine"))
+    if not g.get("order"):
+        if apis & {"dx9", "gl"}:
+            out.append(("auto", "dx9" if "dx9" in apis else "gl"))
+        out.append(("native", "direct"))
+        if api in ("dx10", "dx11"):
+            out.append(("dxvk", "igpu"))
+    return [(m, w) for i, (m, w) in enumerate(out) if m not in [x for x, _ in out[:i]]]
+
+
+def _same(g: dict, a: str, b: str) -> bool:
+    """Два режими роблять у цій грі те саме («Авто» і «Напряму» для гри на DirectX 11)."""
+    pa, pb = plan(g, a), plan(g, b)
+    return a == b or (not pa["blocked"] and not pb["blocked"]
+                      and all(pa[k] == pb[k] for k in ("gpu", "dxvk", "mesa")))
+
+
+def failed_modes(g: dict) -> dict:
+    """Що вже не спрацювало на цьому ПК: {режим: igpu | warp | crash} — за останньою перевіркою режиму й падіннями."""
+    p, out = profile(g), {}
+    for c in p.get("checks") if isinstance(p.get("checks"), list) else ():
+        if isinstance(c, dict) and c.get("mode") in MODES:
+            if c.get("verdict") in ("igpu", "warp"):
+                out[c["mode"]] = c["verdict"]
+            elif c.get("verdict") == "mining":
+                out.pop(c["mode"], None)
+    for m in p.get("crashed") if isinstance(p.get("crashed"), list) else ():
+        if m in MODES:
+            out[m] = "crash"
+    return out
+
+
+def pick(g: dict) -> dict:
+    """Найкращий режим, який можна застосувати зараз: {mode, why: [...], need: шар, якого бракує, tried: скільки
+    режимів уже не підійшло}. Жоден не лишився — «Напряму», why = none."""
+    import gamedb as DB
+    known, failed = DB.lookup(g), failed_modes(g)
+    if known.get("source") == "user":
+        failed.pop(known.get("mode"), None)  # «працює» сказав користувач
+    need, tried = "", 0
+    for mode, why in candidates(g):
+        if mode in known["bad"] or any(_same(g, mode, m) for m in failed):
+            tried += 1
+            continue
+        blocked = plan(g, mode)["blocked"]
+        if blocked and mode != "original":
+            kind, reasons = blocked[0]
+            if reasons == ["no_layer"]:
+                need = need or kind
+            continue
+        return dict(mode=mode, why=["layer" if need else why], need=need, tried=tried)
+    return dict(mode="native", why=["none" if tried else "layer" if need else "blocked"], need=need, tried=tried)
+
+
+def recommend(g: dict) -> dict:
+    """Який режим порадити й чому: {mode, why: [ключі mg.rec.*]} — той самий порядок, що й у підбору; шар, якого ще
+    немає, — не перешкода для поради."""
+    import gamedb as DB
+    known, failed = DB.lookup(g), failed_modes(g)
+    if known.get("source") == "user":
+        failed.pop(known.get("mode"), None)
+    for mode, why in candidates(g):
+        if mode in known["bad"] or any(_same(g, mode, m) for m in failed):
+            continue
+        return dict(mode=mode, why=[why])
+    return dict(mode="native", why=["none" if failed else "direct"])
+
+
+def online(g: dict) -> bool:
+    """Мережева гра, якій OptimaX сама бібліотек не додає (вручну — на вибір користувача)."""
+    import gamedb as DB
+    return bool(DB.builtin(g).get("online")) or str(g.get("appid") or "") in VAC_APPS
+
+
+def auto_by(g: dict) -> bool:
+    """Режим цієї гри веде OptimaX: його ще ніхто не вибирав або вибрав підбір."""
+    p = profile(g)
+    return p.get("by") == "auto" or p.get("mode") not in MODES
+
+
+def autopick(g: dict, log, hw: dict, force: bool = False) -> dict:
+    """Підібрати режим для однієї гри. -> {mode, why, need, changed} | {kept} (вибрав користувач) | {busy} | {fail}.
+    force — користувач сам попросив підібрати: попередні невдачі забуваємо."""
+    if force:
+        set_profile(g, by="auto", checks=[], crashed=[], uncap=True, guard=None)
+    elif not auto_by(g):
+        return {"kept": True}
+    elif profile(g).get("mode") not in MODES and any(exe_state(x["path"]) == "user" for x in g["exes"]):
+        return {"kept": True}  # карту для цієї гри вже вибрали в «Графіці» Windows
+    cur, p = current_mode(g), profile(g)
+    checks = p.get("checks") if isinstance(p.get("checks"), list) else []
+    if (not force and checks and isinstance(checks[-1], dict) and checks[-1].get("verdict") == "mining"
+            and checks[-1].get("mode") == cur and cur not in failed_modes(g)):
+        return dict(mode=cur, why=["works"], changed=False)
+    rec = dict(mode="native", why=["online"], need="", tried=0) if online(g) else pick(g)
+    if p.get("mode") == rec["mode"] and not force:
+        return dict(rec, changed=False)
+    res = apply_mode(g, rec["mode"], log, hw, by="auto")
+    if res.get("busy"):
+        return res
+    if res.get("fail") or res.get("error"):
+        return dict(rec, fail=True)
+    set_profile(g, why=rec["why"][0])
+    log(tr("mg.pick_log", game=g["name"], engine=engine_text(g) or "?", mode=mode_name(g),
+           why=tr(f"mg.rec.{rec['why'][0]}")))
+    return dict(rec, changed=cur != rec["mode"])
+
+
+def mode_name(g: dict, mode: str = "") -> str:
+    """На чому запуститься гра — словами. «За потреби» розкриваємо: що саме стоїть у цій грі (DXVK, Mesa чи напряму)."""
+    mode = mode or current_mode(g)
+    if mode == "auto":
+        on = [LAYER_NAMES[k] for k in ("dxvk", "mesa") if layer_folders_on(g, k)]
+        return " + ".join(on) or tr("mg.mode.native")
+    return tr(f"mg.mode.{mode}")
+
+
+def engine_text(g: dict) -> str:
+    import gamedb as DB
+    name = g.get("engine") or DB.lookup(g).get("engine") or ""
+    return f"{name} {g['engine_ver']}" if name and g.get("engine_ver") else name
+
+
+def after_game(log, hw: dict, games: list, ended: set) -> dict:
+    """Гру закрили: чи не впала вона (guard_scan) і чи малювала майнінгова карта. Ні — підбір переходить до наступного
+    режиму; саме тепер, бо під час гри її файли зайняті. -> {acted: [...]}, як у guard_scan."""
+    res = guard_scan(log, hw, games=games)
+    names = {e.lower() for e in ended}
+    acted = {a["game"] for a in res["acted"]}
+    for g in games:
+        if (g["name"] in acted or profile(g).get("by") != "auto" or current_mode(g) not in failed_modes(g)
+                or not any(_base(x["path"]).lower() in names for x in g["exes"])):
+            continue
+        r = autopick(g, log, hw)
+        if r.get("changed") or r.get("fail"):
+            res["acted"].append(dict(game=g["name"], step="none" if r["why"] == ["none"] else "next", why="igpu",
+                                     mode=r["mode"], fail=bool(r.get("fail"))))
+    return res
+
+
+def autopick_all(log, hw: dict, games: list, fetch: bool = False, progress=None) -> dict:
+    """Підбір для всіх ігор. fetch — дозволено завантажити DXVK / Mesa з релізу OptimaX (кнопка; фон не завантажує)."""
+    res = dict(picked=0, changed=0, kept=0, failed=0, need=[])
+    if fetch:
+        want = {pick(g)["need"] for g in games if auto_by(g) and not online(g)} - {""}
+        for kind in sorted(want):
+            try:
+                install_layer(kind, log, progress)
+            except Exception as e:  # noqa: BLE001 — без мережі підбір іде далі з тим, що є
+                log(f"  ⚠ {LAYER_NAMES[kind]}: {e}")
+    for g in games:
+        r = autopick(g, log, hw)
+        if r.get("busy"):
+            return dict(res, busy=True)
+        res["kept"] += bool(r.get("kept"))
+        res["failed"] += bool(r.get("fail"))
+        res["picked"] += bool(r.get("mode")) and not r.get("fail")
+        res["changed"] += bool(r.get("changed"))
+        if r.get("need") and r["need"] not in res["need"]:
+            res["need"].append(r["need"])
+    return res
 
 
 # ───────────────────────── нові ігри ─────────────────────────
@@ -1898,11 +2120,30 @@ def _strike(g: dict, why: str, cat: str, ts: int, log, hw: dict) -> dict:
     # 7.9 (аудит): одне падіння гри без DXVK / Mesa — не привід забирати її з майнінгової карти: шарів тут немає
     if cat == "app" and not (layer_folders_on(g, "dxvk") or layer_folders_on(g, "mesa")):
         return {}
+    if cat == "app" and profile(g).get("by") == "auto":  # 7.9: режим підбирає OptimaX — пробуємо наступний
+        crashed = profile(g).get("crashed")
+        crashed = {m for m in crashed if m in MODES} if isinstance(crashed, list) else set()
+        set_profile(g, crashed=sorted(crashed | {prev}))
+        rec = pick(g)
+        nxt, step = rec["mode"], "none" if rec["why"] == ["none"] else "next"
+        if nxt != prev:
+            r = _apply(g, nxt, log, hw)
+            if r.get("fail") or r.get("error"):
+                return dict(game=g["name"], step=step, why=why, fail=True)
+            set_profile(g, mode=nxt, prev=prev, applied=int(time.time()), why=rec["why"][0],
+                        guard=dict(guard, step=step))
+            return dict(game=g["name"], step=step, why=why, mode=nxt)
     r = _apply(g, "original", log, hw)
     if r.get("fail") or r.get("error") or touched(g):
         return dict(game=g["name"], step="original", why=why, fail=True)
     set_profile(g, mode="original", prev=prev, guard=dict(guard, step="original"))
     return dict(game=g["name"], step="original", why=why)
+
+
+def guard_text(a: dict) -> str:
+    """Що зробив захист — рядок для журналу й сповіщення."""
+    return tr("mg.guard_fail" if a.get("fail") else f"mg.guard_{a['step']}", game=a["game"],
+              why=tr(f"mg.guard_why_{a['why']}"), mode=tr(f"mg.mode.{a['mode']}") if a.get("mode") else "")
 
 
 def _int(v) -> int:
@@ -1942,8 +2183,7 @@ def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
         done.add(game_key(g))
         a = _strike(g, why, cat, ts, log, hw)
         if a:
-            key = "mg.guard_fail" if a.get("fail") else f"mg.guard_{a['step']}"
-            log(tr(key, game=g["name"], why=tr(f"mg.guard_why_{why}")))
+            log(guard_text(a))
             res["acted"].append(a)
     return res
 

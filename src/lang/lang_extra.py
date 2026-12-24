@@ -748,7 +748,7 @@ STRINGS = {
     "hint.mining.t": ("Як грати на майнінговій карті", "How to game on a mining card"),
     "hint.mining.d": ("1. Монітор лишайте в материнській платі — у карти немає виходів, картинку виводить вбудована "
                       "графіка.\n2. Ігри треба призначити на майнінгову карту. OptimaX робить це сама: «Ігри» → «Ігри на "
-                      "{model}» → «Знайти й призначити ігри» (вручну — Параметри → Система → Дисплей → Графіка → "
+                      "{model}» → «Знайти ігри й підібрати режим» (вручну — Параметри → Система → Дисплей → Графіка → "
                       "«Висока продуктивність»).\n3. Драйвер — лише пропатчений (dartraiden/NVIDIA-patcher): "
                       "звичайний з nvidia.com вимкне 3D. Забороніть Windows Update оновлювати драйвери.\n4. Ігри на "
                       "DirectX 9 (CS:Source, Half-Life 2, старі ігри) і OpenGL бачать лише карту з монітором — "
@@ -756,7 +756,7 @@ STRINGS = {
                       "OptimaX теж на OpenGL: з Mesa його малює майнінгова карта.",
                       "1. Keep the monitor in the motherboard — the card has no outputs, the integrated graphics "
                       "display the picture.\n2. Games must be assigned to the mining card. OptimaX does it for you: Games → "
-                      "Games on the {model} → Find and assign games (by hand: Settings → System → Display → Graphics → "
+                      "Games on the {model} → Find games and pick modes (by hand: Settings → System → Display → Graphics → "
                       "High performance).\n3. Use only the patched driver (dartraiden/NVIDIA-patcher): the regular one "
                       "from nvidia.com disables 3D. Stop Windows Update from updating drivers.\n4. DirectX 9 games "
                       "(CS:Source, Half-Life 2, older titles) and OpenGL games only see the card with the monitor — "

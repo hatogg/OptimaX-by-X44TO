@@ -75,6 +75,9 @@ class MiningGameRow(QFrame):
         top.addWidget(label(g["name"], "rowTitle"))
         top.addWidget(badge(tr(f"mg.store.{g['store']}"), "muted"))
         top.addWidget(badge(api_text(g), "muted"))
+        eng = MG.engine_text(g)
+        if eng:
+            top.addWidget(badge(eng, "muted"))
         if g.get("anticheat"):
             ac = badge(g["anticheat"], "warn")
             ac.setToolTip(tr("mg.why.anticheat"))
@@ -102,7 +105,9 @@ class MiningGameRow(QFrame):
         g = self.g
         st = MG.game_status(g)
         mode = st["mode"]
-        self.mode_badge.setText(tr(f"mg.mode.{mode}"))
+        prof = MG.profile(g)
+        picked = prof.get("by") == "auto"
+        self.mode_badge.setText(tr("gr.auto_badge", mode=MG.mode_name(g)) if picked else MG.mode_name(g))
         parts, color = [], "mute"
         usable = st["total"] - st["dx9"]
         if g.get("risk"):
@@ -137,14 +142,18 @@ class MiningGameRow(QFrame):
         if last:
             v = last.get("verdict") or "none"
             text = tr(f"gr.last.{v}", gpu=gpu, when=when(last.get("ts")), mode=tr(f"mg.mode.{last.get('mode') or 'native'}"))
-            if last.get("path"):
-                text += f" · {last['path']}"
+            if last.get("path"):  # до 7.9 тут лежав словник
+                path = last["path"]
+                text += " · " + (GI.describe_path(path) if isinstance(path, dict) else str(path))
             self.check.setText(text)
             self.check.setStyleSheet(f"color:{T[{'mining': 'ok', 'igpu': 'bad', 'warp': 'bad'}.get(v, 'sub')]};")
             if v in ("igpu", "warp"):
                 color = "bad"
             elif v == "mining" and color != "warn":
                 color = "ok"
+        elif picked and prof.get("why") in MG.PICK_WHY:
+            self.check.setText(tr("gr.picked", mode=MG.mode_name(g), why=tr(f"mg.rec.{prof['why']}")))
+            self.check.setStyleSheet("")
         else:
             rec = MG.recommend(g)
             self.check.setText(tr("gr.rec", mode=tr(f"mg.mode.{rec['mode']}"), why=tr(f"mg.rec.{rec['why'][0]}")))
@@ -399,6 +408,7 @@ class MiningCard(QFrame):
             LB.refresh(games)
             res = MG.assign(log, hw, games)
             if not res.get("busy"):
+                res["pick"] = MG.autopick_all(log, hw, games, fetch=True, progress=p)
                 res.update(list=games, scanned=True)
             return res
 
@@ -406,13 +416,18 @@ class MiningCard(QFrame):
             if self._busy(res):
                 return
             self._listed(res)
+            self.sync_layers()
+            pick = res.get("pick") if isinstance(res, dict) and isinstance(res.get("pick"), dict) else {}
             if isinstance(res, dict) and res.get("nvpair"):  # призначено, але поки монітор на NVIDIA — не діє
                 self.main.toast(tr("mg.nvpair_toast", gpu=self.gpu), "warn")
-            elif not isinstance(res, dict) or res.get("failed") or res.get("error"):
+            elif not isinstance(res, dict) or res.get("failed") or res.get("error") or pick.get("failed"):
                 # 7.8 (аудит): частину не призначено (7.9: чи пошук перервала помилка) — так і кажемо
                 self.main.toast(tr("toast.failed", what=tr("mg.scan")), "warn")
             elif isinstance(res, dict) and not res.get("error"):
-                self.main.toast(tr("mg.done", gpu=self.gpu, n=res.get("assigned", 0) + res.get("already", 0)))
+                need = [MG.LAYER_NAMES[k] for k in pick.get("need") or []]
+                self.main.toast(tr("mg.pick_need", what=", ".join(need)) if need else
+                                tr("mg.done", gpu=self.gpu, n=pick.get("picked", 0), kept=pick.get("kept", 0)),
+                                "warn" if need else "ok")
         self.main.run_quick(tr("mg.scan"), job, busy=self.btn_scan, on_done=done, silent=True)
 
     def revert(self):
@@ -421,6 +436,7 @@ class MiningCard(QFrame):
         def done(r):
             if self._busy(r):
                 return
+            self.auto_sw.set_quiet(bool((F.CFG["mining"] or {}).get("auto")))
             self.refresh_rows()
             self._toast_ok(r, tr("mg.reverted"), tr("mg.revert"))
         self.main.run_quick(tr("mg.revert"), lambda log, p: MG.revert(log), busy=self.btn_revert, silent=True,
@@ -457,6 +473,9 @@ class MiningCard(QFrame):
         rec = MG.recommend(g)["mode"]
         bad = set(DB.lookup(g).get("bad") or [])
         m = QMenu(self)
+        picked = MG.profile(g).get("by") == "auto"
+        m.addAction(("✓  " if picked else "    ") + tr("gr.pick_auto")).triggered.connect(lambda: self.pick_auto(row))
+        m.addSeparator()
         for mode in MG.MODES:
             p = MG.plan(g, mode)
             text = tr(f"mg.mode.{mode}")
@@ -466,12 +485,37 @@ class MiningCard(QFrame):
                 text += "  · " + tr("gr.marked_bad")
             if p["blocked"]:
                 text += "  · " + tr("gr.limited")
-            a = m.addAction(("✓  " if mode == cur else "    ") + text)
+            a = m.addAction(("✓  " if mode == cur and not picked else "    ") + text)
             a.setToolTip(tr(f"mg.mode.{mode}.d"))
             a.triggered.connect(lambda _=False, md=mode: self.choose_mode(row, md))
         m.setToolTipsVisible(True)
         m.exec(row.btn_mode.mapToGlobal(row.btn_mode.rect().bottomLeft()))
         self.menu = m
+
+    def pick_auto(self, row: MiningGameRow):
+        """Режим цієї гри знову підбирає OptimaX — з початку, без попередніх невдач."""
+        g, hw = row.g, self.hw
+        mode = MG.recommend(g)["mode"]
+        if not Ask.ask(self, g["name"], tr("gr.pick_auto_d") + "\n\n" + self.describe_plan(g, mode), tr("btn.apply")):
+            return
+
+        def job(log, p):
+            MG.refine(g)
+            need = MG.pick(g)["need"]
+            if need:
+                MG.install_layer(need, log, p)
+            return MG.autopick(g, log, hw, force=True)
+
+        def done(res):
+            if self._busy(res):
+                return
+            self.sync_layers()
+            self.refresh_rows()
+            if not isinstance(res, dict) or res.get("fail") or res.get("error") or not res.get("mode"):
+                self.main.toast(tr("toast.failed", what=g["name"]), "bad")
+            else:
+                self.main.toast(tr("gr.mode_done", game=g["name"], mode=MG.mode_name(g)))
+        self.main.run_quick(g["name"], job, busy=row.btn_mode, on_done=done, silent=True)
 
     def describe_plan(self, g: dict, mode: str) -> str:
         p = MG.plan(g, mode)
@@ -575,19 +619,29 @@ class MiningCard(QFrame):
         mode = MG.current_mode(g)
         prev = MG.profile(g).get("prev") or ("native" if mode != "native" else "original")
         DB.rate(g, mode, "bad")
+        picked = MG.profile(g).get("by") == "auto"
+        if picked:  # 7.9: режим підбирав OptimaX — пропонуємо наступний за порядком, а не просто попередній
+            prev = MG.pick(g)["mode"]
         if not Ask.ask(self, tr("gr.rate_bad", mode=tr(f"mg.mode.{mode}")),
                        tr("gr.back_q", game=g["name"], mode=tr(f"mg.mode.{prev}")), tr("btn.apply")):
             self.refresh_rows()
             return
         hw = self.hw
-        self.main.run_quick(g["name"], lambda log, p: MG.apply_mode(g, prev, log, hw), busy=row.btn_more, silent=True,
+        self.main.run_quick(g["name"], lambda log, p: MG.apply_mode(g, prev, log, hw, by="auto" if picked else "user"),
+                            busy=row.btn_more, silent=True,
                             on_done=lambda r: self._after(r, g["name"]))
 
     def reset_game(self, row: MiningGameRow):
         g = row.g
         if not Ask.ask(self, tr("gr.reset"), tr("gr.reset_q", game=g["name"]), tr("gr.reset"), "danger"):
             return
-        self.main.run_quick(g["name"], lambda log, p: MG.reset_game(g, log), busy=row.btn_more, silent=True,
+
+        def job(log, p):
+            r = MG.reset_game(g, log)
+            if not (r.get("fail") or r.get("busy") or r.get("error")) and (F.CFG["mining"] or {}).get("auto"):
+                MG.set_profile(g, mode="original", by="user")  # 7.9: інакше автоматичний підбір одразу повернув би все
+            return r
+        self.main.run_quick(g["name"], job, busy=row.btn_more, silent=True,
                             on_done=lambda r: self._after(r, g["name"]))
 
     # ── власні профілі ──
