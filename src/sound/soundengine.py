@@ -46,7 +46,6 @@ FX_VALUES = tuple(FX + str(i) for i in (1, 2, 5, 6, 7))
 TWEAK, TWEAK_DEV = "sound:engine", "sound:dev:"
 EXE, DLL = "optimax-sound.exe", "optimax_sound.dll"
 _LOCK = threading.RLock()
-_SKIP: set = set()  # пристрої, які сьогодні не прийняли модуль: щохвилини їх не мучимо
 GAME = ""  # пресет запущеної гри («Пресет під гру»); збережений вибір людини не змінюється
 
 
@@ -370,12 +369,26 @@ def _put_engine() -> None:
             shutil.copyfile(src, dst)
 
 
+def is_on() -> bool:
+    """Чи діє наша конфігурація. Дешево — для такту вікна: status() ще й перевіряє права десятка файлів."""
+    if not E.JOURNAL.has(TWEAK):
+        return False
+    v = None if demo() else E.reg_get(REG, "ConfigPath")
+    return demo() or bool(v) and os.path.normcase(str(v[1])) == os.path.normcase(path("config"))
+
+
+def _skipped() -> set:
+    v = F.CFG["sound_skip"]
+    return {x for x in v if isinstance(x, str) and SC.GUID_RE.match(x)} if isinstance(v, list) else set()
+
+
+def _skip(guids) -> None:
+    F.CFG["sound_skip"] = sorted(_skipped() | {g.lower() for g in guids})[-50:]
+
+
 def status() -> dict:
     """{engine — двигун є (у програмі чи встановлений людиною), active — діє наша конфігурація, tool — є модуль}"""
-    active = E.JOURNAL.has(TWEAK)
-    if active and not demo():
-        v = E.reg_get(REG, "ConfigPath")
-        active = bool(v) and os.path.normcase(str(v[1])) == os.path.normcase(path("config"))
+    active = is_on()
     return dict(engine=demo() or active or bool(shipped_engine() or foreign_dir()), active=active,
                 tool=bool(tool() and _shipped(DLL)))
 
@@ -580,8 +593,8 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                     break
                 time.sleep(0.25)
             for kind, d in devs:
-                if kind == "mic" and d.get("link", "").startswith("bt"):
-                    continue  # відкрити мікрофон Bluetooth — перемкнути навушники в режим дзвінка посеред музики
+                if d.get("link") == "bt_call" or kind == "mic" and d.get("link") == "bt":
+                    continue  # відкрити мікрофон чи телефонний вихід Bluetooth — перемкнути навушники в режим дзвінка посеред музики
                 opened = any(_open_stream(kind, d["id"]) or time.sleep(0.4) for _ in range(4))
                 if not opened:
                     log(f"  · {d['name']}: ?")
@@ -640,7 +653,10 @@ def _forget_driver(kind: str, guid: str) -> None:
 def adopt(log) -> dict:
     """Щойно під'єднані навушники й мікрофони (радіо, Bluetooth, USB) — без кнопок і без перезапуску служби: Windows
     читає налаштування пристрою, коли відкриває на ньому перший потік. Не прийняв — лишаємо, як був, до кнопки."""
-    devs = [x for x in missing() if x[1]["id"] not in _SKIP] if status()["active"] else []
+    skip = _skipped()
+    # «Вимкнути всі покращення» у Windows і відкат у «Змінах» — вибір людини: повертає лише кнопка на сторінці
+    devs = [(k, d) for k, d in missing() if d["id"] not in skip and
+            not (E.reg_get(f"{_side(k)}\\{d['id']}\\FxProperties", FX_OFF) or (0, 0))[1]] if is_on() else []
     if not devs:
         return {"new": [], "bad": []}
     for k, d in devs:
@@ -649,7 +665,8 @@ def adopt(log) -> dict:
     _ok, bad = _probe(devs, log, restart=False)
     for k, d in bad:
         E.undo_one(_dev_id(k, d["id"]), log)
-        _SKIP.add(d["id"])
+    if bad:
+        _skip(d["id"] for _k, d in bad)
     apply(effective(state()), log)
     return {"new": [d["name"] for x in devs if x not in bad for d in x[1:]], "bad": [d["name"] for _k, d in bad]}
 
@@ -665,6 +682,7 @@ def enable(log) -> dict:
     """Увімкнути; коли вже ввімкнено — додати нові пристрої."""
     if not status()["engine"]:
         return {"ok": False, "error": tr("snd.no_engine")}
+    F.CFG["sound_skip"] = []  # кнопку натиснула людина — пробуємо всі пристрої
     with _LOCK:
         prepare(log)
         if not demo() and not foreign_dir():
@@ -687,6 +705,7 @@ def enable(log) -> dict:
         disable(log)
         return {"ok": False, "error": tr("snd.fail" if not ok or bad else "snd.no_devs")}
     if bad:
+        _skip(d["id"] for _k, d in bad)
         return {"ok": True, "note": tr("snd.dev_bad", names=", ".join(d["name"] for _k, d in bad))}
     return {"ok": True}
 
@@ -838,6 +857,7 @@ def undo_step(tid: str, log):
     """Відкат зі «Змін» чи розумного режиму. Двигун без пристроїв не лишаємо й навпаки: він повертається цілим."""
     if tid == TWEAK:
         return True if disable(log)["ok"] else "partial"
+    _skip(["{%s}" % tid.rsplit(":", 1)[-1]])
     return E.undo_one(tid, log)
 
 

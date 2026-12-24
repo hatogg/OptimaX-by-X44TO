@@ -93,6 +93,7 @@ DEFAULTS = {
     "hwc_reports": [],  # Hardware Center: збережені звіти {path, ts, status, title}
     "pm_sessions": [],  # фонові процеси під час ігор (procmon.analyze), останні 20
     "bg_rules": {},  # 7.9: «Тихіший фон» по іграх (bgrules.py): {exe гри: {програма: low | keep}}
+    "sound_skip": [],  # 7.9: звукові пристрої, які «Звук» сам не підхоплює: відкотили вручну чи драйвер не пустив
     "sound": {},  # 7.9: сторінка «Звук» (soundcfg.clean): еквалайзер, мікрофон, саундпад
     "game_reports": [],  # 7.9: звіти після гри (gamereport.py), останні 20
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки

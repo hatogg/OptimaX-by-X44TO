@@ -20,6 +20,8 @@ ENUM = "{a45c254e-df1c-4efd-8020-67d146a850e0},24"  # PKEY_Device_EnumeratorName
 INST = "{b3f8fa53-0004-438e-9003-51a46e139bfc},2"  # шлях пристрою в дереві Windows
 FORM = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0"  # PKEY_AudioEndpoint_FormFactor; 8, 9 — цифровий вихід, монітор
 RADIO = re.compile(r"wireless|2[.,]4\s?g|dongle|receiver|lightspeed|hyperspeed|slipstream|radio|бездрот", re.I)
+# пристрій під'єднано, а драйвера немає чи він не запустився; решта кодів (перезавантаження, ресурси) — не про драйвер
+NO_DRIVER = {1, 3, 10, 18, 19, 28, 31, 32, 37, 39, 40, 41, 43, 48, 52}
 SERVICES = ("AudioEndpointBuilder", "Audiosrv", "bthserv")
 
 PROBLEMS = r"""
@@ -89,7 +91,7 @@ def find(log) -> dict:
         log(f"  · {d.get('name') or d['id']}: {d['code']}")
         if d["code"] == 22:
             continue  # вимкнено людиною в Диспетчері пристроїв
-        if not windows_driver(d, log):
+        if d["code"] not in NO_DRIVER or not windows_driver(d, log):
             E.run(["pnputil", "/restart-device", d["id"]], 60, log)
     if any(d["code"] != 22 for d in bad):
         time.sleep(3)

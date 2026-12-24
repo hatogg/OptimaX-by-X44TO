@@ -767,7 +767,7 @@ class Main(QWidget):
             return
         s, old = SE.state(), SE.GAME
         SE.GAME = name
-        if not (s["on"] and s["auto"] and SE.status()["active"]):
+        if not (s["on"] and s["auto"] and SE.is_on()):
             return
         self.run_quick(tr("nav.sound"), lambda log, p: SE.apply(SE.effective(SE.state()), log), silent=True)
         if self.pages.built("sound"):
@@ -779,7 +779,7 @@ class Main(QWidget):
         """7.9: під'єднали радіо- чи Bluetooth-навушники — «Звук» діє й на них, без кнопок."""
         import soundengine as SE
         self._snd_tick = getattr(self, "_snd_tick", 0) + 1
-        if self._snd_tick % 3 or self.quitting or getattr(self, "_snd_busy", False) or not SE.status()["active"]:
+        if self._snd_tick % 3 or self.quitting or getattr(self, "_snd_busy", False) or not SE.is_on():
             return
         self._snd_busy = True
 
@@ -792,7 +792,7 @@ class Main(QWidget):
             if r["new"]:
                 self.toast(tr("snd.joined", names=", ".join(r["new"])))
             else:
-                self.toast(tr("snd.lost", names=", ".join(r["bad"])), "warn")
+                self.toast(tr("snd.dev_bad", names=", ".join(r["bad"])), "warn")
         self.run_quick(tr("nav.sound"), lambda log, p: SE.adopt(log), silent=True, on_done=done)
 
     def _sound_start(self):

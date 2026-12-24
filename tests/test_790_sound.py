@@ -605,8 +605,14 @@ E.undo_ids(E.JOURNAL.newest_first(), log); R["ghost"] = any("render" in x for x 
 # щойно під'єднані навушники — без перезапуску служби; хто не прийняв, того не мучимо
 SE._probe = lambda devs, log, restart=True: (True, [x for x in devs if x[1]["id"] in bad]) if not restart else None
 fresh(); dev(G); put(SE.REG, "ConfigPath", SE.path("config")); E.JOURNAL.data["applied"][SE.TWEAK] = {"undo": []}
-cmds.clear(); bad.add(H); dev(H); R["join"] = [len(x) for x in SE.adopt(log).values()] + [len(cmds), SE._ours("out", G)]
+SE.F.CFG["sound_skip"] = []; cmds.clear(); bad.add(H); dev(H); R["join"] = [len(x) for x in SE.adopt(log).values()] + [len(cmds), SE._ours("out", G)]
 R["join2"] = SE.adopt(log) == {"new": [], "bad": []}
+# відкат одного пристрою й «Вимкнути всі покращення» — вибір людини: само не повертається
+bad.clear(); put(SE.MMDEV + "\\Render\\" + G + "\\FxProperties", SE.FX_OFF, 1, 4)
+R["respect"] = [SE.adopt(log)["new"], SE._ours("out", G)]
+fresh(); dev(G); E.JOURNAL.data["applied"][SE.TWEAK] = {"undo": []}; put(SE.REG, "ConfigPath", SE.path("config"))
+SE.F.CFG["sound_skip"] = []; SE.adopt(log); a = SE._ours("out", G)
+E.undo_ids([SE._dev_id("out", G)], log); R["respect"] += [a, SE.adopt(log)["new"], SE._ours("out", G)]
 print("RESULT " + json.dumps(R))
 """
 
@@ -616,7 +622,7 @@ def test_rollback_in_hard_cases():
     assert r == dict(on=True, ours=True, back=True, took=True, foreign=True, lost=1, driver=True, re=True, driver2=True,
                      off=False, fixed=[True, "{OLD}"], bad=[True, True, "RESTART"], h=False,
                      ids=["RESTART", False, 0], ghost=False, left=0,
-                     join=[1, 1, 0, True], join2=True), r
+                     join=[1, 1, 0, True], join2=True, respect=[[], False, True, [], False]), r
 
 
 def test_headroom_covers_the_worst_case():
