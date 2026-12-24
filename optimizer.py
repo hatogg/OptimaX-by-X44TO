@@ -88,6 +88,7 @@ from pages_toolhub import ToolsPage, TOOL_PAGES, PAGE_ALIASES, sync_tabs
 from pages_gameready import GameReadyPage
 from pages_steam import SteamPage
 from pages_life import PhonePage
+from pages_sound import SoundPage
 import sharecard as SC
 import smart_ui as SM
 from pages_optimize import OptimizePage, HomePage
@@ -115,7 +116,8 @@ NAV = [
     # 7.6: Hardware Center, «Миша», «Ноутбук» і всі інструменти — плитки однієї сторінки «Інструменти»
     # (pages_toolhub.py); у меню їх немає, у шапці їхніх сторінок — «←» до плиток
     # 7.8: «Мережа» — знову пункт меню (з вкладкою «Блок реклами»), а не плитка «Інструментів»
-    ("nav.g.tools", [("tools", "grid", "nav.tools"), ("network", "globe", "nav.network")]),
+    ("nav.g.tools", [("tools", "grid", "nav.tools"), ("sound", "sound", "nav.sound"),
+                     ("network", "globe", "nav.network")]),
     ("nav.g.system", [("backup", "shield", "nav.backup"), ("settings", "gear", "nav.settings")]),
 ]
 
@@ -255,7 +257,8 @@ class Main(QWidget):
             ("diagnose", DiagnosePage), ("bench", BenchPage), ("tools", ToolsPage), ("hwcenter", HwCenterPage),
             ("gameready", GameReadyPage), ("steam", SteamPage),
             ("phone", PhonePage),
-            ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
+            ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("sound", SoundPage),
+            ("cleanup", CleanupPage),
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),
             ("settings", SettingsPage)),
             # 7.8: «Блок реклами» — вкладка «Мережі»; трей і фонові дії звертаються до неї як і раніше
@@ -272,6 +275,7 @@ class Main(QWidget):
         except Exception:
             pass
         QTimer.singleShot(self.BUILD_DELAY_MS, self._build_pages)
+        QTimer.singleShot(6000, self._sound_start)
         # FPS-оверлей в іграх (overlay_ui) і запис фонових процесів під час ігор (procmon)
         from overlay_ui import OverlayController
         self.overlay = OverlayController(self)
@@ -698,6 +702,7 @@ class Main(QWidget):
             if done:  # за кілька секунд: оверлей дописує свій запис, режим гри вимикається
                 QTimer.singleShot(self.REPORT_DELAY_MS, lambda: self._game_report(done))
         if res["started"] or res["ended"]:
+            self._sound_game()
             lib = self.pages.built("library")  # 7.9 (аудит): get() будував сторінку саме в мить запуску гри
             if lib and lib.isVisible():
                 lib.on_show()
@@ -752,6 +757,25 @@ class Main(QWidget):
             self.pm_timer.start(int(PM.INTERVAL * 1000))
         elif not polled and self.pm_timer.isActive():
             self.pm_timer.stop()
+
+    def _sound_game(self):
+        """7.9: «Звук» → «Пресет під гру»: на час гри — її пресет, потім — ваш. Збережений вибір не змінюється."""
+        import soundcfg as SC
+        import soundengine as SE
+        s = SE.state()
+        name = next((SC.EXES[e] for e in self.tracker.active if e in SC.EXES), "")
+        if name == getattr(self, "_snd_game", "") or not (s["on"] and s["auto"] and SE.status()["active"]):
+            return
+        self._snd_game = name
+        self.run_quick(tr("nav.sound"), lambda log, p: SE.apply(SC.choose_preset(s, name) if name else s, log), silent=True)
+        if name:
+            self.toast(tr("snd.auto_on", name=tr(f"snd.p.{name}")))
+
+    def _sound_start(self):
+        """Після запуску: модуль міг оновитися разом з OptimaX, а минулого разу міг лишитися пресет гри."""
+        import soundengine as SE
+        if not self.quitting and SE.status()["active"]:
+            self.run_quick(tr("nav.sound"), lambda log, p: (SE.prepare(log), SE.apply(SE.state(), log)), silent=True)
 
     REPORT_DELAY_MS = 8000
 
@@ -2290,6 +2314,8 @@ class Main(QWidget):
                 t.stop()
             except (AttributeError, RuntimeError):
                 pass
+        if self.pages.built("sound"):
+            self.pages["sound"].close_sound()
         E.stop_all()  # закриття програми — скасувати всі дії, а не лише одну
         for w in running:
             w.wait(3000)

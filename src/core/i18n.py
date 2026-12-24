@@ -127,6 +127,7 @@ def _load() -> None:
     from lang_v78_smart import STRINGS as v78_smart
     from lang_v78_start import STRINGS as v78_start
     from lang_v79 import STRINGS as v79
+    from lang_sound import STRINGS as sound
     from lang_tweaks import TEXTS
     STR.update(eng)
     STR.update(ui)
@@ -163,6 +164,7 @@ def _load() -> None:
     STR.update(v78_smart)
     STR.update(v78_start)
     STR.update(v79)
+    STR.update(sound)
     TWEAK_TEXT.update(TEXTS)
 
 

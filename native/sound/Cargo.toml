@@ -1,0 +1,31 @@
+# OptimaX sound — звуковий модуль (7.9): обробка мікрофона для Equalizer APO (бібліотека) і саундпад (exe).
+# На відміну від optimax-native тут є сторонні бібліотеки: nnnoiseless (шумодав RNNoise, BSD-3) і symphonia (mp3, ogg,
+# flac, m4a, MPL-2.0). Версії й суми зафіксовано в Cargo.lock, збирається з --locked.
+[package]
+name = "optimax-sound"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "optimax_sound"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "optimax-sound"
+path = "src/main.rs"
+
+[dependencies]
+nnnoiseless = { version = "0.5.2", default-features = false }
+symphonia = { version = "0.5.4", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "flac", "wav", "pcm"] }
+
+# panic = "unwind": модуль працює всередині audiodg.exe — помилка має вимкнути обробку, а не звук Windows
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true
+
+[workspace]

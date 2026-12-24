@@ -59,6 +59,8 @@ jobs:
           dpkg -s $pkgs > /dev/null
       - name: Python packages
         run: python -m pip install -r requirements.txt pytest cryptography
+      - name: Sound module (Rust)
+        run: cargo build --release --locked --manifest-path native/sound/Cargo.toml
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -98,6 +100,8 @@ jobs:
           cache-dependency-path: requirements.txt
       - name: Python packages
         run: python -m pip install -r requirements.txt pytest cryptography
+      - name: Sound module (Rust)
+        run: cargo build --release --locked --manifest-path native/sound/Cargo.toml
       - name: Tests (preview mode only — nothing on this machine is changed here)
         env:
           OPTIMAX_TEST_SHOTS: ${{ runner.temp }}\shots

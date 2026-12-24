@@ -1,0 +1,325 @@
+"""7.9: «Звук» — стан, пресети, конфігурація Equalizer APO, саундпад, сторінка; на Windows — справжній Equalizer APO."""
+import json
+import math
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import wave
+from array import array
+
+from _util import IS_WIN, ROOT, env_for, has_qt, skip, tail
+
+import soundcfg as SC
+
+G1 = "{11111111-1111-1111-1111-111111111111}"
+G2 = "{33333333-3333-3333-3333-333333333333}"
+
+
+def test_state_survives_garbage():
+    d = SC.clean({})
+    assert d["preset"] == "game" and d["voice"] == "clean" and SC.clean(d) == d
+    evil = {"on": "yes", "out_dev": 'x" ; Include: C:\\evil.txt', "preset": "../../x", "bands": {"both": [
+        ["PK", float("nan"), 999, 0], ["XX", 1, 1, 1], "a", ["LS", 50, 3, 1], [1, 2]] + [["PK", 100, 1, 1]] * 50},
+        "tone": {"bass": 99}, "own": [{"id": "zz", "name": "x"}, {"id": "a" * 12, "name": "A\nB\0"}],
+        "mic": {"ns": "1", "gate": -5000}, "effect": [], "voice": None, "mine": 5,
+        "board": [{"id": "../../../etc", "name": "x"}, {"id": "b" * 12, "name": "ok", "gain": 1e9, "key": [0, 65]}, 7]}
+    s = SC.clean(evil)
+    assert s["out_dev"] == "" and s["preset"] == "game" and len(s["bands"]["both"]) == SC.BANDS_MAX
+    assert s["tone"]["bass"] == 1 and s["mic"]["ns"] == 0 and s["mic"]["gate"] == -100
+    assert s["own"] == [{"id": "a" * 12, "name": "AB", "bands": []}]
+    assert len(s["board"]) == 1 and s["board"][0]["gain"] == 2 and s["board"][0]["key"] is None, "голу літеру — не можна"
+    json.dumps(s)
+    for bad in (None, [], "x", 5):
+        assert SC.clean(bad) == d
+
+
+def test_every_preset_is_sane_and_never_clips():
+    import i18n
+    s = SC.clean({})
+    for name in SC.PRESETS:
+        p = SC.choose_preset(s, name)
+        assert SC.clean(p) == p, name
+        top = max(max(SC.response(SC.ear_bands(p, e))) for e in ("left", "right"))
+        assert top + SC.preamp(p) <= 0.06, name
+        assert f"snd.p.{name}" in i18n.STR and f"snd.d.{name}" in i18n.STR
+    for g in SC.GAMES:
+        if g != "gta":  # у шутерах кроки (2–4 кГц) мають вийти вперед відносно вибухів
+            r = SC.response(SC.PRESETS[g], [50, 3000])
+            assert r[1] - r[0] >= 6, g
+    assert set(SC.EXES.values()) <= set(SC.GAMES)
+    for v in SC.VOICES:
+        assert SC.clean(SC.choose_voice(s, v))["voice"] == v and f"snd.vc.{v}" in i18n.STR
+    for e in SC.EFFECTS:
+        assert set(SC.EFFECTS[e]) <= set(SC.FX) and f"snd.fx.{e}" in i18n.STR
+
+
+def test_config_text():
+    s = SC.choose_preset(SC.clean({}), "warzone")
+    assert "Device" not in SC.config_text(s, [G1], [G2], "C:\\m.dll"), "вимкнено — не чіпаємо нічого"
+    s["on"] = True
+    t = SC.config_text(s, [G1], [G2], "C:\\m.dll")
+    assert f"Device: {G1}\r\nPreamp: -" in t and "VSTPlugin" not in t and G2 not in t
+    s["mic_on"], s["tone"]["night"], s["bands"]["left"] = True, 0.5, [SC.P(4000, 3)]
+    t = SC.config_text(s, [G1, "all"], [G2], "C:\\m.dll")
+    assert "all;" not in t and t.count("VSTPlugin") == 2 and t.index(G2) > t.index("b3V0") and "Channel: L\r\n" in t
+    assert "VSTPlugin" not in SC.config_text(s, [G1], [G2], ""), "без модуля — без рядків, що його шукають"
+    assert not re.search(r"\d,\d", t), "крапка в числах за будь-якої мови"
+
+
+def test_params_file_is_updated_in_place():
+    p = os.path.join(tempfile.mkdtemp(), "mic.bin")
+    s = SC.choose_voice(SC.clean({}), "stream")
+    SC.write_params(p, SC.mic_values(s))
+    ino = os.stat(p).st_ino
+    s["effect"] = "robot"
+    SC.write_params(p, SC.mic_values(SC.clean(s)))
+    raw = open(p, "rb").read()
+    magic, _v, seq, n = struct.unpack("<4I", raw[:16])
+    v = struct.unpack(f"<{n}f", raw[16:])
+    assert os.stat(p).st_ino == ino and magic == SC.MAGIC and seq % 2 == 0 and seq > 2
+    assert v[0] == 1 and abs(v[12] - 0.9) < 1e-6 and v[19] == len(s["mic_eq"])
+    assert SC.mic_values(s, raw=True)[0] == 0
+
+
+def test_my_voice_rules():
+    assert SC.my_voice({"spoken": 1, "speech": -20}) == {}, "мовчали — не вигадуємо"
+    quiet = SC.my_voice(dict(noise=-75, speech=-24, low=0, mud=-4, presence=-8, sib=-20, spoken=9))
+    noisy = SC.my_voice(dict(noise=-42, speech=-28, low=-9, mud=4, presence=-16, sib=-6, spoken=9))
+    assert noisy["mic"]["ns"] > quiet["mic"]["ns"] and noisy["mic"]["gate"] > -100 == quiet["mic"]["gate"]
+    assert noisy["mic"]["deess"] > quiet["mic"]["deess"]
+    assert [b[2] > 0 for b in noisy["eq"]] == [True, False, True] and quiet["eq"] == []
+
+
+def test_hotkeys():
+    import soundboard as SB
+    assert SC.clean_key([0, 0x70]) and SC.clean_key([2, 65]) and SC.clean_key([0, 0x61])
+    for bad in ([0, 65], [4, 65], [2, 0x1B], [8, 65], [True, 65], ["2", 65], [2]):
+        assert SC.clean_key(bad) is None, bad
+    s = SC.clean({"stop_key": [0, 0x71], "board": [
+        dict(id="a" * 12, name="A", key=[0, 0x70]), dict(id="b" * 12, name="B", key=[0, 0x70]),
+        dict(id="c" * 12, name="C", key=[3, ord("G")])]})
+    t = SB.table(s)
+    assert [x[0] for x in t.values()] == ["stop", "a" * 12], "повтор і Ctrl+Alt+G (режим гри) — не беремо"
+    assert SB.key_text([3, ord("1")]) == "Ctrl+Alt+1" and SB.taken(s, [0, 0x71]) and not SB.taken(s, [0, 0x71], "stop")
+
+
+def _run(code: str, qt=False) -> dict:
+    env = env_for(LANG="uk")
+    p = subprocess.run([sys.executable, "-c", code, "--lang=uk"], cwd=ROOT, env=env, capture_output=True, timeout=150)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in out.splitlines() if x.startswith("RESULT ")), None)
+    assert line, tail(out)
+    return json.loads(line[7:])
+
+
+def test_engine_on_off_goes_through_the_journal():
+    if IS_WIN:
+        skip("demo engine runs only outside Windows")
+    r = _run("""
+import json, os, optimax_path
+import engine as E, features as F, soundengine as SE, soundcfg as SC
+log = []
+s = SC.choose_preset(SE.state(), "cs2"); s["on"] = s["mic_on"] = True; SE.save(s)
+SE._DEMO_ON["installed"] = False
+none = SE.enable(log.append)
+inst = SE.install(log.append)
+st = SE.status()
+cfg = open(SE.path("config", "config.txt"), encoding="utf-8").read()
+off = SE.disable(log.append)
+print("RESULT " + json.dumps(dict(none=none["ok"], inst=inst["ok"], active=st["active"], off=off["ok"],
+      after=SE.status()["active"], eq=cfg.count("Filter:"), files=sorted(os.listdir(SE.path("config"))),
+      stops=sum("Audiosrv" in str(x) for x in log), op=SE.tweak().ops[0][1:3])))
+""")
+    assert r["none"] is False and r["inst"] and r["active"] and r["off"] and not r["after"]
+    assert r["eq"] == 5 and r["files"] == ["config.txt", "plugins_mic.txt", "plugins_out.txt"] and r["stops"] == 2
+    assert r["op"] == ["HKLM\\SOFTWARE\\EqualizerAPO", "ConfigPath"]
+
+
+def test_setup_and_plugins_are_checked():
+    r = _run("""
+import json, os, tempfile, optimax_path
+import soundengine as SE
+d = tempfile.mkdtemp()
+def pe(name, machine=0x8664, body=b"VSTPluginMain"):
+    p = os.path.join(d, name)
+    open(p, "wb").write(b"MZ" + b"\\0" * 58 + (64).to_bytes(4, "little") + b"PE\\0\\0" + machine.to_bytes(2, "little") + body)
+    return p
+log = lambda *_: None
+good = pe("Good One.dll")
+R = dict(ok=SE.add_plugin("mic", good, log)["ok"], dup=SE.add_plugin("mic", good, log)["ok"],
+         x86=SE.is_vst2(pe("a.dll", 0x14c)), v3=SE.is_vst2(pe("b.dll", body=b"GetPluginFactory")),
+         name=SE.add_plugin("mic", pe('q".dll'), log)["ok"], setup=SE.check_setup(b"MZ"), sha=len(SE.SETUP_SHA256))
+f = SE.path("config", "plugins_mic.txt")
+t = open(f, encoding="utf-8").read()
+open(f, "w", encoding="utf-8").write(t.replace(".dll\\"", ".dll\\" ChunkData \\"QUJD\\"") + 'VSTPlugin: Library "C:\\\\evil.dll"\\n')
+it = SE.plugins("mic")
+it[0]["on"] = False
+SE.set_plugins("mic", it)
+R["items"] = SE.plugins("mic")
+SE.drop_plugin("mic", "Good One.dll")
+R["left"] = [SE.plugins("mic"), os.listdir(SE.path("plugins"))]
+print("RESULT " + json.dumps(R))
+""")
+    assert r["ok"] and not r["dup"] and r["x86"] == "snd.pl_x64" and r["v3"] == "snd.pl_vst2" and not r["name"]
+    assert not r["setup"] and r["sha"] == 64, "інсталятор — лише з вписаною сумою"
+    assert r["items"] == [{"name": "Good One.dll", "on": False, "tail": ' ChunkData "QUJD"'}], "чужі шляхи відкидаємо"
+    assert r["left"] == [[], []]
+
+
+def test_page_changes_reach_the_engine():
+    if not has_qt():
+        skip("PyQt6 not installed")
+    r = _run("""
+import json, time, optimax_path
+import features as F, engine as E
+from PyQt6.QtWidgets import QApplication
+app = QApplication([])
+import pages_sound as PS, soundengine as SE, soundcfg as SC
+toasts = []
+class Main:
+    def toast(self, t, k="ok"): toasts.append(k)
+    def run_quick(self, title, job, busy=None, on_done=None, ok_msg=None, silent=False):
+        r = job(lambda *_: None, None)
+        if on_done: on_done(r)
+def spin(t=0.3):
+    e = time.time() + t
+    while time.time() < e: app.processEvents(); time.sleep(0.005)
+cfg = lambda: open(SE.path("config", "config.txt"), encoding="utf-8").read()
+SE._DEMO_ON["installed"] = False
+p = PS.SoundPage(Main()); p.resize(1100, 900); p.show(); spin()
+R = {"none": p.b_file.isVisible()}
+p.b_main.click(); spin()
+R["on"] = [p.st["active"], p.s["on"], "Filter" in cfg()]
+p.chips["cinema"].click(); spin()
+R["cinema"] = [F.CFG["sound"]["preset"], "Gain 4.00" in cfg(), p.s["tone"]["night"]]
+g = p.eq.g
+g.bands[0][2] = 9.0; g.changed.emit(); spin()
+R["edit"] = [F.CFG["sound"]["preset"], "Gain 9.00" in cfg(), p.b_save.isVisible()]
+p.add_own("Моє"); spin()
+R["own"] = [p.p_t.text(), p.flows["own"][0].isVisible()]
+p.ear.select(1, True); g.bands.append(SC.P(4000, 5)); g.changed.emit(); spin()
+R["ear"] = ["Channel: L" in cfg(), len(p.s["bands"]["both"])]
+for t in PS.TABS:
+    p.show_tab(t); spin(0.1)
+p.vt["podcast"].click(); p.mp["ns"].s.setValue(100); spin()
+R["voice"] = [F.CFG["sound"]["voice"], round(F.CFG["sound"]["mic"]["ns"], 2), F.CFG["sound"]["mic"]["warmth"]]
+p.ft["robot"].click(); spin()
+R["fx"] = SC.mic_values(SE.state())[12]
+p.b_main.click(); spin()
+R["off"] = p.st["active"]
+p.close_sound()
+R["bad"] = [t for t in toasts if t == "bad"]
+print("RESULT " + json.dumps(R))
+""")
+    assert r["none"] and r["on"] == [True, True, True]
+    assert r["cinema"] == ["cinema", True, 0.25] and r["edit"] == ["custom", True, True]
+    assert r["own"] == ["Моє", True] and r["ear"] == [True, 3]
+    assert r["voice"] == ["custom", 0.5, 0.5] and abs(r["fx"] - 0.9) < 1e-6 and r["off"] is False and r["bad"] == []
+
+
+def _wav(path, sig, sr=48000):
+    with wave.open(path, "wb") as w:
+        w.setnchannels(2)
+        w.setsampwidth(2)
+        w.setframerate(sr)
+        w.writeframes(array("h", [int(v * 32767) for s in sig for v in (s, s)]).tobytes())
+
+
+def _read(path):
+    """Benchmark пише wav із 32-бітними числами — модуль wave таких не читає."""
+    b = open(path, "rb").read()
+    i = 12
+    while i < len(b):
+        cid, n = b[i:i + 4], struct.unpack("<I", b[i + 4:i + 8])[0]
+        if cid == b"fmt ":
+            tag, ch, _r, _b, _a, bits = struct.unpack("<HHIIHH", b[i + 8:i + 24])
+            if tag == 0xFFFE:
+                tag = struct.unpack("<H", b[i + 32:i + 34])[0]
+        if cid == b"data":
+            d = b[i + 8:i + 8 + n]
+            a = array("f" if tag == 3 else "h")
+            assert bits in (16, 32), (tag, bits)
+            a.frombytes(d[:len(d) // a.itemsize * a.itemsize])
+            k = 1 if tag == 3 else 1 / 32768
+            return [[v * k for v in a[c::ch]] for c in (0, 1)]
+        i += 8 + n + (n & 1)
+    raise AssertionError("no data")
+
+
+def _level(x, f, sr=48000):
+    x = x[sr // 4:]
+    s = sum(v * math.sin(2 * math.pi * f * i / sr) for i, v in enumerate(x))
+    c = sum(v * math.cos(2 * math.pi * f * i / sr) for i, v in enumerate(x))
+    return 20 * math.log10(max(1e-9, 2 * math.hypot(s, c) / len(x)))
+
+
+def test_real_equalizer_apo():
+    """Справжній двигун: Benchmark.exe з офіційного інсталятора читає нашу конфігурацію й завантажує наш модуль.
+    Реєстр чіпаємо лише на одноразовому раннері CI."""
+    if not IS_WIN or not os.environ.get("CI"):
+        skip("only on the Windows CI runner")
+    import hashlib
+    import shutil
+    import urllib.request
+    import winreg
+    import soundengine as SE
+    d = tempfile.mkdtemp(prefix="oxapo_")
+    setup = os.path.join(d, SE.SETUP)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(SE.URL, headers={"User-Agent": "OptimaX"}), timeout=90) as r:
+            data = r.read()
+    except OSError as e:
+        skip(f"SourceForge is unavailable: {e}")
+    assert hashlib.sha256(data).hexdigest() == SE.SETUP_SHA256, (hashlib.sha256(data).hexdigest(), len(data), data[:64])
+    with open(setup, "wb") as f:
+        f.write(data)
+    app = os.path.join(d, "app")
+    p = subprocess.run(["7z", "x", "-y", "-o" + app, setup], capture_output=True)
+    bench = os.path.join(app, "Benchmark.exe")
+    assert os.path.isfile(bench), p.stdout[-600:]
+    for sub in ("config", "bin", "live"):
+        os.makedirs(os.path.join(d, sub))
+    dll = shutil.copy(os.path.join(ROOT, "native", "sound", "target", "release", "optimax_sound.dll"),
+                      os.path.join(d, "bin", "optimax_sound.dll"))
+    with winreg.CreateKeyEx(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\EqualizerAPO", 0,
+                            winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY) as k:
+        winreg.SetValueEx(k, "InstallPath", 0, winreg.REG_SZ, app)
+        winreg.SetValueEx(k, "ConfigPath", 0, winreg.REG_SZ, os.path.join(d, "config"))
+        winreg.SetValueEx(k, "EnableTrace", 0, winreg.REG_SZ, "true")
+
+    def go(s, guid, sig):
+        SC.write_params(os.path.join(d, "live", "mic.bin"), SC.mic_values(s))
+        SC.write_params(os.path.join(d, "live", "out.bin"), SC.out_values(s))
+        for n in ("plugins_out.txt", "plugins_mic.txt"):
+            open(os.path.join(d, "config", n), "w").write("# OptimaX\r\n#off VSTPlugin: Library \"x.dll\"\r\n")
+        with open(os.path.join(d, "config", "config.txt"), "w", encoding="utf-8", newline="") as f:
+            f.write(SC.config_text(s, [G1], [G2], dll))
+        _wav(os.path.join(d, "in.wav"), sig)
+        p = subprocess.run([bench, "--nopause", "-v", "--guid", guid, "--batchsize", "480", "-i",
+                            os.path.join(d, "in.wav"), "-o", os.path.join(d, "out.wav")], cwd=app, capture_output=True,
+                           timeout=120)
+        log = (p.stdout + p.stderr).decode("utf-8", "replace")
+        assert p.returncode == 0 and os.path.isfile(os.path.join(d, "out.wav")), log[-1500:]
+        out = _read(os.path.join(d, "out.wav"))
+        os.remove(os.path.join(d, "out.wav"))
+        return out, log
+    freqs = [60, 100, 300, 1000, 2100, 3900, 9000]
+    sig = [sum(0.05 * math.sin(2 * math.pi * f * i / 48000) for f in freqs) for i in range(48000 * 2)]
+    s = SC.choose_preset(SC.clean({"on": True, "mic_on": True}), "warzone")
+    s["bands"]["left"] = [SC.P(1000, 6, 2)]
+    out, log = go(s, G1, sig)
+    for ear, x in (("left", out[0]), ("right", out[1])):
+        want = SC.response(SC.ear_bands(s, ear), freqs)
+        got = [_level(x, f) - 20 * math.log10(0.05) - SC.preamp(s) for f in freqs]
+        assert all(abs(a - b) < 0.4 for a, b in zip(want, got)), (ear, want, got, log[-1500:])
+    # мікрофон: наш модуль усередині двигуна — еквалайзер голосу й робот
+    s = dict(SC.choose_voice(s, "raw"), mic_eq=[SC.P(1000, 6, 1)])
+    out, log = go(s, G2, [0.1 * math.sin(2 * math.pi * 1000 * i / 48000) for i in range(96000)])
+    assert abs(_level(out[0], 1000) - 20 * math.log10(0.1) - 6) < 0.3, log[-1500:]
+    s = SC.choose_preset(s, "night")
+    out, log = go(s, G1, [0.7 * math.sin(2 * math.pi * 1000 * i / 48000) for i in range(96000)])
+    eq = SC.response(SC.ear_bands(s, "both"), [1000])[0] + SC.preamp(s)
+    assert _level(out[0], 1000) - 20 * math.log10(0.7) - eq < -2, "«Ніч» стискає гучне: " + log[-1500:]

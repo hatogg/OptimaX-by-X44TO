@@ -6,7 +6,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(ROOT, "src")  # 7.5.3: увесь код програми — у src\, корінь репозиторію лишається чистим
-DIRS = ("core", "ui", "pages", "lang", "hw", "gpu", "games", "mouse", "net", "programs")
+DIRS = ("core", "ui", "pages", "lang", "hw", "gpu", "games", "mouse", "net", "programs", "sound")
 
 for _d in reversed(DIRS):
     _p = os.path.join(SRC, _d)

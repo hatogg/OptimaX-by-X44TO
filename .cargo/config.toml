@@ -1,0 +1,3 @@
+# Бібліотеки C — всередині exe й dll: звуковий модуль вантажиться в audiodg.exe, де vcruntime140.dll може не бути
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

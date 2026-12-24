@@ -537,6 +537,11 @@ def icon_pixmap(name: str, color: str, size: int = 20) -> QPixmap:
         p.setBrush(QColor(color))
         p.drawEllipse(QPointF(12, 15), 1.7, 1.7)
         p.setBrush(Qt.BrushStyle.NoBrush)
+    elif name == "sound":  # 7.9: «Звук» — навушники
+        path.moveTo(4, 14.5); path.lineTo(4, 12)
+        path.cubicTo(4, 7.2, 7.4, 4, 12, 4); path.cubicTo(16.6, 4, 20, 7.2, 20, 12); path.lineTo(20, 14.5)
+        path.addRoundedRect(QRectF(3, 13.5, 4.6, 6.5), 2, 2)
+        path.addRoundedRect(QRectF(16.4, 13.5, 4.6, 6.5), 2, 2)
     elif name == "globe":
         path.addEllipse(QPointF(12, 12), 8.5, 8.5)
         path.moveTo(3.5, 12); path.lineTo(20.5, 12)
