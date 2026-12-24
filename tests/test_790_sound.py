@@ -415,11 +415,15 @@ def rec(sec=2):
         return r, []
     a = array("f"); a.frombytes(open(f, "rb").read())
     return r, a[::2][24000:]
-def lev(x, f):
-    if not x: return -200.0
-    a = sum(v * math.sin(2 * math.pi * f * i / 48000) for i, v in enumerate(x))
-    b = sum(v * math.cos(2 * math.pi * f * i / 48000) for i, v in enumerate(x))
-    return round(20 * math.log10(max(1e-9, 2 * math.hypot(a, b) / len(x))), 1)
+def lev(x, f, w=2400):
+    #Рівень тону в дБ — медіана вікон по 50 мс. Віртуальна машина CI зрідка губить мить звуку (і без нашого модуля), фаза
+    # стрибає, і сума за весь запис показувала б на 9 дБ менше, ніж є.
+    v = []
+    for a in range(0, len(x) - w + 1, w):
+        s = sum(x[a + i] * math.sin(2 * math.pi * f * i / 48000) for i in range(w))
+        c = sum(x[a + i] * math.cos(2 * math.pi * f * i / 48000) for i in range(w))
+        v.append(20 * math.log10(max(1e-9, 2 * math.hypot(s, c) / w)))
+    return round(sorted(v)[len(v) // 2], 1) if v else -200.0
 def put(**k):
     st = dict(SE.state(), **k); SE.save(SC.clean(st)); SE.apply(SE.state()); time.sleep(1.0)
 pl = SB.Player()
