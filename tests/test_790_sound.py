@@ -149,10 +149,21 @@ R = dict(demo=SE.demo())
 for k in ("out", "mic"):
     R[k] = [SE.devices(k), SE.default_device(k), SE.volume(k), SE.volume(k, "{11111111-1111-1111-1111-111111111111}")]
 R["st"] = SE.status()
+from PyQt6.QtWidgets import QApplication
+app = QApplication([])
+import pages_sound as PS
+class Main:
+    def toast(self, *a): pass
+    def run_quick(self, *a, **k): pass
+p = PS.SoundPage(Main()); p.show()
+for t in PS.TABS:
+    p.show_tab(t); p._tick(); app.processEvents()
+p.close_sound()
+R["page"] = p.b_file.isVisible()
 print("RESULT " + json.dumps(R))
 """, "--real")
     print(r)
-    assert r["demo"] is False and r["st"]["active"] is False
+    assert r["demo"] is False and r["st"]["active"] is False and r["page"]
     for k in ("out", "mic"):
         assert isinstance(r[k][0], list) and r[k][3] is None
 
@@ -344,3 +355,149 @@ def test_real_equalizer_apo():
     out, log = go(s, G1, [0.7 * math.sin(2 * math.pi * 1000 * i / 48000) for i in range(96000)])
     eq = SC.response(SC.ear_bands(s, "both"), [1000])[0] + SC.preamp(s)
     assert _level(out[0], 1000) - 20 * math.log10(0.7) - eq < -2, "«Ніч» стискає гучне: " + log[-1500:]
+
+
+REAL = r"""
+import json, os, subprocess, sys, time, math, tempfile, urllib.request, zipfile, io, struct, threading
+from array import array
+import optimax_path
+import engine as E, features as F, secfs as SF, soundcfg as SC, soundengine as SE, soundboard as SB
+R, d = {}, tempfile.mkdtemp()
+def done(**k):
+    R.update(k); print("RESULT " + json.dumps(R)); sys.stdout.flush(); os._exit(0)
+def get(u):
+    return urllib.request.urlopen(urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"}), timeout=60).read()
+def sh(c, t=120):
+    p = subprocess.run(c, capture_output=True, timeout=t, shell=isinstance(c, str))
+    return p.returncode, (p.stdout + p.stderr).decode("utf-8", "replace")[-400:]
+# 1. віртуальна звукова карта: що грає в CABLE Input, те чути з мікрофона CABLE Output
+sh("net start Audiosrv")
+try:
+    zipfile.ZipFile(io.BytesIO(get("https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack45.zip"))).extractall(d)
+except Exception as e:
+    done(skip=f"VB-CABLE: {e}")
+ps = ("$s=Get-ChildItem '%s' -Filter *.cat | %%{(Get-AuthenticodeSignature $_.FullName).SignerCertificate} | "
+      "select -First 1; $t=New-Object System.Security.Cryptography.X509Certificates.X509Store('TrustedPublisher',"
+      "'LocalMachine'); $t.Open('ReadWrite'); $t.Add($s); $t.Close()") % d
+R["cert"] = sh(["powershell", "-NoProfile", "-Command", ps])
+try:
+    subprocess.run([os.path.join(d, "VBCABLE_Setup_x64.exe"), "-h", "-i"], cwd=d, timeout=60)
+except (subprocess.TimeoutExpired, OSError) as e:
+    R["cable"] = str(e)[:200]
+for _ in range(20):
+    outs, mics = SE.devices("out"), SE.devices("mic")
+    if outs and mics:
+        break
+    time.sleep(1)
+R["devs"] = [outs, mics]
+if not (outs and mics):
+    done(skip="no virtual audio device")
+out, mic = outs[0]["id"], mics[0]["id"]
+R["vol"] = [SE.volume("out", out, 1.0), SE.volume("mic", mic, 1.0)]
+# 2. справжній інсталятор; вікно вибору пристроїв закриваємо, а пристрої позначаємо так само, як воно
+exe = os.path.join(d, SE.SETUP)
+data = get(SE.URL); assert SE.check_setup(data)
+open(exe, "wb").write(data)
+stop = threading.Event()
+def closer():
+    while not stop.is_set():
+        subprocess.run(["taskkill", "/f", "/im", "DeviceSelector.exe"], capture_output=True)
+        time.sleep(1)
+threading.Thread(target=closer, daemon=True).start()
+R["setup"] = subprocess.run([exe, "/S"], timeout=180).returncode
+stop.set()
+R["dir"] = SE.install_dir()
+pre, post = SE.APO_GUIDS
+fx, md, mode = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}", "{d3993a3f-99c2-4402-b5ec-a92a0367664b}", \
+    "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}"
+lines = []
+for kind, g in (("Render", out), ("Capture", mic)):
+    k = SE.MMDEV + "\\" + kind + "\\" + g + "\\FxProperties"
+    c = SE.REG + "\\Child APOs\\" + g
+    lines += [f'reg add "{k}" /v "{fx},5" /t REG_SZ /d "{pre.upper()}" /f',
+              f'reg add "{k}" /v "{md},5" /t REG_MULTI_SZ /d "{mode}" /f',
+              f'reg add "{c}" /v Version /t REG_SZ /d 2 /f', f'reg add "{c}" /v PreMixChild /t REG_SZ /d "" /f',
+              f'reg add "{c}" /v PostMixChild /t REG_SZ /d "" /f',
+              f'reg add "{c}" /v AllowSilentBufferModification /t REG_SZ /d true /f']
+    if kind == "Render":
+        lines += [f'reg add "{k}" /v "{fx},7" /t REG_SZ /d "{post.upper()}" /f',
+                  f'reg add "{k}" /v "{md},7" /t REG_MULTI_SZ /d "{mode}" /f']
+bat = os.path.join(d, "dev.cmd"); log = os.path.join(d, "dev.log")
+open(bat, "w").write("@echo off\r\n" + "\r\n".join(f'{x} >> "{log}" 2>&1' for x in lines) + "\r\n")
+sh(["icacls", d, "/grant", "*S-1-5-18:(OI)(CI)F"])
+sh(["schtasks", "/create", "/tn", "oxsnd", "/tr", bat, "/sc", "once", "/st", "00:00", "/ru", "SYSTEM", "/f"])
+sh(["schtasks", "/run", "/tn", "oxsnd"]); time.sleep(4)
+R["reg"] = open(log).read()[-300:] if os.path.isfile(log) else "none"
+R["on"] = [x["on"] for x in SE.devices("out") + SE.devices("mic")]
+# 3. наш код: увімкнути через журнал, записати файли, перезапустити службу
+rel = os.path.join(optimax_path.ROOT, "native", "sound", "target", "release")
+SE._shipped = lambda n: os.path.join(rel, n)
+s = SC.choose_voice(SC.clean({"on": True, "mic_on": True}), "raw")
+s["bands"]["both"], s["mic_eq"] = [], []
+SE.save(SC.clean(s))
+logs = []
+R["enable"] = SE.enable(lambda x: logs.append(str(x)))
+R["status"], R["logs"] = SE.status(), logs[-8:]
+time.sleep(2)
+R["audiosrv"] = F.service_running("Audiosrv")
+def tone(f, sec, amp=0.2):
+    p = os.path.join(d, f"t{f}.oxs")
+    open(p, "wb").write(array("f", [v for i in range(int(48000 * sec)) for v in
+                                    [amp * math.sin(2 * math.pi * f * i / 48000)] * 2]).tobytes())
+    return p
+def rec(sec=2):
+    f = os.path.join(d, "r.oxs"); r = SE.tool_run(["record", str(sec), f], 30)
+    if not r.get("ok"):
+        return r, []
+    a = array("f"); a.frombytes(open(f, "rb").read())
+    return r, a[::2][24000:]
+def lev(x, f):
+    if not x: return -200.0
+    a = sum(v * math.sin(2 * math.pi * f * i / 48000) for i, v in enumerate(x))
+    b = sum(v * math.cos(2 * math.pi * f * i / 48000) for i, v in enumerate(x))
+    return round(20 * math.log10(max(1e-9, 2 * math.hypot(a, b) / len(x))), 1)
+def put(**k):
+    st = dict(SE.state(), **k); SE.save(SC.clean(st)); SE.apply(SE.state()); time.sleep(1.0)
+pl = SB.Player()
+t1, t2 = tone(1000, 30), tone(700, 6)
+R["play"] = pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+r, x = rec(); R["base"] = [r, lev(x, 1000)]
+m0 = SE.meter(); r, x = rec(1); R["meter"] = [m0, SE.meter()]
+put(mic_eq=[SC.P(1000, 9, 1)]); R["mic_eq"] = lev(rec()[1], 1000)
+put(mic_eq=[], bands={"both": [SC.P(1000, -9, 1)], "left": [], "right": []}); R["out_eq"] = lev(rec()[1], 1000)
+put(bands={"both": [], "left": [], "right": []})
+pl.stop(); time.sleep(0.5)
+R["quiet"] = lev(rec(1)[1], 700)
+pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
+R["board"] = lev(rec()[1], 700)
+pl.close()
+R["disable"] = SE.disable(lambda x: None); time.sleep(1)
+R["path_back"] = str((E.reg_get(SE.REG, "ConfigPath") or [0, ""])[1])
+tl = os.path.join(os.environ.get("SystemRoot", ""), "ServiceProfiles", "LocalService", "AppData", "Local", "Temp",
+                  "EqualizerAPO.log")
+R["apo_log"] = open(tl, errors="replace").read()[-900:] if os.path.isfile(tl) else ""
+done()
+"""
+
+
+def test_whole_chain_inside_windows_audio():
+    """Служба звуку Windows, справжній інсталятор Equalizer APO, наш журнал, файли, права, модуль і саундпад: тон грає на
+    віртуальну карту, а запис із її мікрофона проходить усю обробку."""
+    if not IS_WIN or not os.environ.get("CI"):
+        skip("only on the Windows CI runner")
+    env = env_for(LANG="uk", PYTHONFAULTHANDLER="1")
+    p = subprocess.run([sys.executable, "-c", REAL, "--lang=uk"], cwd=ROOT, env=env, capture_output=True, timeout=420)
+    out = (p.stdout + p.stderr).decode("utf-8", "replace")
+    line = next((x for x in out.splitlines() if x.startswith("RESULT ")), None)
+    assert line, (p.returncode, tail(out))
+    r = json.loads(line[7:])
+    print(json.dumps(r, ensure_ascii=False, indent=1))
+    if r.get("skip"):
+        skip(r["skip"])
+    assert r["enable"]["ok"] and r["status"]["active"] and r["audiosrv"], r
+    assert r["base"][1] > -40, r
+    assert abs(r["mic_eq"] - r["base"][1] - 9) < 1.5, r
+    assert r["out_eq"] - r["base"][1] < -7.5, r
+    assert r["meter"][0] and r["meter"][1][0] > r["meter"][0][0], ("рівні мають оновлюватися", r)
+    assert r["quiet"] < -60 and r["board"] > -30, ("саундпад у мікрофоні", r)
+    assert r["disable"]["ok"] and "OptimaX" not in r["path_back"], r
