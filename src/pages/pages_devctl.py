@@ -29,6 +29,7 @@ class IrqPanel(QWidget):
         self.shooter.addWidget(self.btn_open, 0, Qt.AlignmentFlag.AlignLeft)
         sv.addLayout(self.shooter)
         v.addWidget(sc)
+        self.seen = None  # які зміни переривань діяли, коли перелік читали; None — ще не читали
         self.more = QWidget()
         mv = vbox(self.more, (0, 0, 0, 0), 14)
         self.ctl = PT.BuildCheck(main, mv, parts=("msi",))
@@ -49,8 +50,18 @@ class IrqPanel(QWidget):
             self.more.show()
         self.ctl.on_show()
 
+    @staticmethod
+    def _mine() -> set:
+        return {i for i in E.JOURNAL.newest_first() if i.startswith(("irq:", "msi:"))}
+
+    def sync(self) -> None:
+        """7.9: ці зміни відкотили в «Резервних копіях» — перечитати, а не далі казати «вже зроблено»."""
+        if self.seen is not None and self.seen != self._mine():
+            self.ctl.load_msi()
+
     def fill_shooter(self, devs: list, cpus: list) -> None:
         """7.9: «Переривання для шутерів» — що і на яке ядро переїде саме на цьому процесорі, і одна кнопка."""
+        self.seen = self._mine()
         clear_layout(self.shooter)
         if not cpus:  # 7.9 (аудит): перелік не прочитався — це не «менше 6 ядер»
             self.shooter.addWidget(label(tr("toast.failed", what=tr("v79.sh_t")), "desc", wrap=True))

@@ -394,6 +394,9 @@ class GamesPage(QWidget):
         import library as LB
         return LB.known_exes().get(os.path.basename(path.replace("\\", "/")).lower()) or F.game_name(path)
 
+    def on_show(self):
+        self.irq.sync()
+
     def update_state(self):
         self.sync_notes()
         self._count()
@@ -409,6 +412,15 @@ class GamesPage(QWidget):
         self.btn.style().polish(self.btn)
 
     def reload(self):
+        """Після імпорту профілю: перемикачі режиму гри й «Мої ігри» — з налаштувань."""
+        b = F.CFG["booster"]
+        for k, sw in dict(self.opt_sw, found=self.found_sw, balance_always=self.always_sw, wu_hold=self.wu_sw).items():
+            sw.set_quiet(bool(b.get(k)))
+        self.prof.select(PROFILES.index(F.boost_profile()))
+        self._sync_profile()
+        self.fill_games()
+
+    def fill_games(self):
         clear_layout(self.games_box)
         self.rows = []
         for g in F.CFG["games"] or []:
@@ -997,6 +1009,8 @@ class LaptopPage(QWidget):
         self.main.rfp.last = None
 
     def sync_rfp(self):
+        self.sw_rfp.set_quiet(bool(F.CFG["refresh_power"].get("enabled")))
+        self.spin_hz.setValue(int(F.CFG["refresh_power"].get("battery_hz") or 60))
         rates = PW.rates()
         self.rfp_state.setText(tr("rfp.state", hz=PW.current_rate(), src=tr("rfp.ac" if PW.on_ac() else "rfp.dc"),
                                   rates=", ".join(map(str, rates)) or "—"))
@@ -1035,6 +1049,7 @@ class LaptopPage(QWidget):
         self.main.run_quick(tr("chg.title"), job, busy=self.btn_chg, ok_msg=tr("chg.limit_set", pct=pct))
 
     def on_show(self):
+        self.sync_rfp()  # зарядку могли від'єднати, а налаштування — імпортувати
         if not self.loaded:
             self.load_battery()
 
@@ -1103,7 +1118,6 @@ class CleanupPage(QWidget):
         super().__init__()
         from pages_extra import DiskView, DriversView
         self.main = main
-        self.rows = []
         outer = vbox(self)
         self.seg = Segmented([tr("cl.tab.clean"), tr("cl.tab.disk"), tr("cl.tab.drivers")])
         self.seg.changed.connect(self.set_tab)
@@ -1125,9 +1139,11 @@ class CleanupPage(QWidget):
         self.hib = label("", "desc", wrap=True)
         self.hib.setContentsMargins(14, 0, 14, 4)
         c3v.addWidget(self.hib)
-        for t in E.TWEAKS:
-            if t.group == "space":
-                c3v.addWidget(toggle_row(main, t, self.rows))
+        # самі перемикачі — в експертному меню, як і решта змін з відкатом
+        bh = hbox(margins=(14, 4, 14, 8))
+        bh.addWidget(button(tr("cl.space_btn"), None, self.open_space))
+        bh.addStretch()
+        c3v.addLayout(bh)
         left.addWidget(c3)
         c4, c4v = section_card(tr("cl.maint"), tr("cl.maint_d"), "check")
         have = {a.title for a in E.ACTIONS}
@@ -1156,8 +1172,11 @@ class CleanupPage(QWidget):
         self.seg.select(i)
         self.stack.setCurrentIndex(i)
 
+    def open_space(self):
+        self.main.open_expert()
+        self.main.pages["optimize"].expert.set_group("space")
+
     def sync(self):
-        sync_toggles(self.rows, self.main.hw or {})
         gb = hiberfil_gb()
         self.hib.setText(tr("cl.hiberfil", gb=f"{gb:.1f}") if gb else "")
         self.hib.setVisible(bool(gb))
@@ -1437,6 +1456,7 @@ class BackupPage(QWidget):
         self.main.toast(tr("guard.on") if on else tr("guard.off"))
 
     def reload_guard(self):
+        self.sw_guard.set_quiet(bool(F.CFG["guard"].get("enabled", True)))  # міг змінити імпорт профілю
         st = F.CFG["guard_state"] or {}
         ids = [i for i in st.get("reverted", []) if E.JOURNAL.has(i)]
         if st.get("ts"):
@@ -1810,6 +1830,9 @@ class SettingsPage(QWidget):
                             on_done=lambda on: self.sw_autostart.set_quiet(on is True))  # збій — словник
         self.sync_sched()
         self.sync_updates()
+        if hasattr(self, "sw_stats"):  # згоду могли дати чи відкликати у вікні після тесту
+            import telemetry as TM
+            self.sw_stats.set_quiet(TM.consent() is True)
 
     def pick_day(self, i: int):
         self.day = i

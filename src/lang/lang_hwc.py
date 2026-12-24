@@ -34,7 +34,7 @@ STRINGS = {
     "hwc.sec.cpu": ("Процесор", "CPU"),
     "hwc.sec.gpu": ("Відеокарта", "GPU"),
     "hwc.sec.vram": ("Відеопам'ять", "VRAM"),
-    "hwc.sec.ram": ("Пам'ять", "RAM"),
+    "hwc.sec.ram": ("Модулі пам'яті", "RAM modules"),
     "hwc.sec.storage": ("Диски", "Storage"),
     "hwc.sec.display": ("Монітор", "Display"),
     "hwc.sec.peripherals": ("Периферія", "Peripherals"),

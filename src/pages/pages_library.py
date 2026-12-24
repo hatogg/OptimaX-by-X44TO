@@ -415,7 +415,7 @@ class LibraryPage(QWidget):
         uv.addLayout(uh)
         self.ux_box.hide()
         dv.addWidget(self.ux_box)
-        # 7.8: режим гри — налаштування у файлі самої гри (gamepresets); той самий вибір, що й у «Готовності до ігор»
+        # 7.8: режим гри — налаштування у файлі самої гри (gamepresets)
         self.gm_box = QWidget()
         gv = vbox(self.gm_box, (0, 4, 0, 4), 6)
         gv.addWidget(label(tr("v78m.card"), "h3"))
@@ -429,6 +429,20 @@ class LibraryPage(QWidget):
         gv.addLayout(gh)
         self.gm_state = label("", "desc", wrap=True)
         gv.addWidget(self.gm_state)
+        self.gm_cap_box = QWidget()
+        ch = hbox(self.gm_cap_box, spacing=12)
+        self.gm_cap = Switch()
+        self.gm_cap.clicked.connect(self._gm_set_cap)
+        ch.addWidget(self.gm_cap, 0, Qt.AlignmentFlag.AlignTop)
+        cv = vbox(spacing=1)
+        self.gm_cap_t = label("", "rowTitle")
+        self.gm_cap_d = label("", "desc", wrap=True)
+        cv.addWidget(self.gm_cap_t)
+        cv.addWidget(self.gm_cap_d)
+        ch.addLayout(cv, 1)
+        gv.addWidget(self.gm_cap_box)
+        self.gm_note = label("", "desc", wrap=True)  # що робить вибраний режим; усі разом — у підказці
+        gv.addWidget(self.gm_note)
         self.gm_box.hide()
         dv.addWidget(self.gm_box)
         self.gm = {}
@@ -477,6 +491,8 @@ class LibraryPage(QWidget):
         pr.addWidget(self.btn_pm)
         ov.addLayout(pr)
         v.addWidget(opts)
+        import pages_gameready as PGR
+        self.presets = PGR.PresetsCard(main, v)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
         self.cols = 5
@@ -545,6 +561,7 @@ class LibraryPage(QWidget):
         for t in self.tiles:
             t.sync()
         self.sync_pm()
+        self.presets.scan_presets()
         if self.sel:
             self.select(self.sel)
 
@@ -659,22 +676,32 @@ class LibraryPage(QWidget):
         st = self.gm
         self.gm_seg.select(GPR.MODES.index(st["mode"]) if st["mode"] in GPR.MODES else 0)
         self.gm_seg.setEnabled(not st["mine"])
-        self.gm_seg.setToolTip(tr("v78p.locked") if st["mine"] else "")
+        self.gm_seg.setToolTip(tr("v78p.locked" if st["mine"] else "v78p.explain"))
         if st["mine"]:
             text, btn = tr("v78m.applied"), tr("gp.undo")
         elif not st["files"]:
             text, btn = tr("v78m.nofile"), ""
         elif st["running"]:
             text, btn = tr("v78m.running"), ""
+        elif st["n"]:  # зокрема «Якість» із самим лише лімітом FPS
+            text, btn = tr("v78m.n", n=st["n"]), tr("gp.apply")
         elif st["mode"] == "quality":
             text, btn = tr("v78p.state_quality"), ""
-        elif st["n"]:
-            text, btn = tr("v78m.n", n=st["n"]), tr("gp.apply")
         else:
             text, btn = tr("v78m.done"), ""
         self.gm_state.setText(text)
         self.gm_btn.setVisible(bool(btn))
         self.gm_btn.setText(btn or tr("gp.apply"))
+        low, hz = self._gm_hw()
+        cap, mb = st.get("max_cap") or 0, GPR.vram_mb(self.main.hw or {})
+        self.gm_cap_box.setVisible(bool(st.get("has_lim")))
+        self.gm_cap.set_quiet(bool(st.get("lim")) and bool(cap))
+        self.gm_cap.setEnabled(bool(cap) and not st["mine"])
+        self.gm_cap_t.setText(tr("v78p.cap", fps=cap) if cap else tr("v78p.cap_off"))
+        self.gm_cap_d.setText(tr("v78p.cap_d", fps=cap, hz=hz) if cap else tr("v78p.cap_nohz"))
+        tex = "v78p.tex_low" if low else "v78p.tex_ok" if mb else "v78p.tex_unk"
+        about_tex = st.get("tex") and st["mode"] == "balance"
+        self.gm_note.setText(tr(f"v78p.ask.{st['mode']}") + (" " + tr(tex, mb=mb) if about_tex else ""))
         self.gm_box.show()
 
     def _gm_mode(self, i: int):
@@ -683,6 +710,14 @@ class LibraryPage(QWidget):
         GPR.set_choice(self.gm["gid"], mode=GPR.MODES[i])
         # аудит 7.8: до нової відповіді «Застосувати» не працює — інакше застосувався б режим попереднього пошуку
         self.gm = dict(self.gm, mode=GPR.MODES[i], n=0)
+        self.gm_btn.setVisible(False)
+        self.gm_scan()
+
+    def _gm_set_cap(self, on: bool):
+        if not self.gm or self.gm.get("mine"):
+            return
+        GPR.set_choice(self.gm["gid"], cap=bool(on))
+        self.gm = dict(self.gm, n=0)  # до нової відповіді «Застосувати» не працює, як і в _gm_mode
         self.gm_btn.setVisible(False)
         self.gm_scan()
 

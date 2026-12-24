@@ -1221,7 +1221,8 @@ def game_state(g: dict, low_vram: bool = False, hz: int = 0) -> dict:
     mode, lim = choice(gid)
     fs = files(gid)
     cap = fps_cap(hz) if lim else 0
-    return dict(gid=gid, name=game_name(gid), files=fs, mode=mode, cap=cap,
+    return dict(gid=gid, name=game_name(gid), files=fs, mode=mode, cap=cap, lim=lim, max_cap=fps_cap(hz),
+                has_lim=has_fps_key(gid, fs), tex=has_tex(gid),
                 n=pending(gid, fs, mode, low_vram, cap) if fs else 0, mine=E.JOURNAL.has(PREFIX + gid),
                 running=running(gid) if E.IS_WIN else False)
 

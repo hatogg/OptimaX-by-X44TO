@@ -27,6 +27,7 @@ import urllib.parse
 import urllib.request
 
 import engine as E
+import i18n
 import lifecycle as L
 from i18n import tr
 
@@ -318,8 +319,13 @@ def _first(fns, log):
 
 
 def clean_notes(body: str, limit: int = 1500) -> str:
-    """Нотатки релізу для вікна оновлення: без англійського блоку <details>, списку файлів і розмітки Markdown."""
-    body = re.sub(r"(?s)<details>.*?</details>", "", (body or "").replace("\r\n", "\n"))
+    """Нотатки релізу для вікна оновлення мовою інтерфейсу: англійською — блок <details> (його раніше вирізали завжди,
+    і вікно показувало український текст), українською — решта. Без списку файлів і розмітки Markdown."""
+    body = (body or "").replace("\r\n", "\n")
+    en = re.search(r"(?s)<details>\s*<summary>\s*English\s*</summary>(.*?)</details>", body)
+    if en and i18n.LANG == "en":
+        body = en.group(1)
+    body = re.sub(r"(?s)<details>.*?</details>", "", body)
     body = body.split("\n---\n")[0]
     body = re.sub(r"^#+\s*", "", body, flags=re.M)
     body = re.sub(r"\*\*|`", "", body)

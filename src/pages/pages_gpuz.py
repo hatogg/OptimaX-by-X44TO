@@ -222,8 +222,10 @@ class GpuzPanel(QWidget):
         live_ok = not E.IS_WIN or a.get("nv_index") is not None
         groups = [(gk, fn(a, lv)) for gk, fn in GZ.GROUPS]
         # 7.7: група, де нічого не відомо й живих показників не буде (вбудована графіка), — не показуємо рядки «—»
-        groups = [(gk, rows) for gk, rows in groups if any(v not in (None, "") for _k, v in rows)
-                  or (live_ok and any(k in GZ.LIVE_KEYS for k, _ in rows))]
+        # 7.9: і окремий рядок теж: тип відеопам'яті чи дата драйвера, яких Windows не дає, — не вічне «—»
+        groups = [(gk, [(k, v) for k, v in rows if v not in (None, "") or (live_ok and k in GZ.LIVE_KEYS)])
+                  for gk, rows in groups]
+        groups = [(gk, rows) for gk, rows in groups if rows]
         for i, (gk, rows) in enumerate(groups):
             box = QFrame()
             box.setObjectName("tile2")

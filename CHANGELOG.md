@@ -124,7 +124,17 @@
   - батарея й стан ноутбука — «Ноутбук»; SFC і DISM — «Очищення»; обидва звіти — «Звіти»;
   - розгін, кулери й андервольт — «Кулери й андервольт»; розклад ядер — «Процесор»; час завантаження — поруч з
     автозапуском; перевірки заліза — лише «Перевірка збірки». Стрес-тест — процесор і відеокарта разом: пам'ять,
-    відеопам'ять і диск перевіряють їхні розділи.
+    відеопам'ять і диск перевіряють їхні розділи;
+  - налаштування графіки гри й ліміт FPS — картка гри в «Бібліотеці» (були ще в «Готовності до ігор»); ігри, яких у
+    бібліотеці немає, — там само внизу;
+  - частота екранів — «Інструменти» → «Монітор»; перевірка античитів — «Готовність до ігор»;
+  - разові дії (очищення, перевірка диска) — лише «Очищення», зміни з відкатом (гібернація, стиснення Windows) — лише
+    експертне меню. Прибрано повтори «Скинути DNS і Winsock», «Очистити оперативну пам'ять» і «Перевірити драйвери»: те
+    саме вже роблять «Очищення», «Пам'ять» і «Здоров'я ПК».
+- **Застарілий стан на сторінках.** Після імпорту профілю перемикачі режиму гри, автоочищення, сторожа й частоти екрана
+  показували старе; після відкату в «Резервних копіях» «Переривання для шутерів» далі казали «зроблено»; «Ноутбук» не
+  помічав, що зарядку від'єднали; згода на анонімні результати не з'являлася в «Налаштуваннях». «До і після» без різниці
+  — «0%», а не «—»; порожні рядки у відомостях про відеокарту прибрано.
 - **Повний аудит 7.9** — ще раз увесь код, дев'ятьма незалежними перевірками. Що помітно людині:
   - **FPS.** «Розумна оптимізація» не лишає мінуса й тоді, коли винну зміну знайшла, а решта досі тягне вниз; план для
     ноутбука не будується, доки OptimaX не розпізнала залізо (раніше в ці секунди ноутбук вважався настільним ПК);
@@ -214,7 +224,12 @@
   dumps — Diagnostics; automatic memory clearing — Memory; battery and laptop status — Laptop; SFC / DISM — Cleanup; both
   reports — Reports; overclocking, fans and undervolting — Fans & undervolt; core layout — CPU; boot time — next to
   Startup; hardware checks — Build check only. The separate "keep the 0.5 ms timer" switch is gone: use the Precise timer
-  optimization or the game mode tile.
+  optimization or the game mode tile. Game graphics presets and the FPS limit — the game's card in Library; display
+  refresh rate — Tools → Display; anti-cheat check — Game readiness; one-time actions — Cleanup only; reversible space
+  savers — the Expert menu only.
+- Pages no longer show an outdated state after importing a profile, rolling back interrupts, unplugging the charger or
+  answering the anonymous results question. Before and after shows 0% instead of a dash when nothing changed; empty rows
+  in graphics card details are gone; the update window shows English release notes in English.
 - 7.9 full audit, nine independent passes over the whole code. FPS: smart optimization no longer keeps a loss after
   removing one culprit; no plan is built before the hardware is known (a laptop could pass for a desktop); SysMain stays
   on PCs with up to 12 GB of RAM because memory compression needs it; the GPU test no longer stalls itself once a second

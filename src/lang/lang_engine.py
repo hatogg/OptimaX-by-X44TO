@@ -41,8 +41,6 @@ STRINGS = {
                   "  ⚠ NtSetSystemInformation returned {codes}"),
     "e.chkdsk": ("  · перевірку диска заплановано на наступне завантаження",
                  "  · disk check scheduled for the next restart"),
-    "e.devices_ok": ("  · усі пристрої працюють коректно",
-                     "  · all devices are working properly"),
     "e.wu_cache": ("  · кеш Центру оновлення", "  · Windows Update cache"),
     "e.edge_cache": ("  · кеш Edge", "  · Edge cache"),
     "e.winsxs": ("  · WinSxS: DISM /StartComponentCleanup — від кількох хвилин до години, можна зупинити будь-коли",

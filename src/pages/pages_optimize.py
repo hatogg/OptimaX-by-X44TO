@@ -206,7 +206,9 @@ class ExpertView(QWidget):
         v.addLayout(legend)
         self.chips = {}
         # чипи двома частинами: «Швидкість» (видно в замірах) і «Зручність і приватність» (не про FPS)
-        for kind, gids in E.GROUP_KINDS.items():
+        # разові дії (maint) — лише на сторінці «Очищення»: це не налаштування, які вмикають і відкочують
+        kinds = {k: [g for g in gs if g != "maint"] for k, gs in E.GROUP_KINDS.items()}
+        for kind, gids in kinds.items():
             roww = QWidget()
             fl = FlowLayout(roww)
             fl.setContentsMargins(0, 0, 0, 0)
@@ -226,7 +228,7 @@ class ExpertView(QWidget):
             v.addWidget(roww)
         self.chips[None].setChecked(True)
         self.kind_heads = {}
-        for gid in E.GROUP_IDS:
+        for gid in sum(kinds.values(), []):
             kind = E.group_kind(gid)
             if kind not in self.kind_heads:  # заголовок частини перед її першою групою
                 hw_ = QWidget()
@@ -1607,8 +1609,11 @@ class HomePage(QWidget):
             self.ba_grid.addWidget(label(fmt_metric(key, n), "rowTitle"), i, 2)
             ch = "—"
             col = T["mute"]
-            if b not in (None, 0) and n is not None:
+            if b is not None and b == n:
+                ch = "0%"
+            elif b not in (None, 0) and n is not None:
                 diff = (n - b) / b * 100
+                ch = "≈ 0%"  # 7.9: обидва заміри є — це «без змін», а не «—», ніби даних немає
                 if abs(diff) >= 1:
                     good = diff < 0 if lower_better else diff > 0
                     ch = f"{diff:+.0f}%"

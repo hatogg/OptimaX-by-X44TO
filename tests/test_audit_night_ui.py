@@ -91,6 +91,10 @@ first = labels()
 p.check(); main.queue.pop(0)[2](dict(res))
 second = labels()
 row = lambda m: dict(rows=[dict(gid="cs2", n=1, mode=m, lim=False, name=m, ue=False)], low=False, mb=0, hz=0, cap=0)
+from pages_gameready import PresetsCard
+from ui_kit import vbox
+host = QWidget()
+p = PresetsCard(main, vbox(host))
 p.scan_presets(); p.scan_presets()
 old, new = main.queue[-2:]
 new[2](row("comp")); old[2](row("fps"))

@@ -772,7 +772,7 @@ class SmartDialog(QDialog):
 
     def _open_limits(self):
         self.accept()
-        self.main.go("gameready")
+        self.main.open_hwc("build")
 
     def _finish_buttons(self):
         self.btn_main.setText(tr("btn.close"))

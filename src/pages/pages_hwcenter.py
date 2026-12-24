@@ -963,6 +963,8 @@ class HwCenterPage(QWidget):
     # ───────────────────────── Монітор ─────────────────────────
     def _build_display(self, v):
         c, cv = self.section(v, tr("hwc.disp.title"), tr("hwc.disp.sub"), "monitor")
+        import pages_gameready as PGR
+        self.rates = PGR.RatesCard(self, v)
         self.disp_kv = KV(2)
         cv.addWidget(self.disp_kv)
         bh = hbox(margins=(14, 4, 14, 8), spacing=8)
@@ -979,6 +981,7 @@ class HwCenterPage(QWidget):
         v.addLayout(self.edid_box)
 
     def _show_display(self):
+        self.rates.scan_displays()
         rows = []
         for i, s in enumerate(QGuiApplication.screens()):
             g = s.geometry()

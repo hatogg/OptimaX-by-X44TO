@@ -2,7 +2,7 @@
 
 [← Back to the main page](../../README.en.md) · [Українська](../uk/tweaks.md)
 
-Generated from the program code (135 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
+Generated from the program code (132 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
 
 Before applying, OptimaX checks compatibility with your hardware and Windows version: irrelevant items are disabled, items harmful to your PC (for example, turning off Game Bar on AMD X3D) are blocked, and the reason is shown under the item.
 
@@ -71,7 +71,6 @@ Ping, Nagle, buffers, adapter power saving, Wi-Fi and Ethernet for gaming.
 | 🔵 | Remove network throttling | Windows stops holding back the network for multimedia. | — | yes |
 | 🔵 | Turn off network adapter power saving <sub>(restart)</sub> | Energy Efficient Ethernet, Green Ethernet, Wi-Fi power saving and system power-off — lower ping, fewer drops. | Full, Medium, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Don't share updates with other PCs | Windows stops uploading updates to other computers online — your bandwidth and disk stay free. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
-| 🔴 | Reset DNS and Winsock <sub>(restart)</sub> | Rebuilds the network stack — fixes problems after VPNs and antiviruses. One-time action. | — | no |
 | 🔵 | Wi-Fi for gaming: less roaming <sub>(restart)</sub> | The adapter scans for other access points less often mid-game — fewer ping spikes. Best for a home with one router. | Full, Medium | yes |
 | 🟡 | Ethernet: minimum latency <sub>(restart)</sub> | Turns off Interrupt Moderation and Flow Control — packets are handled at once. Slightly more CPU load. | Full | yes |
 
@@ -222,14 +221,12 @@ Windows compression, hibernation file, reserved storage.
 
 ### Maintenance
 
-One-time actions: cleanup, disk and driver checks.
+One-time actions: cleanup and a disk check.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
-| 🔵 | Clear RAM | Frees cached memory (standby and modified) like RAMMap. The effect lasts minutes: Windows gives this cache back on its own as soon as memory runs short, and right after clearing apps open slower for a while. | — | no |
 | 🔵 | Check disk (CHKDSK) <sub>(restart)</sub> | Checks and repairs the file system at the next restart. | — | no |
 | 🔵 | Clean device data | Rescans devices so Windows drops entries for ones that are gone. | — | no |
-| 🔵 | Check drivers | Lists devices with errors in the log. | — | no |
 | 🔵 | Clear Explorer history | Recent documents, Run, typed paths and UserAssist. Also resets every folder's view (ShellBags). For privacy — it doesn't make the PC faster. | — | no |
 | 🔵 | Deep junk cleanup | Windows Update and Edge caches and temporary files, up to a minute. Old update copies (WinSxS) are a separate action under Cleanup because they take long on laptops. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | no |
 

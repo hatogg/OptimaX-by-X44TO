@@ -4,18 +4,10 @@ STRINGS = {
     # ── пресети ігор: упор на гру, ліміт FPS, Unreal Engine, Deadlock (gamepresets) ──
     "v78p.g.deadlock": ("Deadlock", "Deadlock"),
     "v78p.ue": ("Unreal Engine", "Unreal Engine"),
-    "v78p.card_d": ("Налаштування у файлі самої гри — для будь-якого ПК: Warzone / CoD, CS2, Fortnite, Apex, PUBG, "
-                    "VALORANT, GTA V, Battlefield 2042 / 6, Rainbow Six Siege, Rust, Deadlock, Minecraft Java і ігри "
-                    "з бібліотеки на Unreal Engine 4/5. Режим вибирається для кожної гри (і на її картці в "
-                    "Бібліотеці). Гра має бути закрита; відкат — «Повернути» (лише змінені параметри).",
-                    "Settings in the game's own file — for any PC: Warzone / CoD, CS2, Fortnite, Apex, PUBG, VALORANT, "
-                    "GTA V, Battlefield 2042 / 6, Rainbow Six Siege, Rust, Deadlock, Minecraft Java and Unreal Engine "
-                    "4/5 games from the library. Pick the mode per game (also on its card in the Library). Close the "
-                    "game first; undo with Restore (changed settings only)."),
-    "v78p.none": ("Ігор із пресетом не знайдено — або їх ще не запускали: файл налаштувань з'являється після першого "
-                  "запуску гри.",
-                  "No games with a preset found — or they haven't been run yet: the settings file appears after the "
-                  "first launch."),
+    "v78p.other_d": ("Для ігор, яких немає в списку вище (Battle.net, Riot, Minecraft Java). Гра має бути закрита; "
+                     "відкат — «Повернути» (лише змінені параметри).",
+                     "For games not in the list above (Battle.net, Riot, Minecraft Java). The game must be closed; "
+                     "undo with Restore (only the changed settings)."),
     "v78p.m.fps": ("Більше FPS", "More FPS"),
     "v78p.m.balance": ("Баланс", "Balance"),
     "v78p.m.comp": ("Змагальний", "Competitive"),
@@ -91,7 +83,7 @@ STRINGS = {
     "v78m.g.battlefield": ("Battlefield 2042 / 6", "Battlefield 2042 / 6"),
     "v78m.g.r6": ("Rainbow Six Siege", "Rainbow Six Siege"),
     "v78m.g.rust": ("Rust", "Rust"),
-    "v78m.card": ("Режим гри", "Game mode"),
+    "v78m.card": ("Графіка гри", "Game graphics"),
     "v78m.n": ("Зміниться параметрів у файлі гри: {n}.", "Settings to change in the game's file: {n}."),
     "v78m.done": ("У файлі гри вже так — змінювати нічого.", "The game's file already matches — nothing to change."),
     "v78m.applied": ("Діє режим OptimaX. Щоб вибрати інший — спершу «Повернути».",

@@ -40,8 +40,8 @@ STRINGS = {
     # ── частота екранів (display.py) ──
     "v78g.hz_screen": ("Екран {n} · {w}×{h}", "Display {n} · {w}×{h}"),
     "v78g.hz_primary": ("основний", "main"),
-    "v78g.hz_low": ("{name}: {cur} Гц, хоча може {max} Гц. Підняти — «Готовність до ігор» → «Частота екранів».",
-                    "{name}: {cur} Hz, though it can do {max} Hz. Raise it in Game readiness → Display refresh rate."),
+    "v78g.hz_low": ("{name}: {cur} Гц, хоча може {max} Гц. Підняти — «Інструменти» → «Монітор».",
+                    "{name}: {cur} Hz, though it can do {max} Hz. Raise it in Tools → Display."),
     "v78g.hz_card": ("Частота екранів", "Display refresh rate"),
     "v78g.hz_card_d": ("Екран на нижчій частоті, ніж може при поточній роздільності, — найчастіша причина «FPS "
                        "високий, а картинка не плавна».",

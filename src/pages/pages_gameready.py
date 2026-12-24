@@ -13,6 +13,7 @@ import features as F
 import engine as E
 import gamepresets as GP
 import gameready as GR
+import pages_acready as PAC
 from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, dot, badge, style_badge, clear_layout, section_card, page_header, \
     scroller, Ask, Segmented, Switch, dark_titlebar, fade_in_window
@@ -27,7 +28,6 @@ class GameReadyPage(QWidget):
         self.res = None
         self.why = ""  # 7.9: чому не встановився компонент
         self.checking = self.again = False
-        self._gp_seq = 0
         outer = vbox(self)
         top = hbox(spacing=8)
         self.state = badge(tr("grd.never"), "muted")
@@ -43,19 +43,8 @@ class GameReadyPage(QWidget):
         self.rt_box = vbox(spacing=2)
         cv.addLayout(self.rt_box)
         v.addWidget(c)
-        # 7.8: частота екранів — нижча за максимальну при поточній роздільності (display.py)
-        c4, cv4 = section_card(tr("v78g.hz_card"), tr("v78g.hz_card_d"), "monitor")
-        self.hz_box = vbox(spacing=2)
-        cv4.addLayout(self.hz_box)
-        v.addWidget(c4)
-        # 7.7: пресети налаштувань ігор для слабкого ПК (gamepresets)
-        c3, cv3 = section_card(tr("gp.card"), tr("v78p.card_d"), "gamepad")  # 7.8: не лише три гри
-        self.gp_box = vbox(spacing=2)
-        cv3.addLayout(self.gp_box)
-        self.gp_note = self._muted(tr("v78p.explain"))  # 7.8: що робить кожен упор і чого OptimaX не знає
-        cv3.addWidget(self.gp_note)
-        self.gp_meta = {}
-        v.addWidget(c3)
+        # 7.5: чи пустять античити (FACEIT, Vanguard, RICOCHET, Javelin, EAC, BattlEye) — лише читання
+        self.anticheat = PAC.AnticheatCard(main, v)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
         last = GR.cached()
@@ -71,8 +60,6 @@ class GameReadyPage(QWidget):
         return lb
 
     def on_show(self):
-        self.scan_presets()
-        self.scan_displays()
         if self.res is None or time.time() - (self.res.get("ts") or 0) > 3600:
             self.check()
 
@@ -150,7 +137,23 @@ class GameReadyPage(QWidget):
         self.why = (res.get("why") or res.get("error") or "") if isinstance(res, dict) else ""
         self.check()
 
-    # ── 7.7: пресети ігор; 7.8: упор на гру, ліміт FPS, Unreal Engine і Deadlock ──
+
+class PresetsCard:
+    """7.7: пресети графіки (gamepresets) для ігор, яких немає в «Бібліотеці» (Battle.net, Riot, Minecraft Java…):
+    у решти режим вибирають на картці гри. Немає таких ігор — немає й картки."""
+
+    def __init__(self, main, lay):
+        self.main = main
+        self._gp_seq = 0
+        self.card, v = section_card(tr("gp.card"), tr("v78p.other_d"), "gamepad")
+        self.gp_box = vbox(spacing=2)
+        v.addLayout(self.gp_box)
+        self.gp_note = GameReadyPage._muted(tr("v78p.explain"))  # що робить кожен упор і чого OptimaX не знає
+        v.addWidget(self.gp_note)
+        self.gp_meta = {}
+        self.card.hide()
+        lay.addWidget(self.card)
+
     def scan_presets(self):
         """Пошук файлів налаштувань і скільки параметрів зміниться для вибраного упору — у фоні (диск, реєстр)."""
         hw = self.main.hw or {}
@@ -162,11 +165,15 @@ class GameReadyPage(QWidget):
 
     @staticmethod
     def _scan(hw: dict) -> dict:
+        import library as LB
+        cards = {GP.for_game(g) for g in LB.games()}  # у цих режим — на картці гри в «Бібліотеці»
         lv, mb = GP.low_vram(hw), GP.vram_mb(hw)
         hz = (hw.get("refresh") or (0, 0))[0] if isinstance(hw.get("refresh"), (list, tuple)) else 0
         cap = GP.fps_cap(hz)
         rows = []
         for gid, fs in GP.available():
+            if gid in cards:
+                continue
             mode, lim = GP.choice(gid)
             rows.append(dict(gid=gid, n=GP.pending(gid, fs, mode, lv, cap if lim else 0), mode=mode, lim=lim,
                              has_lim=GP.has_fps_key(gid, fs), name=GP.game_name(gid),
@@ -182,8 +189,7 @@ class GameReadyPage(QWidget):
         # аудит 7.8: про текстури — лише коли хоч одна знайдена гра має їх у «Балансі»
         has_tex = any(isinstance(r, dict) and GP.has_tex(r.get("gid") or "") for r in res["rows"])
         self.gp_note.setText(tr("v78p.explain") + (" " + tr(tex, mb=res["mb"]) if has_tex else ""))
-        if not res["rows"]:
-            self.gp_box.addWidget(self._muted(tr("v78p.none")))
+        self.card.setVisible(bool(res["rows"]))
         for r in res["rows"]:
             self.gp_box.addWidget(self._preset_row(r))
 
@@ -266,7 +272,17 @@ class GameReadyPage(QWidget):
         self.main.run_quick(GP.game_name(gid), lambda log, p: E.undo_ids([GP.PREFIX + gid], log), busy=btn,
                             on_done=lambda _r: self.scan_presets())
 
-    # ── 7.8: частота екранів ──
+
+class RatesCard:
+    """7.8: частота екранів — нижча за максимальну при поточній роздільності (display.py). Розділ «Монітор»."""
+
+    def __init__(self, page, lay):
+        self.page, self.main = page, page.main
+        c, cv = section_card(tr("v78g.hz_card"), tr("v78g.hz_card_d"), "monitor")
+        self.hz_box = vbox(spacing=2)
+        cv.addLayout(self.hz_box)
+        lay.addWidget(c)
+
     def scan_displays(self):
         import display as D
         self.main.run_quick("display", lambda log, p: D.displays(), silent=True, on_done=self.fill_displays)
@@ -274,7 +290,7 @@ class GameReadyPage(QWidget):
     def fill_displays(self, res):
         clear_layout(self.hz_box)
         if not isinstance(res, list) or not res:
-            self.hz_box.addWidget(self._muted(tr("v78g.hz_none")))
+            self.hz_box.addWidget(GameReadyPage._muted(tr("v78g.hz_none")))
             return
         import display as D
         for d in res:
@@ -304,7 +320,7 @@ class GameReadyPage(QWidget):
                 self.main.toast(tr("v78g.hz_try_fail"), "warn")
                 self.scan_displays()
                 return
-            keep = KeepDialog(self, r["old"], r["new"]).exec() == QDialog.DialogCode.Accepted
+            keep = KeepDialog(self.page, r["old"], r["new"]).exec() == QDialog.DialogCode.Accepted
             job = (lambda log, p: D.keep_pending(log)) if keep else (lambda log, p: D.revert_pending(log))
 
             def done(rr):

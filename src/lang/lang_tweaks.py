@@ -208,11 +208,6 @@ TEXTS = {
         "Windows не вивантажує оновлення іншим комп'ютерам в інтернеті — канал і диск вільні.",
         "Don't share updates with other PCs",
         "Windows stops uploading updates to other computers online — your bandwidth and disk stay free."),
-    "dns_winsock": (
-        "Скинути DNS і Winsock",
-        "Пересоздає мережевий стек — виправляє збої після VPN і антивірусів. Разова дія.",
-        "Reset DNS and Winsock",
-        "Rebuilds the network stack — fixes problems after VPNs and antiviruses. One-time action."),
 
     # ── Ноутбук ──
     "laptop_power_mode": (
@@ -365,13 +360,6 @@ TEXTS = {
         "Gives back the ~7 GB Windows keeps aside for updates."),
 
     # ── Обслуговування ──
-    "memory_clean": (
-        "Очистити оперативну пам'ять",
-        "Звільняє кешовану пам'ять (standby і modified), як RAMMap. Ефект на кілька хвилин: Windows сама віддає цей "
-        "кеш, щойно пам'яті бракує, а після очищення програми якийсь час відкриваються повільніше.",
-        "Clear RAM",
-        "Frees cached memory (standby and modified) like RAMMap. The effect lasts minutes: Windows gives this cache "
-        "back on its own as soon as memory runs short, and right after clearing apps open slower for a while."),
     "fix_errors": (
         "Перевірити диск (CHKDSK)",
         "Перевірка й виправлення файлової системи під час наступного завантаження.",
@@ -382,11 +370,6 @@ TEXTS = {
         "Повторно сканує пристрої: Windows прибирає записи тих, яких уже немає.",
         "Clean device data",
         "Rescans devices so Windows drops entries for ones that are gone."),
-    "fix_drivers": (
-        "Перевірити драйвери",
-        "Показує в журналі пристрої, що працюють з помилкою.",
-        "Check drivers",
-        "Lists devices with errors in the log."),
     "clean_registry": (
         "Очистити історію Провідника",
         "Недавні документи, «Виконати», історія адрес і UserAssist. Також скидає вигляд кожної папки (ShellBags). "

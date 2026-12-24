@@ -2209,8 +2209,9 @@ class Main(QWidget):
             return
         self.pages["games"].reload()
         self.open_expert()
-        self.pages["optimize"].expert.set_selected(data.get("selected", []))
-        self.toast(tr("bk.imported", n=len(data.get("selected", []))))
+        expert = self.pages["optimize"].expert
+        expert.set_selected(data.get("selected", []))
+        self.toast(tr("bk.imported", n=len(expert.selected())))
 
     def restart_app(self):
         if E.IS_WIN and relaunch(not E.DRY_RUN and ADMIN, ("--restarted",)):

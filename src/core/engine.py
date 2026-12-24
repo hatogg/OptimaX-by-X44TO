@@ -3249,13 +3249,6 @@ def f_clean_invalid(ctx: Ctx) -> None:
         ctx.fail("pnputil")
 
 
-@cmd_doc("Get-PnpDevice | Where Status -ne OK")
-def f_fix_drivers(ctx: Ctx) -> None:
-    _, out = ps("Get-PnpDevice | Where-Object {$_.Status -ne 'OK'} | Select-Object Name,Status | "
-                "Format-Table -AutoSize | Out-String -Width 120", 40, ro=True)
-    ctx.log(out if out.strip() else tr("e.devices_ok"))
-
-
 REG_JUNK = [
     r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RecentDocs",
     r"HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\RunMRU",
@@ -3330,15 +3323,6 @@ def a_clean_winsxs(ctx: Ctx) -> None:
     ctx.log(tr("e.winsxs"))
     if not stream("dism /online /cleanup-image /startcomponentcleanup", ctx.log, _pct_parser("DISM"), 3600):
         ctx.fail("dism")  # 7.5.1: помилка чи «Зупинити» — не «готово»
-
-
-@cmd_doc("ipconfig /flushdns; netsh winsock reset catalog; netsh int ip reset")
-def f_dns_winsock(ctx: Ctx) -> None:
-    for c in ("ipconfig /flushdns", "ipconfig /registerdns", "netsh winsock reset catalog", "netsh int ip reset"):
-        # 7.5.1: чесний результат. «netsh int ip reset» на більшості ПК повертає помилку через один захищений ключ
-        # (Access is denied), хоча скидання відбулося, — його код не рахуємо
-        if run(c, 25, ctx.log)[0] != 0 and "int ip" not in c:
-            ctx.fail(c)
 
 
 APPX_SCRIPT = r"""
@@ -3756,7 +3740,6 @@ tw("network_packet_opt", "net", [
    retired="ctcp")
 tw("nic_power", "net", [F(f_nic_power), P(WIFI_SET, 0, WIFI_SUB)], p="FMTOX", reboot=True)
 tw("delivery_p2p", "net", [R(POL + r"\DeliveryOptimization", "DODownloadMode", 0)], p="FMLTOX")
-tw("dns_winsock", "net", [F(f_dns_winsock)], reversible=False, reboot=True, impact="habits")
 tw("wifi_gaming", "net", [F(f_wifi_gaming)], p="FM", needs="wifi", warn_on=LAP, reboot=True)
 tw("ethernet_latency", "net", [F(f_eth_latency)], p="F", needs="ethernet", reboot=True, impact="medium")
 
@@ -3991,10 +3974,8 @@ tw("reserved_storage_off", "space", [C("DISM /Online /Set-ReservedStorageState /
    min_build=19041)
 
 # ── Обслуговування (разові дії) ──
-tw("memory_clean", "maint", [F(f_memory_clean)], reversible=False)  # 6.9: не в планах — ефект на хвилини
 tw("fix_errors", "maint", [F(f_chkdsk)], reversible=False, reboot=True)
 tw("clean_invalid", "maint", [F(f_clean_invalid)], reversible=False)
-tw("fix_drivers", "maint", [F(f_fix_drivers)], reversible=False)
 tw("clean_registry", "maint", [F(f_clean_registry)], reversible=False)  # 6.9: не в планах — це не прискорення
 tw("clean_junk", "maint", [F(f_clean_junk)], p="FMLTOX", reversible=False)
 

@@ -25,9 +25,9 @@ Hardware Center is a page in the Device group that brings hardware diagnostics, 
 | **CPU** | Single-core and all-core tests (scores to compare), a 1–60 min stress test: thermal throttling, power limit, unstable clocks, wrong results, crashes; core layout |
 | **GPU** | The cards DirectX sees, the latest GPU test and stress test; the test itself lives on the Benchmarks page with the graphics card picker |
 | **VRAM** | Writes and verifies patterns in GPU buffers on the chosen card |
-| **RAM** | Six patterns in the free part of system memory, plus Windows Memory Diagnostic for a full check |
+| **RAM modules** | Six patterns in the free part of system memory, plus Windows Memory Diagnostic for a full check |
 | **Storage** | SMART / NVMe for each disk (“what the disk reports”), a speed test, a sampled surface read and a read-only file system check (“what OptimaX confirmed”) |
-| **Display** | Resolution, refresh rate and scaling of each screen, EDID, full-screen colors for dead and stuck pixels |
+| **Display** | Resolution, refresh rate and scaling of each screen, a button to raise the refresh rate, EDID, full-screen colors for dead and stuck pixels |
 | **Peripherals** | Keyboard, mouse (buttons and wheel), speakers (left and right channel), camera, microphone |
 | **Stress testing** | CPU and GPU together, plus stability profiles — with sensors, charts and an emergency stop |
 | **Latency** | A 1–5 minute system latency test: the longest program stalls on every core, the longest DPCs and interrupts (ISRs) and the drivers behind them, with advice by device type |

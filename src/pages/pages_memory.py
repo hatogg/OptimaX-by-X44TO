@@ -454,6 +454,8 @@ class MemoryPage(QWidget):
     def on_show(self):
         c = F.CFG["cleaner"] or {}
         self.auto_sw.set_quiet(bool(c.get("enabled")))
+        for key, s in self.spin.items():  # пороги міг змінити імпорт профілю
+            s.setValue(int(c.get(key, 1024)))
         self.on_limits()
         self.tick()
         self.refresh_who()
