@@ -819,9 +819,12 @@ class SoundPage(QWidget):
             self.add_own(name)
 
     def add_own(self, name: str) -> None:
+        if len(self.s["own"]) >= 20:
+            self.main.toast(tr("snd.own_max"), "warn")
+            return
         o = dict(id=uuid.uuid4().hex[:12], name=name, bands=[list(b) for b in self.s["bands"]["both"]],
                  tone=dict(self.s["tone"]))
-        self.s["own"] = (self.s["own"] + [o])[-20:]
+        self.s["own"] = self.s["own"] + [o]
         self.s["preset"] = o["id"]
         self.commit()
         self.sync()
@@ -998,6 +1001,9 @@ class SoundPage(QWidget):
                 self.main.toast(tr("snd.rec_fail"), "bad")
             elif self.player.play("test", 1.0, mic=False, own=True, file=f):
                 self.main.toast(tr("snd.m.test_play"))
+            else:
+                SE.drop_records()
+                self.main.toast(tr("snd.rec_fail"), "bad")
 
         def job(log, p):
             SE.prepare(log)
@@ -1006,17 +1012,22 @@ class SoundPage(QWidget):
 
     def _learn(self) -> None:
         """«Мій голос»: на час запису обробку вимкнено (саундпад і решта лишаються), запис одразу видаляємо."""
+        if not self.b_test.isEnabled():  # саме йде «Перевірити голос»
+            self.sync()
+            return
         s, f = SC.clean(self.s), SE.path("voice.oxs")
         self._learning = True
 
         def job(log, p):
             SE.prepare(log)
-            SE.apply(s, log, raw=True)
+            SE.RAW[0] = True
             try:
+                SE.apply(s, log)
                 time.sleep(0.4)
                 r = SE.tool_run(["record", "15", f, s["mic_dev"]], 30)
                 return dict(SE.tool_run(["voice", f]), rec=True) if r.get("ok") else r
             finally:
+                SE.RAW[0] = False
                 SE.apply(SE.effective(s), log)
                 SE.drop_records()
 
@@ -1445,4 +1456,4 @@ class SoundPage(QWidget):
         if self.keys:
             self.keys.stop()
         self.player.close()
-        SE.drop_records()
+        SE.stop_record()

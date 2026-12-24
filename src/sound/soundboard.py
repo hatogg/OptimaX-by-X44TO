@@ -45,7 +45,12 @@ def add(paths: list, log, room: int = 200) -> dict:
     for p in files[:room]:
         name = os.path.splitext(os.path.basename(p))[0]
         cid = uuid.uuid4().hex[:12]
-        r = SE.tool_run(["decode", p, clip(cid)], 180) if os.path.getsize(p) <= MAX_FILE else {"err": "big"}
+        try:
+            big = os.path.getsize(p) > MAX_FILE
+        except OSError:  # файл щойно зник (флешка, хмара)
+            bad.append((name, "format"))
+            continue
+        r = {"err": "big"} if big else SE.tool_run(["decode", p, clip(cid)], 180)
         if r.get("ok"):
             added.append(dict(id=cid, name=SC._name(name) or cid, gain=1.0, sec=r.get("seconds", 0), key=None))
             log(f"  ♪ {name}")

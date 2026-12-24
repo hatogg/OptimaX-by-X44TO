@@ -21,7 +21,7 @@ from PyQt6.QtWidgets import QApplication, QFileDialog, QSpinBox, QWidget
 import features as F
 import sensors as S
 from i18n import tr
-from ui_kit import LOG, T, Ask, Segmented, Switch, button, hbox, label, make_font, section_card, vbox
+from ui_kit import LOG, T, Ask, FlowLayout, Segmented, Switch, button, hbox, label, make_font, section_card, vbox
 
 LIMIT_KEYS = ("cpu", "gpu", "ssd", "hdd")
 
@@ -516,20 +516,22 @@ class SensorsPanel(QWidget):
         row.addWidget(label(tr("sn.al.on"), "desc"))
         row.addStretch()
         cv.addLayout(row)
-        grid = hbox(margins=(14, 2, 14, 8), spacing=10)
+        grid = FlowLayout(hspacing=16, vspacing=8)
+        grid.setContentsMargins(14, 2, 14, 8)
         self.spins = {}
         for k in LIMIT_KEYS:
-            grid.addWidget(label(tr(f"sn.al.{k}"), "desc"))
+            pair = QWidget()
+            ph = hbox(pair, (0, 0, 0, 0), 10)
+            ph.addWidget(label(tr(f"sn.al.{k}"), "desc"))
             sp = QSpinBox()
             lo, hi = S.LIMIT_RANGE[k]
             sp.setRange(lo, hi)
             sp.setSuffix(" °C")
             sp.setValue(self.limits[k])
             sp.valueChanged.connect(lambda _v: self.save_timer.start())
-            grid.addWidget(sp)
+            ph.addWidget(sp)
             self.spins[k] = sp
-            grid.addSpacing(6)
-        grid.addStretch()
+            grid.addWidget(pair)
         self.btn_defaults = button(tr("sn.al.defaults"), "ghost", self._defaults)
         grid.addWidget(self.btn_defaults)
         cv.addLayout(grid)

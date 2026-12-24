@@ -1951,6 +1951,13 @@ def _hand_over(tid: str, records: list) -> list:
     left, moved = [], {}
     for rec in records:
         key = _undo_target(rec)
+        if rec.get("kv") and rec.get("old") is None:
+            # рядка до OptimaX не було: прибрати його порожнім має той, хто відкотиться останнім
+            for other in newer:
+                undo = [dict(r, old=None) if r.get("kv") and (r["p"], r["n"]) == (rec["p"], rec["n"]) else r
+                        for r in JOURNAL.get(other)["undo"]]
+                if undo != JOURNAL.get(other)["undo"]:
+                    JOURNAL.replace_undo(other, undo, partial=False)
         if key in moved:  # пізніший запис того самого значення в цій зміні: початкове вже передано
             if rec.get("p") == LOCK_KEY:
                 left.append(rec)

@@ -328,6 +328,9 @@ class HwCenterPage(QWidget):
         gz = getattr(self, "gpuz", None)
         if gz is not None and not (gz.data or {}).get("adapters"):
             gz.load()
+        if "gputune" in self.built:
+            import pages_hwc2 as P2
+            P2.fill_undervolt(self)
         if getattr(self, "buildcheck", None):
             self.buildcheck.set_hw(hw, self.main.checks or [])
 
@@ -452,11 +455,14 @@ class HwCenterPage(QWidget):
             th = hbox(spacing=10)
             th.addWidget(IconChip(SEC_ICON[sec], st in (HT.FAIL, HT.WARN), 32))
             th.addWidget(label(tr(f"hwc.sec.{sec}"), "h3", wrap=True), 1)
-            th.addWidget(status_badge(st) if st else badge(tr("hwc.ov.not_run"), "muted"))
             tv.addLayout(th)
+            sh = hbox(spacing=8)  # стан — під назвою: поруч три плитки не влазили у вузьке вікно
+            sh.addWidget(status_badge(st) if st else badge(tr("hwc.ov.not_run"), "muted"))
             when = max((r.get("ts") or 0 for r in res), default=0)
-            tv.addWidget(label(time.strftime("%d.%m %H:%M", time.localtime(when)) if when else tr("hwc.ov.never"),
-                               "muted"))
+            if when:
+                sh.addWidget(label(time.strftime("%d.%m %H:%M", time.localtime(when)), "muted"))
+            sh.addStretch()
+            tv.addLayout(sh)
             tv.addWidget(button(tr("hwc.ov.open"), "ghost", lambda s=sec: self.show_section(s)), 0,
                          Qt.AlignmentFlag.AlignLeft)
             self.ov_grid.addWidget(tile, i // 3, i % 3)
@@ -1274,6 +1280,8 @@ class HwCenterPage(QWidget):
 
     def _show_gputune(self):
         import pages_gputune as PG
+        import pages_hwc2 as P2
+        P2.fill_undervolt(self)  # поради — за останнім стрес-тестом, а його могли щойно пройти
         PG.show(self)
 
     def gpu_tune_sync(self):

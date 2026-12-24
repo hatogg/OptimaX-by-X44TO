@@ -334,6 +334,27 @@ def test_changes_do_not_click_and_old_echo_is_gone():
         assert max(abs(p - q) for p, q in zip(y[23900:24600], y[23901:24601])) < 0.03, kw
 
 
+def test_switching_voices_does_not_click():
+    """Автогучність, поріг, кількість смуг, шумодав, висота — увімкнення й вимкнення посеред звуку."""
+    base = [0.05 * math.sin(2 * math.pi * 203 * i / SR) for i in range(SR * 2)]
+    eq = dict(bands=[(0, 200, 9, 1), (0, 3000, 4, 1)])
+    for a, b in ((dict(AGC=1), {}), ({}, dict(AGC=1)), ({}, eq), (eq, {}), ({}, dict(GATE=-45)), ({}, dict(NS=0.35)),
+                 (dict(NS=0.35), {}), ({}, dict(PITCH=-5)), (dict(AGC=1, NS=0.5, **eq), dict(PITCH=4)),
+                 ({}, dict(LOWCUT=90)), (dict(AGC=1), dict(ON=0))):
+        h = Host(**a)
+
+        def each(n):
+            if n == 48000:
+                write_params(os.path.join(h.live, "n"), seq=4, **b)
+                with open(os.path.join(h.live, "n"), "rb") as s, open(os.path.join(h.live, "mic.bin"), "r+b") as f:
+                    f.write(s.read())
+        y = h.run(base, each=each)[0]
+        h.close()
+        d = [abs(p - q) for p, q in zip(y, y[1:])]
+        usual = max(max(d[40000:47900]), max(d[80000:95000]), 0.0015)
+        assert max(d[47990:60000]) < 2.5 * usual, (a, b, max(d[47990:60000]), usual)
+
+
 def test_one_silent_side_does_not_make_the_voice_quieter():
     x = sine(300, 1)
     y = once([0.0] * len(x), right=x, mono=False)[0]

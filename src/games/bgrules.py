@@ -21,7 +21,8 @@ MODES = ("low", "keep")
 VOICE = {"ts3client_win64.exe", "ts3client_win32.exe", "teamspeak.exe", "mumble.exe", "zoom.exe", "ms-teams.exe",
          "teams.exe", "skype.exe", "medal.exe", "medalencoder.exe", "wave link.exe", "wavelink.exe",
          "steelseriessonar.exe", "nvidia broadcast.exe", "nvidia overlay.exe", "nvidia app.exe", "gamebar.exe",
-         "gamebarftserver.exe", "bdcam.exe", "action.exe"}
+         "gamebarftserver.exe", "bdcam.exe", "action.exe", "voicemod.exe", "krisp.exe", "guilded.exe", "webex.exe", "fraps.exe",
+         "dxtory.exe", "outplayed.exe"}
 
 
 def game_names() -> set:

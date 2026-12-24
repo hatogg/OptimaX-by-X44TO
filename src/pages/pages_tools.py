@@ -685,6 +685,7 @@ class MsiRow(QFrame):
             cb.setCurrentIndex(i)
         cb.setToolTip(tr("irq.tip_usb" if d["cls"] == "USB" else "irq.tip"))
         cb.activated.connect(lambda i: page.set_irq(self, cb.itemData(i)))
+        cb.setMinimumWidth(150)  # 7.9: інакше на вузькому вікні рядок розпирав усю сторінку «Ігри»
         self.irq = cb
         line.addWidget(cb)
         self.pick = button(tr("irq.pick"), "ghost", lambda: page.pick_menu(self))
@@ -705,6 +706,7 @@ class MsiRow(QFrame):
             pc.setCurrentIndex(max(0, pc.findData(d.get("prio"))))
             pc.setToolTip(tr("dev.prio_tip"))
             pc.activated.connect(lambda i: page.set_prio(self, pc.itemData(i)))
+            pc.setMinimumWidth(110)
             line.addWidget(pc)
         line.addStretch()
         return line

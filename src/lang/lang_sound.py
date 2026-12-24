@@ -59,6 +59,9 @@ STRINGS = {
                    "When a game or Discord opens a Bluetooth microphone, the headphones switch to call mode and sound "
                    "worse. Bluetooth itself works this way; a separate microphone helps."),
     "snd.joined": ("«Звук» працює й тут: {names}", "Sound works here too: {names}"),
+    "snd.joined_wait": ("«Звук» запрацює на {names}, коли поставите музику на паузу й увімкнете знову",
+                        "Sound will start working on {names} once you pause and resume playback"),
+    "snd.own_max": ("Уже 20 власних пресетів. Видаліть непотрібний", "You already have 20 presets. Delete one first"),
     "snd.fd.b": ("Не бачить?", "Not found?"),
     "snd.fd.tip": ("Пошукати навушники, радіоприймач чи Bluetooth ще раз і, якщо драйвер не працює, поставити "
                    "універсальний із Windows. Справні пристрої не змінюються.",

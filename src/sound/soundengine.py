@@ -101,6 +101,9 @@ def tool() -> str:
     return _shipped(EXE)
 
 
+_REC = [None]  # процес, що саме пише голос
+
+
 def tool_run(args: list, timeout: int = 60) -> dict:
     """Одна команда optimax-sound -> її JSON; збій — {"ok": False}."""
     exe = tool()
@@ -108,8 +111,20 @@ def tool_run(args: list, timeout: int = 60) -> dict:
         return {"ok": False, "err": "tool"}
     flags = subprocess.CREATE_NO_WINDOW if E.IS_WIN else 0
     try:
-        p = subprocess.run([exe, *args], capture_output=True, timeout=timeout, creationflags=flags)
-        r = json.loads(p.stdout.decode("utf-8", "replace").strip().splitlines()[-1])
+        with subprocess.Popen([exe, *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              stdin=subprocess.DEVNULL, creationflags=flags) as p:
+            E.bind_child(p)  # закрили OptimaX посеред запису — запис не лишається писати сам
+            if args[0] == "record":
+                _REC[0] = p
+            try:
+                out = p.communicate(timeout=timeout)[0]
+            except subprocess.TimeoutExpired:
+                p.kill()
+                raise
+            finally:
+                if _REC[0] is p:
+                    _REC[0] = None
+        r = json.loads(out.decode("utf-8", "replace").strip().splitlines()[-1])
         return r if isinstance(r, dict) else {"ok": False}
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         return {"ok": False, "err": "tool"}
@@ -165,8 +180,6 @@ def prepare(log) -> str:
                     pass  # служба звуку ще тримає — приберемо наступного разу
     tool_run(["blank", path("live")])
     drop_records()
-    if not demo():
-        E.reg_del_value(REG, "DeviceTestPipeName")  # лишок перевірки, яку обірвав збій
     if not demo():  # рівні для індикатора пише служба звуку (LOCAL SERVICE)
         import secfs as SF
         SF._icacls(path("live", "meter.bin"), "/grant", "*S-1-5-19:(M)")
@@ -174,6 +187,24 @@ def prepare(log) -> str:
         if not os.path.isfile(path("config", n)):
             _put(n, "# OptimaX\r\n")
     return dst
+
+
+@E._serial
+def forget_probe() -> None:
+    """Після запуску: лишок перевірки пристрою, яку обірвав збій. Не в prepare(): те йде й посеред перевірки."""
+    if not demo():
+        E.reg_del_value(REG, "DeviceTestPipeName")
+
+
+def stop_record() -> None:
+    p = _REC[0]
+    if p is not None:
+        try:
+            p.kill()
+            p.wait(2)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    drop_records()
 
 
 def drop_records() -> None:
@@ -356,6 +387,9 @@ def _class_dll() -> str:
 
 def taken_over() -> bool:
     """Поки «Звук» було ввімкнено, людина поставила власний Equalizer APO: реєстрація й пристрої тепер його."""
+    undo = (E.JOURNAL.get(TWEAK) or {}).get("undo") or ()
+    if not any(r.get("n") == "InstallPath" for r in undo):
+        return False  # свого двигуна ми й не ставили: пристрої з самого початку працювали на Equalizer APO людини
     dll = _class_dll()
     return (bool(dll) and not _registered()) or os.path.isfile(os.path.join(own_dir(), "Uninstall.exe"))
 
@@ -574,6 +608,32 @@ def _open_stream(kind: str, guid: str) -> bool:
         return False
 
 
+def _busy(kind: str, guid: str) -> bool:
+    """Чи грає на пристрої щось саме зараз: модуль «після змішування» тоді вже завантажено старий, і новий Windows
+    візьме, лише коли пристрій замовкне й заграє знову."""
+    try:
+        with _Com() as c:
+            m, e, n = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_int()
+            iid = _GUID.of("77aa99a0-1bd6-484f-8bc7-2c654c9a9b6f")  # IAudioSessionManager2
+            if _call(c.device(kind, guid), 3, [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p],
+                     ctypes.byref(iid), 23, None, ctypes.byref(m)) < 0 or not m:
+                return False
+            c.keep(m)
+            if _call(m, 5, [ctypes.c_void_p], ctypes.byref(e)) < 0 or not e:
+                return False
+            c.keep(e)
+            _call(e, 3, [ctypes.c_void_p], ctypes.byref(n))
+            for i in range(n.value):
+                s, st = ctypes.c_void_p(), ctypes.c_int()
+                if _call(e, 4, [ctypes.c_int, ctypes.c_void_p], i, ctypes.byref(s)) >= 0 and s:
+                    c.keep(s)
+                    if _call(s, 3, [ctypes.c_void_p], ctypes.byref(st)) >= 0 and st.value == 1:
+                        return True
+    except OSError:
+        pass
+    return False
+
+
 def _needs_post(kind: str, guid: str) -> bool:
     """Чи чекає двигун на модуль «після змішування»: фільтри тоді працюють у ньому."""
     fx = f"{_side(kind)}\\{guid}\\FxProperties"
@@ -649,26 +709,49 @@ def _forget_driver(kind: str, guid: str) -> None:
                                partial=False)
 
 
+_WAIT = set()  # щойно під'єднані, на яких уже щось грало: перевірка — згодом
+
+
 @E._serial
 def adopt(log) -> dict:
     """Щойно під'єднані навушники й мікрофони (радіо, Bluetooth, USB) — без кнопок і без перезапуску служби: Windows
     читає налаштування пристрою, коли відкриває на ньому перший потік. Не прийняв — лишаємо, як був, до кнопки."""
+    if not is_on():
+        _WAIT.clear()
+        return {"new": [], "bad": []}
     skip = _skipped()
     # «Вимкнути всі покращення» у Windows і відкат у «Змінах» — вибір людини: повертає лише кнопка на сторінці
     devs = [(k, d) for k, d in missing() if d["id"] not in skip and
-            not (E.reg_get(f"{_side(k)}\\{d['id']}\\FxProperties", FX_OFF) or (0, 0))[1]] if is_on() else []
-    if not devs:
+            not (E.reg_get(f"{_side(k)}\\{d['id']}\\FxProperties", FX_OFF) or (0, 0))[1]]
+    # музика вже грала, коли під'єднали: перевіряємо, щойно пристрій замовкне
+    late = [(k, d) for k in ("out", "mic") for d in devices(k)
+            if d["on"] and d["id"] in _WAIT and not _busy(k, d["id"])] if _WAIT else []
+    if not devs and not late:
         return {"new": [], "bad": []}
     for k, d in devs:
         _forget_driver(k, d["id"])
-    E.apply_tweaks([_dev_tweak(k, d) for k, d in devs], log, header=False)
-    _ok, bad = _probe(devs, log, restart=False)
+    if devs:
+        E.apply_tweaks([_dev_tweak(k, d) for k, d in devs], log, header=False)
+    try:
+        _ok, bad = _probe(devs + late, log, restart=False)
+    except OSError as e:  # перевірити не вдалося — це ще не «не працює»
+        log(f"  ⚠ {type(e).__name__}: {e}")
+        bad = []
+    wait = [x for x in bad if _busy(x[0], x[1]["id"])]
+    bad = [x for x in bad if x not in wait]
+    _WAIT.difference_update(d["id"] for _k, d in devs + late)
+    _WAIT.update(d["id"] for _k, d in wait)
     for k, d in bad:
         E.undo_one(_dev_id(k, d["id"]), log)
     if bad:
         _skip(d["id"] for _k, d in bad)
-    apply(effective(state()), log)
-    return {"new": [d["name"] for x in devs if x not in bad for d in x[1:]], "bad": [d["name"] for _k, d in bad]}
+    s = state()
+    apply(effective(s), log)
+
+    def names(items):  # вибрано інший пристрій — на цьому обробки й не має бути
+        return [d["name"] for k, d in items if s[f"{k}_dev"] in ("", d["id"])]
+    return {"new": names(x for x in devs + late if x not in bad and x not in wait),
+            "wait": names(x for x in wait if x in devs), "bad": [d["name"] for _k, d in bad]}
 
 
 def lost() -> list:
@@ -763,10 +846,21 @@ def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
     with _LOCK:
         if not os.path.isdir(path("live")):
             return
-        SC.write_params(path("live", "mic.bin"), SC.mic_values(s, raw))
+        SC.write_params(path("live", "mic.bin"), SC.mic_values(s, raw or RAW[0]))
         SC.write_params(path("live", "out.bin"), SC.out_values(s))
         dll = dll_path()
         _put("config.txt", SC.config_text(s, *targets(s), dll if dll and os.path.isfile(dll) else ""))
+
+
+RAW = [False]  # іде запис «Мого голосу»: гра чи нові навушники не мають увімкнути обробку посеред нього
+
+
+def leave_game() -> None:
+    """OptimaX закривається посеред гри: далі звучить вибір людини, а не гри."""
+    global GAME
+    was, GAME = GAME, ""
+    if was and is_on():
+        apply(state())
 
 
 def meter():
@@ -837,6 +931,12 @@ def add_plugin(kind: str, file: str, log) -> dict:
     if any(p["name"].lower() == name.lower() for p in items):
         return {"ok": False, "error": tr("snd.pl_dup")}
     dst = path("plugins", name)
+    if os.path.isfile(dst) and E.file_sha256(dst) != E.file_sha256(file):
+        try:
+            os.remove(dst)
+        except OSError:  # стару версію ще тримає служба звуку — нова стане поруч
+            name = f"{name[:-4][:66]}-{E.file_sha256(file)[:6]}.dll"
+            dst = path("plugins", name)
     if not os.path.isfile(dst):
         shutil.copyfile(file, dst)
     set_plugins(kind, items + [dict(name=name, on=True, tail="")])

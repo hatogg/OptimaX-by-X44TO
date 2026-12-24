@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import ntpath
+import math
 import os
 import subprocess
 import sys
@@ -25,6 +26,7 @@ DEFAULTS = {
                 "dnd": True, "balance": True, "profile": "custom", "found": False, "balance_always": False,
                 "bg_low": True, "winkey": False, "wu_hold": False},
     "booster_state": None,
+    "booster_left": None,  # 7.9: що режим гри не зміг повернути (powercfg чи служба відмовили) — спробує ще
     "wu_hours": None,  # 7.8: період активності Windows Update, який записав режим гри (wuhold.py)
     "hz_warned": {},  # 7.8: коли востаннє попереджали про знижену частоту екрана {екран: ts} (display.py)
     "games_prio_all": False,  # 7.4: високий пріоритет усім іграм — через IFEO, у журналі
@@ -130,7 +132,7 @@ _ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_s
 
 # 7.8 (аудит): значення з типовим None, які читачі вживають як словник. Будь-що інше (список, рядок, число) з
 # підкинутого чи зіпсованого settings.json валило фоновий такт, головну сторінку, банер оновлення.
-DICT_OR_NONE = {"booster_state", "snapshot", "guard_state", "trial", "maint_last", "charge_limit", "diag_last",
+DICT_OR_NONE = {"booster_state", "booster_left", "snapshot", "guard_state", "trial", "maint_last", "charge_limit", "diag_last",
                 "safety", "smart", "smart_last", "game_exes", "crash_last", "health_last", "ac_last", "gameready_last",
                 "gpu_probe", "eco_state"}
 
@@ -139,7 +141,7 @@ def _shape(k: str, v):
     if k in DICT_OR_NONE and v is not None and not isinstance(v, dict):
         return None
     if k in DICT_OR_NONE and isinstance(v, dict) and "ts" in v and \
-            (not isinstance(v["ts"], (int, float)) or isinstance(v["ts"], bool)):
+            (not isinstance(v["ts"], (int, float)) or isinstance(v["ts"], bool) or not math.isfinite(v["ts"])):
         return None  # час — лише числом (datetime.fromtimestamp на рядку валив сторінку)
     if k == "snapshot" and isinstance(v, dict):  # метрики (час завантаження, процеси…) — лише числа
         v = {mk: mv for mk, mv in v.items()
@@ -165,6 +167,8 @@ def _shape(k: str, v):
         v = [x for x in v if isinstance(x, dict)]
         if k == "games":
             v = [x for x in v if isinstance(x.get("path"), str)]
+        if k == "pm_sessions":
+            v = [x for x in v if isinstance(x.get("game") or "", str)]
     return v
 
 
@@ -632,6 +636,40 @@ class GameBooster:
             log(tr("g.plan"))
         else:  # 7.9: і не мовчки
             log(tr("v79.power_gp") if E.scheme_locked(out) else tr("e.plan_fail", msg=E.first_line(out)))
+            if E.active_scheme() == old:  # нічого не змінилося: ні повертати, ні хвалитися у звіті нема чим
+                state["plan"] = state["plan_set"] = None
+                self.cfg["booster_state"] = state
+
+    def left_due(self) -> bool:
+        return isinstance(self.cfg["booster_left"], dict) and not self.active
+
+    @E._serial
+    @_boost_locked
+    def retry_left(self, log) -> None:
+        """Після гри щось не повернулося (powercfg завис, служба не запустилась) — ще кілька спроб у фоні."""
+        left = self.cfg["booster_left"]
+        if not self.left_due():
+            return
+        tries = left.get("tries")
+        tries = tries + 1 if isinstance(tries, int) and not isinstance(tries, bool) else 1
+        rest = self._back_basic(left, log)
+        self.cfg["booster_left"] = dict(rest, tries=tries) if rest and tries < 10 else None
+
+    def _back_basic(self, state: dict, log) -> dict:
+        """Служби, схема живлення, сповіщення — назад. -> те, що не повернулося."""
+        left = {}
+        services = state.get("services")
+        for s in services if isinstance(services, list) else []:
+            if s in BOOST_SERVICES_BACK and E.run(["net", "start", s], 30, log)[0] != 0 and not service_running(s):
+                left.setdefault("services", []).append(s)
+                log(tr("g.svc_back_fail", svc=s))
+        if not self._plan_back(state, log):
+            left.update(plan=state.get("plan"), plan_set=state.get("plan_set"))
+        dnd = state.get("dnd")
+        if isinstance(dnd, int) and not isinstance(dnd, bool) and not _set_toasts(None if dnd == -1 else dnd):
+            left["dnd"] = dnd
+            log(tr("g.dnd_back_fail"))
+        return left
 
     def plan_again_due(self) -> bool:
         """7.9 (аудит): release_plan віддав схему посеред гри, ваші зміни вже записано — час увімкнути її знову."""
@@ -1017,13 +1055,13 @@ class GameBooster:
         # 6.14: стан режиму гри лежить у settings.json, куди може писати будь-яка програма користувача, а ці команди
         # виконуються з правами адміністратора. Тож із файлу беремо лише те, що режим гри сам міг туди записати
         # (служби зі свого списку, GUID схеми живлення), і передаємо аргументи списком — без cmd.exe.
-        services = state.get("services")
-        for s in services if isinstance(services, list) else []:
-            if s in BOOST_SERVICES_BACK and E.run(["net", "start", s], 30, log)[0] != 0 and not service_running(s):
-                bad += 1
-                log(tr("g.svc_back_fail", svc=s))
-        if not self._plan_back(state, log):
-            bad += 1
+        left = self._back_basic(state, log)
+        bad += len(left.get("services") or ()) + ("plan" in left) + ("dnd" in left)
+        old = self.cfg["booster_left"]  # не повернулося ще з минулої гри
+        if left or isinstance(old, dict):
+            left = dict(old or {}, **left)
+            left["tries"] = 0
+            self.cfg["booster_left"] = left
         if state.get("onedrive") is True and not E.DRY_RUN:
             # OneDrive — програма користувача: запускаємо її зі звичайними правами, а не з правами адміністратора,
             # які має OptimaX
@@ -1033,11 +1071,6 @@ class GameBooster:
                 log(tr("v79a.onedrive_fail"))
         if state.get("timer") and not timer_held_by_tweak():  # 7.9: не знімаємо таймер, який тримає оптимізація
             E.set_timer_resolution(False)
-        dnd = state.get("dnd")
-        if isinstance(dnd, int) and not isinstance(dnd, bool):
-            if not _set_toasts(None if dnd == -1 else dnd):
-                bad += 1
-                log(tr("g.dnd_back_fail"))
         prio = state.get("prio")
         if isinstance(prio, list) and prio and E.IS_WIN:
             import monitor as M

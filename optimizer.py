@@ -785,12 +785,14 @@ class Main(QWidget):
 
         def done(r):
             self._snd_busy = False
-            if not isinstance(r, dict) or not (r.get("new") or r.get("bad")):
+            if not isinstance(r, dict) or not any(r.get(k) for k in ("new", "wait", "bad")):
                 return
             if self.pages.built("sound"):
                 self.pages["sound"].on_show()
             if r["new"]:
                 self.toast(tr("snd.joined", names=", ".join(r["new"])))
+            elif r.get("wait"):
+                self.toast(tr("snd.joined_wait", names=", ".join(r["wait"])))
             else:
                 self.toast(tr("snd.dev_bad", names=", ".join(r["bad"])), "warn")
         self.run_quick(tr("nav.sound"), lambda log, p: SE.adopt(log), silent=True, on_done=done)
@@ -808,6 +810,7 @@ class Main(QWidget):
             if not SE.status()["active"]:
                 SE.drop_records()
                 return []
+            SE.forget_probe()
             SE.prepare(log)
             SE.apply(SE.effective(SE.state()), log)
             return SE.lost()
@@ -1431,6 +1434,8 @@ class Main(QWidget):
                     self.pages["hwcenter"].gpu_tune_sync()
         except Exception as e:
             LOG.write(f"  gpu: {type(e).__name__}: {e}")
+        if self._ticks % 15 == 0 and F.BOOSTER.left_due():
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.retry_left(log), silent=True)
         try:
             self._flip_tick()
         except Exception as e:
@@ -2357,6 +2362,9 @@ class Main(QWidget):
                 pass
         if self.pages.built("sound"):
             self.pages["sound"].close_sound()
+        else:
+            import soundengine as SE
+            SE.leave_game()
         E.stop_all()  # закриття програми — скасувати всі дії, а не лише одну
         for w in running:
             w.wait(3000)

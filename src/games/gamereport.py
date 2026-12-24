@@ -100,6 +100,7 @@ def finished(ended, active, sessions: list) -> list:
     """Ігри, які щойно закрили: [(назва, {exe}, початок, кінець)]. Гра з кількома exe (лаунчер античиту й сама гра) —
     одна; поки працює хоч один її exe, звіту немає."""
     last = {}
+    sessions = [s for s in sessions if isinstance(s.get("name") or "", str)]
     for s in sessions:
         last[s["exe"]] = s
     live = {last[e].get("name") for e in active if e in last}

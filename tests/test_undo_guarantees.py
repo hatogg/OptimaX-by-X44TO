@@ -234,7 +234,7 @@ def test_adapter_changes_keep_their_undo_despite_powershell_warnings():
 def _stop(state):
     import features as F
     calls = []
-    cfg = {"booster_state": state}
+    cfg = {"booster_state": state, "booster_left": None}
     with patched(run=runner({}, calls)):
         res = F.GameBooster(cfg).stop(LOG.append)
     return res, cfg["booster_state"], calls

@@ -169,8 +169,9 @@ STRINGS = {
                     "what": ("Залізо скидає частоти через температуру.",
                              "The hardware lowers its clocks because of heat."),
                     "do": ("Почистіть систему охолодження, замініть термопасту, підставка для ноутбука; андервольтинг "
-                           "(розділ нижче).",
-                           "Clean the cooling, replace the thermal paste, use a laptop stand; undervolting (section below)."),
+                           "(«Кулери й андервольт»).",
+                           "Clean the cooling, replace the thermal paste, use a laptop stand; undervolting "
+                           "(Fans & undervolt)."),
                     "gain": ("Стабільні частоти й FPS без провалів через 10–20 хвилин гри.",
                              "Stable clocks and FPS without dips after 10–20 minutes of play."),
                     "risk": ("Розбирання — на ваш страх; андервольтинг без перевірки стабільності може давати збої.",
@@ -232,8 +233,8 @@ STRINGS = {
         "background": {"t": ("Заважають фонові процеси", "Background processes interfere"),
                        "what": ("Їхні піки збігаються з падіннями FPS.",
                                 "Their peaks line up with FPS drops."),
-                       "do": ("Розділ «Що можна зробити» вище: закрити, вимкнути автозапуск, інший час перевірки.",
-                              "See What you can do above: close, turn off autostart, another scan time."),
+                       "do": ("«Фонові процеси» → «Що можна зробити»: закрити, вимкнути автозапуск, інший час перевірки.",
+                              "Background processes → What you can do: close, turn off autostart, another scan time."),
                        "gain": ("Менше фризів.", "Fewer stutters."),
                        "risk": ("Не вимикайте захист антивіруса повністю.",
                                 "Don't turn antivirus protection off completely.")},

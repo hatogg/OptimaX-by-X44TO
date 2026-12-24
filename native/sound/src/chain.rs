@@ -198,12 +198,28 @@ fn shifted(semitones: f32) -> bool {
     semitones.abs() > 0.05
 }
 
+/// Що ввімкнено: зміна будь-чого звідси — перемикання, а не плавний рух повзунка
+fn kind(p: &[f32; PARAMS]) -> [u32; 7 + MAX_BANDS] {
+    let mut k = [0; 7 + MAX_BANDS];
+    let n = (p[BANDS].max(0.0) as usize).min(MAX_BANDS);
+    let on = [p[ON] > 0.5, p[NS] > 0.0, shifted(p[PITCH]), p[AGC] > 0.5, p[GATE] > -90.0, p[LOWCUT] >= 20.0];
+    for (a, b) in k.iter_mut().zip(on) {
+        *a = b as u32;
+    }
+    k[6] = n as u32;
+    for i in 0..n {
+        k[7 + i] = p[BAND0 + i * 4] as u32;
+    }
+    k
+}
+
 pub struct Mic {
     sr: f32,
     p: [f32; PARAMS],
     to: [f32; PARAMS],
-    switch: bool, // шумодав чи висота вмикається: затримка зміниться, тож робимо це в короткій тиші
+    switch: bool, // щось вмикається чи вимикається: міняємо весь набір у короткій тиші, інакше клацне
     fade: f32,
+    hold: usize, // скільки ще мовчати після перемикання: новий шумодав чи висота віддають звук із затримкою
     env: f32, // рівень і шум для автогучності без шумодава
     floor: f32,
     heard: f32,
@@ -239,6 +255,7 @@ impl Mic {
             to: *p,
             switch: false,
             fade: 1.0,
+            hold: 0,
             env: 0.0,
             floor: 1.0,
             heard: 0.0,
@@ -273,22 +290,30 @@ impl Mic {
         if p[AGC] > 0.5 && (0.25..=8.0).contains(&g) {
             m.agc.start(g);
         }
-        m.set(p);
+        m.tune();
         m
     }
 
     pub fn set(&mut self, p: &[f32; PARAMS]) {
-        let old = self.p;
         self.to = *p;
-        self.p = *p;
+        self.switch = kind(p) != kind(&self.p);
+        if !self.switch {
+            self.take();
+        }
+    }
+
+    /// Прийняти нові параметри (кількості далі ведемо плавно)
+    fn take(&mut self) {
+        let old = self.p;
+        self.p = self.to;
         for i in AMOUNTS {
             self.p[i] = old[i];
         }
-        self.switch = (p[NS] > 0.0) != (old[NS] > 0.0) || shifted(p[PITCH]) != shifted(old[PITCH]);
-        if self.switch {
-            self.p[NS] = old[NS];
-            self.p[PITCH] = old[PITCH];
-        }
+        self.tune();
+    }
+
+    fn tune(&mut self) {
+        let p = self.p;
         for c in &mut self.cut {
             c.set(Kind::HighPass, p[LOWCUT].max(20.0), 0.0, 0.7, self.sr);
         }
@@ -328,9 +353,11 @@ impl Mic {
         }
         if self.switch && self.fade <= 0.0 {
             self.switch = false;
-            for i in [NS, PITCH] {
-                self.p[i] = self.to[i];
-            }
+            let old = self.p;
+            self.take();
+            let on = |a: bool, b: bool, ms: f32| if a && !b { ms } else { 0.0 };
+            let ms = on(self.p[NS] > 0.0, old[NS] > 0.0, 25.0) + on(shifted(self.p[PITCH]), shifted(old[PITCH]), 46.0);
+            self.hold = (ms * 0.001 * self.sr) as usize;
             self.dn.clear();
             self.pitch.clear();
         }
@@ -385,8 +412,15 @@ impl Mic {
                     x += (y - x) * k;
                 }
                 x = self.effects(x, ratio, &amt);
+                x *= self.g_out.to(db(p[OUT_GAIN].clamp(-30.0, 30.0)));
+            }
+            if self.hold > 0 {
+                self.hold -= 1;
+            } else {
                 self.fade = (self.fade + ramp).clamp(0.0, 1.0);
-                x *= self.fade * self.g_out.to(db(p[OUT_GAIN].clamp(-30.0, 30.0)));
+            }
+            if self.fade < 1.0 {
+                x *= self.fade;
             }
             if let Some(b) = board {
                 x += self.board.run(b, head) * bg;

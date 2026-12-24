@@ -447,6 +447,14 @@ put(bands={"both": [SC.P(1000, -9, 1)], "left": [], "right": []})
 R["adopt"] = [SE.adopt(lambda x: None), SE._ours("out", out)]; time.sleep(1)
 pl = SB.Player(); pl.play("c" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
 R["adopted_eq"] = lev(rec()[1], 1000); pl.close()
+# те саме, коли на них уже грає музика: не відкидаємо, а чекаємо паузи
+time.sleep(1); E.undo_one(SE._dev_id("out", out), lambda x: None); time.sleep(1)
+pl = SB.Player(); pl.play("d" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1.5)
+R["busy"] = [SE._busy("out", out), SE.adopt(lambda x: None), SE._ours("out", out), SE.F.CFG["sound_skip"]]
+pl.close(); time.sleep(2)
+R["idle"] = [SE._busy("out", out), SE.adopt(lambda x: None), sorted(SE._WAIT)]; time.sleep(1)
+pl = SB.Player(); pl.play("e" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+R["busy_eq"] = lev(rec()[1], 1000); pl.close()
 R["problems"] = SD.problems()
 said = []; R["find"] = SD.find(said.append); R["find_log"] = said[-6:]
 R["disable"] = SE.disable(lambda x: None); time.sleep(1)
@@ -493,6 +501,8 @@ def test_whole_chain_inside_windows_audio():
     assert r["quiet"] < -60 and r["board"] > -30, ("саундпад у мікрофоні", r)
     assert r["disable"]["ok"] and not r["left"] and not r["clsid"] and not r["jr"], r
     assert r["adopt"][1] and r["adopt"][0]["new"] and r["adopted_eq"] - r["base"][1] < -7.5, r
+    assert r["busy"][0] and not r["busy"][1]["bad"] and r["busy"][2] and not r["busy"][3], r
+    assert not r["idle"][0] and not r["idle"][1]["bad"] and not r["idle"][2] and r["busy_eq"] - r["base"][1] < -7.5, r
     assert r["find"].get("text"), r
     assert r["again"]["ok"] and r["theirs"] == [True, True, []], r
     assert r["same"] or not r["diff"][0].strip(), ("пристрої — точно як були", r)
@@ -606,10 +616,22 @@ cmds.clear(); E.undo_ids(E.JOURNAL.newest_first(), log); R["ids"] = [cmds[-1], S
 fresh(); dev(G); SE.enable(log)
 for x in [x for x in REG if "render" in x]: REG.pop(x)
 E.undo_ids(E.JOURNAL.newest_first(), log); R["ghost"] = any("render" in x for x in REG); R["left"] = E.JOURNAL.count()
+# власний Equalizer APO у Program Files: беремо його двигун, а «Вимкнути» повертає пристрої як були
+fresh(); dev(G, _5="{OLD}", _7="{OLDE}"); P = "C:\\Program Files\\EqualizerAPO"
+put(SE.REG, "InstallPath", P); put(SE.REG, "ConfigPath", P + "\\config")
+for g in SE.APO_GUIDS: put(SE.CLSID % g, "", P + "\\EqualizerAPO.dll")
+a = snap(); SE.enable(log); R["own"] = [SE._registered(), SE._ours("out", G)]
+SE.disable(log); R["own"] += [snap() == a, E.JOURNAL.count()]
 # щойно під'єднані навушники — без перезапуску служби; хто не прийняв, того не мучимо
+playing = set(); SE._busy = lambda k, g: g in playing
 SE._probe = lambda devs, log, restart=True: (True, [x for x in devs if x[1]["id"] in bad]) if not restart else None
 fresh(); dev(G); put(SE.REG, "ConfigPath", SE.path("config")); E.JOURNAL.data["applied"][SE.TWEAK] = {"undo": []}
 SE.F.CFG["sound_skip"] = []; cmds.clear(); bad.add(H); dev(H); R["join"] = [len(x) for x in SE.adopt(log).values()] + [len(cmds), SE._ours("out", G)]
+# на навушниках уже грала музика: модуль лишається, перевірка — коли стихне
+bad.clear(); SE.F.CFG["sound_skip"] = []; K = "{33333333-4444-5555-6666-777777777777}"; dev(K); bad.add(K); playing.add(K)
+r = SE.adopt(log); R["busy"] = [len(r["wait"]), len(r["bad"]), SE._ours("out", K), SE.adopt(log)["new"]]
+playing.clear(); bad.clear(); r = SE.adopt(log); R["busy"] += [len(r["new"]), SE._WAIT == set()]; bad.add(H)
+SE._skip([H]); SE.E.undo_one(SE._dev_id("out", H), log)
 R["join2"] = SE.adopt(log) == {"new": [], "bad": []}
 # відкат одного пристрою й «Вимкнути всі покращення» — вибір людини: само не повертається
 bad.clear(); put(SE.MMDEV + "\\Render\\" + G + "\\FxProperties", SE.FX_OFF, 1, 4)
@@ -626,7 +648,7 @@ def test_rollback_in_hard_cases():
     assert r == dict(on=True, ours=True, back=True, took=True, foreign=True, lost=1, driver=True, re=True, driver2=True,
                      off=False, fixed=[True, "{OLD}"], bad=[True, True, "RESTART"], h=False,
                      ids=["RESTART", False, 0], ghost=False, left=0,
-                     join=[1, 1, 0, True], join2=True, respect=[[], False, True, [], False]), r
+                     own=[False, True, True, 0], busy=[1, 0, True, [], 1, True], join=[1, 0, 1, 0, True], join2=True, respect=[[], False, True, [], False]), r
 
 
 def test_headroom_covers_the_worst_case():

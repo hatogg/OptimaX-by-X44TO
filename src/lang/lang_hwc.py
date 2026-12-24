@@ -76,7 +76,6 @@ STRINGS = {
     "hwc.ov.sub": ("Останній результат кожної перевірки. Відкрийте розділ, щоб запустити тест.",
                    "The latest result of each check. Open a section to run a test."),
     "hwc.ov.not_run": ("не перевірялося", "not run"),
-    "hwc.ov.never": ("ще не запускали", "never run"),
     "hwc.ov.open": ("Відкрити", "Open"),
     "hwc.ov.report": ("Створити звіт", "Create a report"),
 

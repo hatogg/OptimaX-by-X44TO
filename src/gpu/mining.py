@@ -685,11 +685,68 @@ def discover() -> list:
             if g["exes"]:
                 refine(g)
                 games.append(g)
+    vac = steam_vac({str(g["appid"]) for g in games if g.get("appid")})
+    for g in games:
+        g["vac"] = str(g.get("appid") or "") in vac
+        ac_found(g)  # обхід папок — тут, у фоні, а не коли сторінка малює рядок гри
     return sorted(games, key=lambda g: g["name"].lower())
 
 
 # античит Valve (VAC) у файлах гри не видно — такі ігри знаємо за номером у Steam: сама OptimaX бібліотек їм не додає
-VAC_APPS = {"10", "20", "30", "40", "50", "60", "80", "240", "300", "320", "440", "500", "550", "570", "730", "4000"}
+# (запасний перелік: точну відповідь дає vac_app() з кешу Steam)
+VAC_APPS = {"10", "20", "30", "40", "50", "60", "70", "80", "240", "300", "320", "360", "440", "500", "550", "570",
+            "730", "1200", "1250", "4000", "10190", "35450", "42690", "42710", "202990", "212910", "232090", "222880"}
+_VAC = [None, frozenset()]  # (шлях, час і розмір файлу, які ігри шукали), знайдені
+
+
+def steam_vac(ids: set) -> frozenset:
+    """Які з цих ігор мають у Steam позначку «Valve Anti-Cheat» (category_8) — з appcache\\appinfo.vdf самої Steam:
+    сервери цих ігор карають за чужу d3d9.dll, а у файлах гри VAC не видно. Не прочитався — порожньо."""
+    import struct
+    root = steam_root()
+    path = os.path.join(root, "appcache", "appinfo.vdf") if root else ""
+    out = set()
+    try:
+        st = os.stat(path)
+        key = (path, st.st_mtime_ns, st.st_size, frozenset(ids))
+        if _VAC[0] == key:
+            return _VAC[1]
+        with open(path, "rb") as f:
+            magic, _uni = struct.unpack("<II", f.read(8))
+            ver = magic & 0xFF
+            if magic >> 8 != 0x075644 or not 0x27 <= ver <= 0x29:
+                return frozenset()
+            name = b"category_8\0"
+            if ver == 0x29:  # назви полів — окремою таблицею в кінці файлу
+                pos = struct.unpack("<q", f.read(8))[0]
+                f.seek(pos)
+                names = f.read(32 << 20)[4:].split(b"\0")
+                f.seek(16)
+                if name[:-1] not in names:
+                    return frozenset()
+                name = struct.pack("<I", names.index(name[:-1]))
+            for _ in range(200_000):
+                head = f.read(8)
+                if len(head) < 8:
+                    break
+                app, size = struct.unpack("<II", head)
+                if not app:
+                    break
+                if str(app) in ids:
+                    data = f.read(size)
+                    if b"\2" + name + b"\1\0\0\0" in data or b"\1" + name + b"1\0" in data:
+                        out.add(str(app))
+                else:
+                    f.seek(size, 1)
+    except (OSError, ValueError, struct.error):
+        return frozenset()
+    _VAC[:] = [key, frozenset(out)]
+    return _VAC[1]
+
+
+def vac_app(g: dict) -> bool:
+    app = str(g.get("appid") or "")
+    return bool(app) and (app in VAC_APPS or bool(g.get("vac")))
 
 
 def main_exe(g: dict) -> dict:
@@ -1598,7 +1655,7 @@ def ac_found(g: dict) -> bool:
     import anticheat as AC
     key, now = game_key(g), time.monotonic()
     hit = _AC_SEEN.get(key)
-    if not hit or now - hit[0] > _AC_TTL:
+    if not hit or now - hit[0] > _AC_TTL and threading.current_thread() is not threading.main_thread():
         exes = [x["path"] for x in g.get("exes") or []]
         rec = AC.detect(dict(dir=g["dir"], main=g.get("main") or (exes[0] if exes else ""),
                              exes=[_base(p) for p in exes]))
@@ -1840,6 +1897,8 @@ def candidates(g: dict) -> list:
         out.append((known["mode"], "user" if known["source"] == "user" else "db"))
     if guarded:
         return out + [("native", "anticheat")]
+    if online(g):  # бібліотек не радимо й тоді, коли «Напряму» не підійшов: вручну — лише на вибір людини
+        return [x for x in out if x[1] == "user"] + [("native", "online")]
     if known.get("mode") == "original":
         return out
     for m in g.get("order") or ():  # рушій точно знає порядок (Godot 4: Vulkan, далі OpenGL)
@@ -1914,7 +1973,7 @@ def recommend(g: dict) -> dict:
 def online(g: dict) -> bool:
     """Мережева гра, якій OptimaX сама бібліотек не додає (вручну — на вибір користувача)."""
     import gamedb as DB
-    return bool(DB.builtin(g).get("online")) or str(g.get("appid") or "") in VAC_APPS
+    return bool(DB.builtin(g).get("online")) or vac_app(g)
 
 
 def auto_by(g: dict) -> bool:

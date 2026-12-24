@@ -32,7 +32,7 @@ CRITICAL = {"system", "registry", "smss.exe", "csrss.exe", "wininit.exe", "winlo
             "secure system", "conhost.exe", "sihost.exe", "ctfmon.exe", "spoolsv.exe", "wudfhost.exe",
             "searchindexer.exe", "nissrv.exe", "securityhealthservice.exe", "explorer.exe"}
 ANTIVIRUS = {"msmpeng.exe", "nissrv.exe", "avp.exe", "avastsvc.exe", "ekrn.exe", "bdservicehost.exe", "mbamservice.exe"}
-SKIP = {"idle", "system idle process", "optimax.exe", "python.exe", "pythonw.exe", "presentmon.exe"}
+SKIP = {"idle", "system idle process", "optimax.exe", "optimax-sound.exe", "python.exe", "pythonw.exe", "presentmon.exe"}
 DEMO_BG = {"laptop": [("MsMpEng.exe", 9.0, 6.0, 410), ("OneDrive.exe", 3.5, 14.0, 220), ("chrome.exe", 4.2, 0.4, 1650)],
            "gaming": [("chrome.exe", 3.1, 0.2, 1900), ("Discord.exe", 1.6, 0.1, 420), ("steamwebhelper.exe", 1.1, 0.0, 380)],
            "old": [("MsMpEng.exe", 14.0, 9.0, 300), ("SearchIndexer.exe", 6.5, 22.0, 120), ("OneDrive.exe", 5.0, 18.0, 180)]}

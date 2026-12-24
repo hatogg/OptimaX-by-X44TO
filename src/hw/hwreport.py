@@ -68,7 +68,9 @@ def privacy_words() -> list:
 def build(hw: dict, info: dict = None, last: dict = None, bench: list = None,
           include_name: bool = False) -> dict:
     hw = hw or {}
-    last = dict(last or {})
+    # 7.9: діагностика Windows переїхала на «Діагностику», SFC і DISM — в «Очищення»; їхні результати з 7.8 тут уже
+    # нічим не оновити, а тексти до них прибрано
+    last = {k: v for k, v in (last or {}).items() if k != "windiag" and not k.startswith("repair_")}
     if bench:
         last.setdefault("gpu", HT.gpu_bench_result(bench[-1]))
     results = {k: {kk: vv for kk, vv in v.items() if kk not in ("disks", "session")} for k, v in last.items()}

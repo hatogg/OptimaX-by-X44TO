@@ -78,6 +78,7 @@ OptimaX won't let you turn on something that harms your particular hardware. For
 | **Cleanup** | One-time actions: cleanup and repair, shader cache, disk check; the “What takes up space” tab (disk analyzer) and “Old drivers” (old versions in the driver store) |
 | **Startup apps** | Apps from the registry, startup folders and Task Scheduler, with switches |
 | **Apps** | Update all apps through winget, install popular apps for gaming and work |
+| **Sound** | Headphone equalizer with game presets, microphone with noise suppression, auto level and effects, soundboard with hotkeys, VST 2 plugins — for every program at once |
 | **Network** | Fastest DNS (Cloudflare, Google, Quad9, AdGuard, OpenDNS against yours) with DNS-over-HTTPS, ping and jitter to 12 data-centre regions and to your own server, bufferbloat test graded A+…F |
 | **Ad blocker** | A Pi-hole-style DNS filter: 24-hour statistics, query log, top blocked domains, devices, 13 lists, custom rules, pause, whole-network mode; light mode with AdGuard DNS or Control D in one click |
 | **Backups** | Change journal with rollback, emergency rollback and OptimaX-Rescue.cmd, settings guard, Windows restore points, settings profiles |

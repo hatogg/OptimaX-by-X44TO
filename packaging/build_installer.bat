@@ -166,11 +166,13 @@ rem Without cargo the program works, only the microphone and the soundboard are 
 where cargo >nul 2>nul
 if errorlevel 1 (
     echo [WARN] cargo not found - building without the sound module.
+    if defined CI goto :fail
 ) else (
     echo [2c] Building the sound module ^(Rust^)...
     cargo build --release --locked --manifest-path native\sound\Cargo.toml
     if errorlevel 1 (
         echo [WARN] Rust build failed - building without the sound module.
+        if defined CI goto :fail
     ) else (
         copy /y native\sound\target\release\optimax_sound.dll dist\OptimaX\ >nul
         copy /y native\sound\target\release\optimax-sound.exe dist\OptimaX\ >nul

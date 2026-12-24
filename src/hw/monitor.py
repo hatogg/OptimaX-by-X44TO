@@ -685,7 +685,9 @@ PROTECTED = IGNORE_PROCS | {"smss.exe", "wininit.exe", "services.exe", "lsass.ex
                             "streamlabs desktop.exe", "xsplit.core.exe", "tiktok live studio.exe",
                             "prismlivestudio.exe", "meld studio.exe", "twitch studio.exe", "streamer.bot.exe",
                             "chatterino.exe", "mixitup.exe", "vtube studio.exe", "voicemeeter.exe",
-                            "voicemeeterpro.exe", "voicemeeter8x64.exe"} | AC.AC_PROCS  # 7.8: і процеси античитів
+                            "voicemeeterpro.exe", "voicemeeter8.exe", "voicemeeter8x64.exe",
+                            "voicemeeter_x64.exe", "voicemeeterpro_x64.exe", "discordptb.exe", "discordcanary.exe",
+                            "rtss.exe", "optimax-sound.exe"} | AC.AC_PROCS  # 7.8: і процеси античитів
 
 
 class Balancer:

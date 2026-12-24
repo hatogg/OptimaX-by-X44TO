@@ -22,6 +22,7 @@ FORM = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0"  # PKEY_AudioEndpoint_FormFact
 RADIO = re.compile(r"wireless|2[.,]4\s?g|dongle|receiver|lightspeed|hyperspeed|slipstream|radio|бездрот", re.I)
 # пристрій під'єднано, а драйвера немає чи він не запустився; решта кодів (перезавантаження, ресурси) — не про драйвер
 NO_DRIVER = {1, 3, 10, 18, 19, 28, 31, 32, 37, 39, 40, 41, 43, 48, 52}
+MAYBE = {10, 43}  # «не запустився», «зупинено через збій»: часто минає після перезапуску, драйвер ні до чого
 SERVICES = ("AudioEndpointBuilder", "Audiosrv", "bthserv")
 
 PROBLEMS = r"""
@@ -91,6 +92,11 @@ def find(log) -> dict:
         log(f"  · {d.get('name') or d['id']}: {d['code']}")
         if d["code"] == 22:
             continue  # вимкнено людиною в Диспетчері пристроїв
+        if d["code"] in MAYBE:
+            E.run(["pnputil", "/restart-device", d["id"]], 60, log)
+            time.sleep(3)
+            if d["id"] not in {x["id"] for x in problems()}:
+                continue
         if d["code"] not in NO_DRIVER or not windows_driver(d, log):
             E.run(["pnputil", "/restart-device", d["id"]], 60, log)
     if any(d["code"] != 22 for d in bad):
