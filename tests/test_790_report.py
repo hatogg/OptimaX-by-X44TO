@@ -229,7 +229,8 @@ def app(folder, name):
     os.makedirs(os.path.join(d, folder))
     p = shutil.copy(cmd, os.path.join(d, folder, name))
     return subprocess.Popen([p, "/q", "/k"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                            stderr=subprocess.DEVNULL, creationflags=0x08000000)
+                            stderr=subprocess.DEVNULL,
+                            creationflags=0x08000000 | 0x20)  # без вікна; звичайний пріоритет: CI іде з нижчим
 LB.known_exes = lambda: {"oxgame.exe": "Game"}
 b = dict.fromkeys(F.CFG["booster"], False); b.update(profile="custom", bg_low=True)
 F.CFG["booster"] = b
