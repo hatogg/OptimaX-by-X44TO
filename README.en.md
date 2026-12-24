@@ -148,7 +148,7 @@ You need Windows 10 1809+ or Windows 11 (64-bit) and administrator rights; the p
 
 | Page | What's inside |
 | --- | --- |
-| [Hardware Center](docs/en/hardware-center.md) | Hardware diagnostics and tests, the system latency test, GPU fans & undervolt (test mode), the FPS overlay, the pre-purchase PC check, reports, what existed and what was added |
+| [Hardware Center](docs/en/hardware-center.md) | Hardware diagnostics and tests, the system latency test, GPU fans & undervolt (test mode), the FPS overlay, reports, what existed and what was added |
 | [Guide](docs/en/guide.md) | Everything it can do: smart optimization, emergency rollback, benchmarks, ad blocker, install and uninstall |
 | [All optimizations](docs/en/tweaks.md) | 129 changes with explanations, profiles and a rollback mark, generated from the program code |
 | [FAQ](docs/en/faq.md) | Administrator rights, antivirus, SmartScreen, what to do if Windows doesn't start |

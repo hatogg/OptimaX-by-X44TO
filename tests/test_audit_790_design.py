@@ -52,9 +52,9 @@ print("RESULT " + json.dumps({"out": out, "saved": saved, "want": [VB.to_level(p
 
 
 def test_timer_note_is_honest_when_windows_limits_it():
-    """«Тримати таймер» увімкнено, а Windows обмежує його самою OptimaX: не «уже діє», а «не діє на ігри»."""
+    """Оптимізація тримає таймер, а Windows обмежує його самою OptimaX: не «уже діє», а «не діє на ігри»."""
     r = run("""
-F.CFG["timer_hold"] = True
+F.timer_held_by_tweak = lambda: True
 F.boost_timer_why = lambda: "win11"
 from pages_tools import GamesPage
 class Main:
@@ -62,18 +62,18 @@ class Main:
     def __getattr__(self, n): return lambda *a, **k: None
 g = GamesPage(Main())
 t = g.opt_sw["timer"]
-a = [t.note, t.idle, not g.tm_note.isHidden(), t.works()]
+a = [t.note, t.idle, t.works()]
 F.boost_timer_why = lambda: ""
 g.sync_notes()
 logs = []
 F.BOOSTER._light({}, {"timer": True}, None, logs.append)
 from i18n import tr
-print("RESULT " + json.dumps({"bad": a, "good": [t.note, t.idle, g.tm_note.isHidden()],
+print("RESULT " + json.dumps({"bad": a, "good": [t.note, t.idle],
                               "useless": tr("v79.tile_timer_useless"),
                               "held": tr("v79.tile_timer_held"), "groups": [h.count.text() for h in g.groups.values()],
                               "keys": sorted(g.all_sw)}))
 """)
-    assert r["bad"] == [r["useless"], True, True, False] and r["good"] == [r["held"], False, True], r
+    assert r["bad"] == [r["useless"], True, False] and r["good"] == [r["held"], False], r
 
 
 def test_every_game_mode_switch_is_in_exactly_one_group():
@@ -339,5 +339,5 @@ print("RESULT " + json.dumps(out))
 """)
     assert r["width"] <= 940, r
     assert r["weak"][:3] == ["opt", "privacy", "build"], r
-    assert r["went"] == ["hwc:build", "bottleneck", "memory", "cleanup"], r
+    assert r["went"] == ["hwc:build", "diagnose", "memory", "cleanup"], r
     assert r["idle"] == [True, True, None], r

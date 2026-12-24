@@ -61,6 +61,8 @@ class CrashCard:
         bh.addWidget(self.btn)
         self.btn_mem = button(tr("crash.memtest"), None, self.memtest)
         bh.addWidget(self.btn_mem)
+        self.btn_find = button(tr("hwc.wd.find_dumps"), None, self.load_dumps)
+        bh.addWidget(self.btn_find)
         self.btn_dumps = button(tr("crash.dumps"), "ghost", self.open_dumps)
         bh.addWidget(self.btn_dumps)
         bh.addStretch()
@@ -70,6 +72,8 @@ class CrashCard:
         v.addWidget(self.head)
         self.box = vbox(spacing=2)
         v.addLayout(self.box)
+        self.dump_box = vbox(spacing=2)
+        v.addLayout(self.dump_box)
         lay.addWidget(self.card)
         last = F.CFG["crash_last"]
         if isinstance(last, dict) and last.get("incidents") is not None:
@@ -141,6 +145,44 @@ class CrashCard:
             return
         # 7.8 (аудит): без silent — якщо mdsched.exe немає чи запуск не вдався, людина це побачить
         self.main.run_quick(tr("crash.memtest"), lambda log, p: CL.start_memtest(log))
+
+    def load_dumps(self):
+        """Дампи синіх екранів; з Debugging Tools (cdb.exe) — і повний аналіз кожного."""
+        import dumpanalyzer as DA
+
+        def done(res):
+            clear_layout(self.dump_box)
+            if not isinstance(res, dict):
+                return
+            cdb, dumps = res.get("cdb"), res.get("dumps") or []
+            if not dumps:
+                self.dump_box.addWidget(row("ok", tr("hwc.wd.no_dumps")))
+                return
+            self.dump_box.addWidget(row("info", tr("hwc.wd.cdb_found", p=cdb) if cdb else tr("hwc.wd.cdb_missing")))
+            for d in dumps:
+                btns = []
+                if cdb:
+                    b = button(tr("hwc.wd.analyze_dump"), "ghost")
+                    b.clicked.connect(lambda _=False, p=d["path"], bb=b: self.analyze_dump(p, bb))
+                    btns.append(b)
+                self.dump_box.addWidget(row("info", f"{d['name']} · {when(d['ts'])}", d.get("code_text") or "", btns))
+        self.main.run_quick(tr("hwc.wd.dumps"), lambda log, p: DA.list_dumps(), busy=self.btn_find, silent=True,
+                            on_done=done)
+
+    def analyze_dump(self, path: str, btn):
+        import dumpanalyzer as DA
+        import hwtests as HT
+
+        def done(res):
+            if not (isinstance(res, dict) and res.get("test")):
+                self.main.toast(tr("toast.failed", what=tr("hwc.wd.analyze_dump")), "bad")
+                return
+            HT.save(F.CFG, res)
+            lines = [res.get("summary") or ""] + ["• " + HT.finding_str(f) for f in res.get("findings") or []] + \
+                [f"{tr(k) if '.' in str(k) else k}: {val}" for k, val in res.get("rows") or [] if val]
+            Ask.info(self.card, os.path.basename(path), "\n".join(x for x in lines if x))
+        self.main.run_quick(tr("hwc.wd.analyze_dump"), lambda log, p: DA.analyze_dump(path, log), busy=btn,
+                            on_done=done, silent=True)
 
     def open_dumps(self):
         if E.IS_WIN and not E.DRY_RUN and os.path.isdir(CL.DUMP_DIR):

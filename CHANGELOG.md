@@ -116,6 +116,15 @@
     winget не відповів — так і пишемо; «Зупинити» справді зупиняє DirectX.
   - **Вікна.** Кнопка не лишається «Виконується…»; «Ігри» вміщуються в найменше вікно; розклад зберігає вибрану годину;
     довгі сповіщення не обрізаються; підказки ведуть у розділи, які справді є.
+- **Однакові функції — в одному місці.** Прибрано «Перевірку ПК перед покупкою». Кожна функція тепер має одну сторінку:
+  - що обмежує FPS і що з цим робити, збої, дампи синіх екранів — «Діагностика» (були ще два такі розділи в
+    «Інструментах»);
+  - автоочищення пам'яті з порогами — «Пам'ять» (було й в «Іграх», і в «Очищенні»); таймер 0.5 мс — плитка режиму гри й
+    оптимізація, без третього перемикача: якщо було ввімкнено «Тримати таймер», увімкніть оптимізацію «Точний таймер»;
+  - батарея й стан ноутбука — «Ноутбук»; SFC і DISM — «Очищення»; обидва звіти — «Звіти»;
+  - розгін, кулери й андервольт — «Кулери й андервольт»; розклад ядер — «Процесор»; час завантаження — поруч з
+    автозапуском; перевірки заліза — лише «Перевірка збірки». Стрес-тест — процесор і відеокарта разом: пам'ять,
+    відеопам'ять і диск перевіряють їхні розділи.
 - **Повний аудит 7.9** — ще раз увесь код, дев'ятьма незалежними перевірками. Що помітно людині:
   - **FPS.** «Розумна оптимізація» не лишає мінуса й тоді, коли винну зміну знайшла, а решта досі тягне вниз; план для
     ноутбука не будується, доки OptimaX не розпізнала залізо (раніше в ці секунди ноутбук вважався настільним ПК);
@@ -201,6 +210,11 @@
   most a day old; the ad blocker no longer turns itself back on and follows network changes; "More FPS" never raises view
   distance; "already the newest version" is not an error; buttons no longer stick on "Working…", Games fits the smallest
   window, and hints point to sections that exist.
+- Duplicate features now live in one place. The pre-purchase PC check is gone. What limits FPS, crashes and blue screen
+  dumps — Diagnostics; automatic memory clearing — Memory; battery and laptop status — Laptop; SFC / DISM — Cleanup; both
+  reports — Reports; overclocking, fans and undervolting — Fans & undervolt; core layout — CPU; boot time — next to
+  Startup; hardware checks — Build check only. The separate "keep the 0.5 ms timer" switch is gone: use the Precise timer
+  optimization or the game mode tile.
 - 7.9 full audit, nine independent passes over the whole code. FPS: smart optimization no longer keeps a loss after
   removing one culprit; no plan is built before the hardware is known (a laptop could pass for a desktop); SysMain stays
   on PCs with up to 12 GB of RAM because memory compression needs it; the GPU test no longer stalls itself once a second

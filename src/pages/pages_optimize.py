@@ -1507,7 +1507,7 @@ class HomePage(QWidget):
             "privacy": (tr("home.privacy_sub"), (lambda: self.show_left(priv)) if priv else None, tr("v79.left_tip")),
             "build": (tr("home.warns", n=warns) if warns else tr("home.tips", n=tips) if tips else tr("home.all_ok"),
                       lambda: self.main.open_hwc("build"), ""),
-            "balance": (tr(f"neck.{an['neck']}.d"), lambda: go("bottleneck"), ""),
+            "balance": (tr(f"neck.{an['neck']}.d"), lambda: go("diagnose"), ""),
             "memory": (tr("home.ram_d", used=f"{s['ram'] * s['ram_total']:.1f}", total=f"{s['ram_total']:.0f}")
                        if s.get("ram_total") else "", lambda: go("memory"), ""),
             "disk": (tr("home.disk_d", free=f"{s['disk_free']:.0f}") if s.get("disk_total") else "",

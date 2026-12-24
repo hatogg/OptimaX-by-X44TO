@@ -9,17 +9,17 @@ from _util import env_for, has_qt, ROOT, skip, tail
 # старі плитки (до 7.8), що злились або пішли з «Інструментів»: куди вели
 OLD = {"info": ("hwc", "info"), "vram": ("hwc", "vram"), "peripherals": ("hwc", "peripherals"),
        "mouse": ("page", "mouse"), "stress": ("hwc", "stress"),
-       "phone": ("page", "phone"), "procs": ("hwc", "procs"), "startup": ("page", "startup"),
+       "phone": ("page", "phone"), "startup": ("page", "startup"),
        "boot": ("hwc", "boot"), "overview": ("hwc", "overview"), "gpu": ("hwc", "gpu"),
-       "build": ("hwc", "build"), "overlay": ("hwc", "overlay"), "bottleneck": ("page", "bottleneck"),
-       "apps": ("page", "apps"), "windiag": ("hwc", "windiag")}
+       "build": ("hwc", "build"), "overlay": ("hwc", "overlay"),
+       "apps": ("page", "apps")}
 
 
 def test_tiles_and_tabs_static():
     import pages_toolhub as TH
     tiles = {t[0]: t for _g, items in TH.GROUPS for t in items}
-    assert [len(items) for _g, items in TH.GROUPS] == [4, 9, 4, 4], [len(i) for _g, i in TH.GROUPS]
-    assert len(tiles) == 21
+    assert [len(items) for _g, items in TH.GROUPS] == [4, 9, 3, 3], [len(i) for _g, i in TH.GROUPS]
+    assert len(tiles) == 19
     assert "network" not in tiles and "adblock" not in tiles
     assert {"network", "adblock"}.isdisjoint(TH.TOOL_PAGES)  # «Мережа» — пункт меню: без «←» до плиток
     # кожна злита плитка — справжня плитка, веде на свою першу вкладку; кожна стара ціль — рівно в одній вкладці
@@ -30,7 +30,7 @@ def test_tiles_and_tabs_static():
         assert target in TH.TAB_OF, old
     assert len(TH.TAB_OF) == sum(len(t) for t in TH.TABS.values())
     # сторінки вкладок живуть під «Інструментами» («←» у шапці)
-    assert {"mouse", "phone", "startup", "apps", "bottleneck"} <= TH.TOOL_PAGES
+    assert {"mouse", "phone", "startup", "apps"} <= TH.TOOL_PAGES
     assert TH.PAGE_ALIASES["adblock"] == ("network", "adblock")
     assert TH.PAGE_ALIASES["devices"] == ("games", "irq") and "devices" not in TH.TOOL_PAGES
 
@@ -158,7 +158,7 @@ def _check(r, TH, tr):
         assert nav == "tools", (old, nav)
         assert tab == tr(TH.TABS[tid][i][1]).replace("&&", "&").replace("&", "&&"), (old, tab)
         assert title == tr(f"v78t.t.{tid}"), (old, title)
-    assert r["tiles"] == 21
+    assert r["tiles"] == 19
     assert r["devices_first"][0] == "mouse" and r["devices_second"][:2] == ["hwcenter", "peripherals"], r
     assert r["devices_second"][3] == tr("v78t.t.devices")
     assert r["network"][0] == "network" and r["network"][4] == "network" and not r["net_back"], r

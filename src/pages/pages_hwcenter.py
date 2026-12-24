@@ -29,22 +29,20 @@ from ui_kit import (T, label, button, card, IconChip,
                      vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
                     section_card, Segmented, Ask, Spark, Worker, LOG, chip, FlowLayout)
 
-SECTIONS = ("overview", "info", "sensors", "build", "cpu", "gpu", "vram", "ram", "storage", "display", "laptop",
-            "peripherals", "stress", "latency", "gputune", "procs", "windiag", "boot", "inspect", "reports",
-            "overlay")
+SECTIONS = ("overview", "info", "sensors", "build", "cpu", "gpu", "vram", "ram", "storage", "display",
+            "peripherals", "stress", "latency", "gputune", "procs", "boot", "reports", "overlay")
 # 7.9: значки плиток «Огляду» — ті самі, що й у плиток «Інструментів»
 SEC_ICON = {"info": "hwc", "cpu": "chip", "gpu": "gpu", "vram": "ram", "ram": "ram", "storage": "disk",
-            "display": "monitor", "laptop": "laptop", "peripherals": "mouse", "stress": "bolt", "latency": "timer",
-            "windiag": "pulse"}
+            "display": "monitor", "peripherals": "mouse", "stress": "bolt", "latency": "timer"}
 INFO_ICON = {"hwc.i.cpu": "chip", "hwc.i.gpu": "gpu", "hwc.i.ram": "ram", "hwc.i.board": "cores", "hwc.i.disk": "disk",
              "hwc.i.net": "globe", "hwc.i.monitor": "monitor", "hwc.i.battery": "power", "hwc.i.os": "grid"}
 # 7.4: 21 розділ одним рядком — забагато. Угорі — 6 груп, під ними — розділи вибраної групи
 GROUPS = (("overview", ("overview", "info", "sensors", "build")),
-          ("parts", ("cpu", "gpu", "vram", "ram", "storage", "display", "laptop")),
+          ("parts", ("cpu", "gpu", "vram", "ram", "storage", "display")),
           ("tests", ("stress", "latency", "gputune")),
           ("periph", ("peripherals",)),  # 7.4: «Миша» — окремий пункт меню
           ("games", ("overlay", "procs")),
-          ("diag", ("windiag", "boot", "inspect", "reports")))
+          ("diag", ("boot", "reports")))
 GROUP_OF = {sec: g for g, secs in GROUPS for sec in secs}
 STATUS_KIND = {HT.PASS: "ok", HT.WARN: "warn", HT.FAIL: "bad", HT.SKIPPED: "muted", HT.NA: "muted"}
 LEVEL_COLOR = {HT.FAIL: "bad", HT.WARN: "warn", "info": "sub"}
@@ -339,8 +337,9 @@ class HwCenterPage(QWidget):
         self.show_section(self.last_in.get(gid) or secs[0])
 
     def show_section(self, key: str) -> None:
-        if key == "mouse":  # 7.4: розділ став окремим пунктом меню — старі посилання ведуть туди
-            self.main.go("mouse")
+        moved = {"mouse": "mouse", "laptop": "laptop", "windiag": "diagnose"}  # розділи, що переїхали на сторінки
+        if key in moved:
+            self.main.go(moved[key])
             return
         gid = GROUP_OF.get(key, "overview")
         self.last_in[gid] = key
@@ -424,9 +423,9 @@ class HwCenterPage(QWidget):
     # ───────────────────────── Огляд ─────────────────────────
     OVERVIEW = (("info", ("info",)), ("cpu", ("cpu_multi", "cpu_stress", "cpu_single")), ("gpu", ("gpu",)),
                 ("vram", ("vram",)), ("ram", ("ram",)), ("storage", ("storage_health", "disk_bench", "disk_scan")),
-                ("display", ("display_pixels",)), ("laptop", ("battery",)),
+                ("display", ("display_pixels",)),
                 ("peripherals", ("periph_keyboard", "periph_mouse", "periph_speakers", "periph_camera", "periph_mic")),
-                ("stress", ("stress_combined",)), ("latency", ("latency",)), ("windiag", ("windiag",)))
+                ("stress", ("stress_combined",)), ("latency", ("latency",)))
 
     def _build_overview(self, v):
         c, cv = self.section(v, tr("hwc.ov.title"), tr("hwc.ov.sub"), "hwc")
@@ -436,7 +435,6 @@ class HwCenterPage(QWidget):
         self.ov_grid.setVerticalSpacing(10)
         cv.addLayout(self.ov_grid)
         bh = hbox(margins=(14, 4, 14, 8), spacing=8)
-        bh.addWidget(button(tr("hwc.ov.inspect"), "primary", lambda: self.show_section("inspect")))
         bh.addWidget(button(tr("hwc.ov.report"), None, lambda: self.show_section("reports")))
         bh.addStretch()
         cv.addLayout(bh)
@@ -582,7 +580,7 @@ class HwCenterPage(QWidget):
     # ───────────────────────── Перевірка збірки (колишня сторінка «Залізо») ─────────────────────────
     def _build_build(self, v):
         import pages_tools as PT
-        self.buildcheck = PT.BuildCheck(self.main, v, parts=("checks", "oc"))  # 7.6: MSI — «Керування пристроями»
+        self.buildcheck = PT.BuildCheck(self.main, v, parts=("checks",))  # 7.6: MSI — «Керування пристроями»
 
     def _show_build(self):
         self.buildcheck.on_show()
@@ -627,6 +625,23 @@ class HwCenterPage(QWidget):
                                     charts=(("ops", "op/s", "acc"), ("temp", "°C", "warn"), ("mhz", "MHz", "acc2")))
         self.cpu_box = self.make_box(prog, view, self.cpu_btn)
         self._cpu_mode(1)
+        c2, cv2 = self.section(v, tr("bn.cores"), tr("bn.cores_d"), "cores")
+        self.core_box = vbox(margins=(14, 4, 14, 10), spacing=4)
+        cv2.addLayout(self.core_box)
+
+    def _show_cpu(self):
+        import bottleneck as BN
+        clear_layout(self.core_box)
+        hw = self.main.hw or {}
+        if not hw.get("cpu"):
+            self.core_box.addWidget(label(tr("hw.detecting"), "muted"))
+            return
+        t = BN.topology(hw)
+        self.core_box.addWidget(label(hw["cpu"], "rowTitle"))
+        self.core_box.addWidget(label(tr("bn.topo_h", p=t["p"], e=t["e"], t=t["threads"]) if t["hybrid"] else
+                                      tr("bn.topo", p=t["p"], t=t["threads"]), "desc", wrap=True))
+        key = "bn.sched.x3d" if t["x3d_dual"] else "bn.sched.hybrid" if t["hybrid"] else "bn.sched.plain"
+        self.core_box.addWidget(label(tr(key), "desc", wrap=True))
 
     def _note(self, text: str):
         n = label(text, "desc", wrap=True)
@@ -687,8 +702,6 @@ class HwCenterPage(QWidget):
         cv.addWidget(self.gpu_kv)
         bh = hbox(margins=(14, 4, 14, 8), spacing=8)
         bh.addWidget(button(tr("hwc.gpu.open"), "primary", lambda: self.main.go("bench")))
-        self.gpu_tdr_btn = button(tr("hwc.gpu.tdr"), None, self.load_tdr)
-        bh.addWidget(self.gpu_tdr_btn)
         bh.addStretch()
         cv.addLayout(bh)
         self.gpu_view = ResultView((("fps", "fps", "acc"), ("temp", "°C", "warn")))
@@ -707,26 +720,6 @@ class HwCenterPage(QWidget):
     @staticmethod
     def gpu_result(b: dict) -> dict:
         return HT.gpu_bench_result(b)
-
-    def load_tdr(self):
-        import crashlog as CL
-        self.gpu_tdr_btn.setEnabled(False)
-
-        def done(res):
-            self.gpu_tdr_btn.setEnabled(True)
-            if not isinstance(res, dict):
-                return
-            if res.get("error"):  # 7.9 (аудит): журнал не прочитався — це не «0 скидань драйвера»
-                self.main.toast(tr("toast.failed", what=tr("hwc.gpu.tdr")), "bad")
-                return
-            g = res.get("gpu") or {}
-            text = tr("hwc.gpu.tdr_v", n=g.get("n", 0), d=CL.DAYS) if isinstance(g, dict) else str(g)
-            Ask.info(self, tr("hwc.gpu.tdr"), text)
-
-        def job(log, p):
-            ev = CL.read_events()
-            return {"gpu": CL.gpu_resets(ev)}
-        self.run_bg(job, done)
 
     # ───────────────────────── Відеопам'ять ─────────────────────────
     def _build_vram(self, v):
@@ -1027,61 +1020,6 @@ class HwCenterPage(QWidget):
         w.exec()
         self.ask_mark("display_pixels", self.disp_view)
 
-    # ───────────────────────── Ноутбук ─────────────────────────
-    def _build_laptop(self, v):
-        c, cv = self.section(v, tr("hwc.lap.title"), tr("hwc.lap.sub"), "laptop")
-        self.lap_kv = KV(2)
-        cv.addWidget(self.lap_kv)
-        bh = hbox(margins=(14, 4, 14, 8), spacing=8)
-        bh.addWidget(button(tr("hwc.lap.battery"), "primary", self.load_battery))
-        bh.addWidget(button(tr("hwc.lap.page"), None, lambda: self.main.go("laptop")))
-        bh.addStretch()
-        cv.addLayout(bh)
-        self.lap_view = ResultView()
-        cv.addWidget(self.lap_view)
-        if self.last("battery"):
-            self.lap_view.set(self.last("battery"))
-
-    def _show_laptop(self):
-        import gpubench as GB
-        import gpuselect as GS
-        hw = self.main.hw or {}
-        ads = GS.adapters(GS.cached_probe() or {})
-        hybrid = len(ads) > 1
-        cpu = self.last("cpu_stress") or self.last("cpu_multi")
-        thr = [finding_text(f) for f in cpu.get("findings") or [] if f[1] in
-               ("hwc.f.thermal", "hwc.f.power_limit", "hwc.f.clock_drop")]
-        self.lap_kv.set([
-            ("hwc.lap.is", tr("hwc.yes") if hw.get("laptop") else tr("hwc.no")),
-            ("hwc.lap.power", tr("gs.on_battery") if GB.power_state() == "battery" else tr("hwc.lap.ac")),
-            ("hwc.lap.hybrid", " + ".join(f"{a['name']} ({tr('gs.kind.' + a['kind'])})" for a in ads) if hybrid
-             else tr("hwc.no") if ads else None),
-            ("hwc.lap.throttle", "; ".join(thr) if thr else (tr("hwc.lap.no_throttle") if cpu else None)),
-            ("hwc.lap.temp", HT.temp_text(cpu["temp_max"], cpu.get("temp_src")) if cpu.get("temp_max") else None)])
-
-    def load_battery(self):
-        import hardware as H
-
-        def done(bats):
-            if not isinstance(bats, list):
-                return
-            if not bats:
-                r = HT.result("battery", HT.NA, tr("hwc.lap.no_battery"))
-            else:
-                b = max(bats, key=lambda x: x.get("wear") or 0)  # 7.9 (аудит): дві батареї — гірша
-                wear = b.get("wear") or 0
-                st = HT.FAIL if wear >= 40 else HT.WARN if wear >= 20 else HT.PASS
-                f = [(st, "hwc.f.battery_wear", dict(w=round(wear)))] if st != HT.PASS else []
-                if b.get("cycles") and b["cycles"] >= 800:
-                    f.append((HT.WARN, "hwc.f.battery_cycles", dict(n=b["cycles"])))
-                    st = HT.worst([st, HT.WARN])
-                r = HT.result("battery", st, tr(f"hwc.lap.sum.{st}", w=round(wear)), rows=self.battery_rows(b),
-                              findings=f, wear=wear, cycles=b.get("cycles"))
-            HT.save(F.CFG, r)
-            self.lap_view.set(r)
-            self.refresh_overview()
-        self.run_bg(lambda log, p: H.battery_report(), done)
-
     # ───────────────────────── Периферія ─────────────────────────
     PERIPH = ("keyboard", "mouse", "speakers", "camera", "mic")
 
@@ -1108,21 +1046,6 @@ class HwCenterPage(QWidget):
                 view.set(self.last(f"periph_{key}"))
             self.per_views[key] = view
             cv.addWidget(row)
-        nc, ncv = self.section(v, tr("hwc.per.net"), icon="globe")
-        self.net_kv = KV(1)
-        ncv.addWidget(self.net_kv)
-
-    def _show_peripherals(self):
-        if "net" in self.cache:
-            return
-        import hwinfo as HI
-
-        def done(nets):
-            if isinstance(nets, list):
-                self.cache["net"] = nets
-                self.net_kv.set([(n.get("name") or "?", " · ".join(str(x) for x in (n.get("status"), n.get("speed"),
-                                                                                  n.get("media")) if x)) for n in nets])
-        self.run_bg(lambda log, p: HI.network(), done)
 
     def periph(self, key: str):
         if key == "keyboard":
@@ -1139,19 +1062,10 @@ class HwCenterPage(QWidget):
         self.ask_mark(f"periph_{key}", self.per_views[key])
 
     # ───────────────────────── Стрес-тести ─────────────────────────
-    STRESS_MODES = ("cpu", "gpu", "cpu_gpu", "ram", "vram", "storage")
+    # разом процесор і відеокарта; кожну частину окремо перевіряє її власний розділ (відеокарту — «Бенчмарки»)
 
     def _build_stress(self, v):
         c, cv = self.section(v, tr("hwc.st.title"), tr("hwc.st.sub"), "bolt")
-        r = hbox(margins=(14, 4, 14, 4), spacing=10)
-        r.addWidget(label(tr("gb.mode"), "desc"))
-        self.st_mode = Segmented([tr(f"hwc.sm.{m}") for m in self.STRESS_MODES])
-        self.st_mode_i = 2
-        self.st_mode.select(2)
-        self.st_mode.changed.connect(self._stress_mode)
-        r.addWidget(self.st_mode)
-        r.addStretch()
-        cv.addLayout(r)
         r2 = hbox(margins=(14, 0, 14, 4), spacing=10)
         r2.addWidget(label(tr("gb.minutes"), "desc"))
         self.st_min = Segmented([tr("u.min_n", n=m) for m in HT.CPU_MINUTES])
@@ -1168,12 +1082,6 @@ class HwCenterPage(QWidget):
                                     charts=(("temp", "°C", "warn"), ("gpu_temp", "°C", "bad"), ("mhz", "MHz", "acc")))
         self.st_box = self.make_box(prog, view, self.st_btn)
         self._build_profiles(v)
-
-    ONE_PASS = ("vram", "storage")  # 7.9 (аудит): один прохід — хвилини тут нічого не задають
-
-    def _stress_mode(self, i: int) -> None:
-        self.st_mode_i = i
-        self.st_min.setEnabled(self.STRESS_MODES[i] not in self.ONE_PASS)
 
     # ── 7.5: профілі стабільності — набір тестів одним запуском (stability.py) ──
     def _build_profiles(self, v):
@@ -1235,55 +1143,33 @@ class HwCenterPage(QWidget):
 
     def start_stress(self):
         import gpubench as GB
-        import vramtest as VT
         if self.st_box.busy:
             return
         if getattr(self, "sp_box", None) is not None and self.sp_box.busy:  # 7.5: профіль стабільності вже йде
             Ask.info(self, tr("hwc.warn_t"), tr("stb.busy"))
             return
-        mode = self.STRESS_MODES[self.st_mode_i]
         minutes = HT.CPU_MINUTES[self.st_min_i]
-        ram_mb = HT.ram_plan(self._ram_avail(), 50) if mode == "ram" else 0
-        if mode == "ram" and not ram_mb:  # 7.1.1: 0 МБ процес тесту раніше перетворював на 256 МБ
-            Ask.info(self, tr("hwc.ram.title"), tr("hwc.ram.too_little"))
-            return
-        once = mode in self.ONE_PASS
-        question = tr("hwc.warn_once_q") if once else tr("hwc.warn_q", m=minutes)
-        if not Ask.ask(self, tr("hwc.warn_t"), question, tr("hwc.start"), "danger"):
+        if not Ask.ask(self, tr("hwc.warn_t"), tr("hwc.warn_q", m=minutes), tr("hwc.start"), "danger"):
             return
         seconds = minutes * 60
-        runs = {}
         hw = self.main.hw or {}
-        plan = self.gpu_plan()
-        if mode in ("cpu", "cpu_gpu"):
-            runs["cpu"] = HT.start("cpu", dict(threads=os.cpu_count() or 1, seconds=seconds))
-        if mode in ("gpu", "cpu_gpu"):
-            runs["gpu"] = GB.start("1080p", "stress", minutes, adapter=plan or None)
-        if mode == "ram":
-            runs["ram"] = HT.start("ram", dict(mb=ram_mb, passes=max(1, minutes)))
-        if mode == "vram":
-            import stability as STB  # без обсягу драйвер без NVX/ATI meminfo перевірив би лише 64 МБ
-            runs["vram"] = VT.start(50, plan or None, STB.vram_total_mb(hw, plan), plan.get("kind") == "igpu")
-        if mode == "storage":
-            disks = [d for d in hw.get("disks") or [] if d.get("letters")]
-            letter = (disks[0]["letters"][0] if disks else "C")
-            runs["disk"] = HT.start("disk", dict(dir=HT.disk_target(letter), mb=1024))
-        LOG.write(f"[►] {tr('hwc.t.stress_combined')}: {tr('hwc.sm.' + mode)}"
-                  + ("" if once else f", {tr('u.min_n', n=minutes)}"))
+        runs = {"cpu": HT.start("cpu", dict(threads=os.cpu_count() or 1, seconds=seconds)),
+                "gpu": GB.start("1080p", "stress", minutes, adapter=self.gpu_plan() or None)}
+        LOG.write(f"[►] {tr('hwc.t.stress_combined')}: {tr('hwc.sm.cpu_gpu')}, {tr('u.min_n', n=minutes)}")
 
         def describe(states, s):
             parts = []
             for k, st in states.items():
-                parts.append(f"{tr('hwc.sm.' + k) if k in self.STRESS_MODES else k}: {st.get('state', '?')}")
+                parts.append(f"{tr('hwc.sm.' + k)}: {st.get('state', '?')}")
             if s.get("temp") is not None:
                 parts.append(HT.live_temp(s))
             if s.get("gpu_temp") is not None:
                 parts.append(f"GPU {s['gpu_temp']:.0f} °C")
             t = max((float(st.get("t") or 0) for st in states.values()), default=0)
-            return " · ".join(parts), t, 0 if once else seconds
+            return " · ".join(parts), t, seconds
 
         def finish(states, samples, danger):
-            return self.stress_result(mode, states, samples, danger, hw)
+            return self.stress_result("cpu_gpu", states, samples, danger, hw)
         self.st_box.start(runs, finish, describe, gpu=True)
 
     @staticmethod
@@ -1375,6 +1261,13 @@ class HwCenterPage(QWidget):
     def _build_gputune(self, v):
         import pages_gputune as PG
         PG.build(self, v)
+        import pages_hwc2 as P2
+        import pages_tools as PT
+        PT.BuildCheck(self.main, v, parts=("oc",))
+        uc, ucv = self.section(v, tr("uv.title"), tr("uv.sub"), "bolt")
+        self.uv_box = vbox(margins=(14, 2, 14, 8), spacing=6)
+        ucv.addLayout(self.uv_box)
+        P2.fill_undervolt(self)
 
     def _show_gputune(self):
         import pages_gputune as PG
@@ -1402,106 +1295,7 @@ class HwCenterPage(QWidget):
             return res
         self.lat_box.start(runs, finish, lambda states, s: LT.describe(states, seconds), sensors=False)
 
-    # ───────────────────────── Діагностика Windows ─────────────────────────
-    def _build_windiag(self, v):
-        c, cv = self.section(v, tr("hwc.wd.title"), tr("hwc.wd.sub"), "pulse")
-        bh = hbox(margins=(14, 4, 14, 8), spacing=8)
-        self.wd_btn = button(tr("hwc.wd.analyze"), "primary", self.analyze_windows)
-        bh.addWidget(self.wd_btn)
-        bh.addWidget(button(tr("hwc.wd.crash_page"), None, lambda: (self.main.go("diagnose"),
-                                                                     self.main.pages["diagnose"].focus_crash())))
-        bh.addStretch()
-        cv.addLayout(bh)
-        self.wd_view = ResultView()
-        cv.addWidget(self.wd_view)
-        if self.last("windiag"):
-            self.wd_view.set(self.last("windiag"))
-        dc, dcv = self.section(v, tr("hwc.wd.dumps"), tr("hwc.wd.dumps_sub"), "doc")
-        self.dump_box = vbox(spacing=4)
-        dcv.addLayout(self.dump_box)
-        db = hbox(margins=(14, 4, 14, 8), spacing=8)
-        self.dump_btn = button(tr("hwc.wd.find_dumps"), None, self.load_dumps)
-        db.addWidget(self.dump_btn)
-        db.addStretch()
-        dcv.addLayout(db)
-        rc, rcv = self.section(v, tr("hwc.wd.repair"), tr("hwc.wd.repair_sub"), "gear")
-        rb = hbox(margins=(14, 4, 14, 8), spacing=8)
-        self.repair_btns = []
-        for key in ("sfc", "dism_check", "dism_restore"):
-            b = button(tr(f"hwc.wd.{key}"), None, lambda k=key: self.repair(k))
-            self.repair_btns.append(b)
-            rb.addWidget(b)
-        rb.addStretch()
-        rcv.addLayout(rb)
-
-    def analyze_windows(self):
-        import dumpanalyzer as DA
-        self.wd_btn.setEnabled(False)
-
-        def done(res):
-            self.wd_btn.setEnabled(True)
-            if isinstance(res, dict) and res.get("test"):
-                HT.save(F.CFG, res)
-                self.wd_view.set(res)
-                self.refresh_overview()
-        self.run_bg(lambda log, p: DA.windows_health(log), done)
-
-    def load_dumps(self):
-        import dumpanalyzer as DA
-        self.dump_btn.setEnabled(False)
-
-        def done(res):
-            self.dump_btn.setEnabled(True)
-            clear_layout(self.dump_box)
-            if not isinstance(res, dict):
-                return
-            cdb = res.get("cdb")
-            self.dump_box.addWidget(self._note(tr("hwc.wd.cdb_found", p=cdb) if cdb else tr("hwc.wd.cdb_missing")))
-            for d in res.get("dumps") or []:
-                row = QFrame()
-                row.setObjectName("row")
-                h = hbox(row, (14, 6, 14, 6), 10)
-                h.addWidget(label(f"{d['name']} · {time.strftime('%d.%m.%Y %H:%M', time.localtime(d['ts']))}",
-                                  "rowTitle"), 1)
-                h.addWidget(label(d.get("code_text") or "", "desc"))
-                b = button(tr("hwc.wd.analyze_dump"), "ghost", lambda p=d["path"]: self.analyze_dump(p))
-                b.setEnabled(bool(cdb))
-                h.addWidget(b)
-                self.dump_box.addWidget(row)
-            if not res.get("dumps"):
-                self.dump_box.addWidget(self._note(tr("hwc.wd.no_dumps")))
-        self.run_bg(lambda log, p: DA.list_dumps(), done)
-
-    def analyze_dump(self, path: str):
-        import dumpanalyzer as DA
-
-        def done(res):
-            if not isinstance(res, dict):
-                return
-            if res.get("test"):
-                HT.save(F.CFG, res)
-                self.wd_view.set(res)
-        self.main.run_quick(tr("hwc.wd.analyze_dump"), lambda log, p: DA.analyze_dump(path, log), on_done=done,
-                            silent=True)
-
-    def repair(self, key: str):
-        import dumpanalyzer as DA
-        if not Ask.ask(self, tr(f"hwc.wd.{key}"), tr(f"hwc.wd.{key}_q"), tr("btn.continue")):
-            return
-        # 7.8 (аудит): кнопки вимкнено до кінця — подвійний клік ставив у чергу ще одне годинне SFC / DISM
-        btns = getattr(self, "repair_btns", [])
-        for b in btns:
-            b.setEnabled(False)
-
-        def done(_r):
-            for b in btns:
-                try:
-                    b.setEnabled(True)
-                except RuntimeError:
-                    pass
-        self.main.run_quick(tr(f"hwc.wd.{key}"), lambda log, p: DA.repair(key, log), on_done=done)
-
-    # ── розділи наступних етапів (процеси, перевірка перед покупкою, звіти, оверлей) підключаються нижче ──
+    # ── розділи наступних етапів (процеси, звіти, оверлей) підключаються нижче ──
     def _build_procs(self, v):
         import pages_hwc2 as P2
         P2.build_procs(self, v)
@@ -1517,10 +1311,6 @@ class HwCenterPage(QWidget):
     def _show_boot(self):
         import pages_hwc2 as P2
         P2.show_boot(self)
-
-    def _build_inspect(self, v):
-        import pages_hwc2 as P2
-        P2.build_inspect(self, v)
 
     def _build_reports(self, v):
         import pages_hwc2 as P2

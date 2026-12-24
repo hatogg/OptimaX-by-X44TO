@@ -226,8 +226,8 @@ STRINGS = {
                 "These keys are already taken by another app: {keys}"),
 
     # ── «Чому лагає?» ──
-    "diag.sub": ("Що саме гальмує в грі, чи допомогли оптимізації, і звіт для форуму.",
-                 "What exactly slows your game down, whether tweaks helped, and a report for forums."),
+    "diag.sub": ("Що саме гальмує в грі, чи допомогли оптимізації і чому впав чи завис ПК.",
+                 "What exactly slows your game down, whether tweaks helped, and why the PC crashed or froze."),
     "diag.title": ("Чому лагає?", "Why is it lagging?"),
     "diag.text": ("OptimaX стежить за процесором, відеокартою, пам'яттю, диском і температурами, поки ви граєте, "
                   "а потім пояснює простими словами, що саме заважає.",

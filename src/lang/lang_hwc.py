@@ -5,10 +5,10 @@ _ST = {"pass": ("PASS", "PASS"), "warn": ("WARN", "WARN"), "fail": ("FAIL", "FAI
 
 STRINGS = {
     "nav.hwc": ("Hardware Center", "Hardware Center"),
-    "hwc.sub": ("Діагностика й тести заліза в одному місці: процесор, відеокарта, пам'ять, диски, монітор, ноутбук, "
-                "перевірка ПК перед покупкою і звіти.",
-                "Hardware diagnostics and tests in one place: CPU, GPU, memory, disks, display, laptop, a pre-purchase "
-                "PC check and reports."),
+    "hwc.sub": ("Діагностика й тести заліза в одному місці: процесор, відеокарта, пам'ять, диски, монітор, "
+                "периферія і звіти.",
+                "Hardware diagnostics and tests in one place: CPU, GPU, memory, disks, display, peripherals "
+                "and reports."),
     **{f"hwc.st.{k}": v for k, v in _ST.items()},
     "hwc.na": ("н/д", "N/A"),
     "hwc.yes": ("так", "yes"),
@@ -37,13 +37,10 @@ STRINGS = {
     "hwc.sec.ram": ("Пам'ять", "RAM"),
     "hwc.sec.storage": ("Диски", "Storage"),
     "hwc.sec.display": ("Монітор", "Display"),
-    "hwc.sec.laptop": ("Ноутбук", "Laptop"),
     "hwc.sec.peripherals": ("Периферія", "Peripherals"),
     "hwc.sec.stress": ("Стрес-тести", "Stress testing"),
     "hwc.sec.procs": ("Фонові процеси", "Background processes"),
-    "hwc.sec.windiag": ("Діагностика Windows", "Windows diagnostics"),
     "hwc.sec.boot": ("Завантаження", "Boot time"),
-    "hwc.sec.inspect": ("Перевірка перед покупкою", "Pre-purchase check"),
     "hwc.sec.reports": ("Звіти", "Reports"),
     "hwc.sec.overlay": ("FPS-оверлей", "FPS overlay"),
 
@@ -81,7 +78,6 @@ STRINGS = {
     "hwc.ov.not_run": ("не перевірялося", "not run"),
     "hwc.ov.never": ("ще не запускали", "never run"),
     "hwc.ov.open": ("Відкрити", "Open"),
-    "hwc.ov.inspect": ("Перевірка ПК перед покупкою", "Pre-purchase PC check"),
     "hwc.ov.report": ("Створити звіт", "Create a report"),
 
     # ── прогрес і журнал ──
@@ -113,10 +109,6 @@ STRINGS = {
                    "itself if the temperature becomes dangerous, and you can stop the test at any time. Laptops: plugged "
                    "in and on a flat surface."),
 
-    "hwc.warn_once_q": ("Тест зробить один повний прохід і сильно навантажить залізо. Зупинити його можна будь-коли. "
-                        "Ноутбук — від мережі й на рівній поверхні.",
-                        "The test makes one full pass and loads the hardware heavily. You can stop it at any time. "
-                        "Laptops: plugged in and on a flat surface."),
     "bc.driver.info.t": ("Друга відеокарта без драйвера", "The second graphics card has no driver"),
     "bc.driver.info.d": ("Вбудована графіка {vendor} працює на «Базовому відеоадаптері Microsoft». Ігри йдуть на "
                          "дискретній карті; драйвер із сайту виробника поверне другу.",
@@ -365,12 +357,9 @@ STRINGS = {
 
     # ── відеокарта ──
     "hwc.gpu.title": ("Відеокарта", "Graphics card"),
-    "hwc.gpu.sub": ("Карти, які бачить DirectX, останній GPU-тест і стрес-тест, скидання відеодрайвера (TDR).",
-                    "The cards DirectX sees, the latest GPU test and stress test, graphics driver resets (TDR)."),
+    "hwc.gpu.sub": ("Карти, які бачить DirectX, останній GPU-тест і стрес-тест.",
+                    "The cards DirectX sees, the latest GPU test and stress test."),
     "hwc.gpu.open": ("Відкрити GPU-тест", "Open the GPU test"),
-    "hwc.gpu.tdr": ("Скидання драйвера (TDR)", "Driver resets (TDR)"),
-    "hwc.gpu.tdr_v": ("Відеодрайвер зависав і перезапускався {n} раз за {d} днів.",
-                      "The graphics driver hung and restarted {n} times in {d} days."),
     "hwc.gpu.bench_done": ("GPU-тест пройдено.", "GPU test completed."),
 
     # ── відеопам'ять ──
@@ -553,14 +542,6 @@ STRINGS = {
                       "Click, Space or → for the next color · ← previous · Esc to exit"),
 
     # ── ноутбук ──
-    "hwc.lap.title": ("Діагностика ноутбука", "Laptop diagnostics"),
-    "hwc.lap.sub": ("Батарея, живлення, гібридна графіка, тротлінг процесора. Напругу процесора й BIOS OptimaX не "
-                    "змінює.",
-                    "Battery, power, hybrid graphics and CPU throttling. OptimaX never changes the CPU voltage or the "
-                    "BIOS."),
-    "hwc.lap.battery": ("Перевірити батарею", "Check the battery"),
-    "hwc.lap.page": ("Сторінка «Ноутбук»", "Laptop page"),
-    "hwc.lap.is": ("Ноутбук", "Laptop"),
     "hwc.lap.power": ("Живлення", "Power"),
     "hwc.lap.ac": ("від мережі", "plugged in"),
     "hwc.lap.hybrid": ("Гібридна графіка", "Hybrid graphics"),
@@ -568,7 +549,6 @@ STRINGS = {
                          "Throttling (latest CPU test)"),
     "hwc.lap.no_throttle": ("не виявлено", "not detected"),
     "hwc.lap.temp": ("Макс. температура під навантаженням", "Max temperature under load"),
-    "hwc.lap.no_battery": ("Батареї не знайдено.", "No battery found."),
     **{f"hwc.lap.sum.{k}": v for k, v in {
         "pass": ("Батарея в доброму стані (знос {w}%).",
                  "The battery is in good shape ({w}% wear)."),
@@ -612,8 +592,8 @@ STRINGS = {
 
     # ── стрес-тести ──
     "hwc.st.title": ("Стрес-тести", "Stress testing"),
-    "hwc.st.sub": ("Процесор, відеокарта чи все разом, пам'ять, відеопам'ять, диск — з датчиками й графіками.",
-                   "CPU, GPU or both at once, memory, video memory, disk — with sensors and charts."),
+    "hwc.st.sub": ("Процесор і відеокарта разом — з датчиками й графіками. Кожну частину окремо перевіряє її розділ.",
+                   "CPU and GPU together, with sensors and charts. Each part on its own is tested in its section."),
     "hwc.st.note": ("Аварійна зупинка: процесор від {c} °C чи відеокарта від {g} °C три секунди поспіль.",
                     "Emergency stop: CPU at {c} °C or GPU at {g} °C for three seconds in a row."),
     "hwc.sm.cpu": ("Лише CPU", "CPU only"),

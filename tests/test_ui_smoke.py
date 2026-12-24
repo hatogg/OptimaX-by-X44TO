@@ -74,10 +74,10 @@ def hwc_sections() -> tuple:
 
 def check_hwc(st: dict) -> None:
     """Hardware Center: усі розділи SECTIONS (з перевіркою збірки, затримками, кулерами, датчиками й мишею), тести
-    на демо-залізі пройдені, звіт і перевірка перед покупкою, кулери й андервольт демо-карти, частота опитування й
+    на демо-залізі пройдені, звіт, кулери й андервольт демо-карти, частота опитування й
     відкат миші."""
     h = st["hwc"]
-    assert h["built"] == len(hwc_sections()) >= 21, h
+    assert h["built"] == len(hwc_sections()) >= 17, h
     mo = h["mouse"]
     assert mo["poll"]["ok"] and mo["poll"]["demo"] and mo["poll"]["nearest"] in (125, 500, 1000), mo
     assert mo["applied"] == [True, True, True], ("speed 10 + no acceleration goes through the rollback journal", mo)
@@ -97,7 +97,7 @@ def check_hwc(st: dict) -> None:
         assert h[t] in ("pass", "warn"), (t, h)
     assert h["latency_drivers"] >= 2, h
     assert h["report"][1] >= 5 and h["report"][2] > 3000 and h["report"][3] > 1000, h["report"]
-    assert h["tiles"] >= 9 and h["inspect"], h
+    assert h["tiles"] >= 9, h
     assert isinstance(h["pdf"], int) and h["pdf"] > 1500, h["pdf"]
 
 
@@ -114,7 +114,7 @@ def test_main_window(demo, lang):
     assert not r["bad"] and not r["raw"], (r["bad"], r["raw"])
     assert st["hw"] and st["pages"] >= 14, st
     t = st["tools"]  # 7.6: плитки «Інструментів» відкривають сторінки з «←» назад і підсвіченим пунктом меню
-    assert t["tiles"] == 21 and t["back_home"], t  # 7.8: злиті плитки з вкладками, «Мережа» — у меню
+    assert t["tiles"] == 19 and t["back_home"], t  # 7.8: злиті плитки з вкладками, «Мережа» — у меню
     assert all(back and nav == "tools" for _tid, back, nav in t["opened"]), t
     assert st["modes"]["rows"] >= 10 and st["modes"]["smart"] and st["modes"]["safe"] >= 10, st["modes"]
     assert st["modes"]["limit"]

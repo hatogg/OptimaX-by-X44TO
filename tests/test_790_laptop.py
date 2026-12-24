@@ -122,16 +122,16 @@ def test_changes_left_from_older_versions_are_reported():
     r = run("""
 have = {"laptop_ac_max", "ultimate_power"}
 E.JOURNAL.has = lambda i: i in have
-import whyzero, gameready as GR
+import whyzero
 row = lambda h: next((c for c in H.build_check(h) if c["id"] == "laptop_cpu"), None)
 a = row(hw)
 have.clear(); b = row(hw); have.add("ultimate_power"); c = row(pc)
 print("RESULT " + json.dumps({"a": [a["level"], a["fix"], a["title"], a["detail"]] if a else None, "b": b, "c": c,
-      "titles": [E.BY_ID[i].title for i in ("laptop_ac_max", "ultimate_power")], "gr": "laptop_cpu" in GR.GAME_CHECKS}))
+      "titles": [E.BY_ID[i].title for i in ("laptop_ac_max", "ultimate_power")]}))
 """)
     assert r["a"] and r["a"][0] == "warn" and r["a"][1] == ["page", "backup"], r
     assert all(t in r["a"][3] for t in r["titles"]), r
-    assert r["b"] is None and r["c"] is None and r["gr"], r
+    assert r["b"] is None and r["c"] is None, r
 
 
 def test_result_leaning_lower_is_never_left_applied():

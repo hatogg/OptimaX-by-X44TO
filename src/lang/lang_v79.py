@@ -91,10 +91,9 @@ STRINGS = {
     "v79g.g_focus": ("НІЩО НЕ ВІДВОЛІКАЄ", "NO INTERRUPTIONS"),
     "v79g.g_auto": ("КОЛИ ВМИКАТИ", "WHEN TO TURN ON"),
     "v79g.g_my": ("ОКРЕМО ДЛЯ КОЖНОЇ ГРИ", "PER GAME"),
-    "v79g.g_always": ("І ПОЗА ГРОЮ", "OUTSIDE GAMES TOO"),
     "v79g.g_health": ("Стан ПК", "PC health"),
     "v79g.g_ingame": ("У грі", "In game"),
-    "v79g.g_crash": ("Збої та звіт", "Crashes & report"),
+    "v79g.g_crash": ("Збої й зависання", "Crashes & freezes"),
     "v79g.g_net": ("Перевірка з'єднання", "Connection tests"),
     "v79g.g_safe": ("Захист", "Protection"),
     "v79g.g_look": ("Вигляд", "Appearance"),
@@ -302,6 +301,10 @@ STRINGS = {
                         "  ⚠ Windows did not say which power plan is active — it is left alone"),
     "block.low_ram_ssd": ("Пам'яті до 12 ГБ — SysMain лишаємо: без неї Windows не стискає пам'ять.",
                           "Up to 12 GB of RAM — SysMain stays: without it Windows cannot compress memory."),
+    "wn.790.merge": ("Менше повторів: однакові функції з різних вкладок зведено в одне місце, «Перевірку ПК перед "
+                     "покупкою» прибрано. Що обмежує FPS і чому впав ПК — усе в «Діагностиці».",
+                     "Fewer repeats: the same features from different tabs now live in one place, and the pre-purchase "
+                     "PC check is gone. What limits FPS and why the PC crashed are all in Diagnostics."),
     "wn.790.audit": ("Повний аудит: «Розумна оптимізація» не лишає мінуса, відкат повертає початкове в будь-якому "
                      "порядку, на ноутбуці OptimaX працює й від батареї, у «Бібліотеці» є Xbox і Game Pass.",
                      "Full audit: smart optimization never keeps a loss, rollback returns the original in any order, "

@@ -22,7 +22,6 @@ import hwinfo as HI
 import hwnative as HN
 import hwreport as R
 import hwtests as HT
-import inspection as IN
 import perfdiag as PD
 
 
@@ -57,17 +56,9 @@ def test_blocked_powershell_is_unknown_not_healthy(monkeypatch):
     assert DA.problem_devices() is None
     assert HC.check_devices(dict(devices=DA.problem_devices()))["st"] == HC.UNKNOWN
 
-    def broken(*a, **k):
-        raise RuntimeError("event log")
-    monkeypatch.setattr(CL, "analyze", broken)
-    assert DA.windows_health(lambda *_: None)["status"] == HT.NA
-
 
 # L3, L4
-def test_disabled_device_is_fine_and_nameless_one_is_shown(monkeypatch):
-    monkeypatch.setattr(CL, "analyze", lambda *a, **k: dict(days=30, incidents=[]))
-    _win(monkeypatch, '[{"name":"UHD","cls":"Display","code":22}]')
-    assert DA.windows_health(lambda *_: None)["status"] == HT.PASS
+def test_nameless_device_is_shown(monkeypatch):
     _win(monkeypatch, '[{"name":null,"id":"PCI\\\\VEN_8086","cls":null,"code":28}]')
     assert DA.problem_devices()[0]["name"].startswith("PCI")
 
@@ -87,22 +78,6 @@ def test_report_scrub_keeps_format_and_keys():
     words = [("Max", "<user>")]
     got = R._scrub(dict(f=R.FORMAT, k="hwc.r.temp_max", p="C:\\Users\\Max\\a", w="Maximum"), words)
     assert got == dict(f=R.FORMAT, k="hwc.r.temp_max", p="C:\\Users\\<user>\\a", w="Maximum")
-
-
-# M5
-def test_inspection_compares_model_suffix():
-    hw = dict(cpu="12th Gen Intel(R) Core(TM) i5-12400F", gpus=[("NVIDIA GeForce RTX 3060", 12.0, "")],
-              disks=[dict(size_gb=1000)])
-
-    def st(field, value, gpu=None):
-        h = dict(hw, gpus=[(gpu, 12.0, "")]) if gpu else hw
-        return next(x[3] for x in IN.compare_claimed({field: value}, h) if x[0] == field)
-    assert st("gpu", "RTX 3060 Ti") == HT.FAIL
-    assert st("gpu", "RTX 4070 Ti Super", "NVIDIA GeForce RTX 4070") == HT.FAIL
-    assert st("gpu", "RX 7900 XTX", "AMD Radeon RX 7900 XT") == HT.FAIL
-    assert st("gpu", "RTX 3060 12GB") == st("gpu", "RTX3060") == HT.PASS
-    assert st("gpu", "RTX3060Ti", "NVIDIA GeForce RTX 3060 Ti") == HT.PASS
-    assert st("cpu", "i5-12400F 2.5GHz") == st("disk", "1 ТБ") == HT.PASS
 
 
 # M6
@@ -260,48 +235,11 @@ def test_chkdsk_codes(monkeypatch):
     assert got == [HT.PASS, HT.WARN]
 
 
-def test_battery_worst_of_two_and_occupied_slots(monkeypatch):
+def test_occupied_memory_slots(monkeypatch):
     PH = _page()
-    got = []
-    monkeypatch.setattr(PH.HT, "save", lambda cfg, r: got.append(r))
-
-    class Page:
-        lap_view = type("V", (), {"set": lambda self, r: None})()
-        battery_rows = staticmethod(lambda b: [])
-
-        def refresh_overview(self):
-            pass
-
-        def run_bg(self, job, done):
-            done([dict(wear=2), dict(wear=45)])
-    PH.HwCenterPage.load_battery(Page())
-    assert got[0]["status"] == HT.FAIL
     s17 = lambda mb: (17, 0, bytes([17, 0x22] + [0] * 10) + mb.to_bytes(2, "little") + bytes(20), [])  # noqa: E731
     monkeypatch.setattr(HN, "parse_smbios", lambda raw: ([s17(8192), s17(0)], (3, 2)))
     mods = HI.smbios_details(b"x")["modules"]
     assert sum(1 for m in mods if m.get("mb")) == 1
     src = open(PH.__file__, encoding="utf-8").read()
     assert "len(ram.get('modules') or [])} /" not in src
-
-
-def test_one_pass_stress_has_no_minutes(monkeypatch):
-    PH = _page()
-    import vramtest as VT
-    asked, started, box = [], [], []
-    monkeypatch.setattr(PH.Ask, "ask", lambda p, t, text, *a, **k: asked.append(text) or True)
-    monkeypatch.setattr(VT, "start", lambda pct, ad, mb, igpu: started.append(mb))
-
-    class Page:
-        STRESS_MODES, ONE_PASS = PH.HwCenterPage.STRESS_MODES, ("vram", "storage")
-        st_mode_i, st_min_i = 4, 4
-        st_box = type("B", (), {"busy": False, "start": lambda self, runs, f, d, **k: box.append(d)})()
-
-        class main:
-            hw = dict(gpus=[("Intel Arc A770", 16.0, "")])
-
-        def gpu_plan(self):
-            return {}
-    monkeypatch.setattr(PH.LOG, "write", lambda *a: None)
-    PH.HwCenterPage.start_stress(Page())
-    assert started == [16384] and "60" not in asked[0]
-    assert box[0]({}, {})[2] == 0

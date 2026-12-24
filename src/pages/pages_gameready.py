@@ -1,7 +1,6 @@
 """
 OptimaX 7.6 — плитка «Готовність до ігор». Логіка — gameready.py (лише читання); встановлення компонентів — winget
-(apps.install) з білого списку gameready.PKG; перевірки заліза — рядки «Перевірки збірки» (pages_tools.CheckRow)
-з їхніми кнопками «Виправити».
+(apps.install) з білого списку gameready.PKG. Перевірки заліза (XMP, ReBAR…) — у «Перевірці збірки».
 """
 from __future__ import annotations
 
@@ -14,7 +13,6 @@ import features as F
 import engine as E
 import gamepresets as GP
 import gameready as GR
-import pages_tools as PT
 from i18n import tr
 from ui_kit import T, label, button, vbox, hbox, dot, badge, style_badge, clear_layout, section_card, page_header, \
     scroller, Ask, Segmented, Switch, dark_titlebar, fade_in_window
@@ -45,10 +43,6 @@ class GameReadyPage(QWidget):
         self.rt_box = vbox(spacing=2)
         cv.addLayout(self.rt_box)
         v.addWidget(c)
-        c2, cv2 = section_card(tr("grd.hw"), tr("grd.hw_d"), "chip")
-        self.hw_box = vbox(spacing=2)
-        cv2.addLayout(self.hw_box)
-        v.addWidget(c2)
         # 7.8: частота екранів — нижча за максимальну при поточній роздільності (display.py)
         c4, cv4 = section_card(tr("v78g.hz_card"), tr("v78g.hz_card_d"), "monitor")
         self.hz_box = vbox(spacing=2)
@@ -69,7 +63,6 @@ class GameReadyPage(QWidget):
             self.show(last)
         else:
             self.rt_box.addWidget(self._muted(tr("grd.never_d")))
-        self.fill_checks()
 
     @staticmethod
     def _muted(text: str):
@@ -78,7 +71,6 @@ class GameReadyPage(QWidget):
         return lb
 
     def on_show(self):
-        self.fill_checks()
         self.scan_presets()
         self.scan_displays()
         if self.res is None or time.time() - (self.res.get("ts") or 0) > 3600:
@@ -92,7 +84,7 @@ class GameReadyPage(QWidget):
             return
         self.checking = True
         self.btn.setEnabled(False)
-        self.main.run_quick(tr("tools.t.gameready"), lambda log, p: GR.run_check(log, self.main.checks or []),
+        self.main.run_quick(tr("tools.t.gameready"), lambda log, p: GR.run_check(log),
                             busy=self.btn, silent=True, on_done=self._done)
 
     def _done(self, res):
@@ -101,7 +93,6 @@ class GameReadyPage(QWidget):
         if isinstance(res, dict) and isinstance(res.get("rows"), list):
             F.CFG["gameready_last"] = res
             self.show(GR.from_cache(res))
-            self.fill_checks()
         else:
             err = res.get("error") if isinstance(res, dict) else "?"
             style_badge(self.state, tr("grd.failed"), "warn")
@@ -158,14 +149,6 @@ class GameReadyPage(QWidget):
     def _installed(self, res):
         self.why = (res.get("why") or res.get("error") or "") if isinstance(res, dict) else ""
         self.check()
-
-    def fill_checks(self):
-        clear_layout(self.hw_box)
-        rows = GR.game_checks(self.main.checks or [])
-        for c in sorted(rows, key=lambda c: {"warn": 0, "info": 1, "ok": 2}.get(c["level"], 3)):
-            self.hw_box.addWidget(PT.CheckRow(c, self.main))
-        if not rows:
-            self.hw_box.addWidget(self._muted(tr("hw.detecting")))
 
     # ── 7.7: пресети ігор; 7.8: упор на гру, ліміт FPS, Unreal Engine і Deadlock ──
     def scan_presets(self):

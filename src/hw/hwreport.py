@@ -65,7 +65,7 @@ def privacy_words() -> list:
     return words
 
 
-def build(hw: dict, info: dict = None, last: dict = None, bench: list = None, inspect: dict = None,
+def build(hw: dict, info: dict = None, last: dict = None, bench: list = None,
           include_name: bool = False) -> dict:
     hw = hw or {}
     last = dict(last or {})
@@ -90,7 +90,7 @@ def build(hw: dict, info: dict = None, last: dict = None, bench: list = None, in
                              disks=[{k: d.get(k) for k in ("name", "media", "bus", "size_gb", "health", "wear", "temp")}
                                     for d in hw.get("disks") or []]),
                info={k: (info or {}).get(k) for k in ("board", "bios", "ram", "monitors", "battery")} if info else {},
-               results=results, inspect=inspect or None, status=HT.worst(main) if main else HT.NA,
+               results=results, status=HT.worst(main) if main else HT.NA,
                recommendations=rec[:25], mock=not E.IS_WIN)
     return rep if include_name else _scrub(rep, privacy_words())
 
@@ -161,12 +161,6 @@ def to_html(rep: dict, for_pdf: bool = False) -> str:
     for k, v in rows:
         out.append(f"<tr><th>{_e(k)}</th><td>{_e(v)}</td></tr>")
     out.append("</table>")
-    if rep.get("inspect"):
-        ins = rep["inspect"]
-        out.append(f'<h2>{_e(tr("hwc.sec.inspect"))}</h2><table>')
-        for sid, st in (ins.get("steps") or {}).items():
-            out.append(f'<tr><td>{_e(tr("insp.s." + sid))}</td><td>{_badge(st or HT.NA)}</td></tr>')
-        out.append("</table>")
     out.append(f'<h2>{_e(tr("rep.tests"))}</h2>')
     for key, r in sorted((rep.get("results") or {}).items(), key=lambda kv: kv[1].get("ts") or 0, reverse=True):
         when = time.strftime("%d.%m.%Y %H:%M", time.localtime(r.get("ts") or 0))

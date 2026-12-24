@@ -1,13 +1,9 @@
 """
 OptimaX 7.6 — «Готовність до ігор»: чи є все, без чого ігри не запускаються або працюють гірше, ніж могли б.
 
-Лише читання. Дві частини:
-• компоненти Windows — Visual C++ 2015–2022 (x64 і x86), DirectX 9–11 (d3dx9_43 / xinput1_3 з пакета June 2010,
-  яких немає в Windows і без яких падають старі ігри), .NET Framework 4.8, файл підкачки (без нього ігри падають
-  на «недостатньо пам'яті», навіть коли її вдосталь);
-• залізо й Windows — ті самі перевірки, що й у «Перевірці збірки» (XMP, Resizable BAR, частота монітора, VBS, HAGS,
-  режим гри, схема живлення, лінія PCIe, драйвер відеокарти, ігри на HDD): їх рахує hardware.build_checks,
-  тут лише вибираємо ті, що стосуються ігор.
+Лише читання. Компоненти Windows — Visual C++ 2015–2022 (x64 і x86), DirectX 9–11 (d3dx9_43 / xinput1_3 з пакета
+June 2010, яких немає в Windows і без яких падають старі ігри), .NET Framework 4.8, файл підкачки (без нього ігри
+падають на «недостатньо пам'яті», навіть коли її вдосталь). Залізо (XMP, ReBAR, частота) — у «Перевірці збірки».
 
 Виправлення компонентів — apps.install (winget, а DirectX — dxruntime), лише з білого списку пакетів PKG; підкачка —
 кнопка до налаштувань Windows. Результат кешується в settings.json лише як статуси з білих списків (from_cache).
@@ -25,11 +21,6 @@ LEVELS = (OK, WARN, BAD, INFO)
 # компонент -> пакет winget, яким його можна поставити (лише ці — з білого списку apps.CATALOG)
 PKG = {"vc64": "Microsoft.VCRedist.2015+.x64", "vc86": "Microsoft.VCRedist.2015+.x86", "dx9": "Microsoft.DirectX"}
 RUNTIMES = ("vc64", "vc86", "dx9", "dotnet", "pagefile")
-# перевірки збірки, що стосуються ігор (hardware.build_checks)
-GAME_CHECKS = ("laptop_power", "laptop_gpu", "laptop_cpu", "ucode_raptor", "ucode_arrow", "arrow_win", "zen_bp",
-               "x3d_driver",
-               "xmp", "rebar", "refresh", "display", "vbs", "hags", "gamemode", "power", "pcie", "driver",
-               "games_hdd", "thermal", "mining")
 VC_KEY = r"HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\{arch}"
 VC_KEY_WOW = r"HKLM\SOFTWARE\WOW6432Node\Microsoft\VisualStudio\14.0\VC\Runtimes\{arch}"
 NET_KEY = r"HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full"
@@ -112,27 +103,18 @@ def check_runtimes() -> list:
     return rows
 
 
-def game_checks(checks: list) -> list:
-    """Перевірки збірки, що стосуються ігор, у тому ж порядку, що й GAME_CHECKS."""
-    order = {c: i for i, c in enumerate(GAME_CHECKS)}
-    return sorted([c for c in checks or [] if isinstance(c, dict) and c.get("id") in order],
-                  key=lambda c: (order[c["id"]], c.get("title", "")))
-
-
-def run_check(log, checks: list) -> dict:
+def run_check(log) -> dict:
     rows = check_runtimes()
     for r in rows:
         log(f"  {tr('grd.r.' + r['id'])}: {r['st']} {r['value']}".rstrip())
-    return {"rows": rows, "checks": [c["id"] + ":" + c["level"] for c in game_checks(checks)], "ts": int(time.time())}
+    return {"rows": rows, "ts": int(time.time())}
 
 
 def issues_count(res) -> int:
     """Скільки знайдено того, що варто виправити (None — перевірки ще не було)."""
     if not isinstance(res, dict) or not isinstance(res.get("rows"), list):
         return None
-    n = sum(1 for r in res["rows"] if r.get("st") in (WARN, BAD))
-    n += sum(1 for c in res.get("checks") or [] if str(c).endswith(":warn"))
-    return n
+    return sum(1 for r in res["rows"] if r.get("st") in (WARN, BAD))
 
 
 def from_cache(raw):
@@ -145,9 +127,8 @@ def from_cache(raw):
             val = str(r.get("value") or "")[:16]
             # 7.6 (аудит): дію перераховуємо тією ж функцією — раніше кеш губив кнопки підкачки й .NET
             rows.append(dict(id=r["id"], st=r["st"], value=val, fix=_fix(r["id"], r["st"])))
-    checks = [str(c)[:24] for c in (raw.get("checks") or [])[:20] if isinstance(c, str)]
     ts = raw.get("ts") if isinstance(raw.get("ts"), int) else 0
-    return {"rows": rows, "checks": checks, "ts": ts}
+    return {"rows": rows, "ts": ts}
 
 
 def cached():

@@ -409,8 +409,8 @@ STRINGS = {
     "g.opt.auto": ("Вмикати автоматично", "Turn on automatically"),
     "g.opt.auto.d": ("Коли запущена гра зі списку з позначкою «Авторежим гри».",
                      "When a game from the list marked “Auto game mode” is running."),
-    "games.sub": ("Режим гри, пріоритет, відеокарта й ядра для кожної гри, чистильник пам'яті, таймер.",
-                  "Game mode, per-game priority, GPU and cores, memory cleaner, timer."),
+    "games.sub": ("Режим гри, пріоритет, відеокарта й ядра для кожної гри.",
+                  "Game mode, per-game priority, GPU and cores."),
     "games.my": ("Мої ігри", "My games"),
     "games.my_d": ("Налаштування для кожної гри окремо. Застосовуються одразу й відкочуються, якщо зняти позначку.",
                    "Settings for each game. Applied right away and reverted when you untick them."),
@@ -454,12 +454,6 @@ STRINGS = {
     "mc.off": ("Фоновий чистильник вимкнено", "Background cleaner is off"),
     "mc.purged": ("[⚡] Кешовану пам'ять очищено ({mb} МБ)",
                   "[⚡] Cached memory cleared ({mb} MB)"),
-    "tm.title": ("Таймер 0.5 мс", "0.5 ms timer"),
-    "tm.sub": ("Точний системний таймер — рівніший frametime і менша затримка. Діє, поки OptimaX працює.",
-               "A precise system timer for smoother frame times and lower latency. Active while OptimaX runs."),
-    "tm.enable": ("Тримати таймер 0.5 мс", "Keep the 0.5 ms timer"),
-    "tm.on": ("Таймер 0.5 мс увімкнено", "0.5 ms timer is on"),
-    "tm.off": ("Таймер 0.5 мс вимкнено", "0.5 ms timer is off"),
 
     # ── залізо ──
     "hw.cpu": ("Процесор", "CPU"),

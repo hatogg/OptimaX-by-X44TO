@@ -87,7 +87,6 @@ from pages_mouse import MousePage
 from pages_toolhub import ToolsPage, TOOL_PAGES, PAGE_ALIASES, sync_tabs
 from pages_gameready import GameReadyPage
 from pages_steam import SteamPage
-from pages_bottleneck import BottleneckPage
 from pages_life import PhonePage
 import sharecard as SC
 import smart_ui as SM
@@ -255,7 +254,7 @@ class Main(QWidget):
             ("games", GamesPage),
             ("diagnose", DiagnosePage), ("bench", BenchPage), ("tools", ToolsPage), ("hwcenter", HwCenterPage),
             ("gameready", GameReadyPage), ("steam", SteamPage),
-            ("bottleneck", BottleneckPage), ("phone", PhonePage),
+            ("phone", PhonePage),
             ("mouse", MousePage), ("laptop", LaptopPage), ("network", NetworkPage), ("cleanup", CleanupPage),
             ("apps", AppsPage), ("startup", StartupPage), ("backup", BackupPage),
             ("settings", SettingsPage)),
@@ -289,7 +288,7 @@ class Main(QWidget):
         self.guard_timer = QTimer(self)
         self.guard_timer.timeout.connect(self._guard_tick)
         self.guard_timer.start(30 * 60 * 1000)
-        if F.timer_wanted():  # 7.9: і коли таймер тримає застосована оптимізація timer_resolution (після перезапуску)
+        if F.timer_held_by_tweak():  # 7.9: і коли таймер тримає застосована оптимізація timer_resolution (після перезапуску)
             E.set_timer_resolution(True)
         # минулого разу програма закрилася з увімкненим режимом гри. 7.8: або лишився зсунутий ним період
         # активності Windows Update (wuhold.py) — stop поверне і його
@@ -1437,8 +1436,8 @@ class Main(QWidget):
                         self.purges += 1
                         LOG.write(tr("mc.purged", mb=mb))
                 self.run_quick(tr("mc.title"), lambda log, p: E.purge_standby(), silent=True, on_done=purged)
-            if self.pages.built("games"):
-                self.pages["games"].set_cleaner_status(info, self.purges)
+            if self.pages.built("memory"):
+                self.pages["memory"].set_cleaner_status(info, self.purges)
         # ядра для ігор
         if self.hw and any(g.get("cores") for g in games):
             self.cores.tick(games, self.hw, LOG.write)
@@ -1638,12 +1637,6 @@ class Main(QWidget):
         self.pages["home"].update_booster()
         self.tray_boost.setText(tr("g.btn_off") if on else tr("g.btn_on"))
         self.boost_dot.setVisible(on)
-
-    def set_timer_hold(self, on: bool):
-        F.CFG["timer_hold"] = on
-        if on or not F.timer_held_by_tweak():  # 7.9: таймер оптимізації timer_resolution не знімаємо
-            E.set_timer_resolution(on)
-        self.toast(tr("tm.on") if on else tr("tm.off"))
 
     def toggle_tweak(self, row, on: bool):
         t = row.t

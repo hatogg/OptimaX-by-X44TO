@@ -1,18 +1,9 @@
 """OptimaX — переклади Hardware Center: діагностика Windows і дампи, фонові процеси, діагностика продуктивності,
-андервольтинг, перевірка перед покупкою, звіти, FPS-оверлей."""
+андервольтинг, звіти, FPS-оверлей."""
 
 STRINGS = {
     # ── діагностика Windows ──
-    "hwc.wd.title": ("Діагностика Windows", "Windows diagnostics"),
-    "hwc.wd.sub": ("Сині екрани й раптові перезавантаження, скидання відеодрайвера, апаратні помилки WHEA, пристрої з "
-                   "помилкою драйвера — за 30 днів журналу.",
-                   "Blue screens and sudden restarts, graphics driver resets, WHEA hardware errors and devices with a "
-                   "driver error — from 30 days of the event log."),
-    "hwc.wd.analyze": ("Проаналізувати", "Analyze"),
-    "hwc.wd.crash_page": ("«Чому впав комп?»", "Why did the PC crash?"),
     "hwc.wd.dumps": ("Дампи синіх екранів", "Blue screen dumps"),
-    "hwc.wd.dumps_sub": ("!analyze -v через cdb.exe (лише читання): код, модуль, підозрюваний драйвер, стек.",
-                         "!analyze -v via cdb.exe (read-only): code, module, suspected driver, stack."),
     "hwc.wd.find_dumps": ("Знайти дампи", "Find dumps"),
     "hwc.wd.analyze_dump": ("Аналіз", "Analyze"),
     "hwc.wd.no_dumps": ("Дампів немає — синіх екранів не було або Windows їх не зберігає.",
@@ -24,45 +15,8 @@ STRINGS = {
                            "cdb.exe not found. OptimaX doesn't ship it (it's part of Debugging Tools for Windows in the "
                            "Windows SDK). Install it to enable dump analysis; without it the cause is shown by the error "
                            "code on the Why did the PC crash? page."),
-    "hwc.wd.repair": ("Відновлення Windows", "Windows repair"),
-    "hwc.wd.repair_sub": ("SFC і DISM змінюють систему й не відкочуються журналом, тож запускаються лише після "
-                          "підтвердження.",
-                          "SFC and DISM change the system and can't be undone by the journal, so they run only after you "
-                          "confirm."),
-    "hwc.wd.sfc": ("SFC /scannow", "SFC /scannow"),
-    "hwc.wd.dism_check": ("DISM: перевірити", "DISM: scan"),
-    "hwc.wd.dism_restore": ("DISM: відновити", "DISM: restore"),
-    "hwc.wd.sfc_q": ("Перевірка системних файлів Windows. Пошкоджені файли буде замінено з кешу Windows. Займає "
-                     "10–30 хвилин.",
-                     "Checks Windows system files; damaged ones are replaced from the Windows cache. Takes 10–30 minutes."),
-    "hwc.wd.dism_check_q": ("Перевірка сховища компонентів Windows (лише читання, нічого не змінює). Займає кілька "
-                            "хвилин.",
-                            "Scans the Windows component store (read-only, changes nothing). Takes a few minutes."),
-    "hwc.wd.dism_restore_q": ("Відновлення сховища компонентів Windows через Windows Update. Потрібен інтернет, займає "
-                              "15–40 хвилин. Після нього варто запустити SFC.",
-                              "Repairs the Windows component store via Windows Update. Needs internet and takes 15–40 "
-                              "minutes. Run SFC afterwards."),
-    "da.f.bsods": ("Синіх екранів за {d} днів: {n}.", "Blue screens in {d} days: {n}."),
-    "da.f.power": ("Раптових вимкнень без синього екрана: {n} (живлення, перегрів, зависання).",
-                   "Sudden shutdowns without a blue screen: {n} (power, overheating, a hang)."),
-    "da.f.tdr": ("Відеодрайвер зависав і перезапускався: {n}.",
-                 "The graphics driver hung and restarted: {n}."),
-    "da.f.whea_fatal": ("Невиправні апаратні помилки WHEA: {n}.",
-                        "Uncorrectable WHEA hardware errors: {n}."),
-    "da.f.whea": ("Апаратні помилки WHEA (виправлені): {n}.",
-                  "WHEA hardware errors (corrected): {n}."),
-    "da.f.memtest_bad": ("Діагностика пам'яті Windows знайшла помилки.",
-                         "Windows Memory Diagnostic found errors."),
-    "da.f.device": ("Пристрій із помилкою драйвера: {name} (код {code}).",
-                    "Device with a driver error: {name} (code {code})."),
     "da.f.bsod": ("Синій екран {code} {name}.", "Blue screen {code} {name}."),
     "da.f.suspect": ("Підозрюваний драйвер: {drv}.", "Suspected driver: {drv}."),
-    "da.r.bsod": ("Синіх екранів", "Blue screens"),
-    "da.r.power": ("Раптових вимкнень", "Sudden shutdowns"),
-    "da.r.tdr": ("Скидань відеодрайвера", "Graphics driver resets"),
-    "da.r.whea": ("Помилок WHEA", "WHEA errors"),
-    "da.r.devices": ("Пристроїв із помилкою", "Devices with errors"),
-    "da.r.memtest": ("Діагностика пам'яті", "Memory diagnostic"),
     "da.r.file": ("Дамп", "Dump"),
     "da.r.code": ("Код", "Code"),
     "da.r.module": ("MODULE_NAME", "MODULE_NAME"),
@@ -70,7 +24,6 @@ STRINGS = {
     "da.r.bucket": ("FAILURE_BUCKET_ID", "FAILURE_BUCKET_ID"),
     "da.r.process": ("Процес", "Process"),
     "da.r.stack": ("STACK_TEXT", "STACK_TEXT"),
-    "da.r.cmd": ("Команда", "Command"),
     "da.sum": ("Синій екран {code} ({name}).", "Blue screen {code} ({name})."),
     "da.log": ("  Дамп: {code}, підозрюваний: {drv}", "  Dump: {code}, suspect: {drv}"),
     "da.no_cdb": ("cdb.exe не знайдено — аналіз дампу недоступний.",
@@ -79,7 +32,6 @@ STRINGS = {
                    "cdb didn't finish in {s} s (symbols take a while to download) — try again."),
     "da.unparsed": ("cdb відповів, але без результату !analyze.",
                     "cdb answered but without an !analyze result."),
-    "da.repair_rc": ("Завершено, код {rc}.", "Finished, code {rc}."),
     **{f"da.sum.{k}": v for k, v in {
         "pass": ("За {d} днів збоїв і апаратних помилок не знайдено.",
                  "No crashes or hardware errors in {d} days."),
@@ -154,7 +106,7 @@ STRINGS = {
     "pm.sum.warn": ("Фонові процеси могли заважати: {s} із {n}.",
                     "Background processes may have interfered: {s} of {n}."),
     "pm.toast": ("{game}: фонові процеси навантажували систему ({n}) — деталі: «Інструменти» → "
-                 "«Що обмежує FPS» → «Фонові процеси».",
+                 "«Інструменти» → «Фонові процеси».",
                  "{game}: background processes loaded the system ({n}) — details: Tools → "
                  "What limits FPS → Background processes."),
 
@@ -164,10 +116,6 @@ STRINGS = {
                "ризики. Приросту FPS не обіцяємо без замірів.",
                "From the latest recorded FPS-overlay session: the limit, evidence, confidence, what to do, what to "
                "expect and the risks. No FPS gains are promised without measurements."),
-    "pd.none": ("Ще немає записаної сесії. Запишіть гру FPS-оверлеєм або запустіть «Чому лагає?».",
-                "No recorded session yet. Record a game with the FPS overlay or run Why is it lagging?."),
-    "pd.lag": ("«Чому лагає?»", "Why is it lagging?"),
-    "pd.overlay": ("FPS-оверлей", "FPS overlay"),
     "pd.do": ("Що зробити", "What to do"),
     "pd.gain": ("Чого чекати", "What to expect"),
     "pd.risk": ("Ризики", "Risks"),
@@ -367,86 +315,12 @@ STRINGS = {
                    "step; or MSI Afterburner, the voltage-frequency curve (Ctrl+F)."),
     "uv.verify_cpu": ("Перевірити процесор", "Test the CPU"),
     "uv.verify_gpu": ("Перевірити відеокарту", "Test the GPU"),
-    "uv.gpu_tune": ("Кулери й андервольт відеокарти", "GPU fans & undervolt"),
     "uv.never": ("Напругу процесора OptimaX не змінює й не обходить апаратних блокувань. Відеокарту — лише за вашою "
                  "командою, через офіційні бібліотеки NVIDIA / AMD, з поверненням заводських значень.",
                  "OptimaX never changes the CPU voltage or bypasses hardware locks. The GPU only on your command, "
                  "through the official NVIDIA / AMD libraries, with the factory values restorable."),
 
     # ── перевірка перед покупкою ──
-    "insp.title": ("Перевірка ПК перед покупкою", "Pre-purchase PC check"),
-    "insp.sub": ("Покроково для нового чи вживаного комп'ютера. Кроки з тестами беруть результати, зроблені після "
-                 "початку перевірки; візуальні — позначаєте ви.",
-                 "Step by step for a new or used computer. Test steps use results made after the check started; visual "
-                 "steps are marked by you."),
-    "insp.new": ("Почати нову перевірку", "Start a new check"),
-    "insp.new_q": ("Почати перевірку заново? Результати тестів лишаються в історії, але кроки рахуватимуться з цього "
-                   "моменту.",
-                   "Start over? Test results stay in the history, but steps will count from now."),
-    "insp.state": ("Пройдено кроків: {d} з {t} · почато {when}",
-                   "{d} of {t} steps done · started {when}"),
-    "insp.skip": ("Пропустити", "Skip"),
-    "insp.claimed": ("Заявлена конфігурація", "Advertised configuration"),
-    "insp.claimed_sub": ("Що обіцяє продавець — OptimaX порівняє з тим, що бачить сама.",
-                         "What the seller promises — OptimaX compares it with what it sees."),
-    "insp.c.cpu": ("Процесор", "CPU"),
-    "insp.c.gpu": ("Відеокарта", "GPU"),
-    "insp.c.ram": ("Пам'ять, ГБ", "Memory, GB"),
-    "insp.c.disk": ("Диски разом", "Total storage"),
-    "insp.c.cpu_ph": ("напр. i5-12400F", "e.g. i5-12400F"),
-    "insp.c.gpu_ph": ("напр. RTX 3060", "e.g. RTX 3060"),
-    "insp.c.ram_ph": ("напр. 16", "e.g. 16"),
-    "insp.c.disk_ph": ("напр. 512 GB або 1 TB", "e.g. 512 GB or 1 TB"),
-    "insp.gpu.d": ("Тест дискретної", "Test discrete"),
-    "insp.gpu.i": ("Тест вбудованої", "Test integrated"),
-    "insp.gpu.need_dgpu": ("Потрібен тест дискретної карти.", "A discrete-GPU test is needed."),
-    "insp.gpu.need_igpu": ("Потрібен ще тест вбудованої графіки.",
-                           "An integrated-GPU test is still needed."),
-    "insp.gpu.dgpu_unconfirmed": ("Дискретна карта не підтвердилася під навантаженням — можливо, вона несправна чи "
-                                  "вимкнена.",
-                                  "The discrete GPU wasn't confirmed under load — it may be faulty or disabled."),
-    "insp.gpu.no_igpu": ("Вбудованої графіки немає — тест не потрібен.",
-                         "There's no integrated GPU — no test needed."),
-    "insp.battery.na": ("Не ноутбук.", "Not a laptop."),
-    **{f"insp.s.{k}": v for k, v in {
-        "specs": ("Збір характеристик", "Collect the specs"),
-        "claimed": ("Відповідність заявленому", "Matches the advert"),
-        "cpu": ("Процесор", "CPU"),
-        "gpu": ("Відеокарта", "GPU"),
-        "vram": ("Відеопам'ять", "Video memory"),
-        "ram": ("Оперативна пам'ять", "Memory"),
-        "disk_health": ("Стан дисків", "Disk health"),
-        "disk_bench": ("Швидкість диска", "Disk speed"),
-        "battery": ("Батарея (ноутбук)", "Battery (laptop)"),
-        "display": ("Екран", "Screen"),
-        "keyboard": ("Клавіатура", "Keyboard"),
-        "av": ("Камера, мікрофон, звук", "Camera, microphone, audio"),
-        "combined": ("Комбінований стрес-тест", "Combined stress test"),
-        "summary": ("Підсумок і звіт", "Summary and report")}.items()},
-    **{f"insp.d.{k}": v for k, v in {
-        "specs": ("Розділ «Залізо»: процесор, пам'ять, плата, диски, монітор.",
-                  "Hardware info: CPU, memory, board, disks, display."),
-        "claimed": ("Впишіть заявлене продавцем нижче.",
-                    "Enter what the seller advertised below."),
-        "cpu": ("Тест «Усі ядра» або стрес-тест.", "All-cores test or the stress test."),
-        "gpu": ("GPU-тест; ноутбук із двома картами — обидві окремо.",
-                "GPU test; a laptop with two GPUs — each separately."),
-        "vram": ("Перевірка відеопам'яті.", "Video memory check."),
-        "ram": ("Перевірка оперативної пам'яті.", "Memory check."),
-        "disk_health": ("SMART / NVMe.", "SMART / NVMe."),
-        "disk_bench": ("Тест швидкості диска.", "Disk speed test."),
-        "battery": ("Знос і цикли.", "Wear and cycles."),
-        "display": ("Кольоровий тест — биті пікселі.", "Color test — dead pixels."),
-        "keyboard": ("Усі клавіші по черзі.", "Every key in turn."),
-        "av": ("Камера, мікрофон, лівий і правий динамік.",
-               "Camera, microphone, left and right speaker."),
-        "combined": ("CPU + GPU 5 хвилин.", "CPU + GPU for 5 minutes."),
-        "summary": ("Звіт PASS / WARN / FAIL для продавця й для себе.",
-                    "A PASS / WARN / FAIL report for the seller and for you.")}.items()},
-    "insp.v.pass": ("усе пройдено", "all passed"),
-    "insp.v.warn": ("є попередження", "there are warnings"),
-    "insp.v.fail": ("є проблеми", "there are problems"),
-    "insp.v.incomplete": ("перевірку не завершено", "the check isn't finished"),
 
     # ── звіти ──
     "hwrep.title": ("Звіт про залізо", "Hardware report"),

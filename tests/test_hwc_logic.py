@@ -12,7 +12,6 @@ import dumpanalyzer as DA  # noqa: E402
 import hwinfo as HI  # noqa: E402
 import hwreport as HR  # noqa: E402
 import hwtests as HT  # noqa: E402
-import inspection as IN  # noqa: E402
 import overlay as OV  # noqa: E402
 import perfdiag as PD  # noqa: E402
 import procmon as PM  # noqa: E402
@@ -64,44 +63,6 @@ def test_wide_gamut_monitor_covers_p3():
 def test_smbios_modules_and_na():
     assert HI.na(None) == HI.na("") == HI.na([]) and HI.na(5, "GB") == "5 GB"
     assert HI.smbios_details(b"") == {}
-
-
-# ── перевірка перед покупкою ──
-HW = dict(cpu="12th Gen Intel(R) Core(TM) i5-12400F", gpus=[("NVIDIA GeForce RTX 3060", 12.0, "")], ram_gb=15.8,
-          disks=[dict(size_gb=512)], laptop=False)
-
-
-def test_claimed_configuration():
-    res = {f: st for f, _c, _a, st in IN.compare_claimed(dict(cpu="i5-12400F", gpu="RTX 3060", ram="16", disk="512 GB"), HW)}
-    assert res == dict(cpu=HT.PASS, gpu=HT.PASS, ram=HT.PASS, disk=HT.PASS), res
-    bad = {f: st for f, *_x, st in IN.compare_claimed(dict(cpu="i7-12700", gpu="RTX 3070", ram="32", disk="1 TB"), HW)}
-    assert bad == dict(cpu=HT.FAIL, gpu=HT.FAIL, ram=HT.FAIL, disk=HT.FAIL), bad
-    empty = {f: st for f, *_x, st in IN.compare_claimed({}, HW)}
-    assert set(empty.values()) == {HT.SKIPPED}
-
-
-def test_hybrid_laptop_needs_a_confirmed_discrete_gpu():
-    ads = [dict(key="ig", kind="igpu"), dict(key="nv", kind="dgpu")]
-    t0 = 1000
-    ok_d = dict(ts=2000, adapter_key="nv", verdict="bench", gpu_check={"status": "confirmed"})
-    ok_i = dict(ts=2001, adapter_key="ig", verdict="bench", gpu_check={"status": "confirmed"})
-    wrong_d = dict(ok_d, gpu_check={"status": "wrong"})
-    assert IN.gpu_status([ok_d, ok_i], t0, {}, ads) == (HT.PASS, "")
-    assert IN.gpu_status([ok_d], t0, {}, ads) == (None, "insp.gpu.need_igpu")
-    assert IN.gpu_status([wrong_d, ok_i], t0, {}, ads)[0] == HT.FAIL, "a dead or disabled dGPU must fail the check"
-    assert IN.gpu_status([dict(ok_d, ts=10)], t0, {}, ads) == (None, ""), "runs before the check started don't count"
-
-
-def test_inspection_steps_and_overall():
-    sess = dict(ts=100, claimed={}, manual={"display": HT.PASS}, skipped=["av"])
-    last = {"cpu_multi": dict(status=HT.PASS, ts=200), "ram": dict(status=HT.FAIL, ts=50)}
-    assert IN.step_status("cpu", sess, last, HW)[0] == HT.PASS
-    assert IN.step_status("ram", sess, last, HW)[0] is None, "a result older than the session is ignored"
-    assert IN.step_status("display", sess, last, HW)[0] == HT.PASS
-    assert IN.step_status("av", sess, last, HW)[0] == HT.SKIPPED
-    assert IN.step_status("battery", sess, last, HW)[0] == HT.NA
-    sts = {"cpu": HT.PASS, "display": HT.PASS, "disk_bench": HT.WARN}
-    assert IN.overall(sts) == HT.WARN and IN.progress(sts) == (3, len(IN.STEPS) - 1)
 
 
 # ── звіти ──

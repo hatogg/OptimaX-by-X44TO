@@ -19,11 +19,11 @@ import ui_motion as UM
 # (група, [(ідентифікатор, іконка, куди веде, ключ назви)])
 # 7.8: 32 плитки — забагато. Схожі інструменти злиті в одну плитку з вкладками (TABS); «Мережа» — пункт меню,
 # «Блок реклами» — вкладка «Мережі»
-# 7.9: групи впорядковано — по чотири плитки в ряд, без самотніх у кінці: «Затримки» й «Перевірка перед покупкою» —
-# до решти перевірок, «Звіти» — до Windows; у кожної плитки свій значок
+# 7.9: у кожної плитки свій значок. Однакове зведено в одне місце: що обмежує FPS, збої й дампи — «Діагностика»,
+# SFC / DISM — «Очищення», час завантаження — поруч з автозапуском
 GROUPS = (
     ("games", [("gameready", "check", ("page", "gameready"), "tools.t.gameready"),
-               ("bottleneck", "bars", ("page", "bottleneck"), "v78t.t.bottleneck"),
+               ("procs", "bars", ("hwc", "procs"), "hwc.sec.procs"),
                ("overlay", "phone", ("hwc", "overlay"), "v78t.t.overlay"),
                ("steam", "library", ("page", "steam"), "tools.t.steam")]),
     ("hw", [("overview", "hwc", ("hwc", "overview"), "v78t.t.overview"),
@@ -37,24 +37,20 @@ GROUPS = (
             ("laptop", "laptop", ("page", "laptop"), "nav.laptop")]),
     ("tune", [("build", "shield", ("hwc", "build"), "v78t.t.build"),
               ("latency", "timer", ("hwc", "latency"), "hwc.sec.latency"),
-              ("gputune", "gauge", ("hwc", "gputune"), "tools.t.gputune"),
-              ("inspect", "search", ("hwc", "inspect"), "hwc.sec.inspect")]),
+              ("gputune", "gauge", ("hwc", "gputune"), "tools.t.gputune")]),
     ("sys", [("cleanup", "broom", ("page", "cleanup"), "nav.cleanup"),
              ("apps", "box", ("page", "apps"), "v78t.t.apps"),
-             ("windiag", "pulse", ("hwc", "windiag"), "v78t.t.windiag"),
              ("reports", "doc", ("hwc", "reports"), "hwc.sec.reports")]),
 )
 # 7.8: злита плитка -> вкладки ((куди веде, ключ підпису)). Вкладка — та сама сторінка чи розділ Hardware Center, що
 # й раніше, тож старі переходи (Main.go / open_hwc) ведуть туди ж, а перемикач у шапці показує сусідні вкладки
 TABS = {
-    "bottleneck": ((("page", "bottleneck"), "tools.t.bottleneck"), (("hwc", "procs"), "hwc.sec.procs")),
     "overlay": ((("hwc", "overlay"), "hwc.sec.overlay"), (("page", "phone"), "ph.title")),
     "overview": ((("hwc", "overview"), "hwc.sec.overview"), (("hwc", "info"), "hwc.sec.info")),
     "gpu": ((("hwc", "gpu"), "hwc.sec.gpu"), (("hwc", "vram"), "hwc.sec.vram")),
     "devices": ((("page", "mouse"), "nav.mouse"), (("hwc", "peripherals"), "hwc.sec.peripherals")),
     "build": ((("hwc", "build"), "hwc.sec.build"), (("hwc", "stress"), "hwc.sec.stress")),
-    "apps": ((("page", "apps"), "nav.apps"), (("page", "startup"), "nav.startup")),
-    "windiag": ((("hwc", "windiag"), "hwc.sec.windiag"), (("hwc", "boot"), "hwc.sec.boot")),
+    "apps": ((("page", "apps"), "nav.apps"), (("page", "startup"), "nav.startup"), (("hwc", "boot"), "hwc.sec.boot")),
 }
 GROUP_TITLE = {"games": "tools.g.games", "hw": "tools.g.hw", "tune": "v79g.g_tune", "sys": "v78t.g.sys"}
 TAB_OF = {tg: (tid, i) for tid, tabs in TABS.items() for i, (tg, _k) in enumerate(tabs)}
@@ -302,14 +298,10 @@ class ToolsPage(QWidget):
         # живий стан плиток — з останніх результатів (нічого не запускаємо). Кеш із settings.json перевіряють
         # from_cache / issues_count / cached_verdict: чужі дані там відкидаються, тож винятку тут не буває
         import gameready as GR
-        import bottleneck as BN
         n = GR.issues_count(GR.cached())
         if n is not None:
             self.tiles["gameready"].set_stat(tr("tools.s.issues", n=n) if n else tr("tools.s.ready"),
                                              "warn" if n else "ok")
-        v = BN.cached_verdict()
-        if v:
-            self.tiles["bottleneck"].set_stat(tr(f"bn.v.{v}.short"), "acc")
 
 
 class ToggleTile(Tile):

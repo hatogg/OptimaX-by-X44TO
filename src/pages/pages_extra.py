@@ -26,7 +26,7 @@ import secfs as SF
 import wingetfix as WF
 from i18n import tr
 from game_ui import GroupHead, HeroCard
-from ui_kit import (T, label, button, card, card_head,
+from ui_kit import (T, label, button, card,
                      vbox, hbox, badge, style_badge, dot, scroller, page_header, clear_layout,
                     section_card, Switch, Check, Segmented, chip, Ask, RunDialog, LogView, Spark, Worker, LOG, tip_text)
 
@@ -186,6 +186,9 @@ class DiagnosePage(QWidget):
         self.res_limit = label("", "h3", wrap=True)  # головне обмеження продуктивності
         self.res_limit.setContentsMargins(14, 2, 14, 6)
         rv.addWidget(self.res_limit)
+        self.res_adv = label("", "desc", wrap=True)  # що дає FPS саме за цього обмеження
+        self.res_adv.setContentsMargins(14, 0, 14, 8)
+        rv.addWidget(self.res_adv)
         self.res_box = vbox(spacing=2)
         rv.addLayout(self.res_box)
         self.stat_grid = QGridLayout()
@@ -260,17 +263,7 @@ class DiagnosePage(QWidget):
         fv.addLayout(vr)
         v.addWidget(fc)
 
-        # звіт
         v.addWidget(GroupHead(tr("v79g.g_crash")))
-        rc = card()
-        rcv = vbox(rc, (22, 14, 22, 18), 10)
-        rcv.addLayout(card_head(tr("rep.card"), tr("rep.card_d"), "doc"))
-        rh = hbox(spacing=8)
-        rh.addWidget(button(tr("rep.save"), None, self.save_report))
-        rh.addWidget(button(tr("rep.copy"), None, self.copy_report))
-        rh.addStretch()
-        rcv.addLayout(rh)
-        v.addWidget(rc)
         # «Чому впав комп?» і «Чому зависає?» (pages_life.py) — після головного, а не над ним. 7.7: монітор на
         # телефоні переїхав у «Інструменти» (PhonePage)
         import pages_life as PL
@@ -319,6 +312,9 @@ class DiagnosePage(QWidget):
         st = res.get("stats", {})
         self.res_head.setText(tr("diag.head", game=res.get("game") or tr("diag.game_unknown"), n=res.get("n", 0)))
         set_limit_label(self.res_limit, res.get("bottleneck"))
+        adv = LIMIT_ADVICE.get((res.get("bottleneck") or {}).get("main"), ())
+        self.res_adv.setText("\n".join("• " + tr(k) for k in adv))
+        self.res_adv.setVisible(bool(adv))
         clear_layout(self.res_box)
         for f in res.get("findings", []):
             self.res_box.addWidget(finding_row(self.main, f))
@@ -533,28 +529,34 @@ class DiagnosePage(QWidget):
         RunDialog(self.main, tr("bk.undo_title"), lambda log, prog: E.undo_ids(ids, log, prog)).exec()
         self.main.refresh_all()
 
-    # ── звіт ──
-    def _sections(self):
-        return RP.sections(self.main.hw, self.main.checks, self.main.analysis)
 
-    def save_report(self):
-        path, _ = QFileDialog.getSaveFileName(self, tr("rep.save"), RP.default_name(), "HTML (*.html)")
-        if not path:
-            return
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(RP.to_html(self._sections()))
-            self.main.toast(tr("rep.saved"))
-            if E.IS_WIN:
-                SF.open_external(path)
-        except OSError as e:
-            Ask.info(self, tr("rep.save"), str(e))
-
-    def copy_report(self):
-        QGuiApplication.clipboard().setText(RP.to_text(self._sections()))
-        self.main.toast(tr("rep.copied"))
+# ── короткий текстовий звіт для форуму чи майстра (розділ «Звіти») ──
+def _sections(main):
+    return RP.sections(main.hw, main.checks, main.analysis)
 
 
+def save_text_report(main):
+    path, _ = QFileDialog.getSaveFileName(main, tr("rep.save"), RP.default_name(), "HTML (*.html)")
+    if not path:
+        return
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(RP.to_html(_sections(main)))
+        main.toast(tr("rep.saved"))
+        if E.IS_WIN:
+            SF.open_external(path)
+    except OSError as e:
+        Ask.info(main, tr("rep.save"), str(e))
+
+
+def copy_text_report(main):
+    QGuiApplication.clipboard().setText(RP.to_text(_sections(main)))
+    main.toast(tr("rep.copied"))
+
+
+LIMIT_ADVICE = {"gpu": tuple(f"bn.adv.gpu.{i}" for i in (1, 2, 3, 4)),
+                "cpu": tuple(f"bn.adv.cpu.{i}" for i in (1, 2, 3, 4, 5)),
+                "none": tuple(f"bn.adv.cap.{i}" for i in (1, 2, 3)), "mixed": ("bn.adv.mixed.1", "bn.adv.mixed.2")}
 LIMIT_KIND = {"thermal": "bad", "ram": "bad", "disk": "warn", "cpu": "warn", "gpu": "ok", "power": "warn",
               "none": "sub", "mixed": "sub"}
 

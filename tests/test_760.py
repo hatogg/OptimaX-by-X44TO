@@ -117,34 +117,14 @@ def test_gameready_runtimes_and_cache():
         assert r["st"] in GR.LEVELS
         if r["fix"] and r["fix"][0] == "winget":
             assert r["fix"][1] in GR.PKG.values()
-    res = GR.run_check(lambda *_: None, [{"id": "xmp", "level": "warn"}, {"id": "trim", "level": "warn"}])
-    assert res["checks"] == ["xmp:warn"]
-    assert GR.issues_count(res) == sum(r["st"] in ("warn", "bad") for r in rows) + 1
+    res = GR.run_check(lambda *_: None)
+    assert GR.issues_count(res) == sum(r["st"] in ("warn", "bad") for r in rows)
     # підкинутий settings.json: невідомі id і «пакети» відкидаються
     bad = {"rows": [{"id": "vc64", "st": "warn", "fix": ["winget", "Evil.Package"]},
-                    {"id": "../x", "st": "ok"}], "checks": [1, "xmp:warn"], "ts": "x"}
+                    {"id": "../x", "st": "ok"}], "ts": "x"}
     c = GR.from_cache(bad)
     assert [r["id"] for r in c["rows"]] == ["vc64"] and c["rows"][0]["fix"] == ("winget", GR.PKG["vc64"])
-    assert c["checks"] == ["xmp:warn"] and c["ts"] == 0
-
-
-# ── «Що обмежує FPS» ──
-@cases("gpu,core,cpu,want", ((97, 55, 30, "gpu"), (62, 95, 45, "cpu"), (45, 50, 30, "cap"), (5, 8, 6, "idle"),
-                             (82, 80, 50, "mixed")))
-def test_bottleneck_verdict(gpu, core, cpu, want):
-    import bottleneck as BN
-    assert BN.verdict(gpu, core, cpu) == want
-
-
-def test_bottleneck_uses_busiest_core():
-    """14 потоків, ігрове ядро 100 %, решта простоює: загальне — низьке, а висновок — процесор."""
-    import bottleneck as BN
-    s = [{"gpu": 60.0, "cores": [100.0] + [10.0] * 13} for _ in range(10)]
-    r = BN.summarize(s)
-    assert r["verdict"] == "cpu" and r["cpu"] < 20 and r["core"] == 100
-    assert BN.core_busy([(0, 0), (0, 0)], [(50, 100), (100, 100)]) == [50.0, 0.0]
-    assert BN.from_cache({"verdict": "rm -rf"}) is None
-    assert BN.from_cache({"verdict": "gpu", "gpu": "x", "n": True})["gpu"] == 0
+    assert c["ts"] == 0
 
 
 # ── потоки гри ──
@@ -386,33 +366,11 @@ def test_gameready_cache_keeps_fix_buttons():
     """Аудит 7.6: кеш не губить кнопки підкачки й .NET."""
     import gameready as GR
     raw = {"rows": [{"id": "pagefile", "st": "warn", "value": "off"}, {"id": "dotnet", "st": "warn"},
-                    {"id": "vc64", "st": "warn"}, {"id": "dx9", "st": "ok"}], "checks": [], "ts": 1}
+                    {"id": "vc64", "st": "warn"}, {"id": "dx9", "st": "ok"}], "ts": 1}
     fx = {r["id"]: r["fix"] for r in GR.from_cache(raw)["rows"]}
     assert fx["pagefile"][0] == "settings" and fx["dotnet"][0] == "url" and fx["vc64"] == ("winget", GR.PKG["vc64"])
     assert fx["dx9"] is None
 
-
-def test_bottleneck_no_gpu_gives_no_verdict(monkeypatch):
-    """Аудит 7.6: без завантаження відеокарти — помилка, а не вигаданий «процесор»."""
-    import bottleneck as BN
-    import engine as E
-    import sensors as SN
-
-    class Hub:
-        def __init__(self, hw):
-            pass
-
-        def read(self):
-            return [{"id": "gpu0.load", "gkind": "gpu", "value": None}]
-
-        def close(self):
-            pass
-
-    monkeypatch.setattr(E, "IS_WIN", True)
-    monkeypatch.setattr(SN, "Hub", Hub)
-    monkeypatch.setattr(BN, "core_times", lambda: [(0, 0)] * 4)
-    monkeypatch.setattr(BN, "SAMPLE_S", 0)
-    assert BN.measure({}, lambda *_: None, seconds=2, wait=0) == {"error": "no_gpu"}
 
 
 def test_overlay_not_over_vm_or_rdp():

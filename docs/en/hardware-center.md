@@ -10,7 +10,6 @@ Hardware Center is a page in the Device group that brings hardware diagnostics, 
 - [Result statuses](#result-statuses)
 - [How the tests work](#how-the-tests-work)
 - [FPS overlay](#fps-overlay)
-- [Pre-purchase PC check](#pre-purchase-pc-check)
 - [Reports](#reports)
 - [Safety](#safety)
 - [Limitations](#limitations)
@@ -20,25 +19,22 @@ Hardware Center is a page in the Device group that brings hardware diagnostics, 
 
 | Section | What's there |
 | --- | --- |
-| **Overview** | The latest status of each check, plus Pre-purchase PC check and Create a report |
+| **Overview** | The latest status of each check and Create a report |
 | **Hardware info** | CPU (architecture, cores and threads, hybrid cores, clock, SSE2…AVX-512), graphics cards, memory per slot (size, type, speed, maker, part number), motherboard, BIOS/UEFI and Secure Boot, disks, network adapters, monitors with EDID, battery |
-| **Build check** | Typical build mistakes with Fix buttons (XMP, refresh rate, an old driver, core isolation, Resizable BAR…), platform notes, MSI Mode for graphics, network and audio, step-by-step GPU overclocking with MSI Afterburner checked by a stress test |
-| **CPU** | Single-core and all-core tests (scores to compare), a 1–60 min stress test: thermal throttling, power limit, unstable clocks, wrong results, crashes |
-| **GPU** | The cards DirectX sees, the latest GPU test and stress test, graphics driver resets (TDR) in 30 days; the test itself lives on the Benchmarks page with the graphics card picker |
+| **Build check** | Typical build mistakes with Fix buttons (XMP, refresh rate, an old driver, core isolation, Resizable BAR…), platform notes |
+| **CPU** | Single-core and all-core tests (scores to compare), a 1–60 min stress test: thermal throttling, power limit, unstable clocks, wrong results, crashes; core layout |
+| **GPU** | The cards DirectX sees, the latest GPU test and stress test; the test itself lives on the Benchmarks page with the graphics card picker |
 | **VRAM** | Writes and verifies patterns in GPU buffers on the chosen card |
 | **RAM** | Six patterns in the free part of system memory, plus Windows Memory Diagnostic for a full check |
 | **Storage** | SMART / NVMe for each disk (“what the disk reports”), a speed test, a sampled surface read and a read-only file system check (“what OptimaX confirmed”) |
 | **Display** | Resolution, refresh rate and scaling of each screen, EDID, full-screen colors for dead and stuck pixels |
-| **Laptop** | Battery (design vs full capacity, wear, cycles), power source, hybrid graphics, throttling from the latest CPU test |
-| **Peripherals** | Keyboard, mouse (buttons and wheel), speakers (left and right channel), camera, microphone, network adapters |
-| **Stress testing** | CPU only, GPU only, CPU + GPU, RAM, VRAM, storage — with sensors, charts and an emergency stop |
+| **Peripherals** | Keyboard, mouse (buttons and wheel), speakers (left and right channel), camera, microphone |
+| **Stress testing** | CPU and GPU together, plus stability profiles — with sensors, charts and an emergency stop |
 | **Latency** | A 1–5 minute system latency test: the longest program stalls on every core, the longest DPCs and interrupts (ISRs) and the drivers behind them, with advice by device type |
-| **Fans & undervolt · test** | **Test mode** (off until you turn it on with the switch in the section). NVIDIA and AMD graphics cards: a fan curve or fixed speed, power limit, undervolt (NVIDIA — clock limit and offset, AMD — voltage), stability check and auto-tune |
-| **Background processes** | Who loaded the system during a game, whether their peaks matched FPS drops and what you can do; What limits performance and undervolting advice |
-| **Windows diagnostics** | Blue screens, sudden shutdowns, TDR, WHEA, devices with driver errors; dump analysis via cdb.exe; SFC and DISM after confirmation |
-| **Pre-purchase check** | A 14-step wizard with a comparison against the advertised configuration |
-| **Reports** | HTML, JSON, PDF, preview, history, comparing two reports |
-| **FPS overlay** | Overlay settings and recorded game sessions |
+| **Fans & undervolt · test** | **Test mode** (off until you turn it on with the switch in the section). NVIDIA and AMD graphics cards: a fan curve or fixed speed, power limit, undervolt (NVIDIA — clock limit and offset, AMD — voltage), stability check and auto-tune; step-by-step overclocking with MSI Afterburner and CPU undervolting advice |
+| **Background processes** | Who loaded the system during a game, whether their peaks matched FPS drops and what you can do |
+| **Reports** | HTML, JSON, PDF, preview, history, comparing two reports; a short report for forums or a technician |
+| **FPS overlay** | Overlay settings and recorded game sessions with a verdict on what limited performance |
 
 ## Result statuses
 
@@ -75,12 +71,6 @@ Turn it on in Hardware Center → FPS overlay. It shows FPS, 1% and 0.1% lows ov
 - **Session recording** saves a CSV of frames and a JSON report to `%APPDATA%\OptimaX\sessions`: FPS, 1% / 0.1% lows, stutters, sensors, background processes and the “what limits performance” verdict.
 - Numbers update 4 times a second, sensors once a second; OptimaX's own load is shown in the overlay settings.
 
-## Pre-purchase PC check
-
-14 steps: specs → matches the advert (CPU, GPU, memory, storage — enter what the seller promises) → CPU → GPU → VRAM → RAM → disk health → disk speed → battery (laptop) → screen → keyboard → camera, microphone and audio → combined stress test → summary and report.
-
-A step uses a test result made after the check started, so old runs don't mix in. You mark the visual steps yourself. On a laptop with two GPUs the GPU step needs two tests — discrete and integrated — and passes only if the discrete card actually rendered under load: a dead or disabled discrete GPU is the most common trick with used laptops.
-
 ## Reports
 
 HTML (with charts), JSON and PDF (made with Qt, no new dependencies). A report has the hardware, BIOS, disks with SMART, temperatures under load, test results, errors and warnings, charts, the overall status and recommendations. The computer name is included only if you tick the box, the user name and profile paths are replaced, and OptimaX doesn't collect serial numbers. Reports are kept in `%APPDATA%\OptimaX\reports`; two reports can be compared (statuses and score change in percent).
@@ -91,7 +81,7 @@ HTML (with charts), JSON and PDF (made with Qt, no new dependencies). A report h
 - No BIOS or CPU voltage changes — only advice with the reasons and how to check stability.
 - The graphics card changes only after Apply. Before the first change OptimaX remembers the factory values; Reset to factory, rollback in the journal and OptimaX-Rescue.cmd (the `OptimaX.exe --gpu-reset` step) restore exactly them. From 85 °C the fans run at 100 %, and the curve never goes below 30 %. The NVIDIA fan curve runs while OptimaX runs: if the program closes or crashes, a separate watchdog process gives the fans back to the driver. If the program or the system crashes after a clock or voltage change, OptimaX restores the factory values on the next start and doesn't apply the profile automatically. Only a profile that passed the stability check can be applied at start.
 - No automatic process termination: background processes are only shown, with options for you.
-- SFC, DISM and chkdsk run only after confirmation (chkdsk without switches is read-only).
+- chkdsk runs only after confirmation (chkdsk without switches is read-only).
 - The Windows Graphics setting for the GPU test is set only with consent and through the rollback journal.
 - cdb.exe and PresentMon are never installed without your consent (OptimaX only looks for cdb).
 
@@ -128,8 +118,6 @@ HTML (with charts), JSON and PDF (made with Qt, no new dependencies). A report h
 | Fans | None | NVIDIA and AMD graphics cards: curve, fixed speed, overheat protection (6.15, test mode) |
 | System latency test | None (only a WPR recording at the moment of a freeze) | Added: program stalls, DPC / ISR by driver (6.15) |
 | BSOD analysis | Yes (by error code) | Added cdb.exe when installed |
-| SFC / DISM | None | Added, with confirmation |
-| Pre-purchase check | None | Added |
 | Reports | Forum report | Added Hardware Center reports: HTML, JSON, PDF, history, comparison |
 | FPS overlay | None (FPS recorded in the background only) | Added |
 

@@ -29,7 +29,7 @@ MODULES = ("engine", "features", "guard", "hardware", "hwnative", "hotkeys", "li
            "library", "qr", "phonemon", "bugreport", "whatsnew", "transfer", "pages_library", "pages_life", "lang_life",
            "gpubench", "ui_kit", "pages_optimize", "pages_tools", "pages_extra", "pages_lab", "smart_ui",
            "sharecard", "verify", "baseline", "modes", "gpuselect", "hwtests", "storagehealth", "vramtest", "hwinfo",
-           "dumpanalyzer", "procmon", "overlay", "overlay_ui", "perfdiag", "inspection", "hwreport", "lang_hwc",
+           "dumpanalyzer", "procmon", "overlay", "overlay_ui", "perfdiag", "hwreport", "lang_hwc",
            "lang_hwc2", "pages_hwcenter", "pages_hwc2", "pages_diskinfo", "cpuz", "pages_cpuz", "pawnio",
            # 7.4: модулі, додані після 7.2 — збірка має їх містити
            "gpuz", "pages_gpuz", "lang_gpuz", "sensors", "pages_sensors", "lang_sensors", "gameprof",

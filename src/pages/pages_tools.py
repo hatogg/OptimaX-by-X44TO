@@ -10,7 +10,7 @@ from datetime import datetime
 
 from PyQt6.QtCore import Qt, QFileInfo, QRectF, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
-from PyQt6.QtWidgets import (QWidget, QFrame, QGridLayout, QFileDialog, QFileIconProvider, QLabel, QMenu, QScrollArea,
+from PyQt6.QtWidgets import (QWidget, QFrame, QFileDialog, QFileIconProvider, QLabel, QMenu, QScrollArea,
                              QSpinBox, QStackedWidget, QComboBox)
 
 import engine as E
@@ -276,53 +276,6 @@ class GamesPage(QWidget):
         gv.addLayout(ab)
         v.addWidget(gc)
 
-        # чистильник пам'яті і таймер
-        v.addWidget(GU.GroupHead(tr("v79g.g_always")))
-        two = hbox(spacing=14)
-        mc, mv = section_card(tr("mc.title"), tr("mc.sub"), "ram")
-        r = hbox(margins=(14, 4, 14, 4), spacing=10)
-        self.mc_sw = Switch()
-        self.mc_sw.set_quiet(bool(F.CFG["cleaner"].get("enabled")))
-        self.mc_sw.clicked.connect(self._cleaner_on)
-        r.addWidget(self.mc_sw)
-        r.addWidget(label(tr("mc.enable"), "rowTitle"), 1)
-        mv.addLayout(r)
-        g2 = QGridLayout()
-        g2.setContentsMargins(14, 4, 14, 4)
-        g2.setHorizontalSpacing(10)
-        self.spin = {}
-        for i, key in enumerate(("standby_mb", "free_mb")):
-            g2.addWidget(label(tr(f"mc.{key}"), "desc"), i, 0)
-            s = QSpinBox()
-            s.setRange(256, 65536)
-            s.setSingleStep(256)
-            s.setSuffix(" " + tr("u.mb"))
-            s.setValue(int(F.CFG["cleaner"].get(key, 1024)))
-            s.valueChanged.connect(lambda val, k=key: self._cleaner_val(k, val))
-            g2.addWidget(s, i, 1)
-            self.spin[key] = s
-        g2.setColumnStretch(0, 1)
-        mv.addLayout(g2)
-        self.mc_status = label("", "desc", wrap=True)
-        self.mc_status.setContentsMargins(14, 4, 14, 8)
-        mv.addWidget(self.mc_status)
-        two.addWidget(mc, 1)
-        tc, tv3 = section_card(tr("tm.title"), tr("tm.sub"), "timer")
-        r2 = hbox(margins=(14, 4, 14, 10), spacing=10)
-        self.tm_sw = Switch()
-        self.tm_sw.set_quiet(bool(F.CFG["timer_hold"]))
-        self.tm_sw.clicked.connect(main.set_timer_hold)
-        r2.addWidget(self.tm_sw)
-        r2.addWidget(label(tr("tm.enable"), "rowTitle"), 1)
-        tv3.addLayout(r2)
-        self.tm_note = label(tr("v79.tile_timer_useless"), "desc", wrap=True)  # 7.9: чесно й тут, а не лише на плитці
-        self.tm_note.setStyleSheet(f"color:{T['warn']};")
-        self.tm_note.setContentsMargins(14, 0, 14, 10)
-        self.tm_note.hide()
-        tv3.addWidget(self.tm_note)
-        tv3.addStretch()
-        two.addWidget(tc, 1)
-        v.addLayout(two)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
         lw = QWidget()
@@ -411,21 +364,6 @@ class GamesPage(QWidget):
         what = [k for gid, keys in BOOST_GROUPS if gid != "auto" for k in keys]
         self.hero.r_opts.set(f"{sum(live[k] for k in what)} / {len(what)}")
 
-    def _cleaner_on(self, on: bool):
-        c = F.CFG["cleaner"]
-        c["enabled"] = on
-        F.CFG["cleaner"] = c
-        self.main.toast(tr("mc.on") if on else tr("mc.off"))
-
-    def _cleaner_val(self, key: str, val: int):
-        c = F.CFG["cleaner"]
-        c[key] = val
-        F.CFG["cleaner"] = c
-
-    def set_cleaner_status(self, info: dict, purges: int):
-        self.mc_status.setText(tr("mc.status", standby=f"{info['standby_mb'] / 1024:.1f}",
-                                  free=f"{info['free_mb'] / 1024:.1f}", n=purges))
-
     def show_tab(self, key: str) -> None:
         """7.9: Main.go("devices") — відкрити тут переривання й прокрутити до них."""
         if key != "irq":
@@ -440,12 +378,11 @@ class GamesPage(QWidget):
         why = F.boost_power_skip()
         self.hero.sub.setText(tr("v79g.sub_nopower") if why else tr("g.sub"))
         self.opt_sw["power"].set_note(tr(f"v79.tile_power_{why}") if why else "", "warn", idle=True)
-        # 7.9 (аудит): «Тримати таймер» увімкнено, а Windows обмежує його самою OptimaX — це не «уже діє»
+        # оптимізація тримає таймер, а Windows обмежує його самою OptimaX — це не «уже діє»
         useless = not F.boost_timer_useful()
-        held = F.timer_wanted() and not useless
+        held = F.timer_held_by_tweak() and not useless
         note = "v79.tile_timer_held" if held else "v79.tile_timer_useless" if useless else ""
         self.opt_sw["timer"].set_note(tr(note) if note else "", "ok" if held else "warn", idle=useless)
-        self.tm_note.setVisible(useless)
         timer = F.boost_timer_why()  # а чому саме — повним текстом над плитками
         full = ([tr(f"v79.why_power_{why}")] if why else []) + ([tr(f"v79.why_timer_{timer}")] if timer else [])
         self.opt_note.setText("\n".join(full))
@@ -939,6 +876,20 @@ class BuildCheck:
 
 
 # ───────────────────────── Ноутбук ─────────────────────────
+def battery_result(b: dict) -> dict:
+    """Знос і цикли батареї -> результат «battery» для звіту про залізо."""
+    import hwtests as HT
+    wear = b.get("wear") or 0
+    st = HT.FAIL if wear >= 40 else HT.WARN if wear >= 20 else HT.PASS
+    f = [(st, "hwc.f.battery_wear", dict(w=round(wear)))] if st != HT.PASS else []
+    if b.get("cycles") and b["cycles"] >= 800:
+        f.append((HT.WARN, "hwc.f.battery_cycles", dict(n=b["cycles"])))
+        st = HT.worst([st, HT.WARN])
+    from pages_hwcenter import HwCenterPage
+    return HT.result("battery", st, tr(f"hwc.lap.sum.{st}", w=round(wear)), rows=HwCenterPage.battery_rows(b),
+                     findings=f, wear=wear, cycles=b.get("cycles"))
+
+
 class LaptopPage(QWidget):
     def __init__(self, main):
         super().__init__()
@@ -962,6 +913,8 @@ class LaptopPage(QWidget):
         bt.addWidget(label(tr("lp.battery"), "h2"))
         self.bat_text = label(tr("lp.battery_wait"), "sub", wrap=True)
         bt.addWidget(self.bat_text)
+        self.info = label("", "desc", wrap=True)
+        bt.addWidget(self.info)
         br = hbox(spacing=8)
         br.addWidget(button(tr("lp.refresh"), None, self.load_battery))
         self.btn_full_report = button(tr("lp.full_report"), "ghost", self.full_report)
@@ -1095,13 +1048,33 @@ class LaptopPage(QWidget):
             self.ring.set_value(0)
             self.bat_text.setText(tr("lp.battery_none"))
             return
-        b = bats[0]
+        b = max(bats, key=lambda x: x.get("wear") or 0)  # дві батареї — гірша
+        import hwtests as HT
+        HT.save(F.CFG, battery_result(b))  # для «Звітів»
         health = max(0.0, 100 - b["wear"])
         self.ring.text = f"{health:.0f}%"
         self.ring.set_value(health / 100, T["ok"] if health >= 80 else T["warn"] if health >= 60 else T["bad"])
         self.bat_text.setText(tr("lp.battery_text", name=b["name"], full=f"{b['full'] / 1000:.1f}",
                                  design=f"{b['design'] / 1000:.1f}", wear=f"{b['wear']:.0f}",
                                  cycles=b["cycles"] or "—"))
+        self.sync_info()
+
+    def sync_info(self):
+        """Стан ноутбука: живлення, дві відеокарти, тротлінг і температура з останнього тесту процесора."""
+        import gpubench as GB
+        import gpuselect as GS
+        import hwtests as HT
+        ads = GS.adapters(GS.cached_probe() or {})
+        last = F.CFG["hwc_last"] or {}
+        cpu = last.get("cpu_stress") or last.get("cpu_multi") or {}
+        thr = [HT.finding_str(f) for f in cpu.get("findings") or []
+               if f[1] in ("hwc.f.thermal", "hwc.f.power_limit", "hwc.f.clock_drop")]
+        rows = [("hwc.lap.power", tr("gs.on_battery") if GB.power_state() == "battery" else tr("hwc.lap.ac")),
+                ("hwc.lap.hybrid", " + ".join(f"{a['name']} ({tr('gs.kind.' + a['kind'])})" for a in ads)
+                 if len(ads) > 1 else None),
+                ("hwc.lap.throttle", "; ".join(thr) if thr else tr("hwc.lap.no_throttle") if cpu else None),
+                ("hwc.lap.temp", HT.temp_text(cpu["temp_max"], cpu.get("temp_src")) if cpu.get("temp_max") else None)]
+        self.info.setText("\n".join(f"{tr(k)}: {val}" for k, val in rows if val))
 
     def full_report(self):
         if not E.IS_WIN:
@@ -1142,6 +1115,8 @@ class CleanupPage(QWidget):
         c1, c1v = section_card(tr("cl.clean"), tr("cl.clean_d"), "broom")
         c2, c2v = section_card(tr("cl.fix"), tr("cl.fix_d"), "gear")
         for a in E.ACTIONS:
+            if a.id == "fu_memory":  # сторінка «Пам'ять»
+                continue
             row = ActionRow(a.title, a.desc, lambda b, a=a: main.run_action(a, b))
             (c1v if a.kind == "clean" else c2v).addWidget(row)
         left.addWidget(c1)

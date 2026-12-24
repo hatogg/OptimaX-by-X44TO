@@ -1,5 +1,5 @@
 """
-OptimaX Hardware Center — аналіз дампів синіх екранів (cdb.exe) і діагностика Windows.
+OptimaX Hardware Center — аналіз дампів синіх екранів (cdb.exe) і пристрої з помилкою драйвера.
 
 cdb.exe (консольний налагоджувач із Debugging Tools for Windows) у складі OptimaX не постачається — це сотні мегабайтів
 і ліцензія Microsoft на розповсюдження. OptimaX шукає вже встановлений: поруч із програмою (tools\\cdb\\cdb.exe — якщо
@@ -11,9 +11,6 @@ cdb.exe (консольний налагоджувач із Debugging Tools for 
 (srv*<кеш>*https://msdl.microsoft.com/download/symbols). Дамп відкривається лише для читання; мінідампи для певності
 копіюються в тимчасову папку й аналізуються з копії. З виводу беремо BUGCHECK_CODE, MODULE_NAME, IMAGE_NAME,
 FAILURE_BUCKET_ID, PROCESS_NAME, STACK_TEXT і підозрюваний драйвер (.sys).
-
-Відновлення Windows (SFC, DISM) змінює систему й не відкочується журналом — запускається лише після підтвердження,
-а в журнал програми пишеться, що саме запущено й з яким результатом.
 """
 from __future__ import annotations
 
@@ -34,11 +31,6 @@ CDB_TIMEOUT = 600
 MEMORY_DMP = os.path.join(__import__("secfs").windows_dir() or r"C:\Windows", "MEMORY.DMP")  # 7.4: не %SystemRoot%
 FIELDS = ("BUGCHECK_CODE", "BUGCHECK_STR", "MODULE_NAME", "IMAGE_NAME", "FAILURE_BUCKET_ID", "PROCESS_NAME",
           "SYMBOL_NAME", "DEFAULT_BUCKET_ID")
-REPAIRS = {
-    "sfc": ["sfc", "/scannow"],
-    "dism_check": ["DISM", "/Online", "/Cleanup-Image", "/ScanHealth"],
-    "dism_restore": ["DISM", "/Online", "/Cleanup-Image", "/RestoreHealth"],
-}
 
 
 def _app_dir() -> str:
@@ -241,79 +233,3 @@ def problem_devices():
         return [dict(x, name=x.get("name") or x.get("id") or "?") for x in E.as_list(data) if isinstance(x, dict)]
     except Exception:
         return None
-
-
-def windows_health(log) -> dict:
-    """Аварійні перезавантаження й сині екрани, скидання відеодрайвера, апаратні помилки WHEA, пристрої з помилкою
-    драйвера, результат перевірки пам'яті — за 30 днів журналу Windows (crashlog.py) -> результат «windiag»."""
-    import crashlog as CL
-    import hwtests as HT
-    try:
-        a = CL.analyze() if E.IS_WIN else _demo_crash()
-    except Exception as e:  # noqa: BLE001
-        log(tr("e.err", err=e))
-        a = {}
-    found = problem_devices()
-    import healthcheck as HC
-    # 7.9 (аудит): вимкнене вручну чи не під'єднане — не помилка драйвера (як і в «Здоров'ї ПК»)
-    devs = [d for d in found or [] if int(d.get("code") or 0) not in HC.DEV_SKIP]
-    incs = a.get("incidents") or []
-    bsod = [i for i in incs if i.get("kind") == "bsod"]
-    power = [i for i in incs if i.get("kind") == "power"]
-    g, whea, mt = a.get("gpu") or {}, a.get("whea") or {}, a.get("memtest") or {}
-    f = []
-    if bsod:
-        f.append((HT.FAIL if len(bsod) >= 2 else HT.WARN, "da.f.bsods", dict(n=len(bsod), d=a.get("days", CL.DAYS))))
-    if power:
-        f.append((HT.WARN, "da.f.power", dict(n=len(power))))
-    if g.get("n"):
-        f.append((HT.WARN, "da.f.tdr", dict(n=g["n"])))
-    if whea.get("fatal"):
-        f.append((HT.FAIL, "da.f.whea_fatal", dict(n=whea["fatal"])))
-    elif whea.get("n"):
-        f.append((HT.WARN, "da.f.whea", dict(n=whea["n"])))
-    if mt.get("ok") is False:
-        f.append((HT.FAIL, "da.f.memtest_bad", {}))
-    for d in devs[:5]:
-        f.append((HT.WARN, "da.f.device", dict(name=d.get("name"), code=d.get("code"))))
-    st = HT.status_of(f)
-    if st == HT.PASS and (not a or found is None):  # 7.9 (аудит): не прочитали — не «збоїв немає»
-        st = HT.NA
-    rows = [("da.r.bsod", len(bsod) if a else None), ("da.r.power", len(power) if a else None),
-            ("da.r.tdr", g.get("n", 0) if a else None), ("da.r.whea", whea.get("n", 0) if a else None),
-            ("da.r.devices", None if found is None else len(devs)),
-            ("da.r.memtest", tr("hwc.st.pass") if mt.get("ok") else tr("hwc.st.fail") if mt.get("ok") is False else None)]
-    return HT.result("windiag", st, tr(f"da.sum.{st}", d=a.get("days", CL.DAYS)), rows=rows, findings=f,
-                     crash={k: v for k, v in a.items() if k in ("gpu", "whea", "memtest", "days")},
-                     incidents=[{k: i.get(k) for k in ("ts", "kind", "code", "name", "category", "game")} for i in incs])
-
-
-def _demo_crash() -> dict:
-    now = int(time.time())
-    if E.DEMO == "gaming":
-        return dict(days=30, incidents=[dict(ts=now - 86400 * 3, kind="bsod", code=0x116, name="VIDEO_TDR_FAILURE",
-                                             category="gpu", game="Counter-Strike 2")],
-                    gpu=dict(n=2, last=now - 86400 * 3, driver="nvlddmkm"), whea={}, memtest={})
-    return dict(days=30, incidents=[], gpu={}, whea={}, memtest={})
-
-
-@E._serial  # 7.5.1: одна зміна системи за раз
-def repair(key: str, log) -> dict:
-    """SFC / DISM — лише після підтвердження в інтерфейсі. Змінює систему: не відкочується журналом відкату."""
-    cmd = REPAIRS.get(key)
-    if not cmd:
-        return {"error": key}
-    log(f"[►] {' '.join(cmd)}")
-    if not E.IS_WIN or E.DRY_RUN:
-        log("  [dry-run]")
-        return {"ok": 1}
-    rc, out = E.run(cmd, 3600, ro=key == "dism_check")
-    for line in (out or "").splitlines()[-15:]:
-        if line.strip():
-            log("  " + line.strip())
-    log(tr("da.repair_rc", rc=rc))
-    import features as F
-    import hwtests as HT
-    st = HT.PASS if rc == 0 else HT.WARN
-    HT.save(F.CFG, HT.result(f"repair_{key}", st, tr("da.repair_rc", rc=rc), rows=[("da.r.cmd", " ".join(cmd))]))
-    return {"ok": rc == 0, "rc": rc}

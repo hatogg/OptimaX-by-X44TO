@@ -1,7 +1,7 @@
 """
-OptimaX — розділи Hardware Center: фонові процеси, перевірка перед покупкою, звіти, FPS-оверлей.
+OptimaX — розділи Hardware Center: фонові процеси, звіти, FPS-оверлей.
 
-Будуються сторінкою pages_hwcenter.HwCenterPage, коли розділ уперше відкривають; логіка — procmon.py, inspection.py,
+Будуються сторінкою pages_hwcenter.HwCenterPage, коли розділ уперше відкривають; логіка — procmon.py,
 hwreport.py, overlay.py, perfdiag.py.
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ import time
 
 from PyQt6.QtCore import Qt, QPointF, QRectF
 from PyQt6.QtGui import QColor, QPainter, QPen
-from PyQt6.QtWidgets import QFrame, QLineEdit, QFileDialog, QMenu, QSizePolicy, QWidget
+from PyQt6.QtWidgets import QFrame, QLineEdit, QFileDialog, QSizePolicy, QWidget
 
 import engine as E
 import features as F
@@ -59,18 +59,10 @@ def build_procs(page, v):
     ac, acv = page.section(v, tr("pm.adv"), tr("pm.adv_sub"), "wand")
     page.pm_adv = vbox(spacing=0)
     acv.addLayout(page.pm_adv)
-    dc, dcv = page.section(v, tr("pd.title"), tr("pd.sub"), "gauge")
-    page.pd_box = vbox(spacing=6)
-    dcv.addLayout(page.pd_box)
-    uc, ucv = page.section(v, tr("uv.title"), tr("uv.sub"), "bolt")
-    page.uv_box = vbox(margins=(14, 2, 14, 8), spacing=6)
-    ucv.addLayout(page.uv_box)
 
 
 def show_procs(page):
     fill_sessions(page)
-    fill_diag(page)
-    fill_undervolt(page)
 
 
 class _Recording:
@@ -188,13 +180,9 @@ def fill_diag(page):
         except (OSError, ValueError, KeyError):
             items = []
     if not items:
-        page.pd_box.addWidget(page._note(tr("pd.none")))
-        bh = hbox(margins=(14, 0, 14, 6), spacing=8)
-        bh.addWidget(button(tr("pd.lag"), None, lambda: page.main.go("diagnose")))
-        bh.addWidget(button(tr("pd.overlay"), None, lambda: page.show_section("overlay")))
-        bh.addStretch()
-        page.pd_box.addLayout(bh)
+        page.pd_card.hide()
         return
+    page.pd_card.show()
     for it in items:
         ex = PD.explain(it)
         c = QFrame()
@@ -229,161 +217,9 @@ def fill_undervolt(page):
     bh = hbox(spacing=8)
     bh.addWidget(button(tr("uv.verify_cpu"), None, lambda: page.show_section("cpu")))
     bh.addWidget(button(tr("uv.verify_gpu"), None, lambda: page.main.go("bench")))
-    bh.addWidget(button(tr("uv.gpu_tune"), "primary", lambda: page.show_section("gputune")))
     bh.addStretch()
     page.uv_box.addLayout(bh)
     page.uv_box.addWidget(label(tr("uv.never"), "muted", wrap=True))
-
-
-# ───────────────────────── Перевірка перед покупкою ─────────────────────────
-def build_inspect(page, v):
-    import inspection as IN
-    c, cv = page.section(v, tr("insp.title"), tr("insp.sub"), "search")
-    top = hbox(margins=(14, 4, 14, 6), spacing=8)
-    page.insp_state = label("", "desc", wrap=True)
-    top.addWidget(page.insp_state, 1)
-    top.addWidget(button(tr("insp.new"), None, lambda: new_inspection(page)))
-    top.addWidget(button(tr("hwc.ov.report"), "primary", lambda: page.show_section("reports")))
-    cv.addLayout(top)
-    page.insp_rows = vbox(spacing=0)
-    cv.addLayout(page.insp_rows)
-    cc, ccv = page.section(v, tr("insp.claimed"), tr("insp.claimed_sub"), "doc")
-    page.claim_edits = {}
-    sess = F.CFG["inspect"] or {}
-    for key in ("cpu", "gpu", "ram", "disk"):
-        h = hbox(margins=(14, 2, 14, 2), spacing=10)
-        lb = label(tr(f"insp.c.{key}"), "desc")
-        lb.setFixedWidth(160)
-        h.addWidget(lb)
-        e = QLineEdit((sess.get("claimed") or {}).get(key, ""))
-        e.setPlaceholderText(tr(f"insp.c.{key}_ph"))
-        e.editingFinished.connect(lambda: save_claimed(page))
-        page.claim_edits[key] = e
-        h.addWidget(e, 1)
-        ccv.addLayout(h)
-    page.claim_kv = __import__("pages_hwcenter").KV(1)
-    ccv.addWidget(page.claim_kv)
-    if not F.CFG["inspect"]:
-        IN.new_session(F.CFG)
-    page._show_inspect = lambda: fill_inspect(page)
-    fill_inspect(page)
-
-
-def new_inspection(page):
-    import inspection as IN
-    if not Ask.ask(page, tr("insp.new"), tr("insp.new_q"), tr("insp.new")):
-        return
-    IN.new_session(F.CFG)
-    for e in page.claim_edits.values():
-        e.setText("")
-    fill_inspect(page)
-
-
-def save_claimed(page):
-    s = dict(F.CFG["inspect"] or {})
-    s["claimed"] = {k: e.text().strip() for k, e in page.claim_edits.items()}
-    F.CFG["inspect"] = s
-    fill_inspect(page)
-
-
-def inspect_statuses(page) -> dict:
-    import gpuselect as GS
-    import inspection as IN
-    hw = page.main.hw or {}
-    sess = F.CFG["inspect"] or {}
-    last = F.CFG["hwc_last"] or {}
-    ads = GS.adapters(GS.cached_probe() or {})
-    out = {}
-    hints = {}
-    for sid, _kind in IN.STEPS:
-        st, hint = IN.step_status(sid, sess, last, hw, F.CFG["bench"] or [], ads)
-        out[sid] = st
-        hints[sid] = hint
-    return out, hints
-
-
-def fill_inspect(page):
-    import inspection as IN
-    clear_layout(page.insp_rows)
-    sts, hints = inspect_statuses(page)
-    sess = F.CFG["inspect"] or {}
-    done, total = IN.progress(sts)
-    over = IN.overall(sts)
-    page.insp_state.setText(tr("insp.state", d=done, t=total, when=time.strftime("%d.%m %H:%M",
-                                                                                 time.localtime(sess.get("ts") or 0)))
-                            + " · " + tr(IN.verdict_key(over, total - done)))
-    for i, (sid, kind) in enumerate(IN.STEPS, 1):
-        st = sts.get(sid) if sid != "summary" else (over if done == total else None)
-        right = [badge(tr(f"hwc.st.{st}"), {"pass": "ok", "warn": "warn", "fail": "bad"}.get(st, "muted")) if st
-                 else badge(tr("hwc.ov.not_run"), "muted")]
-        if sid == "gpu":
-            right.append(button(tr("insp.gpu.d"), None, lambda: gpu_run(page, "dgpu")))
-            right.append(button(tr("insp.gpu.i"), "ghost", lambda: gpu_run(page, "igpu")))
-        elif sid == "summary":
-            right.append(button(tr("hwc.ov.report"), None, lambda: page.show_section("reports")))
-        elif sid == "claimed":
-            pass
-        elif kind == "manual":
-            right.append(button(tr("hwc.disp.mark"), None, lambda s=sid: mark_step(page, s)))
-            if IN.SECTION.get(sid):
-                right.append(button(tr("hwc.ov.open"), "ghost", lambda s=sid: page.show_section(IN.SECTION[s])))
-        else:
-            right.append(button(tr("hwc.ov.open"), None, lambda s=sid: page.show_section(IN.SECTION.get(s, "overview"))))
-        if sid not in ("summary", "specs"):
-            right.append(button(tr("insp.skip"), "ghost", lambda s=sid: skip_step(page, s)))
-        sub = tr(f"insp.d.{sid}") + ((" " + tr(hints[sid])) if hints.get(sid) else "")
-        _row(page.insp_rows, f"{i}. {tr('insp.s.' + sid)}", sub, right)
-    rows = []
-    for field, claimed, actual, st in IN.compare_claimed(sess.get("claimed") or {}, page.main.hw or {}):
-        rows.append((tr(f"insp.c.{field}"), f"{tr('hwc.st.' + st)} · {claimed or '—'} → {actual or tr('hwc.na')}"))
-    page.claim_kv.set(rows)
-
-
-def gpu_run(page, kind: str):
-    """Перевірка відеокарти перед покупкою: тест на дискретній і окремо на вбудованій (гібридний ноутбук)."""
-    import gpuselect as GS
-    ads = GS.adapters(GS.cached_probe() or {})
-    pick = [a for a in ads if (a["kind"] in ("dgpu", "mining")) == (kind == "dgpu")]
-    if pick:
-        F.CFG["bench_gpu"] = pick[0]["key"]
-    elif kind == "igpu":
-        Ask.info(page, tr("insp.s.gpu"), tr("insp.gpu.no_igpu"))
-        return
-    bench = page.main.pages.get("bench")
-    page.main.go("bench")
-    if bench is not None:
-        bench.sync_gpu()
-        bench.start()
-
-
-def mark_step(page, sid: str):
-    m = QMenu(page)
-    for st in (HT.PASS, HT.WARN, HT.FAIL, HT.SKIPPED):
-        a = m.addAction(tr(f"hwc.mark.{st}"))
-        a.triggered.connect(lambda _=False, s=st: _set_manual(page, sid, s))
-    m.exec(page.cursor().pos())
-    page.menu = m
-
-
-def _set_manual(page, sid: str, st: str):
-    s = dict(F.CFG["inspect"] or {})
-    man = dict(s.get("manual") or {})
-    man[sid] = st
-    s["manual"] = man
-    F.CFG["inspect"] = s
-    fill_inspect(page)
-
-
-def skip_step(page, sid: str):
-    s = dict(F.CFG["inspect"] or {})
-    sk = list(s.get("skipped") or [])
-    if sid in sk:
-        sk.remove(sid)
-    else:
-        sk.append(sid)
-    s["skipped"] = sk
-    F.CFG["inspect"] = s
-    fill_inspect(page)
 
 
 # ───────────────────────── Звіти ─────────────────────────
@@ -402,6 +238,13 @@ def build_reports(page, v):
     bh.addStretch()
     cv.addLayout(bh)
     cv.addWidget(page._note(tr("rep.privacy")))
+    import pages_extra as PX
+    fc, fcv = page.section(v, tr("rep.card"), tr("rep.card_d"), "doc")
+    fh = hbox(margins=(14, 4, 14, 8), spacing=8)
+    fh.addWidget(button(tr("rep.save"), None, lambda: PX.save_text_report(page.main)))
+    fh.addWidget(button(tr("rep.copy"), None, lambda: PX.copy_text_report(page.main)))
+    fh.addStretch()
+    fcv.addLayout(fh)
     hc, hcv = page.section(v, tr("rep.hist"), tr("rep.hist_sub"), "list")
     page.rep_list = vbox(spacing=0)
     hcv.addLayout(page.rep_list)
@@ -432,15 +275,7 @@ def show_reports(page):
 
 def current_report(page) -> dict:
     import hwreport as HR
-    info = page.cache.get("info")
-    insp = None
-    try:
-        sts, _h = inspect_statuses(page)
-        if any(sts.values()):
-            insp = dict(ts=(F.CFG["inspect"] or {}).get("ts"), steps=sts)
-    except Exception:
-        insp = None
-    return HR.build(page.main.hw or {}, info, F.CFG["hwc_last"] or {}, F.CFG["bench"] or [], insp,
+    return HR.build(page.main.hw or {}, page.cache.get("info"), F.CFG["hwc_last"] or {}, F.CFG["bench"] or [],
                     include_name=page.rep_name.isChecked())
 
 
@@ -595,6 +430,9 @@ def build_overlay(page, v):
     sc, scv = page.section(v, tr("ov.sessions"), tr("ov.sessions_sub"), "bars")
     page.ov_list = vbox(spacing=0)
     scv.addLayout(page.ov_list)
+    page.pd_card, dcv = page.section(v, tr("pd.title"), tr("pd.sub"), "gauge")
+    page.pd_box = vbox(spacing=6)
+    dcv.addLayout(page.pd_box)
     page._show_overlay = lambda: sync_overlay(page)
     sync_overlay(page)
 
@@ -662,6 +500,7 @@ def sync_overlay(page):
             line += " · " + tr("v78f.lib_fg", game=f"{st['game_avg']:.0f}")
         _row(page.ov_list, f"{when} · {s.get('game') or '?'}", line,
              (button(tr("rep.open"), "ghost", lambda p=s.get("path"): open_file(p)),))
+    fill_diag(page)
 
 
 def get_presentmon(page):

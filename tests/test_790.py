@@ -190,7 +190,7 @@ logs = []
 F.BOOSTER.start(logs.append)
 st = dict(F.CFG["booster_state"])
 F.BOOSTER.stop(logs.append)
-print("RESULT " + json.dumps({"calls": calls, "timer": st.get("timer"), "wanted": F.timer_wanted(),
+print("RESULT " + json.dumps({"calls": calls, "timer": st.get("timer"), "wanted": F.timer_held_by_tweak(),
                               "log": "\\n".join(map(str, logs))}))
 """)
     assert r["wanted"] is True

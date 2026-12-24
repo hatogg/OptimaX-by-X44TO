@@ -130,7 +130,7 @@ import pages_toolhub as TH  # noqa: E402
 tools = w.pages["tools"]
 st_t = {"tiles": len(tools.tiles), "opened": []}
 # 7.8: «Миша» тепер — вкладка плитки «Пристрої»
-for tid in ("gameready", "bottleneck", "steam", "devices", "cpu", "apps"):
+for tid in ("gameready", "procs", "steam", "devices", "cpu", "apps"):
     tools.tiles[tid].click()
     pump(timeout=0.1)
     cur = w.stack.currentWidget()
@@ -440,7 +440,7 @@ if SHOTS and not _boot.STUB:
 w.share_result()
 
 # Hardware Center: усі розділи, тести на демо-залізі (процесор, пам'ять, відеопам'ять, диск, стан дисків), звіт,
-# перевірка перед покупкою з заявленою конфігурацією, FPS-оверлей (налаштування)
+# FPS-оверлей (налаштування)
 import hwreport as HR  # noqa: E402
 import hwtests as HT  # noqa: E402
 import pages_hwc2 as P2  # noqa: E402
@@ -510,10 +510,6 @@ hwc["gputune"] = gt
 last = F.CFG["hwc_last"] or {}
 for t in ("cpu_multi", "ram", "vram", "storage_health", "disk_bench", "latency"):
     hwc[t] = (last.get(t) or {}).get("status")
-hc.show_section("inspect")
-hc.claim_edits["ram"].setText(str(round((w.hw or {}).get("ram_gb") or 0)))
-P2.save_claimed(hc)
-hwc["inspect"] = hc.insp_state.text()
 rep = P2.current_report(hc)
 hwc["report"] = [rep["status"], len(rep["results"]), len(HR.to_html(rep)), len(HR.to_json(rep))]
 pdf = os.path.join(tempfile.mkdtemp(prefix="oxpdf_"), "report.pdf")

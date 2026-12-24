@@ -30,7 +30,6 @@ DEFAULTS = {
     "games_prio_all": False,  # 7.4: високий пріоритет усім іграм — через IFEO, у журналі
     "games_prio_done": [],  # 7.4: exe, яким пріоритет поставила сама синхронізація (відкат користувача — не вертаємо)
     "cleaner": {"enabled": False, "standby_mb": 1024, "free_mb": 1024},
-    "timer_hold": False,
     "autostart_anywhere": False,  # 7.9: задача автозапуску вже без типових обмежень schtasks (fix_autostart)
     "snapshot": None,  # заміри «до»
     "first_run": True,
@@ -71,7 +70,6 @@ DEFAULTS = {
     "ac_last": None,  # 7.5: остання перевірка «Готовність до античитів» (acready.py)
     "share_results": None,  # 7.6: згода на анонімні результати тестів (telemetry.py): None — ще не питали
     "gameready_last": None,  # 7.6: остання перевірка «Готовність до ігор» (gameready.py)
-    "bottleneck_last": None,  # 7.6: останній вимір «Що обмежує FPS» (bottleneck.py)
     "ult_plan": "",  # 7.5.1: GUID схеми «Максимальна продуктивність», яку створив режим гри (щоб не плодити копії)
     "crash_seen": 0,  # час останнього аварійного перезавантаження, про яке вже розповіли
     "phone": {},  # монітор на телефоні: {enabled, token, port}
@@ -95,7 +93,6 @@ DEFAULTS = {
     "hwc_reports": [],  # Hardware Center: збережені звіти {path, ts, status, title}
     "pm_sessions": [],  # фонові процеси під час ігор (procmon.analyze), останні 20
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки
-    "inspect": None,  # перевірка ПК перед покупкою: {ts, claimed, steps: {id: status}}
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,
                 "white": [], "black": [], "auto": True, "ping": False},  # FPS-оверлей (overlay.py); 7.8: ping
     "overlay_sessions": [],  # записані сесії оверлея: {path, game, ts, stats, diag}
@@ -130,7 +127,7 @@ _ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_s
 # підкинутого чи зіпсованого settings.json валило фоновий такт, головну сторінку, банер оновлення.
 DICT_OR_NONE = {"booster_state", "snapshot", "guard_state", "trial", "maint_last", "charge_limit", "diag_last",
                 "safety", "smart", "smart_last", "game_exes", "crash_last", "health_last", "ac_last", "gameready_last",
-                "bottleneck_last", "gpu_probe", "inspect", "eco_state"}
+                "gpu_probe", "eco_state"}
 
 
 def _shape(k: str, v):
@@ -476,10 +473,6 @@ def timer_held_by_tweak() -> bool:
     return E.JOURNAL.has("timer_resolution")
 
 
-def timer_wanted() -> bool:
-    return bool(CFG["timer_hold"]) or timer_held_by_tweak()
-
-
 def boost_timer_why() -> str:
     """7.9: чому таймер режиму гри не діє на саму гру: "win10" | "win11"; "" — діє. З Windows 10 2004 запит точності
     таймера діє лише на процес, що його зробив (тут — OptimaX), якщо на Windows 11 не ввімкнено
@@ -696,7 +689,7 @@ class GameBooster:
         if opt.get("timer"):
             if boost_timer_why():  # 7.9: діяв би лише на OptimaX, а не на гру — чесно пропускаємо
                 log(tr("v79.timer_useless"))
-            elif timer_wanted():  # таймер уже тримає оптимізація чи «Тримати таймер» — не дублюємо
+            elif timer_held_by_tweak():  # таймер уже тримає оптимізація чи «Тримати таймер» — не дублюємо
                 log(tr("v79.timer_held"))
             else:
                 state["timer"] = E.set_timer_resolution(True)
@@ -935,7 +928,7 @@ class GameBooster:
             if not (exe and E.start_as_user(exe, "/background", log)):
                 bad += 1
                 log(tr("v79a.onedrive_fail"))
-        if state.get("timer") and not timer_wanted():  # 7.9: не знімаємо таймер, який тримає оптимізація
+        if state.get("timer") and not timer_held_by_tweak():  # 7.9: не знімаємо таймер, який тримає оптимізація
             E.set_timer_resolution(False)
         dnd = state.get("dnd")
         if isinstance(dnd, int) and not isinstance(dnd, bool):
@@ -1483,7 +1476,7 @@ def fix_autostart() -> None:
 def export_profile(path: str, selected: list, profile: str) -> None:
     data = {"app": E.APP_NAME, "version": E.VERSION, "selected": selected, "profile": profile,
             "games": CFG["games"], "booster": CFG["booster"], "cleaner": CFG["cleaner"],
-            "timer_hold": CFG["timer_hold"], "language": CFG["language"], "guard": CFG["guard"],
+            "language": CFG["language"], "guard": CFG["guard"],
             "schedule": CFG["schedule"], "hotkeys": CFG["hotkeys"], "refresh_power": CFG["refresh_power"]}
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)

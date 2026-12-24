@@ -1926,7 +1926,7 @@ def undo_one(tid: str, log: Callable, deferred: set = None):
         JOURNAL.pop(tid)
         if tid == "timer_resolution" and IS_WIN and not DRY_RUN:
             import features as F
-            if not F.timer_wanted():  # 7.9 (аудит): відкочено — OptimaX більше не тримає 0.5 мс до свого закриття
+            if not F.timer_held_by_tweak():  # 7.9 (аудит): відкочено — OptimaX більше не тримає 0.5 мс до свого закриття
                 set_timer_resolution(False)
     if JOURNAL.save_error:  # 6.14: відкат зроблено, але журнал на диску лишився старим — кажемо про це
         log(tr("e.journal_stale", err=JOURNAL.save_error))

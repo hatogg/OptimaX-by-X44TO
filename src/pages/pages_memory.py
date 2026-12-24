@@ -8,7 +8,7 @@ import time
 
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF
 from PyQt6.QtGui import QColor, QPainter, QPen, QFont
-from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QProgressBar
+from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QProgressBar, QGridLayout, QSpinBox
 
 import features as F
 import memtools as MT
@@ -400,9 +400,11 @@ class MemoryPage(QWidget):
         cv.addWidget(self.who_note)
         v.addWidget(cons)
 
-        # автоматичне очищення кешу (те саме налаштування, що й на сторінці «Ігри»)
+        # автоматичне очищення кешу standby з порогами
         auto = card()
-        ah = hbox(auto, (22, 16, 22, 16), 14)
+        aw = vbox(auto, (22, 16, 22, 16), 10)
+        ah = hbox(spacing=14)
+        aw.addLayout(ah)
         self.auto_sw = Switch()
         self.auto_sw.set_quiet(bool(F.CFG["cleaner"].get("enabled")))
         self.auto_sw.clicked.connect(self._auto)
@@ -412,7 +414,24 @@ class MemoryPage(QWidget):
         self.auto_d = label("", "desc", wrap=True)
         av.addWidget(self.auto_d)
         ah.addLayout(av, 1)
-        ah.addWidget(button(tr("mem.auto_cfg"), "ghost", lambda: main.go("games")))
+        g = QGridLayout()
+        g.setHorizontalSpacing(10)
+        self.spin = {}
+        for i, key in enumerate(("standby_mb", "free_mb")):
+            g.addWidget(label(tr(f"mc.{key}"), "desc"), i, 0)
+            s = QSpinBox()
+            s.setRange(256, 65536)
+            s.setSingleStep(256)
+            s.setSuffix(" " + tr("u.mb"))
+            s.setValue(int(F.CFG["cleaner"].get(key, 1024)))
+            s.valueChanged.connect(lambda val, k=key: self._limit(k, val))
+            g.addWidget(s, i, 1)
+            self.spin[key] = s
+        g.setColumnStretch(0, 1)
+        aw.addLayout(g)
+        self.mc_status = label("", "desc", wrap=True)
+        self.mc_status.hide()
+        aw.addWidget(self.mc_status)
         v.addWidget(auto)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
@@ -435,7 +454,7 @@ class MemoryPage(QWidget):
     def on_show(self):
         c = F.CFG["cleaner"] or {}
         self.auto_sw.set_quiet(bool(c.get("enabled")))
-        self.auto_d.setText(tr("mem.auto_d", standby=gb(c.get("standby_mb", 1024)), free=gb(c.get("free_mb", 1024))))
+        self.on_limits()
         self.tick()
         self.refresh_who()
 
@@ -497,10 +516,22 @@ class MemoryPage(QWidget):
         c = F.CFG["cleaner"]
         c["enabled"] = bool(on)
         F.CFG["cleaner"] = c
-        games = self.main.pages.get("games") if hasattr(self.main, "pages") else None
-        if games is not None and hasattr(games, "mc_sw"):
-            games.mc_sw.set_quiet(bool(on))
         self.main.toast(tr("mc.on") if on else tr("mc.off"))
+
+    def _limit(self, key: str, val: int):
+        c = F.CFG["cleaner"]
+        c[key] = val
+        F.CFG["cleaner"] = c
+        self.on_limits()
+
+    def on_limits(self):
+        c = F.CFG["cleaner"] or {}
+        self.auto_d.setText(tr("mem.auto_d", standby=gb(c.get("standby_mb", 1024)), free=gb(c.get("free_mb", 1024))))
+
+    def set_cleaner_status(self, info: dict, purges: int):
+        self.mc_status.setText(tr("mc.status", standby=f"{info['standby_mb'] / 1024:.1f}",
+                                  free=f"{info['free_mb'] / 1024:.1f}", n=purges))
+        self.mc_status.show()
 
     # ── звільнення ──
     def start_clean(self):
