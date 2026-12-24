@@ -626,6 +626,7 @@ class _Pipe:
 
 # служба ще прокидається після перезапуску: варто спробувати ще; решта відмов (зайнято, заборонено) за мить не минуть
 _SOON = {0x88890004, 0x8889000F, 0x88890010, 0x800706BA, 0x80070490}
+IN_USE = 0x8889000A
 _HR = {}  # {пристрій: чому не відкрився}
 
 
@@ -711,6 +712,9 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                     if opened or _HR.get(d["id"], 0x88890004) not in _SOON:
                         break
                     time.sleep(0.15)
+                if not opened and _HR.get(d["id"]) == IN_USE and x not in again:
+                    again.append(x)
+                    return
                 if not opened:
                     log(f"  · {d['name']}: ? {_HR.get(d['id'], 0):#x}")
                 want = (d["id"].lower(), "PostMix" if _needs_post(kind, d["id"]) else "PreMix")
@@ -721,8 +725,12 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                 if opened and want not in p.got:  # не відкрився — пристрій зайнятий чи мікрофон закрито: не судимо
                     bad.append((kind, d))
             from concurrent.futures import ThreadPoolExecutor
-            with ThreadPoolExecutor(8) as pool:  # усі пристрої разом, а не по черзі
+            again = []  # виходи на одному залізі (колонки й навушники Realtek) заважають один одному — їх по черзі
+            with ThreadPoolExecutor(8) as pool:  # решту — разом
                 list(pool.map(check, devs))
+            for x in list(again):
+                time.sleep(0.05)
+                check(x)
         finally:
             E.reg_del_value(REG, "DeviceTestPipeName")
     return True, bad
