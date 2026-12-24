@@ -399,7 +399,23 @@ s["bands"]["both"], s["mic_eq"] = [], []
 SE.save(SC.clean(s))
 logs = []
 R["ops"] = [[t.id] + [list(map(str, o)) for o in t.ops] for t in [SE._dev_tweak(k, d) for k, d in SE.missing()]]
-R["enable"] = SE.enable(lambda x: logs.append(str(x)))
+T = {}
+def timed(mod, name):
+    f = getattr(mod, name)
+    def w(*a, **k):
+        t = time.perf_counter()
+        try:
+            return f(*a, **k)
+        finally:
+            T.setdefault(name, []).append(round((time.perf_counter() - t) * 1000))
+    setattr(mod, name, w)
+for m, n in ((SE, "prepare"), (SE, "_dirs"), (SE, "_put_engine"), (SE, "apply"), (SE, "status"), (SE, "restart_audio"), (SE, "_attach_quiet"),
+             (SE, "_attach"), (SE, "_probe"), (SE, "_open_stream"), (SE, "settle"), (E, "apply_tweaks"), (E, "undo_one"),
+             (SE, "enable"), (SE, "disable")):
+    timed(m, n)
+def lap(name):
+    R.setdefault("ms", {})[name] = dict(T); T.clear()
+R["enable"] = SE.enable(lambda x: logs.append(str(x))); SE.settle(); lap("enable")
 R["status"], R["logs"] = SE.status(), logs[-25:]
 R["on"] = [x["on"] for x in SE.devices("out") + SE.devices("mic")]
 R["fx"] = [[E.reg_get(SE.MMDEV + "\\Render\\" + x["id"] + "\\FxProperties", v) for v in SE.FX_VALUES] for x in SE.devices("out")]
@@ -458,7 +474,7 @@ pl = SB.Player(); pl.play("e" * 12, 1.0, mic=False, own=True, file=t1); time.sle
 R["busy_eq"] = lev(rec()[1], 1000); pl.close()
 R["problems"] = SD.problems()
 said = []; R["find"] = SD.find(said.append); R["find_log"] = said[-6:]
-R["disable"] = SE.disable(lambda x: None); time.sleep(1)
+T.clear(); R["disable"] = SE.disable(lambda x: None); SE.settle(); lap("disable"); time.sleep(1)
 R["left"] = [k for k in (("InstallPath", SE.REG), ("ConfigPath", SE.REG), ("PreMixChild", SE.REG + "\\Child APOs\\" + out),
              ("DisableProtectedAudioDG", r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio")) if E.reg_get(k[1], k[0])]
 R["clsid"], R["same"], R["jr"] = SE._registered(), snap().strip() == before.strip(), E.JOURNAL.has(SE.TWEAK)
@@ -468,7 +484,10 @@ tl = os.path.join(os.environ.get("SystemRoot", ""), "ServiceProfiles", "LocalSer
 R["apo_log"] = open(tl, errors="replace").read()[-900:] if os.path.isfile(tl) else ""
 # власний Equalizer APO людини, поставлений згодом: «Вимкнути» не забирає в нього реєстрацію
 if R["disable"]["ok"]:
-    R["again"] = SE.enable(lambda x: None)
+    R["again"] = SE.enable(lambda x: None); lap("again")
+    SE.disable(lambda x: None); T.clear()
+    pl = SB.Player(); pl.play("f" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+    R["again2"] = SE.enable(lambda x: None); SE.settle(); lap("enable, music"); pl.close()
     dll = os.path.join(d, "EqualizerAPO.dll"); open(dll, "wb").write(b"x")
     for g in SE.APO_GUIDS:
         E.reg_set(SE.CLSID % g, "", dll, "sz")
@@ -492,6 +511,9 @@ def test_whole_chain_inside_windows_audio():
     assert line, (p.returncode, tail(out))
     r = json.loads(line[7:])
     print(json.dumps(r, ensure_ascii=False, indent=1))
+    import warnings
+    for k, v in (r.get("ms") or {}).items():
+        warnings.warn(f"«Звук», мс — {k}: {json.dumps(v)}")
     if r.get("skip"):
         skip(r["skip"])
     assert r["enable"]["ok"] and r["status"]["active"] and r["audiosrv"], r
@@ -573,6 +595,7 @@ E.BEFORE_APPLY.clear()
 SE.demo, SE.default_device = (lambda: False), (lambda kind: "")
 SE.prepare = SE._put_engine = SE.apply = lambda *a, **kw: None
 SE.shipped_engine = lambda: ["x"]
+SE._busy = lambda k, g: True  # музика грає: вмикаємо з перезапуском служби
 SE.restart_audio = lambda log: cmds.append("RESTART") or True
 SE._probe = lambda devs, log: (SE.restart_audio(log), [x for x in devs if x[1]["id"] in bad])
 SF.trusted_location = lambda p: "program files" in p.lower()

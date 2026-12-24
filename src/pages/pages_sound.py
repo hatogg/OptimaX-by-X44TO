@@ -500,6 +500,7 @@ class SoundPage(QWidget):
         self.ended.connect(self._on_end)
         self.hot.connect(self._on_key)
         self.setAcceptDrops(True)
+        self._sent = 0.0  # коли востаннє щось змінили
 
         outer = vbox(self)
         self.seg = Segmented([tr(f"snd.t.{t}") for t in TABS])
@@ -563,7 +564,11 @@ class SoundPage(QWidget):
             self.main.toast(text, "bad" if not good else "warn" if r.get("note") else "ok")
             if then and r.get("ok"):
                 then()
-        self.main.run_quick(tr("nav.sound"), job, busy=btn, silent=True, on_done=done)
+        def full(log, p):
+            r = job(log, p)
+            SE.settle()
+            return r
+        self.main.run_quick(tr("nav.sound"), full, busy=btn, silent=True, on_done=done)
 
     def _first_on(self):
         """Щойно ввімкнений двигун без жодного напряму нічого не робив би — вмикаємо обидва."""
@@ -585,7 +590,9 @@ class SoundPage(QWidget):
     def commit(self) -> None:
         """Зберегти стан і за мить передати двигуну."""
         self.s = SC.clean(self.s)
-        self.save_t.start(120)
+        now, last = time.monotonic(), self._sent
+        self._sent = now
+        self.save_t.start(120 if now - last < 0.3 else 0)  # натиснули раз — одразу; ведуть повзунок — не частіше
 
     def _flush(self) -> None:
         SE.save(self.s)

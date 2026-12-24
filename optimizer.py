@@ -778,8 +778,7 @@ class Main(QWidget):
     def _sound_devices(self):
         """7.9: під'єднали радіо- чи Bluetooth-навушники — «Звук» діє й на них, без кнопок."""
         import soundengine as SE
-        self._snd_tick = getattr(self, "_snd_tick", 0) + 1
-        if self._snd_tick % 3 or self.quitting or getattr(self, "_snd_busy", False) or not SE.is_on():
+        if self.quitting or getattr(self, "_snd_busy", False) or not SE.is_on():
             return
         self._snd_busy = True
 

@@ -420,6 +420,12 @@ def _skip(guids) -> None:
     F.CFG["sound_skip"] = sorted(_skipped() | {g.lower() for g in guids})[-50:]
 
 
+def settle() -> None:
+    """У фоні: дочекатися, поки служба звуку після перезапуску відповідає, — інакше чекало б вікно."""
+    for k in ("out", "mic"):
+        volume(k)
+
+
 def status() -> dict:
     """{engine — двигун є (у програмі чи встановлений людиною), active — діє наша конфігурація, tool — є модуль}"""
     active = is_on()
@@ -427,10 +433,45 @@ def status() -> dict:
                 tool=bool(tool() and _shipped(DLL)))
 
 
+def _quick_restart() -> bool:
+    """Перезапуск служби звуку напряму: net stop / start перевіряє стан раз на кілька секунд, і весь цей час тиша.
+    False — не вийшло (залежні служби, відмова): тоді — net."""
+    import wuhold as W
+    a = W._adv()
+    a.StartServiceW.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+    scm = a.OpenSCManagerW(None, None, 0x1)
+    if not scm:
+        return False
+    h = a.OpenServiceW(scm, "Audiosrv", 0x4 | 0x10 | 0x20)  # стан, запуск, зупинка
+    try:
+        if not h:
+            return False
+        st, need = W._SS(), ctypes.c_ulong(0)
+
+        def wait(state: int, sec: float) -> bool:
+            end = time.monotonic() + sec
+            while time.monotonic() < end:
+                if not a.QueryServiceStatusEx(h, 0, ctypes.byref(st), ctypes.sizeof(st), ctypes.byref(need)):
+                    return False
+                if st.state == state:
+                    return True
+                time.sleep(0.02)
+            return False
+        a.ControlService(h, 1, ctypes.byref(W._SS()))
+        return wait(1, 8) and bool(a.StartServiceW(h, 0, None)) and wait(4, 8)
+    finally:
+        if h:
+            a.CloseServiceHandle(h)
+        a.CloseServiceHandle(scm)
+
+
 def restart_audio(log) -> bool:
-    """Двигун читає шлях конфігурації лише під час запуску служби. Звук пропадає на 2–3 с."""
+    """Двигун читає шлях конфігурації лише під час запуску служби. Звук на мить пропадає."""
     if demo():
         log("  [dry-run] net stop/start Audiosrv")
+        return True
+    if _quick_restart():
+        log("  · Audiosrv ↻")
         return True
     E.run(["net", "stop", "Audiosrv", "/y"], 40, log)
     for _ in range(4):  # без звуку не лишаємо: запуск повторюємо, поки служба не запрацює
@@ -648,26 +689,47 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
         try:
             if restart and not restart_audio(log):
                 return False, devs
-            for _ in range(20):  # служба вже працює, а пристрої з'являються ще мить
+            for _ in range(100):  # служба вже працює, а пристрої з'являються ще мить
                 if devices("out") or devices("mic"):
                     break
-                time.sleep(0.25)
-            for kind, d in devs:
+                time.sleep(0.05)
+
+            def check(x):
+                kind, d = x
                 if d.get("link") == "bt_call" or kind == "mic" and d.get("link") == "bt":
-                    continue  # відкрити мікрофон чи телефонний вихід Bluetooth — перемкнути навушники в режим дзвінка посеред музики
-                opened = any(_open_stream(kind, d["id"]) or time.sleep(0.4) for _ in range(4))
+                    return  # відкрити мікрофон чи телефонний вихід Bluetooth — перемкнути навушники в режим дзвінка
+                opened = any(_open_stream(kind, d["id"]) or time.sleep(0.25) for _ in range(4))
                 if not opened:
                     log(f"  · {d['name']}: ?")
                 want = (d["id"].lower(), "PostMix" if _needs_post(kind, d["id"]) else "PreMix")
-                for _ in range(10):
+                for _ in range(50):
                     if want in p.got or not opened:
                         break
-                    time.sleep(0.1)
+                    time.sleep(0.02)
                 if opened and want not in p.got:  # не відкрився — пристрій зайнятий чи мікрофон закрито: не судимо
                     bad.append((kind, d))
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(8) as pool:  # усі пристрої разом, а не по черзі
+                list(pool.map(check, devs))
         finally:
             E.reg_del_value(REG, "DeviceTestPipeName")
     return True, bad
+
+
+def _mode(kind: str, guid: str) -> str:
+    """Місце, яке минулого разу спрацювало на цьому пристрої, — щоб не шукати його знову з перезапусками."""
+    m = F.CFG["sound_mode"].get(guid)
+    return m if m in MODES[kind] else ""
+
+
+def _attach_quiet(devs: list, log) -> bool:
+    """Нічого не грає — Windows візьме модуль із першим же потоком, тож службу звуку можна не чіпати."""
+    if any(_busy(k, d["id"]) for k in ("out", "mic") for d in devices(k)):
+        return False
+    for k, d in devs:
+        _forget_driver(k, d["id"])
+    E.apply_tweaks([_dev_tweak(k, d, _mode(k, d["id"])) for k, d in devs], log, header=False)
+    return not _probe(devs, log, restart=False)[1]
 
 
 def _attach(devs: list, log) -> tuple:
@@ -676,13 +738,13 @@ def _attach(devs: list, log) -> tuple:
     tried = {}
     for k, d in devs:
         _forget_driver(k, d["id"])
-    E.apply_tweaks([_dev_tweak(k, d) for k, d in devs], log, header=False)
+    E.apply_tweaks([_dev_tweak(k, d, _mode(k, d["id"])) for k, d in devs], log, header=False)
     ok, bad = _probe(devs, log)
     while ok and bad and not E.CANCEL.is_set():
         again = []
         for k, d in bad:
             E.undo_one(_dev_id(k, d["id"]), log)
-            seen = tried.setdefault(d["id"], [_first_mode(k, d["id"])])
+            seen = tried.setdefault(d["id"], [_mode(k, d["id"]) or _first_mode(k, d["id"])])
             mode = next((m for m in MODES[k] if m not in seen), "")
             if mode:
                 seen.append(mode)
@@ -692,6 +754,10 @@ def _attach(devs: list, log) -> tuple:
             break
         ok, still = _probe(again, log)
         bad = [x for x in bad if x not in again] + still
+    lost_ids = {d["id"] for _k, d in bad}
+    good = {g: seen[-1] for g, seen in tried.items() if g not in lost_ids}
+    if ok and good:
+        F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], **good}.items())[-50:])
     for k, d in bad:
         E.undo_one(_dev_id(k, d["id"]), log)
     if bad and ok:  # служба ще тримає місця, які ми щойно повернули
@@ -731,7 +797,7 @@ def adopt(log) -> dict:
     for k, d in devs:
         _forget_driver(k, d["id"])
     if devs:
-        E.apply_tweaks([_dev_tweak(k, d) for k, d in devs], log, header=False)
+        E.apply_tweaks([_dev_tweak(k, d, _mode(k, d["id"])) for k, d in devs], log, header=False)
     try:
         _ok, bad = _probe(devs + late, log, restart=False)
     except OSError as e:  # перевірити не вдалося — це ще не «не працює»
@@ -778,7 +844,10 @@ def enable(log) -> dict:
             return {"ok": False, "error": tr("snd.fail")}
     devs = missing()
     try:
-        ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
+        if devs and _attach_quiet(devs, log):
+            ok, bad = True, []
+        else:
+            ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
         apply(effective(state()), log)  # тепер відомо, на яких пристроях стоїть обробка
     except OSError as e:
         log(f"  ⚠ {type(e).__name__}: {e}")
