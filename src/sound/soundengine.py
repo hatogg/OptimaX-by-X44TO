@@ -29,6 +29,7 @@ import engine as E
 import features as F
 import optimax_path
 import soundcfg as SC
+import sounddev as SD
 from i18n import tr
 
 VERSION = "1.4.2"
@@ -45,6 +46,7 @@ FX_VALUES = tuple(FX + str(i) for i in (1, 2, 5, 6, 7))
 TWEAK, TWEAK_DEV = "sound:engine", "sound:dev:"
 EXE, DLL = "optimax-sound.exe", "optimax_sound.dll"
 _LOCK = threading.RLock()
+_SKIP: set = set()  # пристрої, які сьогодні не прийняли модуль: щохвилини їх не мучимо
 GAME = ""  # пресет запущеної гри («Пресет під гру»); збережений вибір людини не змінюється
 
 
@@ -185,9 +187,12 @@ def drop_records() -> None:
 
 
 # ───────────────────────── пристрої ─────────────────────────
-DEMO = {"out": [dict(id="{11111111-1111-1111-1111-111111111111}", name="Навушники (USB Audio)", on=True, default=True),
-                dict(id="{22222222-2222-2222-2222-222222222222}", name="Колонки (Realtek)", on=False, default=False)],
-        "mic": [dict(id="{33333333-3333-3333-3333-333333333333}", name="Мікрофон (USB Audio)", on=True, default=True)]}
+DEMO = {"out": [dict(id="{11111111-1111-1111-1111-111111111111}", name="Навушники (USB Audio)", on=True, default=True,
+                     link="radio"),
+                dict(id="{22222222-2222-2222-2222-222222222222}", name="Колонки (Realtek)", on=False, default=False,
+                     link="wire")],
+        "mic": [dict(id="{33333333-3333-3333-3333-333333333333}", name="Мікрофон (USB Audio)", on=True, default=True,
+                     link="radio")]}
 
 
 def _side(kind: str) -> str:
@@ -220,7 +225,7 @@ def devices(kind: str, away: bool = False) -> list:
         conn = E.reg_get(pr, "{a45c254e-df1c-4efd-8020-67d146a850e0},2")
         dev = E.reg_get(pr, "{b3f8fa53-0004-438e-9003-51a46e139bfc},6")
         name = " ".join(x for x in (str(conn[1]) if conn else "", f"({dev[1]})" if dev else "") if x) or g
-        out.append(dict(id=g.lower(), name=name[:80], on=_ours(kind, g), default=g.lower() == dflt))
+        out.append(dict(id=g.lower(), name=name[:80], on=_ours(kind, g), link=SD.link(pr, name), default=g.lower() == dflt))
     return sorted(out, key=lambda d: (not d["default"], d["name"]))
 
 
@@ -562,19 +567,21 @@ def _needs_post(kind: str, guid: str) -> bool:
     return any(str((E.reg_get(fx, FX + i) or (0, ""))[1]).lower() == APO_GUIDS[1] for i in "267")
 
 
-def _probe(devs: list, log) -> tuple:
-    """Перезапуск звуку й перевірка пристроїв. -> (служба запустилась, [ті, де модуль не працює])."""
+def _probe(devs: list, log, restart: bool = True) -> tuple:
+    """Перезапуск звуку (restart) і перевірка пристроїв. -> (служба запустилась, [ті, де модуль не працює])."""
     bad = []
     with _Pipe() as p:
         E.reg_set(REG, "DeviceTestPipeName", p.name, "sz")
         try:
-            if not restart_audio(log):
+            if restart and not restart_audio(log):
                 return False, devs
             for _ in range(20):  # служба вже працює, а пристрої з'являються ще мить
                 if devices("out") or devices("mic"):
                     break
                 time.sleep(0.25)
             for kind, d in devs:
+                if kind == "mic" and d.get("link", "").startswith("bt"):
+                    continue  # відкрити мікрофон Bluetooth — перемкнути навушники в режим дзвінка посеред музики
                 opened = any(_open_stream(kind, d["id"]) or time.sleep(0.4) for _ in range(4))
                 if not opened:
                     log(f"  · {d['name']}: ?")
@@ -627,6 +634,24 @@ def _forget_driver(kind: str, guid: str) -> None:
     if e and not _slots(f"{_side(kind)}\\{guid}\\FxProperties"):
         E.JOURNAL.replace_undo(i, [r for r in e["undo"] if not str(r.get("p", "")).lower().endswith("\\fxproperties")],
                                partial=False)
+
+
+@E._serial
+def adopt(log) -> dict:
+    """Щойно під'єднані навушники й мікрофони (радіо, Bluetooth, USB) — без кнопок і без перезапуску служби: Windows
+    читає налаштування пристрою, коли відкриває на ньому перший потік. Не прийняв — лишаємо, як був, до кнопки."""
+    devs = [x for x in missing() if x[1]["id"] not in _SKIP] if status()["active"] else []
+    if not devs:
+        return {"new": [], "bad": []}
+    for k, d in devs:
+        _forget_driver(k, d["id"])
+    E.apply_tweaks([_dev_tweak(k, d) for k, d in devs], log, header=False)
+    _ok, bad = _probe(devs, log, restart=False)
+    for k, d in bad:
+        E.undo_one(_dev_id(k, d["id"]), log)
+        _SKIP.add(d["id"])
+    apply(effective(state()), log)
+    return {"new": [d["name"] for x in devs if x not in bad for d in x[1:]], "bad": [d["name"] for _k, d in bad]}
 
 
 def lost() -> list:

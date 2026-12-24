@@ -435,6 +435,16 @@ R["quiet"] = lev(rec(1)[1], 700)
 pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
 R["board"] = lev(rec()[1], 700)
 pl.close()
+# навушники під'єднали згодом: обробка — без перезапуску служби звуку
+import sounddev as SD
+R["links"] = [x["link"] for x in SE.devices("out") + SE.devices("mic")]
+E.undo_one(SE._dev_id("out", out), lambda x: None)
+put(bands={"both": [SC.P(1000, -9, 1)], "left": [], "right": []})
+R["adopt"] = [SE.adopt(lambda x: None), SE._ours("out", out)]; time.sleep(1)
+pl = SB.Player(); pl.play("c" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+R["adopted_eq"] = lev(rec()[1], 1000); pl.close()
+R["problems"] = SD.problems()
+said = []; R["find"] = SD.find(said.append); R["find_log"] = said[-6:]
 R["disable"] = SE.disable(lambda x: None); time.sleep(1)
 R["left"] = [k for k in (("InstallPath", SE.REG), ("ConfigPath", SE.REG), ("PreMixChild", SE.REG + "\\Child APOs\\" + out),
              ("DisableProtectedAudioDG", r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio")) if E.reg_get(k[1], k[0])]
@@ -478,6 +488,8 @@ def test_whole_chain_inside_windows_audio():
     assert r["meter"][0] and r["meter"][1][0] > r["meter"][0][0], ("рівні мають оновлюватися", r)
     assert r["quiet"] < -60 and r["board"] > -30, ("саундпад у мікрофоні", r)
     assert r["disable"]["ok"] and not r["left"] and not r["clsid"] and not r["jr"], r
+    assert r["adopt"][1] and r["adopt"][0]["new"] and r["adopted_eq"] - r["base"][1] < -7.5, r
+    assert r["find"].get("text"), r
     assert r["again"]["ok"] and r["theirs"] == [True, True, []], r
     assert r["same"] or not r["diff"][0].strip(), ("пристрої — точно як були", r)
 
@@ -590,6 +602,11 @@ cmds.clear(); E.undo_ids(E.JOURNAL.newest_first(), log); R["ids"] = [cmds[-1], S
 fresh(); dev(G); SE.enable(log)
 for x in [x for x in REG if "render" in x]: REG.pop(x)
 E.undo_ids(E.JOURNAL.newest_first(), log); R["ghost"] = any("render" in x for x in REG); R["left"] = E.JOURNAL.count()
+# щойно під'єднані навушники — без перезапуску служби; хто не прийняв, того не мучимо
+SE._probe = lambda devs, log, restart=True: (True, [x for x in devs if x[1]["id"] in bad]) if not restart else None
+fresh(); dev(G); put(SE.REG, "ConfigPath", SE.path("config")); E.JOURNAL.data["applied"][SE.TWEAK] = {"undo": []}
+cmds.clear(); bad.add(H); dev(H); R["join"] = [len(x) for x in SE.adopt(log).values()] + [len(cmds), SE._ours("out", G)]
+R["join2"] = SE.adopt(log) == {"new": [], "bad": []}
 print("RESULT " + json.dumps(R))
 """
 
@@ -598,7 +615,8 @@ def test_rollback_in_hard_cases():
     r = _run(SIM, "--real")
     assert r == dict(on=True, ours=True, back=True, took=True, foreign=True, lost=1, driver=True, re=True, driver2=True,
                      off=False, fixed=[True, "{OLD}"], bad=[True, True, "RESTART"], h=False,
-                     ids=["RESTART", False, 0], ghost=False, left=0), r
+                     ids=["RESTART", False, 0], ghost=False, left=0,
+                     join=[1, 1, 0, True], join2=True), r
 
 
 def test_headroom_covers_the_worst_case():
@@ -623,3 +641,24 @@ def test_game_preset_does_not_touch_the_choice():
     o = SC.clean(dict(s, own=[dict(id="a" * 12, name="x", bands=[], tone={"night": 0.5})]))
     assert SC.choose_preset(o, "a" * 12)["tone"]["night"] == 0.5
     assert SC.choose_preset(o, "flat")["tone"] == SC.DEFAULT["tone"]
+
+
+def test_kind_of_headphones():
+    import engine as E
+    import sounddev as SD
+    old, vals = E.reg_get, {}
+    E.reg_get = lambda p, n: (1, vals[n]) if n in vals else None
+    try:
+        for enum, inst, name, want in (
+                ("BTHENUM", "", "Headphones (WH-1000XM4 Stereo)", "bt"), ("BTHHFENUM", "", "Headset (X)", "bt_call"),
+                ("BTHENUM", "", "Headset (X Hands-Free AG Audio)", "bt_call"), ("BTHLEENUM", "", "Buds", "bt"),
+                ("USB", "", "Динаміки (Arctis 7 Wireless)", "radio"), ("USB", "", "Speakers (2.4G Receiver)", "radio"),
+                ("", "{1}.USB\\VID_1532", "Speakers (Kraken)", "usb"), ("HDAUDIO", "", "Realtek", "wire"),
+                ("ROOT", "", "CABLE Input", "virtual"), ("", "", "?", "")):
+            vals.clear()
+            vals.update({k: v for k, v in ((SD.ENUM, enum), (SD.INST, inst)) if v})
+            assert SD.link("x", name) == want, name
+        vals.update({SD.ENUM: "HDAUDIO", SD.FORM: 9})
+        assert SD.link("x", "TV") == "display"
+    finally:
+        E.reg_get = old

@@ -46,6 +46,34 @@ STRINGS = {
     "snd.dev_away": ("{name} — не під'єднано", "{name} — not connected"),
     "snd.dev_away_d": ("Обробка чекає саме на цей пристрій. Під'єднайте його або виберіть інший.",
                        "Processing waits for this device only. Connect it or choose another one."),
+    # ── під'єднання ──
+    "snd.l.bt": ("Bluetooth", "Bluetooth"), "snd.l.bt_call": ("Bluetooth, режим дзвінка", "Bluetooth, call mode"),
+    "snd.l.radio": ("радіо", "wireless"), "snd.l.usb": ("USB", "USB"), "snd.l.display": ("монітор", "display"),
+    "snd.l.wire": ("дріт", "wired"), "snd.l.virtual": ("віртуальний", "virtual"),
+    "snd.bt_out": ("Bluetooth-навушники в режимі дзвінка: звук моно й глухий. Виберіть у Windows ці ж навушники зі словом "
+                   "«Стерео», а мікрофон — інший.",
+                   "The Bluetooth headphones are in call mode: mono and muffled. In Windows, pick the same headphones "
+                   "marked “Stereo” and use another microphone."),
+    "snd.bt_mic": ("Коли гра чи Discord відкриває мікрофон Bluetooth, навушники переходять у режим дзвінка, і звук "
+                   "гіршає. Так працює сам Bluetooth; допомагає окремий мікрофон.",
+                   "When a game or Discord opens a Bluetooth microphone, the headphones switch to call mode and sound "
+                   "worse. Bluetooth itself works this way; a separate microphone helps."),
+    "snd.joined": ("«Звук» працює й тут: {names}", "Sound works here too: {names}"),
+    "snd.fd.b": ("Не бачить?", "Not found?"),
+    "snd.fd.tip": ("Пошукати навушники, радіоприймач чи Bluetooth ще раз і, якщо драйвер не працює, поставити "
+                   "універсальний із Windows. Справні пристрої не змінюються.",
+                   "Looks for headphones, a wireless receiver or Bluetooth again and, if a driver doesn't work, "
+                   "installs the universal one from Windows. Working devices stay as they are."),
+    "snd.fd.fine": ("Драйвери звуку й Bluetooth справні. Навушників немає в списку — увімкніть їх, вставте приймач в "
+                    "інший USB або з'єднайте в параметрах Bluetooth.",
+                    "Sound and Bluetooth drivers are fine. If the headphones aren't listed, turn them on, try another "
+                    "USB port for the receiver, or pair them in Bluetooth settings."),
+    "snd.fd.svc": ("Службу Windows «{name}» вимкнено.", "The Windows service “{name}” is disabled."),
+    "snd.fd.fixed": ("Запрацювали: {names}.", "Working now: {names}."),
+    "snd.fd.off": ("Вимкнено в Диспетчері пристроїв: {names}.", "Disabled in Device Manager: {names}."),
+    "snd.fd.left": ("Драйвер не запустився: {names}. Перезавантажте ПК або вставте пристрій в інший порт.",
+                    "The driver did not start: {names}. Restart the PC or use another port."),
+    "snd.fd.noname": ("невідомий пристрій", "unknown device"),
     "snd.lost": ("Оновлення драйвера прибрало обробку звуку: {names}. Відкрийте «Звук» → «Додати нові пристрої».",
                  "A driver update removed sound processing: {names}. Open Sound → “Add new devices”."),
     "snd.vol": ("Гучність", "Volume"),

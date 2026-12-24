@@ -775,6 +775,26 @@ class Main(QWidget):
         if name and name != old:
             self.toast(tr("snd.auto_on", name=tr(f"snd.p.{name}")))
 
+    def _sound_devices(self):
+        """7.9: під'єднали радіо- чи Bluetooth-навушники — «Звук» діє й на них, без кнопок."""
+        import soundengine as SE
+        self._snd_tick = getattr(self, "_snd_tick", 0) + 1
+        if self._snd_tick % 3 or self.quitting or getattr(self, "_snd_busy", False) or not SE.status()["active"]:
+            return
+        self._snd_busy = True
+
+        def done(r):
+            self._snd_busy = False
+            if not isinstance(r, dict) or not (r.get("new") or r.get("bad")):
+                return
+            if self.pages.built("sound"):
+                self.pages["sound"].on_show()
+            if r["new"]:
+                self.toast(tr("snd.joined", names=", ".join(r["new"])))
+            else:
+                self.toast(tr("snd.lost", names=", ".join(r["bad"])), "warn")
+        self.run_quick(tr("nav.sound"), lambda log, p: SE.adopt(log), silent=True, on_done=done)
+
     def _sound_start(self):
         """Після запуску: модуль міг оновитися разом з OptimaX, а минулого разу міг лишитися пресет гри."""
         import soundengine as SE
@@ -1398,6 +1418,7 @@ class Main(QWidget):
             return
         self._ticks += 1
         self._tray_watch()
+        self._sound_devices()
         err = F.CFG.take_save_error()  # 6.14: налаштування не записуються (диск повний, немає доступу)
         if err:
             LOG.write(f"  settings.json: {err}")

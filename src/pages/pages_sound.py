@@ -19,6 +19,7 @@ import engine as E
 import hotkeys as HK
 import soundboard as SB
 import soundcfg as SC
+import sounddev as SD
 import soundengine as SE
 from game_ui import HeroCard, Readout
 from i18n import tr
@@ -609,11 +610,21 @@ class SoundPage(QWidget):
         vol.setFixedWidth(260)
         vol.moved.connect(lambda x: (self._vol.__setitem__(kind, x), self.vol_t.start(40)))
         h.addWidget(vol)
+        b = button(tr("snd.fd.b"), "ghost", lambda: self._find(b))
+        b.setToolTip(tr("snd.fd.tip"))
+        h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
         warn = label("", "warnNote", wrap=True)
         setattr(self, f"cb_{kind}", cb)
         setattr(self, f"vol_{kind}", vol)
         setattr(self, f"warn_{kind}", warn)
         return h, warn
+
+    def _find(self, btn) -> None:
+        def done(r):
+            r = r if isinstance(r, dict) and r.get("text") else {"text": tr("snd.fail")}
+            self.on_show()
+            self.main.toast(r["text"], "ok" if r.get("ok") else "warn")
+        self.main.run_quick(tr("snd.fd.b"), lambda log, p: SD.find(log), busy=btn, silent=True, on_done=done)
 
     def _set_volume(self) -> None:
         todo, self._vol = self._vol, {}
@@ -634,7 +645,8 @@ class SoundPage(QWidget):
             cb.clear()
             cb.addItem(tr("snd.dev_all"), "")
             for d in ds:
-                cb.addItem(d["name"] if d["on"] or not self.st["active"] else tr("snd.dev_off", name=d["name"]), d["id"])
+                name = d["name"] + (f"  ·  {tr('snd.l.' + d['link'])}" if d["link"] else "")
+                cb.addItem(name if d["on"] or not self.st["active"] else tr("snd.dev_off", name=name), d["id"])
             sel = self.s[f"{kind}_dev"]
             if sel and cb.findData(sel) < 0:  # вибраний пристрій від'єднано: видно це, і можна вибрати інший
                 name = next((d["name"] for d in SE.devices(kind, True) if d["id"] == sel), tr(f"snd.t.{kind}"))
@@ -649,8 +661,11 @@ class SoundPage(QWidget):
         ds = [d for d in self.devs[kind] if (d["id"] == cur if cur else d["default"])]
         w = getattr(self, f"warn_{kind}")
         away = bool(cur) and not ds
-        w.setText(tr("snd.dev_away_d" if away else "snd.dev_warn"))
-        w.setVisible(away or bool(self.st["active"] and ds and not ds[0]["on"]))
+        way = ds[0]["link"] if ds else ""
+        call = way == "bt_call" if kind == "out" else way.startswith("bt")
+        off = bool(self.st["active"] and ds and not ds[0]["on"])
+        w.setText(tr("snd.dev_away_d" if away else "snd.dev_warn" if off else f"snd.bt_{kind}"))
+        w.setVisible(away or off or call)
         vol = SE.volume(kind, cur)
         sl = getattr(self, f"vol_{kind}")
         sl.setEnabled(vol is not None)
