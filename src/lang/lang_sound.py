@@ -15,7 +15,8 @@ STRINGS = {
                    "Changes are heard at once and stay even when OptimaX is closed."),
     "snd.h.off_d": ("Двигун встановлено. Під час увімкнення звук Windows пропаде на 2–3 секунди; Discord чи гру, "
                     "можливо, доведеться перезапустити.",
-                    "The engine is installed. Windows sound stops for 2–3 seconds when you turn this on; you may have to "
+                    "The engine is installed. Windows sound stops for 2–3 seconds when you turn this on; you "
+                    "may have to "
                     "restart Discord or the game."),
     "snd.h.none_d": ("Windows дає змінювати звук усіх програм лише модулю всередині її звукової служби. OptimaX "
                      "завантажить безкоштовний Equalizer APO 1.4.2 (12 МБ, відкритий код). У його вікні позначте свої "
@@ -23,9 +24,11 @@ STRINGS = {
                      "модулі без підпису Microsoft; деякі відеосервіси із захистом DRM можуть не грати. Усе повертає "
                      "кнопка «Видалити двигун».",
                      "Windows only lets a module inside its audio service change the sound of every app. OptimaX will "
-                     "download the free, open-source Equalizer APO 1.4.2 (12 MB). In its window, tick your headphones on "
+                     "download the free, open-source Equalizer APO 1.4.2 (12 MB). In its window, tick your "
+                     "headphones on "
                      "the Playback tab and your microphone on Capture. Windows will then allow audio modules without a "
-                     "Microsoft signature; some DRM-protected video services may stop playing. “Remove engine” undoes it "
+                     "Microsoft signature; some DRM-protected video services may stop playing. “Remove engine” "
+                     "undoes it "
                      "all."),
     "snd.b.install": ("Встановити й увімкнути", "Install and turn on"),
     "snd.b.on": ("Увімкнути", "Turn on"), "snd.b.off": ("Вимкнути", "Turn off"),
@@ -35,13 +38,15 @@ STRINGS = {
     "snd.rm_t": ("Видалити звуковий двигун?", "Remove the sound engine?"),
     "snd.rm_d": ("Відкриється програма видалення Equalizer APO: вона поверне пристроям початковий звук. Ваші пресети й "
                  "звуки в OptimaX лишаться.",
-                 "The Equalizer APO uninstaller will open and give your devices their original sound back. Your OptimaX "
+                 "The Equalizer APO uninstaller will open and give your devices their original sound back. Your "
+                 "OptimaX "
                  "presets and sounds stay."),
     "snd.r.out": ("Навушники", "Headphones"), "snd.r.mic": ("Мікрофон", "Microphone"),
     "snd.r.board": ("Звуків", "Sounds"),
     "snd.v.on": ("увімк.", "on"), "snd.v.off": ("вимк.", "off"),
     "snd.setup_run": ("  · відкрито інсталятор Equalizer APO: позначте навушники (Playback) і мікрофон (Capture)",
-                      "  · the Equalizer APO installer is open: tick your headphones (Playback) and microphone (Capture)"),
+                      "  · the Equalizer APO installer is open: tick your headphones (Playback) and microphone "
+                      "(Capture)"),
     "snd.dl_fail": ("Не вдалося завантажити Equalizer APO. Завантажте його самі й натисніть «Взяти з файлу».",
                     "Couldn't download Equalizer APO. Download it yourself and press “Use a file”."),
     "snd.bad_setup": ("Це не той інсталятор: потрібен незмінний EqualizerAPO-x64-1.4.2.exe.",
@@ -51,11 +56,13 @@ STRINGS = {
                        "  ⚠ The Windows audio service did not start. Restart the PC."),
     "snd.no_tool": ("У цій збірці немає звукового модуля OptimaX: мікрофон і саундпад недоступні.",
                     "This build has no OptimaX sound module: the microphone and soundboard are unavailable."),
-    "snd.toast_on": ("Звук увімкнено", "Sound is on"), "snd.toast_off": ("Звук — як був до OptimaX", "Sound is back to how it was"),
+    "snd.toast_on": ("Звук увімкнено", "Sound is on"),
+    "snd.toast_off": ("Звук — як був до OptimaX", "Sound is back to how it was"),
     "snd.fail": ("Не вдалося змінити звук", "Couldn't change the sound"),
     "snd.dev_all": ("Усі пристрої", "All devices"),
     "snd.dev_off": ("{name} — без двигуна", "{name} — no engine"),
-    "snd.dev_warn": ("На цьому пристрої двигуна немає, тож змін не буде чути. Натисніть «Вибрати пристрої» й позначте його.",
+    "snd.dev_warn": ("На цьому пристрої двигуна немає, тож змін не буде чути. Натисніть «Вибрати пристрої» й "
+                     "позначте його.",
                      "This device has no engine, so you won't hear any change. Press “Choose devices” and tick it."),
     "snd.vol": ("Гучність", "Volume"),
     # ── навушники ──
@@ -71,26 +78,32 @@ STRINGS = {
     "snd.p.gta": ("GTA V", "GTA V"), "snd.p.game": ("Інша гра", "Other game"),
     "snd.p.flat": ("Рівно", "Flat"), "snd.p.bass": ("Більше басу", "More bass"), "snd.p.vocal": ("Вокал", "Vocals"),
     "snd.p.air": ("Прозоро", "Airy"), "snd.p.cinema": ("Кіно", "Movie"),
-    "snd.p.night": ("Ніч", "Night"), "snd.p.soft": ("Без різкості", "Soft"), "snd.p.speech": ("Мова чіткіше", "Clear speech"),
+    "snd.p.night": ("Ніч", "Night"),
+    "snd.p.soft": ("Без різкості", "Soft"),
+    "snd.p.speech": ("Мова чіткіше", "Clear speech"),
     "snd.p.custom": ("Свої налаштування", "Your settings"),
-    "snd.d.cs2": ("Кроки й перезарядка попереду, гул гранат тихіше.", "Steps and reloads up front, grenade rumble down."),
+    "snd.d.cs2": ("Кроки й перезарядка попереду, гул гранат тихіше.",
+                  "Steps and reloads up front, grenade rumble down."),
     "snd.d.valorant": ("Кроки чіткі, здібності не глушать.", "Clear steps, abilities don't drown them."),
     "snd.d.tarkov": ("Шурхіт, кроки по поверхнях і двері.", "Rustling, footsteps on surfaces and doors."),
     "snd.d.pubg": ("Машини й літак тихіше, кроки й постріли здалеку — ближче.",
                    "Cars and the plane down, steps and distant shots closer."),
     "snd.d.apex": ("Менше гулу здібностей, більше кроків.", "Less ability rumble, more footsteps."),
-    "snd.d.warzone": ("Техніка й вибухи тихіше, кроки й голоси вище.", "Vehicles and blasts down, steps and voices up."),
+    "snd.d.warzone": ("Техніка й вибухи тихіше, кроки й голоси вище.",
+                      "Vehicles and blasts down, steps and voices up."),
     "snd.d.fortnite": ("Кроки, скрині й будівництво.", "Footsteps, chests and building."),
     "snd.d.rust": ("Кроки, лук і двері без зайвого вітру.", "Steps, bows and doors with less wind."),
     "snd.d.r6": ("Кроки за стіною й гаджети.", "Steps behind walls and gadgets."),
     "snd.d.gta": ("Теплі двигуни й чіткі діалоги.", "Warm engines and clear dialogue."),
-    "snd.d.game": ("Універсально для шутерів: менше гулу, більше кроків.", "All-round shooter preset: less rumble, more steps."),
+    "snd.d.game": ("Універсально для шутерів: менше гулу, більше кроків.",
+                   "All-round shooter preset: less rumble, more steps."),
     "snd.d.flat": ("Без змін: звук такий, як записано.", "No change: sound as recorded."),
     "snd.d.bass": ("Щільний низ без бубніння.", "Tight low end without boom."),
     "snd.d.vocal": ("Голос виходить уперед.", "The voice steps forward."),
     "snd.d.air": ("Більше повітря й деталей угорі.", "More air and detail on top."),
     "snd.d.cinema": ("Масштабний низ, а діалоги чути.", "Big low end, audible dialogue."),
-    "snd.d.night": ("Вибухи тихіші, шепіт гучніший — щоб нікого не будити.", "Quieter blasts, louder whispers for late hours."),
+    "snd.d.night": ("Вибухи тихіші, шепіт гучніший — щоб нікого не будити.",
+                    "Quieter blasts, louder whispers for late hours."),
     "snd.d.soft": ("Для навушників, що ріжуть вухо.", "For headphones that sound harsh."),
     "snd.d.speech": ("Подкасти, лекції, дзвінки.", "Podcasts, lectures, calls."),
     "snd.d.own": ("Ваш пресет.", "Your preset."), "snd.d.custom": ("Ви змінили пресет. Його можна зберегти.",
@@ -125,22 +138,29 @@ STRINGS = {
                        "Records 5 seconds of the processed voice and plays it back in your headphones."),
     "snd.s.voice": ("Голос", "Voice"), "snd.s.proc": ("Обробка", "Processing"), "snd.s.eq": ("Еквалайзер", "Equalizer"),
     "snd.s.fx": ("Ефекти", "Effects"),
-    "snd.vc.raw": ("Без обробки", "Unprocessed"), "snd.vc.raw_d": ("Голос як є. Саундпад працює.", "Your voice as is. The soundboard still works."),
+    "snd.vc.raw": ("Без обробки", "Unprocessed"),
+    "snd.vc.raw_d": ("Голос як є. Саундпад працює.", "Your voice as is. The soundboard still works."),
     "snd.vc.clean": ("Чистий", "Clean"), "snd.vc.clean_d": ("Прибирає шум і вирівнює гучність, голос лишається вашим.",
                                                             "Removes noise and evens the volume; still your voice."),
     "snd.vc.team": ("Команда", "Team"), "snd.vc.team_d": ("Вас чути поверх пострілів, а клавіатуру — ні.",
                                                           "You cut through gunfire, your keyboard doesn't."),
-    "snd.vc.stream": ("Стрім", "Stream"), "snd.vc.stream_d": ("Щільний і рівний голос поверх гри.", "A dense, even voice over the game."),
-    "snd.vc.podcast": ("Подкаст", "Podcast"), "snd.vc.podcast_d": ("М'яко, близько й без свисту на «с».", "Soft and close, without hissing “s”."),
-    "snd.vc.host": ("Радіоведучий", "Radio host"), "snd.vc.host_d": ("Теплий низ і сильне вирівнювання.", "Warm low end, strong levelling."),
-    "snd.vc.noisy": ("Гамірно поруч", "Noisy room"), "snd.vc.noisy_d": ("Вентилятор, сусіди, вулиця: у паузах повна тиша.",
-                                                                       "Fans, neighbours, street: full silence in pauses."),
-    "snd.vc.mine": ("Мій голос", "My voice"), "snd.vc.mine_d": ("Підбере обробку за записом 15 секунд.", "Tunes itself to a 15-second recording."),
+    "snd.vc.stream": ("Стрім", "Stream"),
+    "snd.vc.stream_d": ("Щільний і рівний голос поверх гри.", "A dense, even voice over the game."),
+    "snd.vc.podcast": ("Подкаст", "Podcast"),
+    "snd.vc.podcast_d": ("М'яко, близько й без свисту на «с».", "Soft and close, without hissing “s”."),
+    "snd.vc.host": ("Радіоведучий", "Radio host"),
+    "snd.vc.host_d": ("Теплий низ і сильне вирівнювання.", "Warm low end, strong levelling."),
+    "snd.vc.noisy": ("Гамірно поруч", "Noisy room"),
+    "snd.vc.noisy_d": ("Вентилятор, сусіди, вулиця: у паузах повна тиша.",
+                        "Fans, neighbours, street: full silence in pauses."),
+    "snd.vc.mine": ("Мій голос", "My voice"),
+    "snd.vc.mine_d": ("Підбере обробку за записом 15 секунд.", "Tunes itself to a 15-second recording."),
     "snd.vc.custom": ("Свої налаштування", "Your settings"),
     "snd.my.t": ("Підібрати під ваш голос", "Tune to your voice"),
     "snd.my.d": ("OptimaX запише 15 секунд без обробки. Говоріть як у Discord, з паузами, щоб було чути й шум кімнати. "
                  "Запис лишається на ПК і одразу видаляється.",
-                 "OptimaX records 15 seconds without processing. Speak as you do on Discord, with pauses, so the room noise "
+                 "OptimaX records 15 seconds without processing. Speak as you do on Discord, with pauses, so "
+                 "the room noise "
                  "is heard too. The recording stays on the PC and is deleted right away."),
     "snd.my.go": ("Записати", "Record"),
     "snd.my.done": ("Готово: обробку підібрано під ваш голос", "Done: processing is tuned to your voice"),
@@ -148,21 +168,29 @@ STRINGS = {
                     "Not enough speech in the recording. Check the microphone and try again."),
     "snd.rec_fail": ("Не вдалося записати: перевірте, чи дозволено програмам мікрофон у «Конфіденційності» Windows.",
                      "Couldn't record: check that apps may use the microphone in Windows Privacy settings."),
-    "snd.x.ns": ("Шумодав", "Noise reduction"), "snd.x.ns_d": ("Нейромережа RNNoise, +10 мс затримки", "RNNoise neural network, +10 ms delay"),
-    "snd.x.gate": ("Тиша в паузах", "Silence in pauses"), "snd.x.gate_d": ("Тихіше за цей рівень — не чути нічого", "Below this level nothing is heard"),
-    "snd.x.agc": ("Автогучність", "Auto volume"), "snd.x.agc_d": ("Однаково чути і шепіт, і крик", "Whispers and shouts come out even"),
+    "snd.x.ns": ("Шумодав", "Noise reduction"),
+    "snd.x.ns_d": ("Нейромережа RNNoise, +10 мс затримки", "RNNoise neural network, +10 ms delay"),
+    "snd.x.gate": ("Тиша в паузах", "Silence in pauses"),
+    "snd.x.gate_d": ("Тихіше за цей рівень — не чути нічого", "Below this level nothing is heard"),
+    "snd.x.agc": ("Автогучність", "Auto volume"),
+    "snd.x.agc_d": ("Однаково чути і шепіт, і крик", "Whispers and shouts come out even"),
     "snd.x.deess": ("М'які «с»", "Soft “s”"), "snd.x.deess_d": ("Прибирає свист", "Removes hissing"),
     "snd.x.comp": ("Щільність", "Density"), "snd.x.comp_d": ("Стискає перепади гучності", "Evens out volume jumps"),
-    "snd.x.warmth": ("Тепло", "Warmth"), "snd.x.warmth_d": ("Трохи низу й ламповості", "A touch of low end and tube colour"),
-    "snd.x.lowcut": ("Зріз гулу", "Rumble cut"), "snd.x.lowcut_d": ("Стук столу, гул вентилятора", "Desk bumps, fan rumble"),
-    "snd.x.in_gain": ("Підсилення входу", "Input gain"), "snd.x.in_gain_d": ("Для тихих мікрофонів", "For quiet microphones"),
-    "snd.x.out_gain": ("Гучність на виході", "Output volume"), "snd.x.out_gain_d": ("Як голосно вас чують", "How loud others hear you"),
+    "snd.x.warmth": ("Тепло", "Warmth"),
+    "snd.x.warmth_d": ("Трохи низу й ламповості", "A touch of low end and tube colour"),
+    "snd.x.lowcut": ("Зріз гулу", "Rumble cut"),
+    "snd.x.lowcut_d": ("Стук столу, гул вентилятора", "Desk bumps, fan rumble"),
+    "snd.x.in_gain": ("Підсилення входу", "Input gain"),
+    "snd.x.in_gain_d": ("Для тихих мікрофонів", "For quiet microphones"),
+    "snd.x.out_gain": ("Гучність на виході", "Output volume"),
+    "snd.x.out_gain_d": ("Як голосно вас чують", "How loud others hear you"),
     "snd.fx.none": ("Без ефекту", "No effect"), "snd.fx.none_d": ("Ваш голос", "Your voice"),
     "snd.fx.giant": ("Велетень", "Giant"), "snd.fx.giant_d": ("Нижче на 5 півтонів", "5 semitones down"),
     "snd.fx.helium": ("Гелій", "Helium"), "snd.fx.helium_d": ("Вище на 6 півтонів", "6 semitones up"),
     "snd.fx.robot": ("Робот", "Robot"), "snd.fx.robot_d": ("Металевий голос", "A metallic voice"),
     "snd.fx.radio": ("Рація", "Walkie-talkie"), "snd.fx.radio_d": ("Вузька смуга й хрип", "Narrow band and grit"),
-    "snd.fx.megaphone": ("Мегафон", "Megaphone"), "snd.fx.megaphone_d": ("Гучно й з перевантаженням", "Loud and overdriven"),
+    "snd.fx.megaphone": ("Мегафон", "Megaphone"),
+    "snd.fx.megaphone_d": ("Гучно й з перевантаженням", "Loud and overdriven"),
     "snd.fx.cave": ("Печера", "Cave"), "snd.fx.cave_d": ("Великий кам'яний зал", "A big stone hall"),
     "snd.fx.echo": ("Луна", "Echo"), "snd.fx.echo_d": ("Повтори, що згасають", "Fading repeats"),
     "snd.fx.demon": ("Демон", "Demon"), "snd.fx.demon_d": ("Дуже низько, із залом", "Very low, with a hall"),
@@ -172,17 +200,20 @@ STRINGS = {
     "snd.sb.empty_t": ("Поки що жодного звуку", "No sounds yet"),
     "snd.sb.empty_d": ("Перетягніть сюди файли або папку: mp3, wav, ogg, flac, m4a. Гучність вирівняється, тиша на "
                        "початку зникне.",
-                       "Drop files or a folder here: mp3, wav, ogg, flac, m4a. Volume is evened out and leading silence "
+                       "Drop files or a folder here: mp3, wav, ogg, flac, m4a. Volume is evened out and leading "
+                       "silence "
                        "is cut."),
     "snd.sb.how": ("Натискання — у мікрофон, Shift + натискання — лише собі. Права кнопка — клавіша, гучність, назва.",
                    "Click plays into the microphone, Shift + click only to you. Right-click for key, volume and name."),
     "snd.sb.keys": ("Клавіші працюють у грі, поки OptimaX запущена, хоч і в треї.",
                     "Keys work in games while OptimaX is running, even in the tray."),
-    "snd.sb.hear": ("Чути й мені", "I hear it too"), "snd.sb.gain": ("Гучність у мікрофоні", "Volume in the microphone"),
+    "snd.sb.hear": ("Чути й мені", "I hear it too"),
+    "snd.sb.gain": ("Гучність у мікрофоні", "Volume in the microphone"),
     "snd.sb.filter": ("Звуки (*.mp3 *.wav *.ogg *.flac *.m4a *.aac)", "Sounds (*.mp3 *.wav *.ogg *.flac *.m4a *.aac)"),
     "snd.sb.added": ("Додано звуків: {n}", "Sounds added: {n}"),
     "snd.sb.bad": ("Не вдалося додати «{name}»: {why}", "Couldn't add “{name}”: {why}"),
-    "snd.sb.w.format": ("формат не підтримується", "unsupported format"), "snd.sb.w.long": ("довший за 10 хвилин", "longer than 10 minutes"),
+    "snd.sb.w.format": ("формат не підтримується", "unsupported format"),
+    "snd.sb.w.long": ("довший за 10 хвилин", "longer than 10 minutes"),
     "snd.sb.w.silent": ("там тиша", "it is silent"), "snd.sb.w.empty": ("файл порожній", "the file is empty"),
     "snd.sb.w.tool": ("немає звукового модуля", "the sound module is missing"),
     "snd.sb.key_none": ("+ клавіша", "+ key"),
@@ -194,27 +225,35 @@ STRINGS = {
     "snd.sb.key_t": ("Клавіша для «{name}»", "Key for “{name}”"),
     "snd.sb.key_d": ("Натисніть F-клавішу, цифровий блок або Ctrl / Alt з літерою чи цифрою.",
                      "Press an F-key, a numpad key, or Ctrl / Alt with a letter or digit."),
-    "snd.sb.key_bad": ("Таку клавішу не можна: вона потрібна для звичайного набору.", "That key is needed for normal typing."),
+    "snd.sb.key_bad": ("Таку клавішу не можна: вона потрібна для звичайного набору.",
+                       "That key is needed for normal typing."),
     "snd.sb.key_taken": ("Ця клавіша вже зайнята.", "That key is already taken."),
     "snd.sb.key_busy": ("Клавішу зайняла інша програма: {keys}", "Another app holds the key: {keys}"),
     "snd.sb.no_mic": ("Щоб звук чули інші, увімкніть двигун і позначте в ньому мікрофон",
                       "For others to hear it, turn the engine on and tick your microphone in it"),
     # ── плагіни ──
-    "snd.pl.d": ("Свої ефекти VST 2 (64-біт) — після обробки OptimaX. Плагін завантажується в службу звуку Windows, тож "
+    "snd.pl.d": ("Свої ефекти VST 2 (64-біт) — після обробки OptimaX. Плагін завантажується в службу звуку "
+                 "Windows, тож "
                  "беріть лише з джерел, яким довіряєте.",
-                 "Your own VST 2 (64-bit) effects, applied after OptimaX. A plugin loads into the Windows audio service, so "
+                 "Your own VST 2 (64-bit) effects, applied after OptimaX. A plugin loads into the Windows audio "
+                 "service, so "
                  "only use sources you trust."),
     "snd.pl.add": ("Додати плагін", "Add plugin"), "snd.pl.edit": ("Налаштувати", "Set up"),
-    "snd.pl.edit_tip": ("Відкриває редактор Equalizer APO. Біля рядка Include натисніть «Open file», а в плагіні — «Open panel».",
-                        "Opens the Equalizer APO editor. Press “Open file” on the Include line, then “Open panel” on the plugin."),
-    "snd.pl.none": ("Плагінів немає.", "No plugins."), "snd.pl.filter": ("Плагін VST 2 (*.dll)", "VST 2 plugin (*.dll)"),
+    "snd.pl.edit_tip": ("Відкриває редактор Equalizer APO. Біля рядка Include натисніть «Open file», а в "
+                        "плагіні — «Open panel».",
+                        "Opens the Equalizer APO editor. Press “Open file” on the Include line, then “Open "
+                        "panel” on the plugin."),
+    "snd.pl.none": ("Плагінів немає.", "No plugins."),
+    "snd.pl.filter": ("Плагін VST 2 (*.dll)", "VST 2 plugin (*.dll)"),
     "snd.pl.up": ("Вище", "Move up"), "snd.pl.del": ("Прибрати", "Remove"),
     "snd.pl_bad": ("Це не бібліотека VST", "This is not a VST library"),
     "snd.pl_x64": ("Плагін 32-бітний, а потрібен 64-бітний", "The plugin is 32-bit; a 64-bit one is needed"),
-    "snd.pl_vst2": ("Це не VST 2 (формат VST 3 двигун не підтримує)", "This is not VST 2 (the engine doesn't support VST 3)"),
+    "snd.pl_vst2": ("Це не VST 2 (формат VST 3 двигун не підтримує)",
+                    "This is not VST 2 (the engine doesn't support VST 3)"),
     "snd.pl_dup": ("Такий плагін уже додано", "This plugin is already added"),
     "snd.auto_on": ("Звук: пресет «{name}»", "Sound: “{name}” preset"),
-    "wn.790.sound": ("Новий розділ «Звук»: еквалайзер із пресетами під ігри, мікрофон із шумодавом, голосами й ефектами, "
+    "wn.790.sound": ("Новий розділ «Звук»: еквалайзер із пресетами під ігри, мікрофон із шумодавом, голосами й "
+                     "ефектами, "
                      "саундпад із клавішами та плагіни VST. Діє для всіх програм одразу.",
                      "New Sound section: an equalizer with game presets, a microphone with noise reduction, voices and "
                      "effects, a soundboard with hotkeys and VST plugins. Works for every app at once."),

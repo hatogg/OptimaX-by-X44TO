@@ -37,7 +37,7 @@ VERSION = "1.4.2"
 SETUP = f"EqualizerAPO-x64-{VERSION}.exe"
 URL = f"https://downloads.sourceforge.net/project/equalizerapo/{VERSION}/{SETUP}"
 PAGE = "https://sourceforge.net/projects/equalizerapo/files/"
-SETUP_SHA256 = ""
+SETUP_SHA256 = "7403be7427bbe1936a40dded082829b6e217fc4f5990fee5cba501f0ae055afa"
 MAX_SETUP = 40 << 20
 REG = r"HKLM\SOFTWARE\EqualizerAPO"
 MMDEV = r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio"
@@ -46,6 +46,11 @@ FX_VALUES = tuple("{d04e05a6-594b-4fb6-a80d-01af5eed7d1d}," + str(i) for i in (1
 TWEAK = "sound:engine"
 EXE, DLL = "optimax-sound.exe", "optimax_sound.dll"
 _LOCK = threading.RLock()
+
+
+def demo() -> bool:
+    """Перегляд: не Windows або --dry-run. Систему не читаємо й не чіпаємо — показуємо приклад."""
+    return not E.IS_WIN or E.DRY_RUN
 
 
 # ───────────────────────── стан ─────────────────────────
@@ -144,7 +149,7 @@ def prepare(log) -> str:
                 except OSError:
                     pass  # служба звуку ще тримає — приберемо наступного разу
     tool_run(["blank", path("live")])
-    if E.IS_WIN and not E.DRY_RUN:  # рівні для індикатора пише служба звуку (LOCAL SERVICE)
+    if not demo():  # рівні для індикатора пише служба звуку (LOCAL SERVICE)
         import secfs as SF
         SF._icacls(path("live", "meter.bin"), "/grant", "*S-1-5-19:(M)")
     for n in ("plugins_out.txt", "plugins_mic.txt"):
@@ -161,7 +166,7 @@ DEMO = {"out": [dict(id="{11111111-1111-1111-1111-111111111111}", name="Наву
 
 def devices(kind: str) -> list:
     """Увімкнені й під'єднані пристрої: [{id, name, on — чи стоїть на ньому двигун, default}]."""
-    if not E.IS_WIN:
+    if demo():
         return [dict(d) for d in DEMO[kind]]
     base = MMDEV + ("\\Render" if kind == "out" else "\\Capture")
     dflt = default_device(kind)
@@ -235,7 +240,7 @@ class _Com:
 
 
 def default_device(kind: str) -> str:
-    if not E.IS_WIN:
+    if demo():
         return DEMO[kind][0]["id"]
     try:
         with _Com() as c:
@@ -252,7 +257,7 @@ _VOL = {"out": 0.8, "mic": 0.9}
 
 def volume(kind: str, guid: str = "", set_to: float = None):
     """Гучність пристрою 0…1 (None — не прочитати); set_to — встановити."""
-    if not E.IS_WIN:
+    if demo():
         if set_to is not None:
             _VOL[kind] = set_to
         return _VOL[kind]
@@ -264,7 +269,7 @@ def volume(kind: str, guid: str = "", set_to: float = None):
                      ctypes.byref(iid), 23, None, ctypes.byref(v)) < 0 or not v:
                 return None
             c.keep(v)
-            if set_to is not None and not E.DRY_RUN:
+            if set_to is not None:
                 _call(v, 7, [ctypes.c_float, ctypes.c_void_p], max(0.0, min(1.0, set_to)), None)
             f = ctypes.c_float()
             return f.value if _call(v, 9, [ctypes.c_void_p], ctypes.byref(f)) >= 0 else None
@@ -278,7 +283,7 @@ _DEMO_ON = {"installed": True}
 
 def install_dir() -> str:
     """Папка Equalizer APO, з якої можна запускати файли (Program Files), або ""."""
-    if not E.IS_WIN:
+    if demo():
         return "/demo" if _DEMO_ON["installed"] else ""
     v = E.reg_get(REG, "InstallPath")
     d = str(v[1]) if v else ""
@@ -291,7 +296,7 @@ def install_dir() -> str:
 def status() -> dict:
     """{engine — двигун встановлено, active — діє наша конфігурація, tool — є звуковий модуль}"""
     active = E.JOURNAL.has(TWEAK)
-    if E.IS_WIN and active:
+    if active and not demo():
         v = E.reg_get(REG, "ConfigPath")
         active = bool(v) and os.path.normcase(str(v[1])) == os.path.normcase(path("config"))
     return dict(engine=bool(install_dir()), active=active, tool=bool(tool() and _shipped(DLL)))
@@ -299,7 +304,7 @@ def status() -> dict:
 
 def restart_audio(log) -> bool:
     """Двигун читає шлях конфігурації лише під час запуску служби. Звук пропадає на 2–3 с."""
-    if not E.IS_WIN or E.DRY_RUN:
+    if demo():
         log("  [dry-run] net stop/start Audiosrv")
         return True
     E.run(["net", "stop", "Audiosrv", "/y"], 40, log)
@@ -350,7 +355,7 @@ def download(log, progress=None) -> str:
 def install(log, progress=None, file: str = "") -> dict:
     """Поставити двигун. file — інсталятор, який людина завантажила сама. Пристрої вибирає людина у вікні Equalizer
     APO: його код уміє повернути кожному пристрою те, що було."""
-    if not E.IS_WIN or E.DRY_RUN:
+    if demo():
         _DEMO_ON["installed"] = True
         log(f"  [dry-run] {SETUP}")
         return enable(log)
@@ -383,7 +388,7 @@ def install(log, progress=None, file: str = "") -> dict:
 def pick_devices(log) -> dict:
     """Вікно Equalizer APO з вибором пристроїв (навушники, мікрофон)."""
     d = install_dir()
-    if not d or not E.IS_WIN or E.DRY_RUN:
+    if not d or demo():
         log("  [dry-run] DeviceSelector.exe")
         return {"ok": True}
     exe = os.path.join(d, "DeviceSelector.exe")
@@ -397,7 +402,7 @@ def remove(log) -> dict:
     """Видалити двигун його ж програмою видалення — вона повертає пристроям їхні початкові модулі."""
     r = disable(log)
     d = install_dir()
-    if not E.IS_WIN or E.DRY_RUN:
+    if demo():
         _DEMO_ON["installed"] = False
         return r
     exe = os.path.join(d, "Uninstall.exe") if d else ""
@@ -450,7 +455,7 @@ def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
 
 
 def meter():
-    if not E.IS_WIN:
+    if demo():
         import random
         t = int(time.time() * 20)
         a = abs(((t * 7) % 40) / 40 - 0.5) * 0.5 + random.random() * 0.05
@@ -537,8 +542,8 @@ def edit_plugins(kind: str, log) -> dict:
     """Вікна самих плагінів — у редакторі Equalizer APO: він зберігає їхні налаштування в наш файл."""
     d = install_dir()
     exe = os.path.join(d, "Editor.exe") if d else ""
-    if not E.IS_WIN or E.DRY_RUN or not os.path.isfile(exe):
+    if demo() or not os.path.isfile(exe):
         log("  [dry-run] Editor.exe")
-        return {"ok": not E.IS_WIN}
+        return {"ok": demo()}
     subprocess.Popen([exe, path("config", _plug_file(kind))], cwd=d)
     return {"ok": True}

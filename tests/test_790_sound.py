@@ -30,7 +30,8 @@ def test_state_survives_garbage():
     assert s["out_dev"] == "" and s["preset"] == "game" and len(s["bands"]["both"]) == SC.BANDS_MAX
     assert s["tone"]["bass"] == 1 and s["mic"]["ns"] == 0 and s["mic"]["gate"] == -100
     assert s["own"] == [{"id": "a" * 12, "name": "AB", "bands": []}]
-    assert len(s["board"]) == 1 and s["board"][0]["gain"] == 2 and s["board"][0]["key"] is None, "голу літеру — не можна"
+    assert len(s["board"]) == 1 and s["board"][0]["gain"] == 2
+    assert s["board"][0]["key"] is None, "голу літеру — не можна"
     json.dumps(s)
     for bad in (None, [], "x", 5):
         assert SC.clean(bad) == d
@@ -106,18 +107,17 @@ def test_hotkeys():
     assert SB.key_text([3, ord("1")]) == "Ctrl+Alt+1" and SB.taken(s, [0, 0x71]) and not SB.taken(s, [0, 0x71], "stop")
 
 
-def _run(code: str, qt=False) -> dict:
-    env = env_for(LANG="uk")
-    p = subprocess.run([sys.executable, "-c", code, "--lang=uk"], cwd=ROOT, env=env, capture_output=True, timeout=150)
+def _run(code: str, *args) -> dict:
+    env = env_for(LANG="uk", PYTHONFAULTHANDLER="1")
+    p = subprocess.run([sys.executable, "-c", code, "--lang=uk", *(args or ("--dry-run",))], cwd=ROOT, env=env,
+                       capture_output=True, timeout=150)
     out = (p.stdout + p.stderr).decode("utf-8", "replace")
     line = next((x for x in out.splitlines() if x.startswith("RESULT ")), None)
-    assert line, tail(out)
+    assert line, (p.returncode, tail(out))
     return json.loads(line[7:])
 
 
 def test_engine_on_off_goes_through_the_journal():
-    if IS_WIN:
-        skip("demo engine runs only outside Windows")
     r = _run("""
 import json, os, optimax_path
 import engine as E, features as F, soundengine as SE, soundcfg as SC
@@ -138,6 +138,25 @@ print("RESULT " + json.dumps(dict(none=none["ok"], inst=inst["ok"], active=st["a
     assert r["op"] == ["HKLM\\SOFTWARE\\EqualizerAPO", "ConfigPath"]
 
 
+def test_windows_devices_are_read_without_a_crash():
+    """Справжні виклики Windows (COM), на раннері — здебільшого без звукових карт: порожньо, але не збій."""
+    if not IS_WIN:
+        skip("Windows only")
+    r = _run("""
+import json, optimax_path
+import soundengine as SE
+R = dict(demo=SE.demo())
+for k in ("out", "mic"):
+    R[k] = [SE.devices(k), SE.default_device(k), SE.volume(k), SE.volume(k, "{11111111-1111-1111-1111-111111111111}")]
+R["st"] = SE.status()
+print("RESULT " + json.dumps(R))
+""", "--real")
+    print(r)
+    assert r["demo"] is False and r["st"]["active"] is False
+    for k in ("out", "mic"):
+        assert isinstance(r[k][0], list) and r[k][3] is None
+
+
 def test_setup_and_plugins_are_checked():
     r = _run("""
 import json, os, tempfile, optimax_path
@@ -145,16 +164,18 @@ import soundengine as SE
 d = tempfile.mkdtemp()
 def pe(name, machine=0x8664, body=b"VSTPluginMain"):
     p = os.path.join(d, name)
-    open(p, "wb").write(b"MZ" + b"\\0" * 58 + (64).to_bytes(4, "little") + b"PE\\0\\0" + machine.to_bytes(2, "little") + body)
+    head = b"MZ" + b"\\0" * 58 + (64).to_bytes(4, "little") + b"PE\\0\\0" + machine.to_bytes(2, "little")
+    open(p, "wb").write(head + body)
     return p
 log = lambda *_: None
 good = pe("Good One.dll")
 R = dict(ok=SE.add_plugin("mic", good, log)["ok"], dup=SE.add_plugin("mic", good, log)["ok"],
          x86=SE.is_vst2(pe("a.dll", 0x14c)), v3=SE.is_vst2(pe("b.dll", body=b"GetPluginFactory")),
-         name=SE.add_plugin("mic", pe('q".dll'), log)["ok"], setup=SE.check_setup(b"MZ"), sha=len(SE.SETUP_SHA256))
+         name=SE.add_plugin("mic", pe("q;%.dll"), log)["ok"], setup=SE.check_setup(b"MZ"), sha=len(SE.SETUP_SHA256))
 f = SE.path("config", "plugins_mic.txt")
 t = open(f, encoding="utf-8").read()
-open(f, "w", encoding="utf-8").write(t.replace(".dll\\"", ".dll\\" ChunkData \\"QUJD\\"") + 'VSTPlugin: Library "C:\\\\evil.dll"\\n')
+t = t.replace(".dll\\"", ".dll\\" ChunkData \\"QUJD\\"")
+open(f, "w", encoding="utf-8").write(t + 'VSTPlugin: Library "C:\\\\evil.dll"\\n')
 it = SE.plugins("mic")
 it[0]["on"] = False
 SE.set_plugins("mic", it)

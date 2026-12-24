@@ -1,7 +1,7 @@
 """
 OptimaX 7.9 — сторінка «Звук»: навушники, мікрофон, саундпад, плагіни. Логіка — у src/sound (soundcfg, soundengine,
-soundboard); тут лише інтерфейс. Стан пишеться одразу, у файли двигуна — з невеликою затримкою, щоб під час руху повзунка
-не перечитувати конфігурацію на кожен піксель.
+soundboard); тут лише інтерфейс. Стан пишеться одразу, у файли двигуна — з невеликою затримкою, щоб під час руху
+повзунка не перечитувати конфігурацію на кожен піксель.
 """
 from __future__ import annotations
 
@@ -35,6 +35,10 @@ FX_ICONS = {"none": "power", "giant": "bars", "helium": "rocket", "robot": "chip
 
 def fmt_f(f: float) -> str:
     return tr("snd.khz", v=f"{f / 1000:.1f}".rstrip("0").rstrip(".")) if f >= 1000 else tr("snd.hz", v=round(f))
+
+
+def pct(x: float) -> str:
+    return f"{round(x * 100)} %" if x > 0.004 else tr("snd.v.off")
 
 
 def fmt_db(g: float) -> str:
@@ -516,7 +520,8 @@ class SoundPage(QWidget):
             self.st = SE.status()
             self.fill_devices()
             self.sync()
-            self.main.toast(ok if r.get("ok") else str(r.get("error") or tr("snd.fail")), "ok" if r.get("ok") else "bad")
+            good = bool(r.get("ok"))
+            self.main.toast(ok if good else str(r.get("error") or tr("snd.fail")), "ok" if good else "bad")
             if then and r.get("ok"):
                 then()
         self.main.run_quick(tr("nav.sound"), job, busy=btn, silent=True, on_done=done)
@@ -556,7 +561,7 @@ class SoundPage(QWidget):
 
     def _flush(self) -> None:
         SE.save(self.s)
-        if self.st["active"] or not E.IS_WIN:
+        if self.st["active"] or SE.demo():
             s = self.s
             self.main.run_quick(tr("nav.sound"), lambda log, p: SE.apply(s, log), silent=True)
 
@@ -687,7 +692,7 @@ class SoundPage(QWidget):
         row = hbox(spacing=24)
         self.tone = {}
         for k in ("bass", "voice", "wide", "night"):
-            w = Param(tr(f"snd.tn.{k}"), 0, 1, lambda x: f"{round(x * 100)} %" if x > 0.004 else tr("snd.v.off"), steps=100)
+            w = Param(tr(f"snd.tn.{k}"), 0, 1, pct, steps=100)
             w.moved.connect(lambda x, k=k: self._tone(k, x))
             self.tone[k] = w
             row.addWidget(w, 1)
@@ -781,7 +786,7 @@ class SoundPage(QWidget):
         self.lv = {}
         for k in ("in", "out"):
             t = vbox(spacing=3)
-            t.addWidget(label(tr(f"snd.m.{k}"), "micro"))
+            t.addWidget(label(tr(f"snd.m.{k}"), "muted"))
             self.lv[k] = Level()
             t.addWidget(self.lv[k])
             h.addLayout(t, 1)
@@ -810,7 +815,6 @@ class SoundPage(QWidget):
         proc, pv = section_card("", None)
         clear_layout(pv)
         self.mp = {}
-        pct = (lambda x: f"{round(x * 100)} %" if x > 0.004 else tr("snd.v.off"))
         spec = {"ns": (0, 1, pct), "gate": (-70, -20, lambda x: fmt_db(x) if x > -69.5 else tr("snd.v.off")),
                 "agc": None, "comp": (0, 1, pct), "deess": (0, 1, pct), "warmth": (0, 1, pct),
                 "lowcut": (0, 300, lambda x: fmt_f(x) if x >= 20 else tr("snd.v.off")),
