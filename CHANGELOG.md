@@ -6,6 +6,12 @@
 
 ### Додано
 
+- **Звіт після гри** («Ігри» → «Остання гра»): FPS, 1% low і фризи, хто вантажив процесор і що зробив режим гри. Чого не
+  виміряно, так і написано. Біля кожної програми — «Приглушувати» чи «Не чіпати» саме для цієї гри. На процесорах до
+  4 потоків фон рахується з двох знімків, до й після гри: посеред гри OptimaX нічого не опитує.
+- **«Тихіший фон» — за фактом.** Крім браузерів і лаунчерів, режим гри приглушує програми, які вантажили процесор щонайменше
+  у двох сесіях цієї гри, і тих, хто запустився вже посеред гри. Windows, захист, античит, голос, запис і стрім не
+  чіпає ніколи.
 - **PhysX у старих іграх на всіх ядрах (UnhobbleX).** У «Бібліотеці» для Borderlands 2, Metro 2033 і Last Light,
   Batman: Arkham Asylum і City, Mafia II, Mirror's Edge і Cryostasis — блок «PhysX на всіх ядрах»: чи UnhobbleX уже
   налаштовано і кнопка, що завантажує й відкриває її панель. UnhobbleX (villevu/UnhobbleX, ліцензія MIT) розкладає
@@ -48,6 +54,10 @@
 
 ### Виправлено
 
+- **Режим гри.** Гра, запущена з приглушеного лаунчера (Epic, Battle.net, EA, Ubisoft, GOG), успадковувала нижчий пріоритет.
+  Тепер лаунчери приглушуються, лише коли гра вже працює, а програмам, що успадкували нижчий пріоритет, він повертається.
+- **Режим гри зупиняє менше служб:** лише пошук, оновлення й телеметрію. Друк, карти й звіти про помилки без роботи й так
+  сплять, а зупинка SysMain могла сповільнити завантаження гри з HDD.
 - **Ноутбуки: мінус FPS.** «Максимум процесора» (Ultimate Performance, агресивний Turbo, EPP 0, усі ядра без сну)
   забирає на ноутбуці вати у відеокарти. З 7.7.1 його не було в плані «Ігровий», але він повертався через «Ще змін: N»,
   профіль «Ноутбук», відповідь «Ігровий ПК» у майстрі, режим гри й пораду «Чому лагає?». Тепер це правило каталогу:
@@ -253,6 +263,12 @@
   adapters and after a filter crash. Drives: SSD life only where the attribute really means it. Security: user environment
   variables cannot load foreign libraries into OptimaX, updates trust only machine certificates, foreign text is always
   plain text. Updates install while game mode is on; quitting from the tray no longer cuts off a running change.
+- **After-game report** (Games → Last game): FPS, 1% low, stutters, who loaded the CPU and what game mode did, with a
+  "Quiet it" / "Leave it" choice for every app in that game.
+- **Quieter background goes by facts:** besides browsers and launchers, game mode quiets apps that loaded the CPU in at least
+  two sessions of that game, and those started mid-game. Windows, protection, anti-cheat, voice and recording are never touched.
+- Game mode: a game started from a quieted launcher no longer inherits its lower priority; only search, update and telemetry
+  services are paused.
 
 </details>
 

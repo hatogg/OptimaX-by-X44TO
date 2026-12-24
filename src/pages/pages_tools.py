@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (QWidget, QFrame, QFileDialog, QFileIconProvider, QL
 
 import engine as E
 import features as F
+import freezecatch as FZ
 import game_ui as GU
 import guard as G
 import hardware as H
@@ -184,6 +185,89 @@ def avatar(name: str, path: str = "", size: int = 40) -> QPixmap:
 from pages_mining import MiningCard  # noqa: E402,F401  (розділ майнінгової карти)
 
 
+class ReportCard(QWidget):
+    """7.9: звіт після останньої гри (gamereport.py) з вибором, кого приглушувати наступного разу. Гри ще не було —
+    картки немає."""
+
+    def __init__(self, page):
+        super().__init__()
+        self.page = page
+        self.box = vbox(self, spacing=14)
+        self.refresh()
+
+    def refresh(self) -> None:
+        import gamereport as GR
+        import library as LB
+        clear_layout(self.box)
+        r = GR.last()
+        self.setVisible(bool(r))
+        if not r:
+            return
+        self.box.addWidget(GU.GroupHead(tr("v79r.group")))
+        when = datetime.fromtimestamp(r["start"]).strftime("%d.%m %H:%M")
+        c, v = section_card(r["name"], tr("v79r.when", when=when, dur=LB.fmt_hours(int(r["end"] - r["start"]))), "bars")
+        fps = r["fps"]
+        row = hbox(margins=(14, 4, 14, 8), spacing=36)
+        for key, val, fmt in (("fps", fps.get("avg"), "{:.0f}"), ("low", fps.get("low1"), "{:.0f}"),
+                              ("stut", fps.get("stutters_pm"), "{:.1f}"), ("usual", fps.get("usual"), "{:.0f}")):
+            if val is not None or key in ("fps", "low"):
+                row.addWidget(GU.Readout(tr(f"v79r.{key}"), "—" if val is None else fmt.format(val), 24))
+        row.addStretch()
+        v.addLayout(row)
+        src = fps.get("src")
+        lines = [tr(f"v79r.src_{src}", n=fps.get("n") or 1) if src in ("session", "sample") else tr("v79r.src_none"),
+                 self._boost(r["boost"])]
+        if r["freezes"]:
+            lines.append(tr("v79r.fz", what=", ".join(
+                f"{tr('fz.short.' + k)} — {n}" for k, n in r["freezes"].items() if k in FZ.ORDER)))
+        if not r["bg"]:
+            lines.append(tr("v79r.bg_na" if r["bg"] is None else "v79r.bg_none"))
+        t = label("\n".join(lines), "desc", wrap=True)
+        t.setContentsMargins(14, 0, 14, 8)
+        v.addWidget(t)
+        for p in r["bg"] or []:
+            v.addWidget(self._app(p, r["exes"]))
+        self.box.addWidget(c)
+
+    @staticmethod
+    def _boost(b) -> str:
+        if not b:
+            return tr("v79r.boost_off")
+        what = [tr("v79r.b_power")] if b.get("power") else []
+        what += [tr(f"v79r.b_{k}", n=b[k]) for k in ("services", "bg") if b[k]]
+        what += [tr(f"v79r.b_{k}") for k in ("prio", "dnd") if b.get(k)]
+        return tr("v79r.boost", what=", ".join(what) or tr("v79r.b_none"))
+
+    def _app(self, p: dict, exes: list) -> QFrame:
+        import bgrules as BR
+        mode = BR.mode_of(exes, p["name"])
+        f = QFrame()
+        f.setObjectName("row")
+        h = hbox(f, (14, 8, 14, 8), 12)
+        tv = vbox(spacing=2)
+        tv.addWidget(label(p["name"], "rowTitle"))
+        sub = [tr("v79r.cpu", cpu=p["cpu"])] + ([tr("v79r.suspect")] if p.get("suspect") else []) + \
+            ([tr("v79r.m_never")] if mode == "never" else [])
+        tv.addWidget(label(" · ".join(sub), "desc", wrap=True))
+        h.addLayout(tv, 1)
+        if mode in ("low", "keep"):
+            h.addWidget(badge(tr(f"v79r.m_{mode}"), "ok" if mode == "low" else "muted"))
+        if mode != "never":
+            to = "keep" if mode == "low" else "low"
+            h.addWidget(button(tr(f"v79r.do_{to}"), None, lambda: self._set(exes, p["name"], to)))
+        return f
+
+    def _set(self, exes: list, name: str, mode: str) -> None:
+        import bgrules as BR
+        BR.set_rule(exes, name, mode)
+        main = self.page.main
+        if mode == "low" and not F.boost_options().get("bg_low"):
+            main.toast(tr("v79r.need_opt"), "warn")
+        else:
+            main.toast(tr(f"v79r.set_{mode}", app=name))
+        QTimer.singleShot(0, self.refresh)  # не з обробника кнопки, яку refresh() видаляє
+
+
 class GamesPage(QWidget):
     def __init__(self, main):
         super().__init__()
@@ -215,6 +299,8 @@ class GamesPage(QWidget):
         self.prof.changed.connect(self._set_profile)
         brow.addWidget(self.prof)
         v.addWidget(self.hero)
+        self.report = ReportCard(self)  # 7.9: звіт після останньої гри
+        v.addWidget(self.report)
         self.opt_sw = {}
         for key in ("power", "services", "kill", "purge", "timer", "dnd", "balance", "bg_low", "winkey", "auto"):
             t = self._tile(key, tr(f"g.opt.{key}"), tr(f"g.opt.{key}.d"))

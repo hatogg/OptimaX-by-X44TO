@@ -138,6 +138,25 @@ def _proc_times(pid: int):
     return None
 
 
+def parents() -> dict:
+    """{pid: pid батька}"""
+    return {pid: parent for pid, parent, _n in E.process_tree()} if E.IS_WIN else {}
+
+
+def older(a: int, b: int) -> bool:
+    """Процес a створено не пізніше за b (номер процесу Windows віддає повторно — «батько» міг бути іншим)."""
+    x, y = _proc_times(a), _proc_times(b)
+    return bool(x and y) and x[0] <= y[0]
+
+
+def session_id(pid: int) -> int:
+    """Сеанс Windows процесу: 0 — служби, 1 і далі — програми користувача. Не прочитати — 0 (не чіпаємо)."""
+    k32 = ctypes.windll.kernel32
+    sid = ctypes.c_ulong(0)
+    k32.ProcessIdToSessionId.argtypes = [ctypes.c_ulong, ctypes.POINTER(ctypes.c_ulong)]
+    return sid.value if k32.ProcessIdToSessionId(pid, ctypes.byref(sid)) else 0
+
+
 def _proc_time(pid: int):
     k32 = ctypes.windll.kernel32
     k32.OpenProcess.restype = ctypes.c_void_p

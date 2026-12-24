@@ -382,7 +382,7 @@ def test_texts_lead_to_places_that_exist():
     r = run("""
 import i18n
 keys = ("irq.stale_toast", "mg.guard_fail", "mg.guard_original", "mg.guard_uncap", "fz.a.disk_smart", "fz.a.heat",
-        "fz.a.whea", "hc.todo.disk", "ov.no_pm", "pm.toast", "crash.a.disk_check", "pd.disk.do")
+        "fz.a.whea", "hc.todo.disk", "ov.no_pm", "crash.a.disk_check", "pd.disk.do")
 out(bad=[k for k in keys for t in i18n.STR[k]
          if "Hardware Center" in t or "Майнінгова карта" in t or "Mining card" in t or "«Залізо»" in t])
 """)

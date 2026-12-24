@@ -147,7 +147,8 @@ def advice_rows(page, sess: dict):
         box.addWidget(page._note(tr("pm.clean")))
     for p in (sess.get("processes") or [])[:8]:
         acts = " · ".join(tr(f"pm.a.{a}") for a in p.get("advice") or [])
-        sub = tr("pm.line", cpu=p["avg_cpu"], mx=p["max_cpu"], ram=p["ram_mb"], io=p["io_mb"]) + \
+        sub = tr("pm.line_avg" if sess.get("light") else "pm.line", cpu=p["avg_cpu"], mx=p["max_cpu"],
+                 ram=p["ram_mb"], io=p["io_mb"]) + \
             (f" · {tr('pm.overlap', p=round(p['overlap'] * 100))}" if p.get("overlap") else "")
         _row(box, f"{p['name']} · {tr('pm.k.' + p['kind'])}", f"{sub}\n{tr('pm.can')}: {acts}")
 

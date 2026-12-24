@@ -168,6 +168,63 @@ class Recorder:
                        startup=startup_names())
 
 
+class LightRecorder:
+    """7.9: запис фону для слабких процесорів (≤ 4 потоки): два знімки — на початку гри й після неї, а посеред гри
+    нічого не опитуємо. Дає лише середнє за всю гру (процесорний час Windows і так рахує сама); піків і збігу з
+    падіннями FPS тут немає, і сесія так і позначена (light)."""
+
+    def __init__(self, game: str = ""):
+        self.game = (game or "").lower()
+        self.t0 = time.time()
+        self.before = self._snap()
+
+    @staticmethod
+    def _snap() -> dict:
+        """{pid: (ім'я, створено, процесорний час у 100 нс, робочий набір, байти диска)}"""
+        if not E.IS_WIN:
+            return {}
+        import monitor as M
+        out = {}
+        for pid, name in E.processes():
+            t = M._proc_times(pid) if pid not in (0, 4) else None
+            if t:
+                c = _proc_counters(pid) or (0, 0, 0)
+                out[pid] = ((name or "").lower(), t[0], t[1], c[0], c[1] + c[2])
+        return out
+
+    def close(self) -> None:
+        pass
+
+    def finish(self, fps_series: list = None) -> dict:
+        import monitor as M
+        seconds = max(1.0, time.time() - self.t0)
+        if E.IS_WIN:
+            procs = light_usage(self.before, self._snap(), seconds, M.cpu_count())
+        else:
+            procs = _demo_sample(self.game, 1)["procs"]
+        s = analyze([dict(procs=procs, net_kbs=None, t=seconds)], self.game, start=int(self.t0),
+                    startup=startup_names())
+        for p in s["processes"]:
+            p.update(spikes=0, io_mb=round(procs[p["name"]][2] * seconds))
+        return dict(s, seconds=round(seconds), light=True, fps=False, drops=0)
+
+
+def light_usage(before: dict, after: dict, seconds: float, cpus: int) -> dict:
+    """Два знімки -> {ім'я: (середній % усього процесора, МБ пам'яті, МБ/с диска, 0)}. Процес, що з'явився посеред
+    гри, — з нуля; той самий номер, але інший час створення — інший процес. Хто закрився до кінця гри, не видно."""
+    out = {}
+    for pid, (name, born, cpu, ws, io) in after.items():
+        if name in SKIP:
+            continue
+        old = before.get(pid)
+        c0, io0 = (old[2], old[4]) if old and old[:2] == (name, born) else (0, 0)
+        p = out.setdefault(name, [0.0, 0.0, 0.0, 0.0])
+        p[0] += max(0, cpu - c0) / 1e7 / seconds / max(1, cpus) * 100
+        p[1] += ws / 2**20
+        p[2] += max(0, io - io0) / 2**20 / seconds
+    return {k: tuple(round(x, 2) for x in v) for k, v in out.items() if not _quiet(*v)}
+
+
 def _quiet(cpu: float, ram: float, io: float, gpu: float) -> bool:
     return cpu < 0.1 and io < 1 and gpu < 1 and ram < HEAVY_RAM_MB
 
@@ -320,7 +377,8 @@ def session_result(sess: dict) -> dict:
     sus = [p for p in procs if p["suspect"]]
     f = []
     for p in procs[:6]:
-        key = "pm.f.suspect" if p["suspect"] else f"pm.f.{p['reason']}"
+        key = "pm.f.suspect" if p["suspect"] else "pm.f.cpu_avg" if sess.get("light") and p["reason"] == "cpu" else \
+            f"pm.f.{p['reason']}"
         f.append((HT.WARN if p["suspect"] else "info", key, dict(name=p["name"], cpu=p["avg_cpu"], mx=p["max_cpu"],
                                                                  ram=p["ram_mb"], io=p["io_mb"], ov=round(p["overlap"] * 100))))
     if not sess.get("fps"):

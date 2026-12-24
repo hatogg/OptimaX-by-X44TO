@@ -693,6 +693,10 @@ class Main(QWidget):
             self._hz_check()
         if res["ended"]:
             self._mguard_ended(res["ended"])
+            import gamereport as GR
+            done = GR.finished(res["ended"], self.tracker.active, LB.sessions())
+            if done:  # за кілька секунд: оверлей дописує свій запис, режим гри вимикається
+                QTimer.singleShot(self.REPORT_DELAY_MS, lambda: self._game_report(done))
         if res["started"] or res["ended"]:
             lib = self.pages.built("library")  # 7.9 (аудит): get() будував сторінку саме в мить запуску гри
             if lib and lib.isVisible():
@@ -730,10 +734,10 @@ class Main(QWidget):
         """Фонові процеси під час гри (procmon): запис від запуску гри до її закриття, потім — підсумок."""
         import procmon as PM
         import gameserver as GS
-        if F.CFG["pm_auto"] and not GS.weak_cpu():  # 7.9 (аудит): ≤4 потоки — без опитування всіх процесів у грі
+        if F.CFG["pm_auto"]:
             for exe in res.get("started") or []:
-                if exe not in self.pm_rec:
-                    self.pm_rec[exe] = PM.Recorder(exe)
+                if exe not in self.pm_rec:  # ≤4 потоки — без опитування всіх процесів у грі: лише знімки до й після
+                    self.pm_rec[exe] = PM.Recorder(exe) if not GS.weak_cpu() else PM.LightRecorder(exe)
         for exe in res.get("ended") or []:
             rec = self.pm_rec.pop(exe, None)
             if rec is None:
@@ -743,12 +747,27 @@ class Main(QWidget):
                 PM.save_session(F.CFG, sess)
                 import hwtests as HT
                 HT.save(F.CFG, PM.session_result(sess))
-                if any(p.get("suspect") or p.get("avg_cpu", 0) >= PM.HEAVY_AVG for p in sess.get("processes") or []):
-                    self.toast(tr("pm.toast", game=exe, n=len(sess["processes"])), "warn")
-        if self.pm_rec and not self.pm_timer.isActive():
+        polled = any(isinstance(r, PM.Recorder) for r in self.pm_rec.values())
+        if polled and not self.pm_timer.isActive():
             self.pm_timer.start(int(PM.INTERVAL * 1000))
-        elif not self.pm_rec and self.pm_timer.isActive():
+        elif not polled and self.pm_timer.isActive():
             self.pm_timer.stop()
+
+    REPORT_DELAY_MS = 8000
+
+    def _game_report(self, done: list):
+        """7.9: звіт після гри — картка на сторінці «Ігри» (gamereport.py)."""
+        import gamereport as GR
+        if self.quitting:
+            return
+        for name, exes, start, end in done:
+            rep = GR.build(name, exes, start, end)
+            GR.save(rep)
+            if end - start >= GR.TOAST_S:
+                fps = rep["fps"].get("avg")
+                self.toast(tr("v79r.toast_fps", game=name, fps=round(fps)) if fps else tr("v79r.toast", game=name))
+        if self.pages.built("games"):
+            self.pages["games"].report.refresh()
 
     def _pm_tick(self):
         # 7.5.1: замір — OpenProcess для кожного процесу й лічильники PDH — у фоновому потоці, а не в інтерфейсі
@@ -756,7 +775,7 @@ class Main(QWidget):
         th = getattr(self, "_pm_thread", None)
         if th is not None and th.is_alive():
             return
-        recs = list(self.pm_rec.values())
+        recs = [r for r in self.pm_rec.values() if hasattr(r, "sample")]
 
         def work():
             for rec in recs:
@@ -1413,6 +1432,13 @@ class Main(QWidget):
             self._wu_busy = True
             self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.wu_watch(log), silent=True,
                            on_done=lambda _r: setattr(self, "_wu_busy", False))
+        # 7.9: фонові програми, що з'явилися посеред гри, — теж тихіше (раз на хвилину, зі знімка цього такту)
+        if (F.BOOSTER.active and self.tracker.active and not getattr(self, "_bg_busy", False)
+                and F.BOOSTER.bg_due(set(self.tracker.active), procs())):
+            self._bg_busy = True
+            exes = set(self.tracker.active)
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.bg_watch(exes, log), silent=True,
+                           on_done=lambda _r: setattr(self, "_bg_busy", False))
         try:  # профілі ігор: гра з профілем запустилася чи закрилася
             self.gameprof_tick(procs=procs)
         except Exception as e:

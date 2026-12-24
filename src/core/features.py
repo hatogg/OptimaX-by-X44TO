@@ -92,6 +92,8 @@ DEFAULTS = {
     "hwc_hist": [],  # Hardware Center: історія результатів (без рядів для графіків)
     "hwc_reports": [],  # Hardware Center: збережені звіти {path, ts, status, title}
     "pm_sessions": [],  # фонові процеси під час ігор (procmon.analyze), останні 20
+    "bg_rules": {},  # 7.9: «Тихіший фон» по іграх (bgrules.py): {exe гри: {програма: low | keep}}
+    "game_reports": [],  # 7.9: звіти після гри (gamereport.py), останні 20
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,
                 "white": [], "black": [], "auto": True, "ping": False},  # FPS-оверлей (overlay.py); 7.8: ping
@@ -118,9 +120,10 @@ DEFAULTS = {
 
 # 7.2.2: форма записів словників і списків, які читають у багатьох місцях (сторінки, звіт, картка результату) без
 # власної перевірки: запис не тієї форми відкидається під час завантаження
-_ENTRY = {"fps_tests": dict, "tweak_evidence": dict, "hwc_last": dict, "game_profiles": dict,
+_ENTRY = {"fps_tests": dict, "tweak_evidence": dict, "hwc_last": dict, "game_profiles": dict, "bg_rules": dict,
           "game_fps": list, "game_profile_hist": list}
-_ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_sessions", "diag_hist")
+_ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_sessions", "diag_hist",
+          "game_reports")
 
 
 # 7.8 (аудит): значення з типовим None, які читачі вживають як словник. Будь-що інше (список, рядок, число) з
@@ -328,7 +331,11 @@ DEFER_S = 60
 PURGE_FREE_MB = 1024  # очищати standby, лише коли вільної пам'яті менше
 WU_SERVICES_WATCH = ("wuauserv", "DoSvc", "BITS")  # 7.8: те саме, що wuhold.WU_SERVICES (без імпорту в такті)
 WU_WATCH_S = 120
-BOOST_SERVICES = ["WSearch", "SysMain", "DiagTrack", "WerSvc", "BITS", "DoSvc", "wuauserv", "Spooler", "MapsBroker"]
+# 7.9: лише ті, що посеред гри справді беруть диск, мережу чи процесор. Друк, карти й звіти про помилки без роботи
+# просто сплять, а зупинка SysMain сповільнювала завантаження гри з HDD
+BOOST_SERVICES = ["WSearch", "DiagTrack", "BITS", "DoSvc", "wuauserv"]
+# що дозволено запустити назад: і служби, які зупинила попередня версія (оновилися посеред гри чи після збою)
+BOOST_SERVICES_BACK = BOOST_SERVICES + ["SysMain", "WerSvc", "Spooler", "MapsBroker"]
 BOOST_KILL = ["OneDrive.exe", "MicrosoftEdgeUpdate.exe", "Widgets.exe", "WidgetService.exe",
               "PhoneExperienceHost.exe", "YourPhone.exe", "CompatTelRunner.exe", "SkypeApp.exe"]
 ONEDRIVE_EXE = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "OneDrive", "OneDrive.exe")
@@ -363,6 +370,12 @@ BOOST_KEYS = ("power", "services", "kill", "purge", "timer", "dnd", "balance", "
 BG_LOW = ("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "steamwebhelper.exe",
           "EpicGamesLauncher.exe", "EpicWebHelper.exe", "Battle.net.exe", "EADesktop.exe", "upc.exe",
           "UbisoftConnect.exe", "GalaxyClient.exe", "Spotify.exe", "Telegram.exe")
+# 7.9: приглушуємо, лише коли гра вже працює: процес успадковує нижчий пріоритет від того, хто його запустив, тож гра,
+# запущена з приглушеного лаунчера, сама йшла б із пріоритетом «нижче звичайного»
+BG_LAUNCHERS = {"epicgameslauncher.exe", "epicwebhelper.exe", "battle.net.exe", "eadesktop.exe", "upc.exe",
+                "ubisoftconnect.exe", "galaxyclient.exe"}
+BG_WATCH_S = 60  # с: як часто шукати нових фонових програм посеред гри
+BG_MAX = 300  # записів «кого приглушено» за гру
 # 7.9: стрім — поки працює програма трансляції, браузери (джерела-браузери OBS, панелі чату й донатів) і месенджери
 # не приглушуємо: інакше підвисали б оверлеї й чат стрімера. Лаунчери й Spotify — як і раніше
 STREAM_APPS = {"obs64.exe", "obs32.exe", "streamlabs obs.exe", "streamlabs desktop.exe", "xsplit.core.exe",
@@ -514,6 +527,16 @@ def boost_options(game_path: str = None) -> dict:
 # 7.9 (аудит): «Розумна оптимізація» міряє гру на вашій схемі живлення. Поки її вікно відкрите, режим гри й профілі
 # свою схему не вмикають — інакше «до» і «після» міряли б на різних
 OWN_PLAN = False
+
+
+def boost_summary(state) -> dict:
+    """7.9: що режим гри зробив — для звіту після гри. {} — режиму не було чи запис зіпсовано."""
+    if not isinstance(state, dict) or not isinstance(state.get("ts"), (int, float)) or isinstance(state["ts"], bool):
+        return {}
+    lists = {k: state[k] if isinstance(state.get(k), list) else [] for k in ("services", "bglow", "prio")}
+    return dict(ts=int(state["ts"]), power=bool(state.get("plan_set")), services=len(lists["services"]),
+                bg=len({str(i[1]).lower() for i in lists["bglow"] if isinstance(i, (list, tuple)) and len(i) == 3}),
+                prio=bool(lists["prio"]), dnd=state.get("dnd") is not None)
 
 
 class GameBooster:
@@ -719,41 +742,118 @@ class GameBooster:
                             state["prio"].pop()
             if state["prio"]:
                 log(tr("g.prio_high", n=len(state["prio"])))
+        state["bg_on"] = bool(opt.get("bg_low"))
+        self._bg_next, self._bg_seen = 0.0, {}
         if opt.get("bg_low") and E.IS_WIN:
-            import monitor as M
-            names = {n.lower() for n in BG_LOW}
-            procs = E.processes()
-            if any((n or "").lower() in STREAM_APPS for _pid, n in procs):
-                names -= STREAM_KEEP
-                log(tr("v79.stream_keep"))
-            state["bglow"] = []
-            for pid, n in procs:
-                if (n or "").lower() in names:
-                    old = M._get_priority(pid)
-                    if old in (0x20, 0x8000):  # лише звичайний чи вище звичайного — чужих налаштувань не чіпаємо
-                        state["bglow"].append([pid, n, old])
-                        self.cfg["booster_state"] = state  # що повертати — до зміни
-                        if not M._set_priority(pid, BELOW_NORMAL):
-                            state["bglow"].pop()
-            if state["bglow"]:
-                log(tr("g.bg_low", n=len(state["bglow"])))
-            # 7.7: гібридний Intel — ті самі фонові програми ще й у режим ефективності (EcoQoS): Windows тримає їх на
-            # E-ядрах, P-ядра лишаються грі. Процеси, що самі керують EcoQoS (браузери), не чіпаємо
-            import gameprof as GP
-            if GP._topology().get("p_mask"):
-                state["eco"] = []
-                for pid, n, _old in list(state["bglow"]):
-                    if M.eco_free(pid):
-                        state["eco"].append([pid, n])
-                        self.cfg["booster_state"] = state  # що повертати — до зміни
-                        if not M.set_eco(pid, True):
-                            state["eco"].pop()
-                if state["eco"]:
-                    log(tr("g.eco_bg", n=len(state["eco"])))
+            self._quiet(state, {ntpath.basename(game).lower()} if game else set(), log)
         if opt.get("winkey") and E.IS_WIN:
             # 7.6: Win не відкриває «Пуск» посеред гри — гачок клавіатури лише в OptimaX, без змін у Windows
             import winkey as WK
             log(tr("g.winkey") if WK.BLOCKER.start() else tr("g.winkey_fail"))
+
+    # ── «Тихіший фон» (7.6; 7.9 — за фактом і посеред гри) ──
+    last = None  # boost_summary останнього вимкненого режиму гри — для звіту після гри
+    _bg_next = 0.0
+    _bg_seen: dict = {}  # pid -> ім'я: кого вже розглянули — пріоритет, який ви повернули самі, вдруге не чіпаємо
+
+    def _bg_new(self, exes: set, procs: list) -> list:
+        """Фонові програми цієї гри, яких ще не розглядали: [(pid, ім'я)]."""
+        import bgrules as BR
+        live = {pid: (n or "").lower() for pid, n in procs}
+        self._bg_seen = {p: n for p, n in self._bg_seen.items() if live.get(p) == n}
+        names = BR.wanted(exes) - exes
+        if not exes & set(live.values()):
+            names -= BG_LAUNCHERS
+        if set(live.values()) & STREAM_APPS:
+            names -= STREAM_KEEP
+        return [(p, n) for p, n in live.items() if n in names and p not in self._bg_seen]
+
+    def bg_due(self, exes: set, procs: list, now: float = None) -> bool:
+        """У потоці інтерфейсу, раз на BG_WATCH_S: чи з'явився посеред гри хтось, кого треба приглушити. Процеси беремо
+        зі знімка такту, без підпроцесів — тож і на слабкому процесорі."""
+        st = self.cfg["booster_state"]
+        now = time.time() if now is None else now
+        if not (isinstance(st, dict) and st.get("bg_on") is True and exes) or now < self._bg_next:
+            return False
+        self._bg_next = now + BG_WATCH_S
+        return bool(self._bg_new(exes, procs))
+
+    @_boost_locked
+    def bg_watch(self, exes: set, log) -> dict:
+        state = self.cfg["booster_state"]
+        if isinstance(state, dict) and state.get("bg_on") is True and E.IS_WIN:
+            self._quiet(state, exes, log)
+            self.cfg["booster_state"] = state
+        return {"ok": True}
+
+    def _quiet(self, state: dict, exes: set, log) -> None:
+        import gameprof as GP
+        import monitor as M
+        import secfs as SF
+        procs = E.processes()
+        if any((n or "").lower() in STREAM_APPS for _pid, n in procs) and not state.get("bglow"):
+            log(tr("v79.stream_keep"))
+        for k in ("bglow", "eco"):
+            if not isinstance(state.get(k), list):
+                state[k] = []
+        base = {n.lower() for n in BG_LOW}
+        windir = os.path.normcase(SF.windows_dir()) + os.sep
+        homes = {os.path.dirname(p) for p in (os.path.normcase(E.process_path(pid) or "") for pid, n in procs
+                                              if (n or "").lower() in exes) if p} if exes else set()
+        hybrid = bool(GP._topology().get("p_mask"))
+        fresh = []
+        for pid, n in self._bg_new(exes, procs):
+            self._bg_seen[pid] = n
+            if len(state["bglow"]) >= BG_MAX:
+                break
+            if n not in base:  # ім'я з налаштувань: лише програма користувача, не служба, не Windows і не частина гри
+                path = os.path.normcase(E.process_path(pid) or "")
+                if not path or path.startswith(windir) or M.session_id(pid) == 0 or \
+                        any(path.startswith(h + os.sep) for h in homes):
+                    continue
+            old = M._get_priority(pid)
+            if old not in (0x20, 0x8000):  # лише звичайний чи вище звичайного — чужих налаштувань не чіпаємо
+                continue
+            state["bglow"].append([pid, n, old])
+            self.cfg["booster_state"] = state  # що повертати — до зміни
+            if not M._set_priority(pid, BELOW_NORMAL):
+                state["bglow"].pop()
+                continue
+            fresh.append(n)
+            # 7.7: гібридний Intel — ті самі фонові програми ще й у режим ефективності (EcoQoS): Windows тримає їх на
+            # E-ядрах, P-ядра лишаються грі. Процеси, що самі керують EcoQoS (браузери), не чіпаємо
+            if hybrid and M.eco_free(pid):
+                state["eco"].append([pid, n])
+                self.cfg["booster_state"] = state  # що повертати — до зміни
+                if not M.set_eco(pid, True):
+                    state["eco"].pop()
+        if fresh:
+            log(tr("g.bg_low", n=len(fresh)) + ": " + ", ".join(sorted(set(fresh))))
+        if fresh and state["eco"]:
+            log(tr("g.eco_bg", n=len(state["eco"])))
+        self._lift(state, procs, log, only=exes)
+
+    def _lift(self, state: dict, procs: list, log, only: set = None) -> int:
+        """7.9: процеси, що успадкували «нижче звичайного» від приглушеної програми (її нові вікна й усе, що вона
+        запустила), — назад до звичайного. only — лише ці exe (гра, запущена з приглушеного лаунчера)."""
+        import anticheat as AC
+        import monitor as M
+        live = {pid: (n or "").lower() for pid, n in procs}
+        ours = {i[0] for i in state.get("bglow") or [] if isinstance(i, (list, tuple)) and len(i) == 3
+                and isinstance(i[1], str) and live.get(i[0]) == i[1].lower()}
+        if not ours:
+            return 0
+        born = {pid for pid, parent in M.parents().items()
+                if parent in ours and pid not in ours and pid in live and M.older(parent, pid)}
+        n = 0
+        for pid in born:
+            if (only is not None and live[pid] not in only) or live[pid] in AC.AC_PROCS or AC.for_exe(live[pid]):
+                continue
+            if M._get_priority(pid) == BELOW_NORMAL and M._set_priority(pid, 0x20):
+                n += 1
+        if n and only is not None:
+            log(tr("v79.bg_lift"))
+        return n
 
     def stop(self, log) -> dict:
         """Вимкнути режим гри (див. _stop). 7.8: період активності Windows Update — після, поза _BOOST_LOCK (як у
@@ -905,6 +1005,7 @@ class GameBooster:
                 self.cfg["booster_state"] = None
             return {"ok": True}
         log(tr("g.boost_off"))
+        self.last = dict(boost_summary(state) or {}, end=int(time.time())) if boost_summary(state) else None
         if E.IS_WIN:
             import winkey as WK
             if WK.BLOCKER.active:  # 7.9: щоб із журналу було видно, чи блокування справді спрацьовувало
@@ -916,7 +1017,7 @@ class GameBooster:
         # (служби зі свого списку, GUID схеми живлення), і передаємо аргументи списком — без cmd.exe.
         services = state.get("services")
         for s in services if isinstance(services, list) else []:
-            if s in BOOST_SERVICES and E.run(["net", "start", s], 30, log)[0] != 0 and not service_running(s):
+            if s in BOOST_SERVICES_BACK and E.run(["net", "start", s], 30, log)[0] != 0 and not service_running(s):
                 bad += 1
                 log(tr("g.svc_back_fail", svc=s))
         if not self._plan_back(state, log):
@@ -953,29 +1054,31 @@ class GameBooster:
         bg = state.get("bglow")  # 7.6: фонові програми — назад, лише якщо в них досі наш «нижче звичайного»
         if isinstance(bg, list) and bg and E.IS_WIN:
             import monitor as M
-            alive = {pid: (n or "").lower() for pid, n in E.processes()}
-            names = {n.lower() for n in BG_LOW}
-            for item in bg:
+            import bgrules as BR
+            procs = E.processes()
+            alive = {pid: (n or "").lower() for pid, n in procs}
+            self._lift(state, procs, log)
+            for item in bg[:BG_MAX]:
                 if not (isinstance(item, (list, tuple)) and len(item) == 3):
                     continue
                 pid, name, old = item
                 if not (isinstance(pid, int) and not isinstance(pid, bool) and isinstance(name, str)
-                        and name.lower() in names and old in (0x20, 0x8000)):
+                        and BR.bg_ok(name) and old in (0x20, 0x8000)):
                     continue
                 if alive.get(pid) == name.lower() and M._get_priority(pid) == BELOW_NORMAL:
                     M._set_priority(pid, old)
         eco = state.get("eco")
         if isinstance(eco, list) and eco and E.IS_WIN:
             import monitor as M
+            import bgrules as BR
             alive = {pid: (n or "").lower() for pid, n in E.processes()}
-            names = {n.lower() for n in BG_LOW}
-            for item in eco[:200]:
+            for item in eco[:BG_MAX]:
                 if not (isinstance(item, (list, tuple)) and len(item) == 2):
                     continue
                 pid, name = item
-                # 7.7: лише живий процес із тим самим ім'ям зі списку BG_LOW (settings.json пише будь-яка програма)
+                # 7.7: лише живий процес із тим самим ім'ям, який режим гри міг приглушити (settings.json пише будь-хто)
                 if (isinstance(pid, int) and not isinstance(pid, bool) and isinstance(name, str)
-                        and name.lower() in names and alive.get(pid) == name.lower()):
+                        and BR.bg_ok(name) and alive.get(pid) == name.lower()):
                     M.set_eco(pid, False)
         self.cfg["booster_state"] = None
         if bad:

@@ -255,9 +255,10 @@ STRINGS = {
 
     # ── режим гри ──
     "g.opt.bg_low": ("Тихіший фон", "Quieter background"),
-    "g.opt.bg_low.d": ("Браузери й лаунчери на час гри — з нижчим пріоритетом. Discord і запис не чіпаємо.",
-                       "Browsers and launchers get lower priority while you play. Discord and recording are left "
-                       "alone."),
+    "g.opt.bg_low.d": ("Браузери, лаунчери й програми, які OptimaX помітила за навантаженням у цій грі, — з "
+                       "нижчим пріоритетом. Discord і запис не чіпаємо. Кого саме — видно у звіті після гри.",
+                       "Browsers, launchers and apps OptimaX has caught loading the PC in this game get lower "
+                       "priority. Discord and recording are left alone. The after-game report shows which ones."),
     "g.bg_low": ("  · фонових програм із нижчим пріоритетом: {n}",
                  "  · background apps with lower priority: {n}"),
     "g.opt.winkey": ("Блокувати Win", "Block the Win key"),

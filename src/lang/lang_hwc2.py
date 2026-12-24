@@ -64,6 +64,8 @@ STRINGS = {
     "pm.p": ("Запис фону: {t} / {d} с", "Recording the background: {t} / {d} s"),
     "pm.line": ("CPU {cpu}% (піки до {mx}%) · RAM {ram} МБ · диск {io} МБ",
                 "CPU {cpu}% (peaks {mx}%) · RAM {ram} MB · disk {io} MB"),
+    "pm.line_avg": ("CPU {cpu}% у середньому за гру · RAM {ram} МБ · диск {io} МБ",
+                    "CPU {cpu}% on average while playing · RAM {ram} MB · disk {io} MB"),
     "pm.overlap": ("збіг із падіннями FPS {p}%", "{p}% overlap with FPS drops"),
     "pm.can": ("Можна", "Options"),
     "pm.a.keep": ("залишити без змін", "leave it as is"),
@@ -81,6 +83,7 @@ STRINGS = {
                      "{name}: its peaks matched FPS drops ({ov}%) — a possible cause of stutter."),
     "pm.f.cpu": ("{name}: у середньому {cpu}% процесора (піки до {mx}%).",
                  "{name}: {cpu}% CPU on average (peaks {mx}%)."),
+    "pm.f.cpu_avg": ("{name}: у середньому за гру {cpu}% процесора.", "{name}: {cpu}% CPU on average while playing."),
     "pm.f.spikes": ("{name}: часті піки процесора до {mx}%.",
                     "{name}: frequent CPU spikes up to {mx}%."),
     "pm.f.disk": ("{name}: піки диска, усього {io} МБ.", "{name}: disk spikes, {io} MB total."),
@@ -105,10 +108,6 @@ STRINGS = {
                            "— update the firmware."),
     "pm.sum.warn": ("Фонові процеси могли заважати: {s} із {n}.",
                     "Background processes may have interfered: {s} of {n}."),
-    "pm.toast": ("{game}: фонові процеси навантажували систему ({n}) — деталі: «Інструменти» → "
-                 "«Інструменти» → «Фонові процеси».",
-                 "{game}: background processes loaded the system ({n}) — details: Tools → "
-                 "What limits FPS → Background processes."),
 
     # ── діагностика продуктивності ──
     "pd.title": ("Що обмежує продуктивність", "What limits performance"),

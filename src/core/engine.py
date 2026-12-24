@@ -2143,6 +2143,11 @@ def processes() -> list:
     """-> [(pid, ім'я exe)]"""
     if not IS_WIN:
         return [(1000 + i, n) for i, n in enumerate(DEMO_PROCS)]
+    return [(pid, name) for pid, _parent, name in process_tree()]
+
+
+def process_tree() -> list:
+    """-> [(pid, pid батька, ім'я exe)] (лише Windows)"""
     k32 = ctypes.windll.kernel32
     k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
     k32.Process32FirstW.argtypes = [ctypes.c_void_p, ctypes.POINTER(PROCESSENTRY32W)]
@@ -2156,7 +2161,7 @@ def processes() -> list:
     res = []
     ok = k32.Process32FirstW(snap, ctypes.byref(e))
     while ok and len(res) < MAX_PROCS:  # 7.6: запобіжник — зламаний знімок не має крутити цикл без кінця
-        res.append((e.th32ProcessID, e.szExeFile))
+        res.append((e.th32ProcessID, e.th32ParentProcessID, e.szExeFile))
         ok = k32.Process32NextW(snap, ctypes.byref(e))
     k32.CloseHandle(snap)
     return res

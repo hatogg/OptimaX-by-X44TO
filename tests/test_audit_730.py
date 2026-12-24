@@ -127,7 +127,7 @@ import engine as E
 E.IS_WIN = False
 import features as F, hardware as H
 F.CFG["booster"] = dict(F.CFG["booster"], services=True, kill=True, purge=True, timer=True, dnd=False, power=True)
-F.service_running = lambda s: s in ("SysMain", "WSearch")
+F.service_running = lambda s: s in ("SysMain", "WSearch", "DiagTrack")
 stopped = []
 orig_run = E.run
 E.run = lambda cmd, *a, **k: (stopped.append(cmd), (0, ""))[1]
@@ -169,6 +169,7 @@ def test_game_mode_waits_for_the_game_to_load():
     r = json.loads(line[7:])
     assert not any("sc stop" in str(c) for c in r["now"]) and r["deferred"] and not r["due"]
     assert r["due2"] and len(r["later"]) == 2 and not r["left"]
+    assert not any("SysMain" in str(c) for c in r["later"]), "7.9: SysMain режим гри не зупиняє"
     assert not r["purged"], "посеред гри кеш файлів не чіпаємо"
     assert len(r["manual"]) == 2 and r["purged2"]
 
