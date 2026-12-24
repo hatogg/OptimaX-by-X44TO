@@ -137,6 +137,8 @@ def clean_key(v):
     solo = 0x60 <= vk <= 0x6F or 0x70 <= vk <= 0x87
     if not (0 <= mods <= 7 and (solo or 0x30 <= vk <= 0x5A) and (solo or mods & 3)):
         return None
+    if (mods == 1 and vk == 0x73) or (mods == 2 and chr(vk) in "ACFNOPSTVWXYZ" and not solo):
+        return None  # Alt+F4, Ctrl+C / V / Z…: глобальна клавіша відібрала б їх в усіх програм
     return [mods, vk]
 
 
@@ -148,7 +150,9 @@ def clean(raw) -> dict:
     own = []
     for o in raw.get("own") if isinstance(raw.get("own"), list) else []:
         if isinstance(o, dict) and _name(o.get("name")) and ID_RE.match(str(o.get("id"))):
-            own.append(dict(id=o["id"], name=_name(o["name"], 30), bands=clean_bands(o.get("bands"))))
+            t = o.get("tone") if isinstance(o.get("tone"), dict) else {}
+            own.append(dict(id=o["id"], name=_name(o["name"], 30), bands=clean_bands(o.get("bands")),
+                            tone={k: num(t.get(k), 0, 1, 0) for k in DEFAULT["tone"]}))
     s["own"] = own[:20]
     ids = {o["id"] for o in s["own"]}
     s["preset"] = _one(raw.get("preset"), set(PRESETS) | ids | {"custom"}, DEFAULT["preset"])
@@ -183,7 +187,12 @@ def choose_preset(s: dict, name: str) -> dict:
     if bands is None:
         return s
     s = dict(s, preset=name, bands=dict(s["bands"], both=[list(b) for b in bands]))
-    s["tone"] = dict(s["tone"], night=NIGHT.get(name, 0.0) if name in PRESETS else s["tone"]["night"])
+    if own:
+        s["tone"] = dict(own["tone"])
+    elif name == "flat":  # «без змін» — справді без змін
+        s["tone"] = dict(DEFAULT["tone"])
+    else:
+        s["tone"] = dict(s["tone"], night=NIGHT.get(name, 0.0))
     return s
 
 
@@ -241,6 +250,9 @@ def _coef(b, sr=48000.0):
 GRID = tuple(F_MIN * (F_MAX / F_MIN) ** (i / 239) for i in range(240))
 
 
+_WIDE = tuple(1.0 * F_MAX ** (i / 179) for i in range(180)) + (20700.0, 21400.0, 22000.0)
+
+
 def response(bands, freqs=GRID, sr=48000.0) -> list:
     """Підсилення в дБ на кожній частоті — та сама математика, що в Equalizer APO."""
     out = [0.0] * len(freqs)
@@ -267,9 +279,14 @@ def ear_bands(s: dict, ear: str) -> list:
 
 
 def preamp(s: dict) -> float:
-    """На скільки притишити все, щоб підсилені частоти не хрипіли."""
-    top = max(max(response(ear_bands(s, e))) for e in ("left", "right"))
-    return -round(max(0.0, top) + (1.5 * s["tone"]["wide"]), 1)
+    """На скільки притишити все, щоб підсилені частоти не хрипіли: з інфразвуком і вузькими точками, які сітка графіка
+    могла б проминути, і для найгіршого випадку «Простору» — протилежних каналів."""
+    top = 0.0
+    for e in ("left", "right"):
+        bands = ear_bands(s, e)
+        freqs = _WIDE + tuple(b[1] * k for b in bands for k in (0.94, 1, 1.06) if b[1] * k < 21000)
+        top = max(top, max(response(bands, freqs)), max(response(bands, freqs[60:], 44100.0)))
+    return -math.ceil((top + 20 * math.log10(1 + 0.5 * s["tone"]["wide"])) * 10 - 1e-6) / 10
 
 
 # ───────────────────────── Equalizer APO ─────────────────────────
@@ -277,7 +294,9 @@ def _filters(bands) -> list:
     out = []
     for k, f, g, q in bands:
         gain = f" Gain {g:.2f} dB" if k in ("PK", "LS", "HS") else ""
-        out.append(f"Filter: ON {APO[k]} Fc {f:.1f} Hz{gain} Q {q:.2f}")
+        line = f"Filter: ON {APO[k]} Fc {f:.1f} Hz{gain} Q {q:.2f}"
+        # вище половини частоти дискретизації фільтр двигуна нестійкий і реве: Bluetooth-гарнітура з мікрофоном — 16 кГц
+        out += [f"If: sampleRate > {2.05 * f:.0f}", line, "EndIf:"] if f > 3500 else [line]
     return out
 
 

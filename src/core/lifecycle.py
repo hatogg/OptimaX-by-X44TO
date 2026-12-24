@@ -145,6 +145,11 @@ def uninstall_cleanup(revert: bool, log) -> dict:
         PW.restore_user_rate(log)
     except Exception as e:  # noqa: BLE001
         log(f"refresh rate: {e}")
+    try:  # 7.9: «Звук» без OptimaX керувати нічим, а його файли інсталятор видаляє — прибираємо завжди
+        import soundengine as SE
+        SE.disable(log)
+    except Exception as e:  # noqa: BLE001
+        log(f"sound: {e}")
     if revert and E.JOURNAL.count():
         res.update(E.undo_ids(E.JOURNAL.newest_first(), log))
     try:  # блокування реклами: зупинити фільтр і повернути DNS адаптерів

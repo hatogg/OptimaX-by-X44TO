@@ -612,6 +612,15 @@ def _reg_key(path: str, create: bool):
         return _RawKey(_reg_restore(path))
 
 
+def _reg_has(path: str) -> bool:
+    try:
+        hive, sub = _split(path)
+        winreg.CloseKey(winreg.OpenKey(hive, sub, 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY))
+        return True
+    except OSError:
+        return False
+
+
 class _RawKey:
     """Дескриптор розділу з _reg_restore для «with»."""
 
@@ -1751,6 +1760,8 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
         return
     if t == "reg" and rec.get("kv"):
         _undo_kv(rec)
+    elif t == "reg" and rec["p"].lower().startswith(_AUDIO_KEYS) and not _reg_has("\\".join(rec["p"].split("\\")[:9])):
+        return  # 7.9: Windows уже забула цей звуковий пристрій — не створювати його розділ наново
     elif t == "reg":
         if rec["old"] is None:
             reg_del_value(rec["p"], rec["n"])
@@ -3207,6 +3218,8 @@ def f_audio_fx(ctx: Ctx) -> None:
     for dev in reg_subkeys(MMD_RENDER):
         st = reg_get(f"{MMD_RENDER}\\{dev}", "DeviceState")
         if not st or st[1] != 1:  # лише активні пристрої
+            continue
+        if JOURNAL.has("sound:dev:out:" + dev.strip("{}").lower()):  # 7.9: тут працює «Звук» — це вимкнуло б і його
             continue
         path = f"{MMD_RENDER}\\{dev}\\FxProperties"
         old = reg_get(path, FX_DISABLE)
@@ -4956,7 +4969,7 @@ def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = 
     order = {tid: i for i, tid in enumerate(JOURNAL.newest_first())}
     ids = sorted(dict.fromkeys(ids), key=lambda tid: order.get(tid, len(order)))
     n = partial = 0
-    reboot = False
+    reboot = sound = False
     deferred = set() if len(ids) > 1 else None
     admin = DRY_RUN or is_admin()
     # 7.8 (аудит): позначку перерваного пакета з минулого запуску (її читає recover_on_start) не чіпаємо, якщо
@@ -4982,7 +4995,12 @@ def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = 
             log(tr("e.need_admin"))
             continue
         reboot = reboot or bool(t and t.reboot) or tid.startswith(("msi:", "irq:"))
-        res = undo_one(tid, log, deferred)
+        if tid.startswith("sound:"):  # 7.9: пристрої, реєстрація модуля й служба звуку — одне ціле
+            import soundengine as SE
+            sound = True
+            res = SE.undo_step(tid, log)
+        else:
+            res = undo_one(tid, log, deferred)
         if res == "partial":
             partial += 1
             log(tr("e.undo_partial", n=len((JOURNAL.get(tid) or {}).get("undo", []))))
@@ -4993,6 +5011,8 @@ def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = 
             log(tr("e.no_undo"))
     for kind in sorted(deferred or ()):
         live_refresh(kind, log)
+    if sound and "sound:engine" not in ids:
+        SE.restart_audio(log)
     if own_op:
         JOURNAL.end_op()
     if progress:

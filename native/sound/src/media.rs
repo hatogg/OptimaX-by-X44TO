@@ -2,7 +2,7 @@
 //! Формат .oxs — просто пари f32 (little-endian): exe читає його без розбору.
 use crate::dsp::{db, to_db, Biquad, Kind, Resampler};
 use std::path::Path;
-use symphonia::core::audio::SampleBuffer;
+use symphonia::core::audio::{Channels, SampleBuffer};
 use symphonia::core::codecs::{DecoderOptions, CODEC_TYPE_NULL};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::FormatOptions;
@@ -61,8 +61,13 @@ pub fn decode(path: &Path) -> Result<Vec<[f32; 2]>, String> {
             let r = || Resampler::new(spec.rate as f32, SR);
             rs = Some((spec.rate, [r(), r()]));
         }
+        let mix = surround(spec.channels);
         for fr in sb.samples().chunks_exact(ch) {
-            let s = [fr[0], fr[if ch > 1 { 1 } else { 0 }]];
+            let s = if ch > 2 {
+                fr.iter().zip(&mix).fold([0f32; 2], |s, (x, g)| [s[0] + x * g[0], s[1] + x * g[1]])
+            } else {
+                [fr[0], fr[ch - 1]]
+            };
             let s = s.map(|x| if x.is_finite() { x } else { 0.0 });
             if spec.rate as f32 == SR {
                 out.push(s);
@@ -83,6 +88,27 @@ pub fn decode(path: &Path) -> Result<Vec<[f32; 2]>, String> {
         }
     }
     if good == 0 || out.is_empty() { Err("empty".into()) } else { Ok(out) }
+}
+
+/// Частка кожного каналу 5.1 / 7.1 у лівому й правому: діалоги фільмів — у центральному
+fn surround(c: Channels) -> Vec<[f32; 2]> {
+    let left = Channels::FRONT_LEFT | Channels::SIDE_LEFT | Channels::REAR_LEFT;
+    let right = Channels::FRONT_RIGHT | Channels::SIDE_RIGHT | Channels::REAR_RIGHT;
+    let front = Channels::FRONT_LEFT | Channels::FRONT_RIGHT;
+    c.iter()
+        .map(|x| {
+            let g = if front.contains(x) { 1.0 } else { 0.5 };
+            if x == Channels::LFE1 || x == Channels::LFE2 {
+                [0.0; 2]
+            } else if left.contains(x) {
+                [g, 0.0]
+            } else if right.contains(x) {
+                [0.0, g]
+            } else {
+                [0.707; 2]
+            }
+        })
+        .collect()
 }
 
 /// Середня гучність із врахуванням слуху: низи важать менше, верхи — більше; тихі місця не рахуються
@@ -169,7 +195,8 @@ pub fn voice(a: &[[f32; 2]]) -> Voice {
     s.sort_by(|x, y| x.total_cmp(y));
     let q = |k: f32| s.get(((s.len().max(1) - 1) as f32 * k) as usize).copied().unwrap_or(-90.0);
     let noise = q(0.1);
-    let thr = noise.max(-65.0) + (q(0.95) - noise).max(0.0) * 0.5;
+    let base = noise.max(-65.0); // гарнітури з власним шумодавом дають у паузах цифрову тишу
+    let thr = base + (q(0.95) - base).max(0.0) * 0.5;
     let on: Vec<bool> = lv.iter().map(|x| *x > thr).collect();
     let band = |lo: f32, hi: f32| {
         let mut f = [Biquad::new(Kind::HighPass, lo, 0.0, 0.7, SR), Biquad::new(Kind::LowPass, hi, 0.0, 0.7, SR)];

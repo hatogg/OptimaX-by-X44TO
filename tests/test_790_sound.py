@@ -29,7 +29,7 @@ def test_state_survives_garbage():
     s = SC.clean(evil)
     assert s["out_dev"] == "" and s["preset"] == "game" and len(s["bands"]["both"]) == SC.BANDS_MAX
     assert s["tone"]["bass"] == 1 and s["mic"]["ns"] == 0 and s["mic"]["gate"] == -100
-    assert s["own"] == [{"id": "a" * 12, "name": "AB", "bands": []}]
+    assert s["own"] == [{"id": "a" * 12, "name": "AB", "bands": [], "tone": SC.DEFAULT["tone"]}]
     assert len(s["board"]) == 1 and s["board"][0]["gain"] == 2
     assert s["board"][0]["key"] is None, "голу літеру — не можна"
     json.dumps(s)
@@ -96,8 +96,8 @@ def test_my_voice_rules():
 
 def test_hotkeys():
     import soundboard as SB
-    assert SC.clean_key([0, 0x70]) and SC.clean_key([2, 65]) and SC.clean_key([0, 0x61])
-    for bad in ([0, 65], [4, 65], [2, 0x1B], [8, 65], [True, 65], ["2", 65], [2]):
+    assert SC.clean_key([0, 0x70]) and SC.clean_key([2, ord("Q")]) and SC.clean_key([0, 0x61])
+    for bad in ([1, 0x73], [2, ord("C")], [2, ord("V")], [0, 65], [4, 65], [2, 0x1B], [8, 65], [True, 65], ["2", 65], [2]):
         assert SC.clean_key(bad) is None, bad
     s = SC.clean({"stop_key": [0, 0x71], "board": [
         dict(id="a" * 12, name="A", key=[0, 0x70]), dict(id="b" * 12, name="B", key=[0, 0x70]),
@@ -321,14 +321,14 @@ def test_real_equalizer_apo():
         winreg.SetValueEx(k, "ConfigPath", 0, winreg.REG_SZ, os.path.join(d, "config"))
         winreg.SetValueEx(k, "EnableTrace", 0, winreg.REG_SZ, "true")
 
-    def go(s, guid, sig):
+    def go(s, guid, sig, sr=48000):
         SC.write_params(os.path.join(d, "live", "mic.bin"), SC.mic_values(s))
         SC.write_params(os.path.join(d, "live", "out.bin"), SC.out_values(s))
         for n in ("plugins_out.txt", "plugins_mic.txt"):
             open(os.path.join(d, "config", n), "w").write("# OptimaX\r\n#off VSTPlugin: Library \"x.dll\"\r\n")
         with open(os.path.join(d, "config", "config.txt"), "w", encoding="utf-8", newline="") as f:
             f.write(SC.config_text(s, [G1], [G2], dll))
-        _wav(os.path.join(d, "in.wav"), sig)
+        _wav(os.path.join(d, "in.wav"), sig, sr)
         p = subprocess.run([bench, "--nopause", "-v", "--guid", guid, "--batchsize", "480", "-i",
                             os.path.join(d, "in.wav"), "-o", os.path.join(d, "out.wav")], cwd=app, capture_output=True,
                            timeout=120)
@@ -346,6 +346,10 @@ def test_real_equalizer_apo():
         want = SC.response(SC.ear_bands(s, ear), freqs)
         got = [_level(x, f) - 20 * math.log10(0.05) - SC.preamp(s) for f in freqs]
         assert all(abs(a - b) < 0.4 for a, b in zip(want, got)), (ear, want, got, log[-1500:])
+    # Bluetooth-гарнітура з мікрофоном — 16 кГц: фільтри вище половини частоти не мають розгойдувати звук
+    x = [0.05 * math.sin(2 * math.pi * 1000 * i / 16000) for i in range(32000)]
+    out, log = go(SC.choose_preset(s, "cs2"), G1, x, 16000)
+    assert max(map(abs, out[0])) < 0.2 and 'Filter' in open(os.path.join(d, "config", "config.txt")).read(), log[-1500:]
     # мікрофон: наш модуль усередині двигуна — еквалайзер голосу й робот
     s = dict(SC.choose_voice(s, "raw"), mic_eq=[SC.P(1000, 6, 1)])
     out, log = go(s, G2, [0.1 * math.sin(2 * math.pi * 1000 * i / 48000) for i in range(96000)])
@@ -439,6 +443,16 @@ R["diff"] = [before, snap()] if not R["same"] else []
 tl = os.path.join(os.environ.get("SystemRoot", ""), "ServiceProfiles", "LocalService", "AppData", "Local", "Temp",
                   "EqualizerAPO.log")
 R["apo_log"] = open(tl, errors="replace").read()[-900:] if os.path.isfile(tl) else ""
+# власний Equalizer APO людини, поставлений згодом: «Вимкнути» не забирає в нього реєстрацію
+if R["disable"]["ok"]:
+    R["again"] = SE.enable(lambda x: None)
+    dll = os.path.join(d, "EqualizerAPO.dll"); open(dll, "wb").write(b"x")
+    for g in SE.APO_GUIDS:
+        E.reg_set(SE.CLSID % g, "", dll, "sz")
+    E.reg_set(SE.REG, "InstallPath", d, "sz")
+    SE.disable(lambda x: None)
+    R["theirs"] = [SE._class_dll() == dll, str(E.reg_get(SE.REG, "ConfigPath")[1]) == os.path.join(d, "config"),
+                   [i for i in E.JOURNAL.data["applied"] if i.startswith("sound")]]
 done()
 """
 
@@ -464,6 +478,7 @@ def test_whole_chain_inside_windows_audio():
     assert r["meter"][0] and r["meter"][1][0] > r["meter"][0][0], ("рівні мають оновлюватися", r)
     assert r["quiet"] < -60 and r["board"] > -30, ("саундпад у мікрофоні", r)
     assert r["disable"]["ok"] and not r["left"] and not r["clsid"] and not r["jr"], r
+    assert r["again"]["ok"] and r["theirs"] == [True, True, []], r
     assert r["same"] or not r["diff"][0].strip(), ("пристрої — точно як були", r)
 
 
@@ -479,7 +494,8 @@ def ops(kind, vals, fresh=False, props=(), mode=""):
     E.reg_get = lambda p, n: (1, vals[n]) if p == base + "\\\\FxProperties" and n in vals else (
         (1, 1) if p.endswith("Properties") and n in props else None)
     o = SE.device_ops(kind, G, mode)
-    return {x[2]: (x[3] if x[0] == "reg" else None) for x in o}
+    return {x[2]: (x[3] if x[0] == "reg" else None) for x in o if not str(x[3:4]).startswith("('!") and
+            not ("Child" in x[1] and x[2].startswith("{"))}
 V, W = "{aaaaaaaa-0000-0000-0000-000000000001}", "{aaaaaaaa-0000-0000-0000-000000000002}"
 print("RESULT " + json.dumps(dict(
     new=ops("out", {FX + "5": V, FX + "7": W, SE.FX_OFF: 1}), old=ops("out", {FX + "1": V, FX + "2": W}),
@@ -495,3 +511,115 @@ print("RESULT " + json.dumps(dict(
     assert r["fresh"][f + "5"] == pre and f + "7" not in r["fresh"] and r["bt"][f + "6"] == post
     assert r["sfx"][f + "5"] == pre and f + "7" not in r["sfx"] and r["sfx"]["PostMixChild"] == ""
     assert m[f + "5"] == pre and m[f + "1"] is None and f + "7" not in m and m["PostMixChild"] == ""
+
+
+SIM = r"""
+import json, os, sys
+import optimax_path
+import engine as E, secfs as SF, soundengine as SE
+T, REG, cmds, bad = {"dword": 4, "sz": 1, "multi": 7}, {}, [], set()
+k = lambda p: p.lower()
+E.reg_get = lambda p, n: REG.get(k(p), {}).get(n.lower())
+def put(p, n, v, t="sz"):
+    REG.setdefault(k(p), {})[n.lower()] = (T.get(t, t), v)
+E.reg_set = put
+E.reg_del_value = lambda p, n: REG.get(k(p), {}).pop(n.lower(), None)
+E.reg_subkeys = lambda p: sorted({x[len(p) + 1:].split("\\")[0] for x in REG if x.startswith(k(p) + "\\")})
+E._reg_has = lambda p: any(x == k(p) or x.startswith(k(p) + "\\") for x in REG)
+def run(c, *a, **kw):
+    c = c if isinstance(c, str) else " ".join(c)
+    cmds.append(c)
+    for g in SE.APO_GUIDS:
+        if c.startswith("regsvr32 /s"):
+            put(SE.CLSID % g, "", c.split('"')[1])
+        elif c.startswith("regsvr32 /u"):
+            REG.pop(k(SE.CLSID % g), None)
+    return 0, ""
+class Live:
+    def __init__(self, **kw): pass
+E.run, E.DRY_RUN, E.IS_WIN, E.LiveState = run, False, True, Live
+E.is_admin, E.invalidate_live = (lambda: True), (lambda: None)
+E.tweak_state = lambda t, l, strict=False: None
+E.compat = lambda t, h: ("ok", "")
+E._cmd_pre = lambda pre: "already" if pre and pre[1]() else ""
+E.BEFORE_APPLY.clear()
+SE.demo, SE.default_device = (lambda: False), (lambda kind: "")
+SE.prepare = SE._put_engine = SE.apply = lambda *a, **kw: None
+SE.shipped_engine = lambda: ["x"]
+SE.restart_audio = lambda log: cmds.append("RESTART") or True
+SE._probe = lambda devs, log: (SE.restart_audio(log), [x for x in devs if x[1]["id"] in bad])
+SF.trusted_location = lambda p: "program files" in p.lower()
+isf = os.path.isfile
+os.path.isfile = lambda p: "EqualizerAPO.dll" in str(p) or isf(p)
+G, H = "{11111111-1111-1111-1111-111111111111}", "{22222222-2222-2222-2222-222222222222}"
+log = lambda *_: None
+def dev(g, **fx):
+    b = SE.MMDEV + "\\Render\\" + g
+    put(b, "DeviceState", 1, 4)
+    put(b + "\\FxProperties", "x", "1")
+    for i, v in fx.items():
+        put(b + "\\FxProperties", SE.FX + i[1:], v)
+    return b + "\\FxProperties"
+def fresh():
+    REG.clear(); cmds.clear(); bad.clear(); E.JOURNAL.data = {"applied": {}}
+def snap():
+    return json.dumps({a: b for a, b in sorted(REG.items()) if b and "child apos" not in a})
+R = {}
+fresh(); dev(G, _5="{OLD}"); a = snap(); R["on"] = SE.enable(log)["ok"]; R["ours"] = SE._ours("out", G)
+SE.disable(log); R["back"] = snap() == a
+# власний Equalizer APO не з Program Files
+fresh(); dev(G); put(SE.REG, "InstallPath", "D:\\A"); put(SE.REG, "ConfigPath", "D:\\A\\config")
+for g in SE.APO_GUIDS: put(SE.CLSID % g, "", "D:\\A\\EqualizerAPO.dll")
+a = snap(); SE.enable(log); R["took"] = SE._registered(); SE.disable(log); R["foreign"] = snap() == a
+# драйвер оновився: старих модулів не повертаємо
+fresh(); f = dev(G, _5="{OLD}", _7="{OLDE}"); SE.enable(log)
+REG[k(f)] = {"x": (1, "1"), (SE.FX + "5").lower(): (1, "{NEW}"), (SE.FX + "6").lower(): (1, "{NEWM}")}
+a = json.dumps(REG[k(f)]); R["lost"] = len(SE.lost()); SE.disable(log); R["driver"] = json.dumps(REG[k(f)]) == a
+fresh(); f = dev(G, _5="{OLD}"); SE.enable(log)
+REG[k(f)] = {"x": (1, "1"), (SE.FX + "5").lower(): (1, "{NEW}")}
+a = json.dumps(REG[k(f)]); SE.enable(log); R["re"] = SE._ours("out", G); SE.disable(log)
+R["driver2"] = json.dumps(REG[k(f)]) == a
+# «Вимкнути всі покращення» обходить і нас: повторне ввімкнення повертає, модуль виробника не губиться
+fresh(); f = dev(G, _5="{OLD}"); SE.enable(log); put(f, SE.FX_OFF, 1, 4); R["off"] = SE._ours("out", G)
+SE.enable(log); R["fixed"] = [SE._ours("out", G), E.reg_get(SE.REG + "\\Child APOs\\" + G, "PreMixChild")[1]]
+# один пристрій не пустив: після відкату — ще один перезапуск; відкат зі «Змін» — теж
+fresh(); dev(G); dev(H); bad.add(H); r = SE.enable(log); R["bad"] = [r["ok"], bool(r.get("note")), cmds[-1]]
+R["h"] = SE._ours("out", H)
+cmds.clear(); E.undo_ids(E.JOURNAL.newest_first(), log); R["ids"] = [cmds[-1], SE._ours("out", G), E.JOURNAL.count()]
+# пристрій зник: його розділ не створюємо наново
+fresh(); dev(G); SE.enable(log)
+for x in [x for x in REG if "render" in x]: REG.pop(x)
+E.undo_ids(E.JOURNAL.newest_first(), log); R["ghost"] = any("render" in x for x in REG); R["left"] = E.JOURNAL.count()
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_rollback_in_hard_cases():
+    r = _run(SIM, "--real")
+    assert r == dict(on=True, ours=True, back=True, took=True, foreign=True, lost=1, driver=True, re=True, driver2=True,
+                     off=False, fixed=[True, "{OLD}"], bad=[True, True, "RESTART"], h=False,
+                     ids=["RESTART", False, 0], ghost=False, left=0), r
+
+
+def test_headroom_covers_the_worst_case():
+    for bands in ([SC.P(20, 15, 0.7, "LS")], [SC.P(1234, 15, 10)], [SC.P(18000, 12, 0.7, "HS")], SC.PRESETS["bass"]):
+        s = SC.clean(dict(bands={"both": bands}))
+        fr = [1 * 21000 ** (i / 3000) for i in range(3000)]
+        for sr in (44100, 48000, 192000):
+            assert max(SC.response(bands, fr, sr)) + SC.preamp(s) < 0.15, (bands, sr)
+    s = SC.clean(dict(bands={"both": []}, tone={"wide": 1}))
+    assert SC.preamp(s) <= -3.5
+
+
+def test_game_preset_does_not_touch_the_choice():
+    import soundengine as SE
+    s = SC.clean({"on": True, "auto": True, "preset": "bass", "bands": {"both": SC.PRESETS["bass"]}})
+    SE.GAME = "cs2"
+    try:
+        assert SE.effective(s)["bands"]["both"] == [list(b) for b in SC.PRESETS["cs2"]] and s["preset"] == "bass"
+        assert SE.effective(dict(s, auto=False)) == dict(s, auto=False)
+    finally:
+        SE.GAME = ""
+    o = SC.clean(dict(s, own=[dict(id="a" * 12, name="x", bands=[], tone={"night": 0.5})]))
+    assert SC.choose_preset(o, "a" * 12)["tone"]["night"] == 0.5
+    assert SC.choose_preset(o, "flat")["tone"] == SC.DEFAULT["tone"]

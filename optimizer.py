@@ -762,20 +762,40 @@ class Main(QWidget):
         """7.9: «Звук» → «Пресет під гру»: на час гри — її пресет, потім — ваш. Збережений вибір не змінюється."""
         import soundcfg as SC
         import soundengine as SE
-        s = SE.state()
         name = next((SC.EXES[e] for e in self.tracker.active if e in SC.EXES), "")
-        if name == getattr(self, "_snd_game", "") or not (s["on"] and s["auto"] and SE.status()["active"]):
+        if name == SE.GAME:
             return
-        self._snd_game = name
-        self.run_quick(tr("nav.sound"), lambda log, p: SE.apply(SC.choose_preset(s, name) if name else s, log), silent=True)
-        if name:
+        s, old = SE.state(), SE.GAME
+        SE.GAME = name
+        if not (s["on"] and s["auto"] and SE.status()["active"]):
+            return
+        self.run_quick(tr("nav.sound"), lambda log, p: SE.apply(SE.effective(SE.state()), log), silent=True)
+        if self.pages.built("sound"):
+            self.pages["sound"].show_game()
+        if name and name != old:
             self.toast(tr("snd.auto_on", name=tr(f"snd.p.{name}")))
 
     def _sound_start(self):
         """Після запуску: модуль міг оновитися разом з OptimaX, а минулого разу міг лишитися пресет гри."""
         import soundengine as SE
-        if not self.quitting and SE.status()["active"]:
-            self.run_quick(tr("nav.sound"), lambda log, p: (SE.prepare(log), SE.apply(SE.state(), log)), silent=True)
+        if self.quitting:
+            return
+        s = SE.state()
+        if s["stop_key"] or any(x["key"] for x in s["board"]):
+            self.pages["sound"]  # клавіші саундпада реєструє сторінка, а в треї її ніхто не відкривав
+
+        def job(log, _p):
+            if not SE.status()["active"]:
+                SE.drop_records()
+                return []
+            SE.prepare(log)
+            SE.apply(SE.effective(SE.state()), log)
+            return SE.lost()
+
+        def done(names):
+            if names and isinstance(names, list):
+                self.toast(tr("snd.lost", names=", ".join(names)), "warn")
+        self.run_quick(tr("nav.sound"), job, silent=True, on_done=done)
 
     REPORT_DELAY_MS = 8000
 

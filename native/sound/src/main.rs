@@ -1,7 +1,7 @@
 //! optimax-sound.exe — робота зі звуковими файлами й саундпад. Кожна команда друкує один рядок JSON.
 //!   decode <файл> <вихід.oxs>      підготувати звук для саундпада
 //!   voice <файл.oxs>               розбір запису голосу («Мій голос»)
-//!   record <с> <вихід.oxs>         запис із типового мікрофона (лише Windows)
+//!   record <с> <вихід.oxs> [GUID]  запис із мікрофона, без GUID — з типового (лише Windows)
 //!   render <папка live> <вхід.oxs> <вихід.oxs>  прогнати запис через обробку мікрофона — без Windows
 //!   blank <папка live>             створити порожні board.bin і meter.bin
 //!   vst <плагін.dll> <файл налаштувань> <заголовок>  вікно плагіна VST 2; нові налаштування — у той самий файл
@@ -43,9 +43,9 @@ fn main() {
                 v.noise, v.speech, v.low, v.mud, v.presence, v.sib, v.spoken
             ));
         }
-        ("record", 3) => {
+        ("record", 3 | 4) => {
             let sec = a[1].to_str().and_then(|s| s.parse::<f32>().ok()).unwrap_or(0.0).clamp(0.5, 30.0);
-            let s = wave::record(sec).unwrap_or_else(|e| fail(&e));
+            let s = wave::record(sec, a.get(3).and_then(|g| g.to_str()).unwrap_or("")).unwrap_or_else(|e| fail(&e));
             media::save(&a[2], &s).unwrap_or_else(|_| fail("write"));
             let peak = s.iter().fold(0f32, |m, x| m.max(x[0].abs()));
             say(format!("{{\"ok\":true,\"seconds\":{:.2},\"peak\":{:.4}}}", s.len() as f32 / media::SR, peak));
@@ -73,8 +73,8 @@ fn main() {
         }
         ("vst", 4) => {
             let old = std::fs::read_to_string(&a[2]).unwrap_or_default();
-            let t = host::edit(&a[1], &old, a[3].to_str().unwrap_or("VST")).unwrap_or_else(|e| fail(&e));
-            std::fs::write(&a[2], t).unwrap_or_else(|_| fail("write"));
+            let save = |t: &str| std::fs::write(&a[2], t).map_err(|_| "write".to_string());
+            host::edit(&a[1], &old, a[3].to_str().unwrap_or("VST"), save).unwrap_or_else(|e| fail(&e));
             say("{\"ok\":true}".into());
         }
         ("board", 2) => board(&a[1]),
@@ -99,6 +99,8 @@ enum Cmd {
 /// Команди: play <id> <гучність 0…2> <у мікрофон 0|1> <собі 0|1> <файл.oxs> · stop [id] · quit.
 /// Відповіді: {"ended":"id"}. Тиша — потік спить і нічого не рахує.
 fn board(dir: &Path) {
+    wave::hurry(); // гра на 100 % процесора не має рвати звук; роботи тут — частки відсотка
+    let mut lim = optimax_sound::dsp::Limiter::new(48000.0);
     let ring = shm::Board::open(&dir.join("board.bin"), true).unwrap_or_else(|| fail("board"));
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
@@ -203,7 +205,8 @@ fn board(dir: &Path) {
                             m[1] += x[1] * v.gain;
                         }
                     }
-                    *s = m.map(|x| (x.clamp(-1.0, 1.0) * 32767.0) as i16);
+                    let g = lim.gain(m[0].abs().max(m[1].abs()));
+                    *s = m.map(|x| ((x * g).clamp(-1.0, 1.0) * 32767.0) as i16);
                 }
                 let n = buf.len();
                 for v in &mut voices {
@@ -277,6 +280,8 @@ mod wave {
         fn waveInStart(h: usize) -> u32;
         fn waveInReset(h: usize) -> u32;
         fn waveInClose(h: usize) -> u32;
+        fn waveInGetNumDevs() -> u32;
+        fn waveInMessage(h: usize, m: u32, a: usize, b: usize) -> u32;
     }
 
     fn fmt() -> Format {
@@ -350,9 +355,42 @@ mod wave {
         }
     }
 
-    pub fn record(sec: f32) -> Result<Vec<[f32; 2]>, String> {
+    pub fn hurry() {
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetCurrentProcess() -> isize;
+            fn SetPriorityClass(h: isize, c: u32) -> i32;
+        }
+        unsafe { SetPriorityClass(GetCurrentProcess(), 0x80) };
+    }
+
+    /// Номер пристрою winmm за GUID Windows; не знайшли — типовий
+    fn mic(guid: &str) -> u32 {
+        let guid = guid.to_lowercase();
+        if guid.is_empty() {
+            return u32::MAX;
+        }
+        for i in 0..unsafe { waveInGetNumDevs() } {
+            let (mut n, mut b) = (0u32, [0u16; 256]);
+            unsafe {
+                // DRV_QUERYFUNCTIONINSTANCEIDSIZE, DRV_QUERYFUNCTIONINSTANCEID
+                if waveInMessage(i as usize, 0x812, &mut n as *mut _ as usize, 0) != 0 || n as usize > 512 {
+                    continue;
+                }
+                if waveInMessage(i as usize, 0x811, b.as_mut_ptr() as usize, n as usize) != 0 {
+                    continue;
+                }
+            }
+            if String::from_utf16_lossy(&b).to_lowercase().contains(&guid) {
+                return i;
+            }
+        }
+        u32::MAX
+    }
+
+    pub fn record(sec: f32, guid: &str) -> Result<Vec<[f32; 2]>, String> {
         let mut h = 0;
-        let r = unsafe { waveInOpen(&mut h, u32::MAX, &fmt(), 0, 0, 0) };
+        let r = unsafe { waveInOpen(&mut h, mic(guid), &fmt(), 0, 0, 0) };
         if r != 0 {
             return Err(format!("mic {r}"));
         }
@@ -403,7 +441,8 @@ mod wave {
             true
         }
     }
-    pub fn record(_: f32) -> Result<Vec<[f32; 2]>, String> {
+    pub fn hurry() {}
+    pub fn record(_: f32, _: &str) -> Result<Vec<[f32; 2]>, String> {
         Err("windows".into())
     }
 }

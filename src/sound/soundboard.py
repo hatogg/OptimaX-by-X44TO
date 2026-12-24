@@ -37,22 +37,23 @@ def expand(paths: list) -> list:
     return [p for p in out if p.lower().endswith(EXTS) and os.path.isfile(p)][:200]
 
 
-def add(paths: list, log) -> dict:
+def add(paths: list, log, room: int = 200) -> dict:
     """-> {"added": [...], "bad": [(ім'я, причина)]}"""
     SE.prepare(log)
     added, bad = [], []
-    for p in expand(paths):
+    files = expand(paths)
+    for p in files[:room]:
         name = os.path.splitext(os.path.basename(p))[0]
         cid = uuid.uuid4().hex[:12]
-        r = SE.tool_run(["decode", p, clip(cid)], 180) if os.path.getsize(p) <= MAX_FILE else {"err": "long"}
+        r = SE.tool_run(["decode", p, clip(cid)], 180) if os.path.getsize(p) <= MAX_FILE else {"err": "big"}
         if r.get("ok"):
             added.append(dict(id=cid, name=SC._name(name) or cid, gain=1.0, sec=r.get("seconds", 0), key=None))
             log(f"  ♪ {name}")
         else:
-            why = r.get("err") if r.get("err") in ("format", "long", "silent", "empty", "tool") else "format"
+            why = r.get("err") if r.get("err") in ("format", "long", "big", "silent", "empty", "tool") else "format"
             bad.append((name, why))
             log(f"  ⚠ {name}: {why}")
-    return {"ok": True, "added": added, "bad": bad}
+    return {"ok": True, "added": added, "bad": bad, "over": max(0, len(files) - room)}
 
 
 def remove(cid: str) -> None:
@@ -115,9 +116,10 @@ class Player:
         f = file or clip(cid)
         if not f or not os.path.isfile(f) or not (mic or own):
             return False
+        self.live.add(cid)  # до команди: дуже короткий звук встигає закінчитися раніше, ніж ми дізнаємось
         ok = self._send(f"play {cid} {gain:.3f} {int(mic)} {int(own)} {f}")
-        if ok:
-            self.live.add(cid)
+        if not ok:
+            self.live.discard(cid)
         return ok
 
     def stop(self, cid: str = "") -> None:

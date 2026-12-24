@@ -19,8 +19,19 @@ struct Fx {
     flags: i32,
 }
 
-extern "C" fn master(_f: *mut c_void, op: i32, _i: i32, _v: isize, _p: *mut c_void, _o: f32) -> isize {
+extern "C" fn master(_f: *mut c_void, op: i32, i: i32, v: isize, p: *mut c_void, _o: f32) -> isize {
+    let text = |s: &[u8]| {
+        if p.is_null() {
+            return 0;
+        }
+        unsafe { std::ptr::copy_nonoverlapping(s.as_ptr(), p as *mut u8, s.len()) };
+        1
+    };
     match op {
+        15 => sys::resize(i, v as i32),
+        32 => text(b"X44TO\0"),
+        33 => text(b"OptimaX\0"),
+        37 if !p.is_null() => (unsafe { std::ffi::CStr::from_ptr(p as *const _) }.to_bytes() == b"sizeWindow") as isize,
         1 => 2400,  // версія VST
         16 => 48000,
         17 => 512,
@@ -78,7 +89,8 @@ struct Plug(*mut Fx);
 
 impl Plug {
     fn d(&self, op: i32, v: isize, p: *mut c_void, o: f32) -> isize {
-        unsafe { ((*self.0).dispatcher)(self.0 as *mut c_void, op, 0, v, p, o) }
+        let i = (op == 23 || op == 24) as i32; // налаштування — програми, а не банку: так само їх читає двигун
+        unsafe { ((*self.0).dispatcher)(self.0 as *mut c_void, op, i, v, p, o) }
     }
     fn name(&self, i: i32) -> String {
         let mut b = [0u8; 256];
@@ -103,23 +115,29 @@ impl Plug {
             }
         }
     }
-    fn save(&self) -> String {
+    fn save(&self) -> Result<String, String> {
         let f = unsafe { &*self.0 };
         if f.flags & 32 != 0 {
             let mut p: *const u8 = std::ptr::null();
             let n = self.d(23, 0, &mut p as *mut _ as *mut c_void, 0.0);
             if p.is_null() || n <= 0 || n > 3 << 20 {
-                return String::new();
+                return Err("chunk".into()); // краще старі налаштування, ніж порожні
             }
             let d = unsafe { std::slice::from_raw_parts(p, n as usize) };
-            return format!(" ChunkData \"{}\"", b64(d));
+            return Ok(format!(" ChunkData \"{}\"", b64(d)));
         }
-        (0..f.params.min(4096)).map(|i| format!(" \"{}\" {}", self.name(i), (f.get)(self.0 as *mut c_void, i))).collect()
+        Ok((0..f.params.min(4096))
+            .map(|i| (self.name(i), (f.get)(self.0 as *mut c_void, i)))
+            .filter(|(n, v)| !n.is_empty() && v.is_finite())
+            .map(|(n, v)| format!(" \"{n}\" {v}"))
+            .collect())
     }
 }
 
-/// -> налаштування після закриття вікна; Err("noeditor") — у плагіна немає вікна
-pub fn edit(dll: &std::path::Path, tail: &str, title: &str) -> Result<String, String> {
+/// Вікно; після закриття — save(налаштування), ще до ефекту «закрити»: деякі плагіни саме на ньому й падають.
+/// Err("noeditor") — у плагіна немає вікна
+pub fn edit(dll: &std::path::Path, tail: &str, title: &str, save: impl Fn(&str) -> Result<(), String>) -> Result<(), String> {
+    sys::init();
     let main = sys::load(dll).ok_or("load")?;
     let main: extern "C" fn(Master) -> *mut Fx = unsafe { std::mem::transmute(main) };
     let fx = main(master);
@@ -136,15 +154,16 @@ pub fn edit(dll: &std::path::Path, tail: &str, title: &str) -> Result<String, St
     } else if title != "-" {
         return Err("noeditor".into());
     }
-    let s = p.save();
+    save(&p.save()?)?;
     p.d(1, 0, std::ptr::null_mut(), 0.0);
-    Ok(s)
+    Ok(())
 }
 
 #[cfg(windows)]
 mod sys {
     use super::{c_void, Plug};
     use std::os::windows::ffi::OsStrExt;
+    use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
 
     #[repr(C)]
     struct Class {
@@ -197,6 +216,31 @@ mod sys {
         fn LoadCursorW(i: isize, n: usize) -> isize;
     }
 
+    static WIN: AtomicIsize = AtomicIsize::new(0);
+    const STYLE: u32 = 0x02CA_0000; // заголовок, меню, «згорнути», CLIPCHILDREN
+
+    pub fn init() {
+        #[link(name = "ole32")]
+        extern "system" {
+            fn OleInitialize(p: *mut c_void) -> i32;
+        }
+        unsafe { OleInitialize(std::ptr::null_mut()) };
+    }
+
+    /// Плагін просить інший розмір вікна (audioMasterSizeWindow)
+    pub fn resize(w: i32, h: i32) -> isize {
+        let win = WIN.load(Relaxed);
+        if win == 0 || !(1..=8192).contains(&w) || !(1..=8192).contains(&h) {
+            return 0;
+        }
+        let mut b = [0, 0, w, h];
+        unsafe {
+            AdjustWindowRectEx(&mut b, STYLE, 0, 8);
+            SetWindowPos(win, 0, 0, 0, b[2] - b[0], b[3] - b[1], 6);
+        }
+        1
+    }
+
     fn w(s: &std::ffi::OsStr) -> Vec<u16> {
         s.encode_wide().chain([0]).collect()
     }
@@ -240,21 +284,19 @@ mod sys {
                 name: cls.as_ptr(),
                 small: 0,
             });
-            let st = 0x00CA_0000; // заголовок, меню, кнопка «згорнути»
-            let h = CreateWindowExW(8, cls.as_ptr(), w(title.as_ref()).as_ptr(), st, 200, 120, 640, 480, 0, 0, inst,
+            let h = CreateWindowExW(8, cls.as_ptr(), w(title.as_ref()).as_ptr(), STYLE, 200, 120, 640, 480, 0, 0, inst,
                                     std::ptr::null());
-            let size = |h: isize| {
+            WIN.store(h, Relaxed);
+            let size = || {
                 let mut r: *const [i16; 4] = std::ptr::null(); // верх, ліво, низ, право
                 p.d(13, 0, &mut r as *mut _ as *mut c_void, 0.0);
                 if !r.is_null() {
-                    let mut b = [0, 0, ((*r)[3] - (*r)[1]).max(120) as i32, ((*r)[2] - (*r)[0]).max(60) as i32];
-                    AdjustWindowRectEx(&mut b, st, 0, 8);
-                    SetWindowPos(h, 0, 0, 0, b[2] - b[0], b[3] - b[1], 6);
+                    resize(((*r)[3] - (*r)[1]).max(120) as i32, ((*r)[2] - (*r)[0]).max(60) as i32);
                 }
             };
-            size(h);
+            size();
             p.d(14, 0, h as *mut c_void, 0.0);
-            size(h);
+            size();
             ShowWindow(h, 5);
             SetForegroundWindow(h);
             SetTimer(h, 1, 30, std::ptr::null());
@@ -267,6 +309,7 @@ mod sys {
                 DispatchMessageW(&m);
             }
             p.d(15, 0, std::ptr::null_mut(), 0.0);
+            WIN.store(0, Relaxed);
             DestroyWindow(h);
         }
     }
@@ -294,4 +337,8 @@ mod sys {
         }
     }
     pub fn window(_p: &super::Plug, _t: &str) {}
+    pub fn init() {}
+    pub fn resize(_w: i32, _h: i32) -> isize {
+        0
+    }
 }

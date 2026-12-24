@@ -186,8 +186,10 @@ def test_gate_agc_and_limiter():
     y = once(loud + quiet + quiet, GATE=-40)[0]
     assert abs(dbr(rms(y[12000:40000]), rms(loud[12000:40000]))) < 0.5, "мову поріг не чіпає"
     assert rms(y[-24000:]) < 1e-4, "у паузі — тиша"
-    a = once(sine(300, 6, amp=0.02), AGC=1, AGC_T=-20)[0]
-    b = once(sine(300, 6, amp=0.4), AGC=1, AGC_T=-20)[0]
+    def talk(amp):  # склади 3 рази на секунду: рівний тон — це шум, його автогучність не піднімає
+        return [v * max(0.0, math.sin(2 * math.pi * 3 * i / SR)) for i, v in enumerate(sine(300, 8, amp=amp))]
+    a = once(talk(0.03), AGC=1, AGC_T=-20)[0]
+    b = once(talk(0.6), AGC=1, AGC_T=-20)[0]
     assert abs(dbr(rms(a[-48000:]), rms(b[-48000:]))) < 7 and rms(a[-48000:]) > 0.05
     y = once(sine(300, amp=0.8), IN_GAIN=24)[0]
     assert max(map(abs, y)) <= 0.9, "лімітер: без перевантаження"
@@ -306,3 +308,47 @@ def test_soundboard_reaches_the_microphone():
     assert 0.5 < (on[-1] - on[0]) / SR < 0.7, "і дограв до кінця"
     mid = y[on[0] + 4800:on[0] + 19200]
     assert abs(dbr(rms(mid), rms(sine(700, 1, 0.3)))) < 1, "без розривів"
+
+
+def test_mixed_noise_suppression_has_no_echo():
+    """Шумодав на 50 %: частини без обробки й з обробкою складаються вчасно, а не з різницею в 10 мс."""
+    x = [v * max(0.0, math.sin(2 * math.pi * 3 * i / SR)) for i, v in enumerate(
+        [sum(0.12 / k * math.sin(2 * math.pi * 130 * k * i / SR) for k in range(1, 12)) for i in range(SR * 3)])]
+    y = once(x, NS=0.001)[0]
+    a, b = x[SR:SR * 2], y[SR + 960:SR * 2 + 960]
+    assert rms([p - q for p, q in zip(a, b)]) < 0.02 * rms(a), "затримка — рівно 20 мс, без другої копії"
+
+
+def test_changes_do_not_click_and_old_echo_is_gone():
+    base = [0.2 * math.sin(2 * math.pi * 200 * i / SR) for i in range(SR)]
+    for kw in (dict(COMP=0.65), dict(DRIVE=0.5), dict(NS=1), dict(PITCH=-5)):
+        h = Host()
+
+        def each(a):
+            if a == 24000:
+                write_params(os.path.join(h.live, "n"), seq=4, **kw)
+                with open(os.path.join(h.live, "n"), "rb") as s, open(os.path.join(h.live, "mic.bin"), "r+b") as f:
+                    f.write(s.read())
+        y = h.run(base, each=each)[0]
+        h.close()
+        assert max(abs(p - q) for p, q in zip(y[23900:24600], y[23901:24601])) < 0.03, kw
+
+
+def test_one_silent_side_does_not_make_the_voice_quieter():
+    x = sine(300, 1)
+    y = once([0.0] * len(x), right=x, mono=False)[0]
+    assert abs(dbr(rms(y[SR // 2:]), rms(x[SR // 2:]))) < 0.3
+    y = once(x, right=x, mono=False)[0]
+    assert abs(dbr(rms(y[SR // 2:]), rms(x[SR // 2:]))) < 0.1
+
+
+def test_plugin_window_keeps_settings():
+    """Вікно плагіна тестуємо на власному модулі: вікна в нього немає, а налаштування читаються й пишуться."""
+    need()
+    f = os.path.join(tempfile.mkdtemp(), "t.txt")
+    with open(f, "w") as h:
+        h.write(' ChunkData "b3V0"')
+    r = subprocess.run([EXE, "vst", DLL, f, "-"], capture_output=True)
+    assert json.loads(r.stdout)["ok"] and open(f).read() == ' ChunkData "b3V0"'
+    r = subprocess.run([EXE, "vst", DLL, f, "Вікно"], capture_output=True)
+    assert json.loads(r.stdout)["err"] == "noeditor" and "b3V0" in open(f).read()

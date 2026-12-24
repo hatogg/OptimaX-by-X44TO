@@ -202,6 +202,9 @@ impl Agc {
     pub fn gain(&self) -> f32 {
         self.g
     }
+    pub fn start(&mut self, g: f32) {
+        self.g = g;
+    }
 }
 
 /// Компресор із м'яким коліном. amount 0…1 -> поріг −10…−30 дБ, співвідношення 1.5…5
@@ -293,6 +296,9 @@ pub struct Pitch {
 }
 
 impl Pitch {
+    pub fn clear(&mut self) {
+        self.buf.fill(0.0);
+    }
     pub fn new(sr: f32) -> Pitch {
         let win = (sr * 0.045).round();
         Pitch { buf: vec![0.0; (win as usize * 2 + 8).next_power_of_two()], w: 0, ph: 0.0, win }
@@ -325,6 +331,9 @@ pub struct Echo {
 }
 
 impl Echo {
+    pub fn clear(&mut self) {
+        self.buf.fill(0.0);
+    }
     pub fn new(sr: f32) -> Echo {
         Echo { buf: vec![0.0; (sr * 0.28) as usize], i: 0 }
     }
@@ -344,6 +353,15 @@ pub struct Reverb {
 }
 
 impl Reverb {
+    pub fn clear(&mut self) {
+        for (b, _, lp) in &mut self.comb {
+            b.fill(0.0);
+            *lp = 0.0;
+        }
+        for (b, _) in &mut self.ap {
+            b.fill(0.0);
+        }
+    }
     pub fn new(sr: f32) -> Reverb {
         let c = |ms: f32| (vec![0.0; (sr * ms / 1000.0) as usize], 0usize, 0f32);
         let a = |ms: f32| (vec![0.0; (sr * ms / 1000.0) as usize], 0usize);
@@ -370,11 +388,11 @@ impl Reverb {
     }
 }
 
-/// Потокове перетворення частоти: віконний sinc, 32 відводи, таблиця на 256 фаз
+/// Потокове перетворення частоти: віконний sinc, 32 відводи (вниз — довше), таблиця на 256 фаз
 pub struct Resampler {
     step: f64,
     pos: f64,
-    hist: [f32; TAPS],
+    hist: Vec<f32>,
     tab: Vec<f32>,
 }
 
@@ -383,35 +401,37 @@ const PHASES: usize = 256;
 
 impl Resampler {
     pub fn new(from: f32, to: f32) -> Resampler {
+        let taps = TAPS * (from / to).ceil().clamp(1.0, 8.0) as usize; // зріз тієї самої крутості в герцах
         let cut = (to / from).min(1.0) * 0.94;
-        let mut tab = vec![0.0; (PHASES + 1) * TAPS];
+        let mut tab = vec![0.0; (PHASES + 1) * taps];
         for p in 0..=PHASES {
             let mut sum = 0.0;
-            for t in 0..TAPS {
-                let x = t as f32 - (TAPS / 2 - 1) as f32 - p as f32 / PHASES as f32;
+            for t in 0..taps {
+                let x = t as f32 - (taps / 2 - 1) as f32 - p as f32 / PHASES as f32;
                 let s = if x.abs() < 1e-6 { cut } else { (PI * x * cut).sin() / (PI * x) };
-                let r = (x / (TAPS as f32 / 2.0)).clamp(-1.0, 1.0);
+                let r = (x / (taps as f32 / 2.0)).clamp(-1.0, 1.0);
                 let w = 0.42 + 0.5 * (PI * r).cos() + 0.08 * (2.0 * PI * r).cos();
-                tab[p * TAPS + t] = s * w;
+                tab[p * taps + t] = s * w;
                 sum += s * w;
             }
-            for t in 0..TAPS {
-                tab[p * TAPS + t] /= sum;
+            for t in 0..taps {
+                tab[p * taps + t] /= sum;
             }
         }
-        Resampler { step: from as f64 / to as f64, pos: 0.0, hist: [0.0; TAPS], tab }
+        Resampler { step: from as f64 / to as f64, pos: 0.0, hist: vec![0.0; taps], tab }
     }
     #[inline]
     pub fn push(&mut self, x: f32, mut out: impl FnMut(f32)) {
+        let taps = self.hist.len();
         self.hist.copy_within(1.., 0);
-        self.hist[TAPS - 1] = x;
+        self.hist[taps - 1] = x;
         while self.pos < 1.0 {
             let fp = self.pos as f32 * PHASES as f32;
             let p = (fp as usize).min(PHASES - 1);
             let f = fp - p as f32;
-            let (a, b) = (&self.tab[p * TAPS..], &self.tab[(p + 1) * TAPS..]);
+            let (a, b) = (&self.tab[p * taps..], &self.tab[(p + 1) * taps..]);
             let mut s = 0.0;
-            for t in 0..TAPS {
+            for t in 0..taps {
                 s += self.hist[t] * (a[t] + (b[t] - a[t]) * f);
             }
             out(s);

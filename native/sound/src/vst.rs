@@ -59,6 +59,8 @@ struct Plugin {
     night: Option<Night>,
     mono: Vec<f32>,
     stereo: bool,
+    left: f32, // ціль і поточна частка лівого каналу
+    wl: f32,
     count: usize,
     dead: bool,
 }
@@ -124,7 +126,20 @@ impl Plugin {
         let n = l.len();
         let mono = &mut self.mono[..n];
         for i in 0..n {
-            mono[i] = if self.stereo { (l[i] + r[i]) * 0.5 } else { l[i] };
+            mono[i] = l[i];
+        }
+        if self.stereo {
+            // звукова карта з мікрофоном лише в одному з входів: середнє двох дало б −6 дБ — беремо той, де є звук
+            let e = |v: &[f32]| v.iter().map(|x| x * x).filter(|x| x.is_finite()).sum::<f32>();
+            let (a, b) = (e(l), e(r));
+            if a.max(b) > n as f32 * 1e-8 {
+                self.left = if a > b * 1000.0 { 1.0 } else if b > a * 1000.0 { 0.0 } else { 0.5 };
+            }
+            let k = 1.0 / (0.05 * self.sr);
+            for i in 0..n {
+                self.wl += (self.left - self.wl) * k;
+                mono[i] = l[i] * self.wl + r[i] * (1.0 - self.wl);
+            }
         }
         m.run(mono, self.board.as_ref());
         l.copy_from_slice(mono);
@@ -298,6 +313,8 @@ pub extern "C" fn VSTPluginMain(master: Master) -> *mut AEffect {
         night: None,
         mono: Vec::new(),
         stereo: true,
+        left: 0.5,
+        wl: 0.5,
         count: 0,
         dead: false,
     });

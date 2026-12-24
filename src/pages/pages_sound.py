@@ -6,7 +6,7 @@ soundboard); тут лише інтерфейс. Стан пишеться од�
 from __future__ import annotations
 
 import math
-import os
+
 import time
 import uuid
 
@@ -23,7 +23,7 @@ import soundengine as SE
 from game_ui import HeroCard, Readout
 from i18n import tr
 from pages_toolhub import Tile, TileGrid
-from ui_kit import (T, Ask, FlowLayout, Segmented, Switch, badge, button, chip, clear_layout, hbox, icon_pixmap, label,
+from ui_kit import (T, Ask, FlowLayout, Segmented, Switch, button, chip, clear_layout, hbox, icon_pixmap, label,
                     make_font, mix, page_header, qc, scroller, section_card, vbox)
 
 TABS = ("out", "mic", "board", "plug")
@@ -59,6 +59,8 @@ class EqGraph(QWidget):
         self.setMinimumHeight(270)
         self.setMouseTracking(True)
         self.setToolTip(tr("snd.eq_tip"))
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName(tr("snd.o.on"))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
     def set_bands(self, bands: list, base: list = ()) -> None:
@@ -90,6 +92,29 @@ class EqGraph(QWidget):
         d = [(math.hypot(self._pos(b).x() - p.x(), self._pos(b).y() - p.y()), i) for i, b in enumerate(self.bands)]
         near = min(d, default=(99, -1))
         return near[1] if near[0] < 16 else -1
+
+    def keyPressEvent(self, e):
+        """Стрілки рухають вибрану точку, Page Up / Down — вибирають іншу, Delete — прибирає."""
+        k, n = e.key(), len(self.bands)
+        if not n or not 0 <= self.sel < n:
+            return super().keyPressEvent(e)
+        b = self.bands[self.sel]
+        if k in (Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
+            self.sel = (self.sel + (1 if k == Qt.Key.Key_PageDown else -1)) % n
+            self.picked.emit()
+            self.update()
+            return
+        if k == Qt.Key.Key_Delete:
+            self.remove(self.sel)
+            return
+        if k in (Qt.Key.Key_Left, Qt.Key.Key_Right):
+            b[1] = round(min(SC.F_MAX, max(SC.F_MIN, b[1] * (1.03 if k == Qt.Key.Key_Right else 1 / 1.03))), 1)
+        elif k in (Qt.Key.Key_Up, Qt.Key.Key_Down) and b[0] in ("PK", "LS", "HS"):
+            b[2] = round(min(SC.G_MAX, max(-SC.G_MAX, b[2] + (0.5 if k == Qt.Key.Key_Up else -0.5))), 1)
+        else:
+            return super().keyPressEvent(e)
+        self.changed.emit()
+        self.update()
 
     def mousePressEvent(self, e):
         i = self._at(e.position())
@@ -202,6 +227,10 @@ class EqGraph(QWidget):
             p.setPen(QPen(QColor(T["acc" if self.on else "mute"]), 2))
             p.setBrush(QColor(T["acc" if on and self.on else "surf"]))
             p.drawEllipse(c, 10, 10)
+            if on and self.hasFocus():
+                p.setBrush(Qt.BrushStyle.NoBrush)
+                p.setPen(QPen(QColor(T["sub"]), 1, Qt.PenStyle.DotLine))
+                p.drawEllipse(c, 14, 14)
             p.setPen(QColor("#FFFFFF" if on and self.on else T["text"]))
             p.drawText(QRectF(c.x() - 10, c.y() - 10, 20, 20), Qt.AlignmentFlag.AlignCenter, str(i + 1))
         p.end()
@@ -400,7 +429,7 @@ class SoundTile(QAbstractButton):
 class KeyDialog(QDialog):
     """Чекає на одну клавішу. key — результат для soundcfg.clean_key."""
 
-    def __init__(self, parent, name: str, check):
+    def __init__(self, parent, name: str, check, has: bool = False):
         super().__init__(parent)
         self.key, self.check = None, check
         self.setWindowTitle(E.APP_TITLE)
@@ -411,6 +440,10 @@ class KeyDialog(QDialog):
         self.err = label("", "warnNote", wrap=True)
         v.addWidget(self.err)
         h = hbox()
+        if has:  # accept без клавіші — прибрати призначену
+            b = button(tr("snd.sb.key_off"), "ghost", self.accept)
+            b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            h.addWidget(b)
         h.addStretch()
         b = button(tr("btn.cancel"), None, self.reject)
         b.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -455,6 +488,12 @@ class SoundPage(QWidget):
         self.save_t = QTimer(self)
         self.save_t.setSingleShot(True)
         self.save_t.timeout.connect(self._flush)
+        self.vol_t = QTimer(self)  # гучність — виклик Windows: не на кожен крок повзунка
+        self.vol_t.setSingleShot(True)
+        self.vol_t.timeout.connect(self._set_volume)
+        self._vol, self._learning = {}, False
+        self.dev_t = QTimer(self)
+        self.dev_t.timeout.connect(self._watch_devices)
         self.tick = QTimer(self)
         self.tick.timeout.connect(self._tick)
         self.ended.connect(self._on_end)
@@ -549,9 +588,16 @@ class SoundPage(QWidget):
 
     def _flush(self) -> None:
         SE.save(self.s)
-        if self.st["active"] or SE.demo():
-            s = self.s
+        if (self.st["active"] or SE.demo()) and not self._learning:  # під час запису «Мого голосу» обробки немає
+            s = SE.effective(SC.clean(self.s))
             self.main.run_quick(tr("nav.sound"), lambda log, p: SE.apply(s, log), silent=True)
+        self.show_game()
+
+    def show_game(self) -> None:
+        """Поки йде гра, звучить її пресет, а на сторінці — ваш: сказати про це."""
+        on = bool(SE.GAME and self.s["on"] and self.s["auto"] and self.st["active"])
+        self.game.setText(tr("snd.game_now", name=tr(f"snd.p.{SE.GAME}")) if on else "")
+        self.game.setVisible(on)
 
     def _device_row(self, kind: str):
         h = hbox(spacing=12)
@@ -561,13 +607,24 @@ class SoundPage(QWidget):
         h.addWidget(cb, 1)
         vol = Param(tr("snd.vol"), 0, 1, lambda x: f"{round(x * 100)} %", steps=100)
         vol.setFixedWidth(260)
-        vol.moved.connect(lambda x: SE.volume(kind, self.s[f"{kind}_dev"], x))
+        vol.moved.connect(lambda x: (self._vol.__setitem__(kind, x), self.vol_t.start(40)))
         h.addWidget(vol)
         warn = label("", "warnNote", wrap=True)
         setattr(self, f"cb_{kind}", cb)
         setattr(self, f"vol_{kind}", vol)
         setattr(self, f"warn_{kind}", warn)
         return h, warn
+
+    def _set_volume(self) -> None:
+        todo, self._vol = self._vol, {}
+        for kind, x in todo.items():
+            SE.volume(kind, self.s[f"{kind}_dev"], x)
+
+    def _watch_devices(self) -> None:
+        """Навушники під'єднали чи від'єднали, поки сторінка відкрита."""
+        if not self._busy and not any(getattr(self, f"cb_{k}").view().isVisible() for k in ("out", "mic")):
+            if {k: SE.devices(k) for k in ("out", "mic")} != self.devs:
+                self.fill_devices()
 
     def fill_devices(self) -> None:
         self.devs = {k: SE.devices(k) for k in ("out", "mic")}
@@ -578,7 +635,11 @@ class SoundPage(QWidget):
             cb.addItem(tr("snd.dev_all"), "")
             for d in ds:
                 cb.addItem(d["name"] if d["on"] or not self.st["active"] else tr("snd.dev_off", name=d["name"]), d["id"])
-            cb.setCurrentIndex(max(0, cb.findData(self.s[f"{kind}_dev"])))
+            sel = self.s[f"{kind}_dev"]
+            if sel and cb.findData(sel) < 0:  # вибраний пристрій від'єднано: видно це, і можна вибрати інший
+                name = next((d["name"] for d in SE.devices(kind, True) if d["id"] == sel), tr(f"snd.t.{kind}"))
+                cb.addItem(tr("snd.dev_away", name=name), sel)
+            cb.setCurrentIndex(max(0, cb.findData(sel)))
             cb.blockSignals(False)
             self._device_state(kind)
         self.b_devs.setVisible(self.st["active"] and any(not d["on"] for ds in self.devs.values() for d in ds))
@@ -587,8 +648,9 @@ class SoundPage(QWidget):
         cur = self.s[f"{kind}_dev"]
         ds = [d for d in self.devs[kind] if (d["id"] == cur if cur else d["default"])]
         w = getattr(self, f"warn_{kind}")
-        w.setText(tr("snd.dev_warn"))
-        w.setVisible(bool(self.st["active"] and ds and not ds[0]["on"]))
+        away = bool(cur) and not ds
+        w.setText(tr("snd.dev_away_d" if away else "snd.dev_warn"))
+        w.setVisible(away or bool(self.st["active"] and ds and not ds[0]["on"]))
         vol = SE.volume(kind, cur)
         sl = getattr(self, f"vol_{kind}")
         sl.setEnabled(vol is not None)
@@ -624,6 +686,9 @@ class SoundPage(QWidget):
         dev, warn = self._device_row("out")
         box.addLayout(dev)
         box.addWidget(warn)
+        self.game = label("", "warnNote", wrap=True)
+        self.game.hide()
+        box.addWidget(self.game)
         sw = hbox(spacing=24)
         a, self.sw_on = self._switch(tr("snd.o.on"), "on", tr("snd.note_eq"))
         b, self.sw_auto = self._switch(tr("snd.o.auto"), "auto", tr("snd.o.auto_d"))
@@ -664,7 +729,7 @@ class SoundPage(QWidget):
         t.addWidget(self.p_t)
         t.addWidget(self.p_d)
         h.addLayout(t, 1)
-        self.r_pre = Readout("Preamp", px=16)
+        self.r_pre = Readout(tr("snd.pre"), px=16)
         h.addWidget(self.r_pre)
         self.ear = Segmented([tr(f"snd.ear.{e}") for e in SC.EARS])
         self.ear.setToolTip(tr("snd.ear_tip"))
@@ -739,13 +804,16 @@ class SoundPage(QWidget):
             self.add_own(name)
 
     def add_own(self, name: str) -> None:
-        o = dict(id=uuid.uuid4().hex[:12], name=name, bands=[list(b) for b in self.s["bands"]["both"]])
+        o = dict(id=uuid.uuid4().hex[:12], name=name, bands=[list(b) for b in self.s["bands"]["both"]],
+                 tone=dict(self.s["tone"]))
         self.s["own"] = (self.s["own"] + [o])[-20:]
         self.s["preset"] = o["id"]
         self.commit()
         self.sync()
 
     def _del_own(self) -> None:
+        if not Ask.ask(self, tr("snd.del_t", name=self.p_t.text()), "", tr("snd.sb.del"), "danger"):
+            return
         self.s["own"] = [o for o in self.s["own"] if o["id"] != self.s["preset"]]
         self.s["preset"] = "custom"
         self.commit()
@@ -908,7 +976,7 @@ class SoundPage(QWidget):
         self.main.run_quick(tr("snd.t.mic"), job, silent=True, on_done=finished)
 
     def _test(self) -> None:
-        f = SE.path("test.oxs")
+        f, guid = SE.path("test.oxs"), self.s["mic_dev"]
 
         def done(r):
             if not r.get("ok"):
@@ -918,28 +986,28 @@ class SoundPage(QWidget):
 
         def job(log, p):
             SE.prepare(log)
-            return SE.tool_run(["record", "5", f], 20)
+            return SE.tool_run(["record", "5", f, guid], 20)
         self._record(5, job, done)
 
     def _learn(self) -> None:
         """«Мій голос»: на час запису обробку вимкнено (саундпад і решта лишаються), запис одразу видаляємо."""
-        s, f = self.s, SE.path("voice.oxs")
+        s, f = SC.clean(self.s), SE.path("voice.oxs")
+        self._learning = True
 
         def job(log, p):
             SE.prepare(log)
             SE.apply(s, log, raw=True)
             try:
                 time.sleep(0.4)
-                r = SE.tool_run(["record", "15", f], 30)
+                r = SE.tool_run(["record", "15", f, s["mic_dev"]], 30)
                 return dict(SE.tool_run(["voice", f]), rec=True) if r.get("ok") else r
             finally:
-                SE.apply(s, log)
-                try:
-                    os.remove(f)
-                except OSError:
-                    pass
+                SE.apply(SE.effective(s), log)
+                SE.drop_records()
 
         def done(r):
+            self._learning = False
+            self.commit()  # зміни, які зробили під час запису
             m = SC.my_voice(r) if r.get("ok") else {}
             if not m:
                 self.main.toast(tr("snd.my.fail" if r.get("rec") else "snd.rec_fail"), "bad")
@@ -1002,11 +1070,13 @@ class SoundPage(QWidget):
         self.commit()
 
     def _fill_board(self) -> None:
+        t0 = {i: p.t0 for i, p in self.pads.items()}
         for p in self.pads.values():
             p.deleteLater()
         self.pads = {}
         for x in self.s["board"]:
             p = SoundTile(x)
+            p.t0 = t0.get(x["id"], 0.0)
             p.clicked.connect(lambda _=False, i=x["id"]: self.play(i, self._shift()))
             p.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             p.customContextMenuRequested.connect(lambda pos, p=p: self._menu(p, pos))
@@ -1038,14 +1108,20 @@ class SoundPage(QWidget):
         if cid in self.player.live:
             self.player.stop(cid)
             return
-        mic = not only_me and self.st["active"] and self.s["mic_on"] and any(d["on"] for d in self.devs["mic"])
+        mic = not only_me and self.st["active"] and self.s["mic_on"] and self._mic_ok()
         if not only_me and not mic:
             self.main.toast(tr("snd.sb.no_mic"), "warn")
         if self.player.play(cid, x["gain"], mic=mic, own=only_me or self.s["hear"] or not mic) and cid in self.pads:
             self.pads[cid].t0 = time.monotonic()
             self.pads[cid].update()
 
+    def _mic_ok(self) -> bool:
+        cur = self.s["mic_dev"]
+        return any(d["on"] for d in self.devs["mic"] if (d["id"] == cur if cur else True))
+
     def _on_end(self, cid: str) -> None:
+        if cid == "test":
+            SE.drop_records()
         p = self.pads.get(cid)
         if p is not None:
             p.t0 = 0.0
@@ -1058,10 +1134,14 @@ class SoundPage(QWidget):
     def add_sounds(self, files: list) -> None:
         if not files:
             return
+        if not SB.expand(files):
+            self.main.toast(tr("snd.sb.none"), "bad")
+            return
+        room = 200 - len(self.s["board"])
 
         def done(r):
-            if not isinstance(r, dict):
-                self.main.toast(tr("snd.fail"), "bad")
+            if not isinstance(r, dict) or "added" not in r:
+                self.main.toast(tr("snd.sb.fail"), "bad")
                 return
             self.s["board"] = self.s["board"] + r["added"]
             self.commit()
@@ -1069,9 +1149,11 @@ class SoundPage(QWidget):
             if r["bad"]:
                 name, why = r["bad"][0]
                 self.main.toast(tr("snd.sb.bad", name=name, why=tr(f"snd.sb.w.{why}")), "bad")
+            elif r.get("over"):
+                self.main.toast(tr("snd.sb.over", n=len(r["added"])), "warn")
             elif r["added"]:
                 self.main.toast(tr("snd.sb.added", n=len(r["added"])))
-        self.main.run_quick(tr("snd.sb.add"), lambda log, p: SB.add(files, log), silent=True, on_done=done)
+        self.main.run_quick(tr("snd.sb.add"), lambda log, p: SB.add(files, log, room), silent=True, on_done=done)
 
     def _menu(self, p: SoundTile, pos) -> None:
         cid, x = p.x["id"], p.x
@@ -1086,7 +1168,7 @@ class SoundPage(QWidget):
                 lambda _=False, k=k: self._edit(cid, gain=min(2.0, max(0.05, x["gain"] * k))))
         m.addAction(tr("snd.sb.rename")).triggered.connect(lambda: self._rename(cid, x["name"]))
         m.addSeparator()
-        m.addAction(tr("snd.sb.del")).triggered.connect(lambda: self.delete(cid))
+        m.addAction(tr("snd.sb.del")).triggered.connect(lambda: self._ask_delete(cid, x["name"]))
         m.exec(p.mapToGlobal(pos))
         m.deleteLater()
 
@@ -1102,6 +1184,10 @@ class SoundPage(QWidget):
         if ok and SC._name(name):
             self._edit(cid, name=SC._name(name))
 
+    def _ask_delete(self, cid: str, name: str) -> None:
+        if Ask.ask(self, tr("snd.del_t", name=name), "", tr("snd.sb.del"), "danger"):
+            self.delete(cid)
+
     def delete(self, cid: str) -> None:
         self.player.stop(cid)
         self.s["board"] = [x for x in self.s["board"] if x["id"] != cid]
@@ -1113,12 +1199,10 @@ class SoundPage(QWidget):
     def _assign(self, cid: str, name: str) -> None:
         if self.keys:
             self.keys.stop()  # інакше вже призначену клавішу перехопив би саундпад
-        d = KeyDialog(self, name, lambda k: SB.taken(self.s, k, cid))
-        ok = d.exec()
-        if ok:
+        x = self._sound(cid)
+        d = KeyDialog(self, name, lambda k: SB.taken(self.s, k, cid), bool(x["key"] if x else self.s["stop_key"]))
+        if d.exec():
             self.set_key(cid, d.key)
-        elif cid == "stop" and self.s["stop_key"]:
-            self.set_key("stop", None)
         else:
             self.rekey()
 
@@ -1223,7 +1307,7 @@ class SoundPage(QWidget):
                 r = r if isinstance(r, dict) else {}
                 self._fill_plugins()
                 if not r.get("ok"):
-                    self.main.toast(r.get("error") or tr("snd.fail"), "bad")
+                    self.main.toast(r.get("error") or tr("snd.pl_fail"), "bad")
             self.main.run_quick(tr("snd.pl.add"), lambda log, p: SE.add_plugin(kind, f, log), silent=True, on_done=done)
 
     # ── стан ──
@@ -1264,12 +1348,16 @@ class SoundPage(QWidget):
     def showEvent(self, e):
         super().showEvent(e)
         self._timer()
+        self.dev_t.start(3000)
 
     def hideEvent(self, e):
         super().hideEvent(e)
         self.tick.stop()
+        self.dev_t.stop()
 
     def on_show(self) -> None:
+        if self._busy:  # служба звуку саме перезапускається: читати пристрої зарано
+            return
         self.st = SE.status()
         self.fill_devices()
         self.sync()
@@ -1327,18 +1415,19 @@ class SoundPage(QWidget):
         if [p.x for p in self.pads.values()] != s["board"]:
             self._fill_board()
         self._filter()
-
-    def reload(self) -> None:
-        """Стан змінився поза сторінкою (пресет під гру)."""
-        self.s = SE.state()
-        self.sync()
+        self.show_game()
 
     def close_sound(self) -> None:
-        if self.save_t.isActive():  # остання зміна — не чекаючи таймера
-            self.save_t.stop()
+        for t in (self.dev_t, self.vol_t, self.tick):
+            t.stop()
+        late, game = self.save_t.isActive() or self._learning, bool(SE.GAME)
+        self.save_t.stop()
+        SE.GAME = ""  # OptimaX закривається посеред гри — далі звучить вибір людини, а не гри
+        if late:  # остання зміна — не чекаючи таймера
             SE.save(self.s)
-            if self.st["active"]:
-                SE.apply(self.s)
+        if (late or game) and self.st["active"]:
+            SE.apply(SC.clean(self.s))
         if self.keys:
             self.keys.stop()
         self.player.close()
+        SE.drop_records()

@@ -45,6 +45,7 @@ FX_VALUES = tuple(FX + str(i) for i in (1, 2, 5, 6, 7))
 TWEAK, TWEAK_DEV = "sound:engine", "sound:dev:"
 EXE, DLL = "optimax-sound.exe", "optimax_sound.dll"
 _LOCK = threading.RLock()
+GAME = ""  # пресет запущеної гри («Пресет під гру»); збережений вибір людини не змінюється
 
 
 def demo() -> bool:
@@ -55,6 +56,11 @@ def demo() -> bool:
 # ───────────────────────── стан ─────────────────────────
 def state() -> dict:
     return SC.clean(F.CFG["sound"])
+
+
+def effective(s: dict) -> dict:
+    """Те, що має звучати зараз: стан людини або, на час гри, пресет гри."""
+    return SC.choose_preset(s, GAME) if GAME and s["on"] and s["auto"] else s
 
 
 def save(s: dict) -> None:
@@ -134,7 +140,14 @@ def _put(name: str, text: str) -> None:
     tmp = path(name + ".part")  # не в папці config: інакше двигун перечитував би її двічі
     with open(tmp, "w", encoding="utf-8", newline="") as f:
         f.write(text)
-    os.replace(tmp, p)
+    for i in range(12):  # двигун саме читає файл і не дає його замінити — мить почекати
+        try:
+            os.replace(tmp, p)
+            return
+        except PermissionError:
+            if i == 11:
+                raise
+            time.sleep(0.02)
 
 
 def prepare(log) -> str:
@@ -150,6 +163,9 @@ def prepare(log) -> str:
                 except OSError:
                     pass  # служба звуку ще тримає — приберемо наступного разу
     tool_run(["blank", path("live")])
+    drop_records()
+    if not demo():
+        E.reg_del_value(REG, "DeviceTestPipeName")  # лишок перевірки, яку обірвав збій
     if not demo():  # рівні для індикатора пише служба звуку (LOCAL SERVICE)
         import secfs as SF
         SF._icacls(path("live", "meter.bin"), "/grant", "*S-1-5-19:(M)")
@@ -159,30 +175,52 @@ def prepare(log) -> str:
     return dst
 
 
+def drop_records() -> None:
+    """Записи голосу («Перевірити голос», «Мій голос») на диску не лишаються."""
+    for n in ("voice.oxs", "test.oxs"):
+        try:
+            os.remove(path(n))
+        except OSError:
+            pass
+
+
 # ───────────────────────── пристрої ─────────────────────────
 DEMO = {"out": [dict(id="{11111111-1111-1111-1111-111111111111}", name="Навушники (USB Audio)", on=True, default=True),
                 dict(id="{22222222-2222-2222-2222-222222222222}", name="Колонки (Realtek)", on=False, default=False)],
         "mic": [dict(id="{33333333-3333-3333-3333-333333333333}", name="Мікрофон (USB Audio)", on=True, default=True)]}
 
 
-def devices(kind: str) -> list:
-    """Увімкнені й під'єднані пристрої: [{id, name, on — чи стоїть на ньому двигун, default}]."""
+def _side(kind: str) -> str:
+    return MMDEV + ("\\Render" if kind == "out" else "\\Capture")
+
+
+def _ours(kind: str, guid: str) -> bool:
+    """Наш модуль на пристрої стоїть і Windows його не обходить («Вимкнути всі покращення»)."""
+    fx = f"{_side(kind)}\\{guid}\\FxProperties"
+    off = E.reg_get(fx, FX_OFF)
+    return not (off and off[1]) and _slots(fx)
+
+
+def _slots(fx: str) -> bool:
+    return any(str((E.reg_get(fx, v) or (0, ""))[1]).lower() in APO_GUIDS for v in FX_VALUES)
+
+
+def devices(kind: str, away: bool = False) -> list:
+    """Увімкнені й під'єднані пристрої: [{id, name, on — чи стоїть на ньому двигун, default}]. away — і від'єднані."""
     if demo():
         return [dict(d) for d in DEMO[kind]]
-    base = MMDEV + ("\\Render" if kind == "out" else "\\Capture")
+    base = _side(kind)
     dflt = default_device(kind)
     out = []
     for g in E.reg_subkeys(base):
         st = E.reg_get(f"{base}\\{g}", "DeviceState")
-        if not SC.GUID_RE.match(g) or not st or st[1] != 1:
+        if not SC.GUID_RE.match(g) or not st or (st[1] != 1 and not away):
             continue
         pr = f"{base}\\{g}\\Properties"
         conn = E.reg_get(pr, "{a45c254e-df1c-4efd-8020-67d146a850e0},2")
         dev = E.reg_get(pr, "{b3f8fa53-0004-438e-9003-51a46e139bfc},6")
         name = " ".join(x for x in (str(conn[1]) if conn else "", f"({dev[1]})" if dev else "") if x) or g
-        fx = [E.reg_get(f"{base}\\{g}\\FxProperties", v) for v in FX_VALUES]
-        on = any(v and str(v[1]).lower() in APO_GUIDS for v in fx)
-        out.append(dict(id=g.lower(), name=name[:80], on=on, default=g.lower() == dflt))
+        out.append(dict(id=g.lower(), name=name[:80], on=_ours(kind, g), default=g.lower() == dflt))
     return sorted(out, key=lambda d: (not d["default"], d["name"]))
 
 
@@ -304,6 +342,20 @@ def foreign_dir() -> str:
     return d if SF.trusted_location(dll) else ""
 
 
+CLSID = r"HKLM\SOFTWARE\Classes\CLSID\%s\InprocServer32"
+
+
+def _class_dll() -> str:
+    v = E.reg_get(CLSID % APO_GUIDS[0], "")
+    return str(v[1]) if v else ""
+
+
+def taken_over() -> bool:
+    """Поки «Звук» було ввімкнено, людина поставила власний Equalizer APO: реєстрація й пристрої тепер його."""
+    dll = _class_dll()
+    return (bool(dll) and not _registered()) or os.path.isfile(os.path.join(own_dir(), "Uninstall.exe"))
+
+
 def _put_engine() -> None:
     """Двигун — у захищену папку: файли в папці програми служба звуку тримала б відкритими під час оновлення."""
     os.makedirs(own_dir(), exist_ok=True)
@@ -338,8 +390,7 @@ def restart_audio(log) -> bool:
 
 
 def _registered() -> bool:
-    v = E.reg_get(r"HKLM\SOFTWARE\Classes\CLSID\%s\InprocServer32" % APO_GUIDS[0], "")
-    return bool(v) and os.path.normcase(str(v[1])) == os.path.normcase(os.path.join(own_dir(), "EqualizerAPO.dll"))
+    return os.path.normcase(_class_dll()) == os.path.normcase(os.path.join(own_dir(), "EqualizerAPO.dll"))
 
 
 def tweak() -> E.Tweak:
@@ -349,6 +400,8 @@ def tweak() -> E.Tweak:
         ops = [E.R(REG, "InstallPath", own_dir(), "sz"), *ops, E.R(REG, "EnableTrace", "false", "sz"),
                E.R(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Audio", "DisableProtectedAudioDG", 1),
                E.C(f'regsvr32 /s "{dll}"', f'regsvr32 /u /s "{dll}"', 60, ("fn", _registered))]
+        if _class_dll() and not _registered():  # чужий двигун не з Program Files: беремо свій, а відкат поверне шлях
+            ops[-1:] = [E.R(CLSID % g, "", dll, "sz") for g in APO_GUIDS]
     t = E.Tweak(TWEAK, "game", ops)
     t._title = tr("snd.tweak")
     return t
@@ -359,7 +412,7 @@ MODES = {"out": ("efx", "mfx", "sfx", "lfx"), "mic": ("efx", "lfx")}
 
 
 def _first_mode(kind: str, guid: str) -> str:
-    key = f"{MMDEV}\\{'Render' if kind == 'out' else 'Capture'}\\{guid}"
+    key = f"{_side(kind)}\\{guid}"
     has = {i for i in (1, 2, 5, 6, 7, 13, 14, 15) if E.reg_get(key + "\\FxProperties", FX + str(i))}
     if has and has <= {1, 2}:
         return "lfx"
@@ -372,12 +425,15 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
     """Зміни одного пристрою — ті самі, що робить власний вибір пристроїв Equalizer APO (DeviceAPOInfo::install): модуль
     виробника не зникає, а стає вкладеним (PreMixChild / PostMixChild). mode: куди ставити модуль — «efx» (SFX + EFX),
     «mfx» (SFX + MFX), «lfx» (LFX + GFX, старі драйвери), «sfx» (лише SFX); порожньо — вибрати за драйвером."""
-    key = MMDEV + ("\\Render\\" if kind == "out" else "\\Capture\\") + guid
+    key = f"{_side(kind)}\\{guid}"
     fx, child, out = key + "\\FxProperties", REG + "\\Child APOs\\" + guid, kind == "out"
     cur = {}
     for i in (1, 2, 5, 6, 7, 13, 14, 15):
         v = E.reg_get(fx, FX + str(i))
-        if v and not (i < 13 and str(v[1]).lower() in APO_GUIDS):
+        if v and i < 13 and str(v[1]).lower() in APO_GUIDS:  # наш уже стоїть: модуль виробника — у вкладених
+            v = E.reg_get(child, FX + str(i))
+            v = v if v and not str(v[1]).startswith("!") else None
+        if v:
             cur[i] = str(v[1])
     fresh = "fxproperties" not in [k.lower() for k in E.reg_subkeys(key)]
     mode = mode or _first_mode(kind, guid)
@@ -389,7 +445,9 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
     ops = [E.R(child, "PreMixChild", a, "sz"), E.R(child, "PostMixChild", b if out and post else "", "sz"),
            # тиша в мікрофоні — не привід мовчати саундпаду
            E.R(child, "AllowSilentBufferModification", "false" if out else "true", "sz"),
-           E.R(child, "Version", "2", "sz")]
+           E.R(child, "Version", "2", "sz"),
+           # що було на пристрої — і для програми видалення самого Equalizer APO, якщо людина поставить його згодом
+           *[E.R(child, FX + str(i), cur.get(i, "!KEY" if fresh else "!VALUE"), "sz") for i in (1, 2, 5, 6, 7)]]
     if fresh:
         ops.append(E.R(fx, "{b725f130-47ef-101a-a5f1-02608c9eebac},10", "OptimaX", "sz"))
     ops += [E.RD(fx, FX + str(i)) for i in ((5, 6, 7) if pre == 1 else (1, 2)) if E.reg_get(fx, FX + str(i))]
@@ -500,7 +558,7 @@ def _open_stream(kind: str, guid: str) -> bool:
 
 def _needs_post(kind: str, guid: str) -> bool:
     """Чи чекає двигун на модуль «після змішування»: фільтри тоді працюють у ньому."""
-    fx = f"{MMDEV}\\{'Render' if kind == 'out' else 'Capture'}\\{guid}\\FxProperties"
+    fx = f"{_side(kind)}\\{guid}\\FxProperties"
     return any(str((E.reg_get(fx, FX + i) or (0, ""))[1]).lower() == APO_GUIDS[1] for i in "267")
 
 
@@ -517,7 +575,9 @@ def _probe(devs: list, log) -> tuple:
                     break
                 time.sleep(0.25)
             for kind, d in devs:
-                opened = _open_stream(kind, d["id"])
+                opened = any(_open_stream(kind, d["id"]) or time.sleep(0.4) for _ in range(4))
+                if not opened:
+                    log(f"  · {d['name']}: ?")
                 want = (d["id"].lower(), "PostMix" if _needs_post(kind, d["id"]) else "PreMix")
                 for _ in range(10):
                     if want in p.got or not opened:
@@ -534,6 +594,8 @@ def _attach(devs: list, log) -> tuple:
     """Поставити модуль на пристрої; де Windows його не запустила — спробувати інше місце. -> (служба працює, [ті, що
     не вдалися: їх повернуто, як були])."""
     tried = {}
+    for k, d in devs:
+        _forget_driver(k, d["id"])
     E.apply_tweaks([_dev_tweak(k, d) for k, d in devs], log, header=False)
     ok, bad = _probe(devs, log)
     while ok and bad and not E.CANCEL.is_set():
@@ -552,7 +614,24 @@ def _attach(devs: list, log) -> tuple:
         bad = [x for x in bad if x not in again] + still
     for k, d in bad:
         E.undo_one(_dev_id(k, d["id"]), log)
+    if bad and ok:  # служба ще тримає місця, які ми щойно повернули
+        ok = restart_audio(log)
     return ok, bad
+
+
+def _forget_driver(kind: str, guid: str) -> None:
+    """Драйвер оновився й записав свої модулі поверх наших: старі значення в журналі — від попереднього драйвера,
+    повертати їх не можна."""
+    i = _dev_id(kind, guid)
+    e = E.JOURNAL.get(i)
+    if e and not _slots(f"{_side(kind)}\\{guid}\\FxProperties"):
+        E.JOURNAL.replace_undo(i, [r for r in e["undo"] if not str(r.get("p", "")).lower().endswith("\\fxproperties")],
+                               partial=False)
+
+
+def lost() -> list:
+    """Під'єднані пристрої, з яких обробку прибрало оновлення драйвера чи Windows."""
+    return [d["name"] for k, d in missing() if E.JOURNAL.has(_dev_id(k, d["id"]))] if status()["active"] else []
 
 
 # ───────────────────────── увімкнути / застосувати ─────────────────────────
@@ -565,14 +644,19 @@ def enable(log) -> dict:
         prepare(log)
         if not demo() and not foreign_dir():
             _put_engine()
-        apply(state(), log)
+        apply(effective(state()), log)
     if not status()["active"]:
         r = E.apply_tweaks([tweak()], log, header=False)
         if r.get("status", {}).get(TWEAK) not in ("ok", "already"):
             disable(log)
             return {"ok": False, "error": tr("snd.fail")}
     devs = missing()
-    ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
+    try:
+        ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
+        apply(effective(state()), log)  # тепер відомо, на яких пристроях стоїть обробка
+    except OSError as e:
+        log(f"  ⚠ {type(e).__name__}: {e}")
+        ok, bad = False, []
     on = any(d["on"] for k in ("out", "mic") for d in devices(k))
     if not ok or not on:  # без звуку чи без жодного пристрою не лишаємо
         disable(log)
@@ -589,24 +673,45 @@ def disable(log) -> dict:
     if not ids:
         return {"ok": True}
     ok = True
+    if not demo():
+        E.reg_del_value(REG, "DeviceTestPipeName")
+        if taken_over():
+            _hand_over(ids, log)
+            ids = [TWEAK] if E.JOURNAL.has(TWEAK) else []
     for i in ids:
         if i.startswith(TWEAK_DEV) and not demo():
             kind, guid = i[len(TWEAK_DEV):].split(":", 1)
-            base = MMDEV + ("\\Render" if kind == "out" else "\\Capture")
-            if "{%s}" % guid not in [g.lower() for g in E.reg_subkeys(base)]:
+            if "{%s}" % guid not in [g.lower() for g in E.reg_subkeys(_side(kind))]:
                 E.JOURNAL.pop(i)  # Windows уже забула цей пристрій: повертати нічого
                 continue
+            _forget_driver(kind, "{%s}" % guid)
         ok = E.undo_one(i, log) is True and ok
     ok = restart_audio(log) and ok
-    if ok and not demo():
+    if ok and not demo() and not os.path.isfile(os.path.join(own_dir(), "Uninstall.exe")):
         shutil.rmtree(path("engine"), ignore_errors=True)
     return {"ok": ok}
 
 
+def _hand_over(ids: list, log) -> None:
+    """Двигун тепер людини: з пристроїв і реєстрації нічого не забираємо, лише повертаємо їй її конфігурацію."""
+    for i in ids:
+        if i != TWEAK:
+            E.JOURNAL.pop(i)
+    e = E.JOURNAL.get(TWEAK)
+    if e:
+        E.JOURNAL.replace_undo(TWEAK, [r for r in e["undo"] if r.get("n") == "ConfigPath"], partial=False)
+    cur, d = E.reg_get(REG, "ConfigPath"), E.reg_get(REG, "InstallPath")
+    if cur and d and os.path.normcase(str(cur[1])) == os.path.normcase(path("config")):
+        E.reg_set(REG, "ConfigPath", os.path.join(str(d[1]), "config"), "sz")
+        E.JOURNAL.pop(TWEAK)
+
+
 def targets(s: dict) -> tuple:
-    outs = [s["out_dev"]] if s["out_dev"] else [d["id"] for d in devices("out")]
-    mics = [s["mic_dev"]] if s["mic_dev"] else [d["id"] for d in devices("mic")]
-    return outs, mics
+    """Від'єднані теж: Bluetooth-навушники ввімкнуться згодом, а конфігурацію до того ніхто не перепише."""
+    def pick(kind):
+        sel = s[f"{kind}_dev"]
+        return [sel] if sel else [d["id"] for d in devices(kind, True) if d["on"]]
+    return pick("out"), pick("mic")
 
 
 def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
@@ -702,6 +807,13 @@ def drop_plugin(kind: str, name: str) -> None:
             os.remove(path("plugins", name))
         except OSError:
             pass  # служба звуку ще тримає файл
+
+
+def undo_step(tid: str, log):
+    """Відкат зі «Змін» чи розумного режиму. Двигун без пристроїв не лишаємо й навпаки: він повертається цілим."""
+    if tid == TWEAK:
+        return True if disable(log)["ok"] else "partial"
+    return E.undo_one(tid, log)
 
 
 def edit_plugin(kind: str, name: str, log) -> dict:

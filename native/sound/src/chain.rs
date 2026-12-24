@@ -3,6 +3,7 @@ use crate::dsp::*;
 use crate::shm::{Board, Params, PARAMS, RING};
 use nnnoiseless::DenoiseState;
 use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 // номери параметрів — ті самі, що в src/sound/soundcfg.py (MIC)
 pub const ON: usize = 0;
@@ -27,6 +28,13 @@ pub const BANDS: usize = 19;
 pub const BAND0: usize = 20;
 pub const MAX_BANDS: usize = 12;
 
+/// Кількості, які ведемо до цілі плавно (15 мс): стрибок посеред слова клацав би
+const AMOUNTS: [usize; 9] = [DEESS, COMP, WARMTH, ROBOT, RADIO, ECHO, REVERB, DRIVE, BOARD_GAIN];
+
+/// Остання автогучність. Двигун створює модуль наново після кожної зміни конфігурації (навіть еквалайзера навушників) —
+/// без цього голос щоразу стихав би й секунду повертався
+static LAST_AGC: AtomicU32 = AtomicU32::new(0);
+
 const FRAME: usize = DenoiseState::FRAME_SIZE; // 480 = 10 мс при 48 кГц
 
 /// Шумодав RNNoise. Працює лише на 48 кГц кадрами по 10 мс — для інших частот перетворюємо туди й назад
@@ -37,6 +45,8 @@ struct Denoise {
     inp: Vec<f32>,
     out: VecDeque<f32>,
     frame: [f32; FRAME],
+    dry: [f32; FRAME], // попередній кадр: RNNoise віддає звук на кадр пізніше
+    pre: usize,
     vad: f32,
     hold: u32, // кадрів, поки ще вважаємо, що говорять (кінці слів не рубаємо)
     duck: f32,
@@ -56,10 +66,20 @@ impl Denoise {
             inp: Vec::with_capacity(FRAME * 2),
             out,
             frame: [0.0; FRAME],
+            dry: [0.0; FRAME],
+            pre,
             vad: 1.0,
             hold: 0,
             duck: 1.0,
         }
+    }
+
+    /// Забути старий звук перед новим увімкненням
+    fn clear(&mut self) {
+        self.inp.clear();
+        self.dry = [0.0; FRAME];
+        self.out.clear();
+        self.out.extend(std::iter::repeat(0.0).take(self.pre));
     }
 
     fn frame(&mut self, mix: f32) {
@@ -71,7 +91,7 @@ impl Denoise {
         for i in 0..FRAME {
             self.duck += step;
             self.frame[i] *= self.duck;
-            let y = (self.frame[i] * mix + self.inp[i] * (1.0 - mix)) / 32768.0;
+            let y = (self.frame[i] * mix + self.dry[i] * (1.0 - mix)) / 32768.0;
             match &mut self.down {
                 Some(r) => {
                     let o = &mut self.out;
@@ -80,6 +100,7 @@ impl Denoise {
                 None => self.out.push_back(y),
             }
         }
+        self.dry.copy_from_slice(&self.inp[..FRAME]);
         self.inp.clear();
     }
 
@@ -120,10 +141,26 @@ struct BoardReader {
     on: bool,
     seen: u64,
     step: f64,
+    lp: [Biquad; 2], // мікрофон із нижчою частотою, ніж 48 кГц (Bluetooth): верхи зрізаємо до перетворення
+    next: u64,
+    last: [f32; 2],
 }
 
 impl BoardReader {
+    fn new(sr: f32, head: u64) -> BoardReader {
+        let f = Biquad::new(Kind::LowPass, sr * 0.42, 0.0, 0.7, 48000.0);
+        BoardReader { pos: 0.0, on: false, seen: head, step: 48000.0 / sr as f64, lp: [f; 2], next: 0, last: [0.0; 2] }
+    }
+
     fn run(&mut self, b: &Board, head: u64) -> f32 {
+        // мікрофон стояв на паузі (програма закрила запис): того, що вже відзвучало, не догравати
+        const LAG: u64 = 9600;
+        if !self.on && head > self.seen + LAG {
+            self.seen = head;
+        }
+        if self.on && head as f64 - self.pos > LAG as f64 {
+            self.pos = (head - 3840) as f64;
+        }
         if !self.on {
             if head != self.seen && head > self.seen + 2400 {
                 self.pos = self.seen.max(head.saturating_sub(RING as u64 / 2)) as f64;
@@ -139,15 +176,37 @@ impl BoardReader {
         }
         let i = self.pos as u64;
         let f = (self.pos - i as f64) as f32;
-        let (a, c) = (b.get(i), b.get(i + 1));
+        let (a, c) = if self.step > 1.0 {
+            if self.next > i + 1 || self.next + 64 < i {
+                self.next = i;
+            }
+            while self.next <= i + 1 {
+                let y = self.lp[0].run(b.get(self.next));
+                self.last = [self.last[1], self.lp[1].run(y)];
+                self.next += 1;
+            }
+            (self.last[0], self.last[1])
+        } else {
+            (b.get(i), b.get(i + 1))
+        };
         self.pos += self.step;
         a + (c - a) * f
     }
 }
 
+fn shifted(semitones: f32) -> bool {
+    semitones.abs() > 0.05
+}
+
 pub struct Mic {
     sr: f32,
     p: [f32; PARAMS],
+    to: [f32; PARAMS],
+    switch: bool, // шумодав чи висота вмикається: затримка зміниться, тож робимо це в короткій тиші
+    fade: f32,
+    env: f32, // рівень і шум для автогучності без шумодава
+    floor: f32,
+    heard: f32,
     cut: [Biquad; 2],
     dn: Denoise,
     gate: Gate,
@@ -177,6 +236,12 @@ impl Mic {
         let mut m = Mic {
             sr,
             p: *p,
+            to: *p,
+            switch: false,
+            fade: 1.0,
+            env: 0.0,
+            floor: 1.0,
+            heard: 0.0,
             cut: [Biquad::new(Kind::HighPass, 80.0, 0.0, 0.7, sr); 2],
             dn: Denoise::new(sr),
             gate: Gate::new(sr),
@@ -200,16 +265,30 @@ impl Mic {
             g_in: Smooth::new(db(p[IN_GAIN]), sr),
             g_out: Smooth::new(db(p[OUT_GAIN]), sr),
             mix: Smooth::new(p[NS].clamp(0.0, 1.0), sr),
-            board: BoardReader { pos: 0.0, on: false, seen: board_head, step: 48000.0 / sr as f64 },
+            board: BoardReader::new(sr, board_head),
             peak_in: 0.0,
             peak_out: 0.0,
         };
+        let g = f32::from_bits(LAST_AGC.load(Relaxed));
+        if p[AGC] > 0.5 && (0.25..=8.0).contains(&g) {
+            m.agc.start(g);
+        }
         m.set(p);
         m
     }
 
     pub fn set(&mut self, p: &[f32; PARAMS]) {
+        let old = self.p;
+        self.to = *p;
         self.p = *p;
+        for i in AMOUNTS {
+            self.p[i] = old[i];
+        }
+        self.switch = (p[NS] > 0.0) != (old[NS] > 0.0) || shifted(p[PITCH]) != shifted(old[PITCH]);
+        if self.switch {
+            self.p[NS] = old[NS];
+            self.p[PITCH] = old[PITCH];
+        }
         for c in &mut self.cut {
             c.set(Kind::HighPass, p[LOWCUT].max(20.0), 0.0, 0.7, self.sr);
         }
@@ -222,7 +301,44 @@ impl Mic {
     }
 
     pub fn run(&mut self, buf: &mut [f32], board: Option<&Board>) {
+        for c in buf.chunks_mut(32) {
+            self.glide(c.len());
+            self.part(c, board);
+        }
+        if self.p[AGC] > 0.5 {
+            LAST_AGC.store(self.agc.gain().to_bits(), Relaxed);
+        }
+    }
+
+    fn glide(&mut self, n: usize) {
+        let k = (n as f32 / (0.015 * self.sr)).min(1.0);
+        for i in AMOUNTS {
+            let d = self.to[i] - self.p[i];
+            if d == 0.0 {
+                continue;
+            }
+            self.p[i] = if d.abs() < 0.002 { self.to[i] } else { self.p[i] + d * k };
+            if self.p[i] == 0.0 {
+                match i {
+                    ECHO => self.echo.clear(),
+                    REVERB => self.rev.clear(),
+                    _ => {}
+                }
+            }
+        }
+        if self.switch && self.fade <= 0.0 {
+            self.switch = false;
+            for i in [NS, PITCH] {
+                self.p[i] = self.to[i];
+            }
+            self.dn.clear();
+            self.pitch.clear();
+        }
+    }
+
+    fn part(&mut self, buf: &mut [f32], board: Option<&Board>) {
         let p = self.p;
+        let ramp = if self.switch { -1.0 } else { 1.0 } / (0.005 * self.sr);
         let on = p[ON] > 0.5;
         let amt = |i: usize| p[i].clamp(0.0, 1.0);
         let gate = (p[GATE] > -90.0).then(|| db(p[GATE]));
@@ -231,7 +347,8 @@ impl Mic {
         let bg = db(p[BOARD_GAIN].clamp(-60.0, 12.0));
         let head = board.map(|b| b.head()).unwrap_or(0);
         for s in buf.iter_mut() {
-            let mut x = *s;
+            // один хибний відлік (NaN) отруїв би фільтри, і мікрофон мовчав би до перезапуску
+            let mut x = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
             self.peak_in = self.peak_in.max(x.abs());
             if on {
                 x *= self.g_in.to(db(p[IN_GAIN].clamp(-30.0, 30.0)));
@@ -248,7 +365,7 @@ impl Mic {
                     x = self.gate.run(x, t);
                 }
                 if p[AGC] > 0.5 {
-                    let voice = if p[NS] > 0.0 { self.dn.vad > 0.5 } else { x.abs() > 0.003 };
+                    let voice = if p[NS] > 0.0 { self.dn.vad > 0.5 } else { self.speaks(x) };
                     x = self.agc.run(x, target, voice);
                 }
                 for b in &mut self.eq[..self.n_eq] {
@@ -268,7 +385,8 @@ impl Mic {
                     x += (y - x) * k;
                 }
                 x = self.effects(x, ratio, &amt);
-                x *= self.g_out.to(db(p[OUT_GAIN].clamp(-30.0, 30.0)));
+                self.fade = (self.fade + ramp).clamp(0.0, 1.0);
+                x *= self.fade * self.g_out.to(db(p[OUT_GAIN].clamp(-30.0, 30.0)));
             }
             if let Some(b) = board {
                 x += self.board.run(b, head) * bg;
@@ -282,6 +400,21 @@ impl Mic {
             self.peak_out = self.peak_out.max(x.abs());
             *s = x;
         }
+    }
+
+    /// Мова чи рівний шум: без шумодава немає детектора голосу, тож рівень порівнюємо з найтихішим за останні секунди
+    #[inline]
+    fn speaks(&mut self, x: f32) -> bool {
+        let a = x.abs();
+        let t = if a > self.env { 0.002 } else { 0.06 };
+        self.env += (a - self.env) / (t * self.sr);
+        self.heard += 1.0 / self.sr;
+        if self.heard < 0.1 {
+            return false; // рівень ще набирається з нуля — це не тиша в кімнаті
+        }
+        self.heard = 1.0;
+        self.floor = if self.env < self.floor { self.env.max(2e-4) } else { self.floor * (1.0 + 0.35 / self.sr) };
+        self.env > 0.003 && self.env > self.floor * 3.0
     }
 
     #[inline]
@@ -342,6 +475,9 @@ impl Night {
     pub fn run(&mut self, l: &mut [f32], r: &mut [f32], p: &Params) {
         let a = p.v[1].clamp(0.0, 1.0);
         for (x, y) in l.iter_mut().zip(r.iter_mut()) {
+            for s in [&mut *x, &mut *y] {
+                *s = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
+            }
             let peak = x.abs().max(y.abs());
             let c = if p.v[0] > 0.5 && a > 0.0 { self.comp.gain(peak, a) } else { 1.0 };
             let g = self.g.to(c);
