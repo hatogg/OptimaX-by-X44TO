@@ -380,7 +380,8 @@ outs, mics = SE.devices("out"), SE.devices("mic")
 R["devs"] = [outs, mics]
 if not (outs and mics):
     done(skip="no virtual audio device")
-out = next((x for x in outs if "CABLE" in x["name"]), outs[0])["id"]
+out = SE.default_device("out") or outs[0]["id"]  # саме на ньому грає саундпад «собі»
+R["out"] = [x["name"] for x in outs if x["id"] == out]
 mic = next((x for x in mics if "CABLE" in x["name"]), mics[0])["id"]
 R["vol"] = [SE.volume("out", out, 1.0), SE.volume("mic", mic, 1.0)]
 def snap():
