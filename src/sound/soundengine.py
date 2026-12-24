@@ -354,32 +354,46 @@ def tweak() -> E.Tweak:
     return t
 
 
-def device_ops(kind: str, guid: str) -> list:
+# у цьому порядку пробуємо, поки Windows не запустить модуль
+MODES = {"out": ("efx", "mfx", "sfx", "lfx"), "mic": ("efx", "lfx")}
+
+
+def _first_mode(kind: str, guid: str) -> str:
+    key = f"{MMDEV}\\{'Render' if kind == 'out' else 'Capture'}\\{guid}"
+    has = {i for i in (1, 2, 5, 6, 7, 13, 14, 15) if E.reg_get(key + "\\FxProperties", FX + str(i))}
+    if has and has <= {1, 2}:
+        return "lfx"
+    # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
+    comb = E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41")
+    return "mfx" if comb and kind == "out" else "efx"
+
+
+def device_ops(kind: str, guid: str, mode: str = "") -> list:
     """Зміни одного пристрою — ті самі, що робить власний вибір пристроїв Equalizer APO (DeviceAPOInfo::install): модуль
-    виробника не зникає, а стає вкладеним (PreMixChild / PostMixChild)."""
+    виробника не зникає, а стає вкладеним (PreMixChild / PostMixChild). mode: куди ставити модуль — «efx» (SFX + EFX),
+    «mfx» (SFX + MFX), «lfx» (LFX + GFX, старі драйвери), «sfx» (лише SFX); порожньо — вибрати за драйвером."""
     key = MMDEV + ("\\Render\\" if kind == "out" else "\\Capture\\") + guid
     fx, child, out = key + "\\FxProperties", REG + "\\Child APOs\\" + guid, kind == "out"
     cur = {}
     for i in (1, 2, 5, 6, 7, 13, 14, 15):
         v = E.reg_get(fx, FX + str(i))
         if v and not (i < 13 and str(v[1]).lower() in APO_GUIDS):
-            cur[i] = v[1] if i > 7 else str(v[1])
+            cur[i] = str(v[1])
     fresh = "fxproperties" not in [k.lower() for k in E.reg_subkeys(key)]
-    if fresh or ((1 in cur or 2 in cur) and not any(i in cur for i in (5, 6, 7, 13, 14, 15))):
-        pre, post, alt = 1, 2, (5, 6)
-    else:  # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
-        pre, post, alt = 5, 6 if E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41") else 7, (1, 2)
+    mode = mode or _first_mode(kind, guid)
+    pre, post, alt = {"lfx": (1, 2, (5, 6)), "mfx": (5, 6, (1, 2)), "efx": (5, 7, (1, 2)), "sfx": (5, 0, (1, 2))}[mode]
     if pre not in cur and post not in cur:
         a, b = cur.get(alt[0], ""), cur.get(alt[1], "")
     else:
         a, b = cur.get(pre, ""), cur.get(post, "")
-    ops = [E.R(child, "PreMixChild", a, "sz"), E.R(child, "PostMixChild", b if out else "", "sz"),
+    ops = [E.R(child, "PreMixChild", a, "sz"), E.R(child, "PostMixChild", b if out and post else "", "sz"),
            # тиша в мікрофоні — не привід мовчати саундпаду
-           E.R(child, "AllowSilentBufferModification", "false" if out else "true", "sz"), E.R(child, "Version", "2", "sz")]
+           E.R(child, "AllowSilentBufferModification", "false" if out else "true", "sz"),
+           E.R(child, "Version", "2", "sz")]
     if fresh:
         ops.append(E.R(fx, "{b725f130-47ef-101a-a5f1-02608c9eebac},10", "OptimaX", "sz"))
     ops += [E.RD(fx, FX + str(i)) for i in ((5, 6, 7) if pre == 1 else (1, 2)) if E.reg_get(fx, FX + str(i))]
-    for n, g in ((pre, APO_GUIDS[0]), (post, APO_GUIDS[1]))[:2 if out else 1]:
+    for n, g in ((pre, APO_GUIDS[0]), (post, APO_GUIDS[1]))[:2 if out and post else 1]:
         ops.append(E.R(fx, FX + str(n), g.upper(), "sz"))
         if pre == 5 and not E.reg_get(fx, FX_MODES + str(n)):
             ops.append(E.R(fx, FX_MODES + str(n), [MODE_DEFAULT], "multi"))
@@ -388,16 +402,157 @@ def device_ops(kind: str, guid: str) -> list:
     return ops
 
 
-def device_tweaks() -> list:
-    """Усі під'єднані навушники, колонки й мікрофони, на яких двигуна ще немає."""
-    out = []
-    for kind in ("out", "mic") if not demo() else ():
-        for d in devices(kind):
-            if not d["on"]:
-                t = E.Tweak(TWEAK_DEV + kind + ":" + d["id"].strip("{}"), "game", device_ops(kind, d["id"]))
-                t._title = tr("snd.tweak_dev", name=d["name"])
-                out.append(t)
-    return out
+def _dev_id(kind: str, guid: str) -> str:
+    return TWEAK_DEV + kind + ":" + guid.strip("{}")
+
+
+def _dev_tweak(kind: str, d: dict, mode: str = "") -> E.Tweak:
+    t = E.Tweak(_dev_id(kind, d["id"]), "game", device_ops(kind, d["id"], mode))
+    t._title = tr("snd.tweak_dev", name=d["name"])
+    return t
+
+
+def missing() -> list:
+    """Під'єднані навушники, колонки й мікрофони, на яких обробки ще немає: [(напрям, пристрій)]."""
+    return [] if demo() else [(k, d) for k in ("out", "mic") for d in devices(k) if not d["on"]]
+
+
+# ───────────────────────── перевірка: чи справді Windows запустила модуль ─────────────────────────
+class _Pipe:
+    """Канал, у який модуль на старті каже, на якому пристрої й де (до чи після змішування) його запущено. Драйвери
+    різні: на частині пристроїв Windows мовчки не запускає EFX чи MFX — інакше цього не дізнатися."""
+
+    def __enter__(self):
+        import secrets
+        self.name, self.got, self.stop = "OptimaXSound" + secrets.token_hex(6), set(), False
+        self.k = k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateNamedPipeW.restype = k.CreateFileW.restype = ctypes.c_void_p
+        adv = ctypes.WinDLL("advapi32", use_last_error=True)
+        sd = ctypes.c_void_p()
+        if not adv.ConvertStringSecurityDescriptorToSecurityDescriptorW(
+                "D:(A;;GA;;;BA)(A;;GA;;;SY)(A;;GRGW;;;LS)", 1, ctypes.byref(sd), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+
+        class SA(ctypes.Structure):
+            _fields_ = [("n", ctypes.c_uint32), ("sd", ctypes.c_void_p), ("inherit", ctypes.c_int)]
+        sa = SA(ctypes.sizeof(SA), sd, 0)
+        # лише читання й перший екземпляр цього імені; повідомлення — з цього ж ПК (PIPE_REJECT_REMOTE_CLIENTS)
+        h = k.CreateNamedPipeW("\\\\.\\pipe\\" + self.name, 0x00080001, 8, 1, 0, 4096, 0, ctypes.byref(sa))
+        k.LocalFree(sd)
+        if h in (None, ctypes.c_void_p(-1).value):
+            raise ctypes.WinError(ctypes.get_last_error())
+        self.h = ctypes.c_void_p(h)
+        self.t = threading.Thread(target=self._read, name="sound-probe", daemon=True)
+        self.t.start()
+        return self
+
+    def _read(self) -> None:
+        buf, n = ctypes.create_string_buffer(4096), ctypes.c_uint32()
+        while not self.stop:
+            self.k.ConnectNamedPipe(self.h, None)
+            data = b""
+            while len(data) < 4096 and self.k.ReadFile(self.h, buf, 4096, ctypes.byref(n), None) and n.value:
+                data += buf.raw[:n.value]
+            self.k.DisconnectNamedPipe(self.h)
+            try:
+                m = json.loads(data.decode("utf-8", "replace"))
+                if m.get("phase") == "Initialize":
+                    self.got.add((str(m.get("deviceGuid")).lower(), str(m.get("stage"))))
+            except (ValueError, AttributeError):
+                pass
+
+    def __exit__(self, *_a):
+        self.stop = True
+        for _ in range(20):  # розбудити читання й дочекатися кінця потоку
+            h = self.k.CreateFileW("\\\\.\\pipe\\" + self.name, 0x40000000, 0, None, 3, 0, None)
+            if h not in (None, ctypes.c_void_p(-1).value):
+                self.k.CloseHandle(ctypes.c_void_p(h))
+            self.t.join(0.2)
+            if not self.t.is_alive():
+                self.k.CloseHandle(self.h)
+                return
+
+
+def _open_stream(kind: str, guid: str) -> bool:
+    """Короткий беззвучний потік: саме під час його створення Windows завантажує модулі пристрою."""
+    try:
+        with _Com() as c:
+            a, f = ctypes.c_void_p(), ctypes.c_void_p()
+            iid = _GUID.of("1cb9ad4c-dbfa-4c32-b178-c2f568a703b2")  # IAudioClient
+            if _call(c.device(kind, guid), 3, [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p],
+                     ctypes.byref(iid), 23, None, ctypes.byref(a)) < 0 or not a:
+                return False
+            c.keep(a)
+            if _call(a, 8, [ctypes.c_void_p], ctypes.byref(f)) < 0 or not f:
+                return False
+            hr = _call(a, 3, [ctypes.c_int, ctypes.c_uint32, ctypes.c_int64, ctypes.c_int64, ctypes.c_void_p,
+                              ctypes.c_void_p], 0, 0, 2000000, 0, f, None)
+            c.ole.CoTaskMemFree(f)
+            if hr < 0:
+                return False
+            _call(a, 10, [])
+            time.sleep(0.15)
+            _call(a, 11, [])
+            return True
+    except OSError:
+        return False
+
+
+def _needs_post(kind: str, guid: str) -> bool:
+    """Чи чекає двигун на модуль «після змішування»: фільтри тоді працюють у ньому."""
+    fx = f"{MMDEV}\\{'Render' if kind == 'out' else 'Capture'}\\{guid}\\FxProperties"
+    return any(str((E.reg_get(fx, FX + i) or (0, ""))[1]).lower() == APO_GUIDS[1] for i in "267")
+
+
+def _probe(devs: list, log) -> tuple:
+    """Перезапуск звуку й перевірка пристроїв. -> (служба запустилась, [ті, де модуль не працює])."""
+    bad = []
+    with _Pipe() as p:
+        E.reg_set(REG, "DeviceTestPipeName", p.name, "sz")
+        try:
+            if not restart_audio(log):
+                return False, devs
+            for _ in range(20):  # служба вже працює, а пристрої з'являються ще мить
+                if devices("out") or devices("mic"):
+                    break
+                time.sleep(0.25)
+            for kind, d in devs:
+                opened = _open_stream(kind, d["id"])
+                want = (d["id"].lower(), "PostMix" if _needs_post(kind, d["id"]) else "PreMix")
+                for _ in range(10):
+                    if want in p.got or not opened:
+                        break
+                    time.sleep(0.1)
+                if opened and want not in p.got:  # не відкрився — пристрій зайнятий чи мікрофон закрито: не судимо
+                    bad.append((kind, d))
+        finally:
+            E.reg_del_value(REG, "DeviceTestPipeName")
+    return True, bad
+
+
+def _attach(devs: list, log) -> tuple:
+    """Поставити модуль на пристрої; де Windows його не запустила — спробувати інше місце. -> (служба працює, [ті, що
+    не вдалися: їх повернуто, як були])."""
+    tried = {}
+    E.apply_tweaks([_dev_tweak(k, d) for k, d in devs], log, header=False)
+    ok, bad = _probe(devs, log)
+    while ok and bad and not E.CANCEL.is_set():
+        again = []
+        for k, d in bad:
+            E.undo_one(_dev_id(k, d["id"]), log)
+            seen = tried.setdefault(d["id"], [_first_mode(k, d["id"])])
+            mode = next((m for m in MODES[k] if m not in seen), "")
+            if mode:
+                seen.append(mode)
+                E.apply_tweaks([_dev_tweak(k, d, mode)], log, header=False)
+                again.append((k, d))
+        if not again:
+            break
+        ok, still = _probe(again, log)
+        bad = [x for x in bad if x not in again] + still
+    for k, d in bad:
+        E.undo_one(_dev_id(k, d["id"]), log)
+    return ok, bad
 
 
 # ───────────────────────── увімкнути / застосувати ─────────────────────────
@@ -411,19 +566,19 @@ def enable(log) -> dict:
         if not demo() and not foreign_dir():
             _put_engine()
         apply(state(), log)
-    items = ([] if status()["active"] else [tweak()]) + device_tweaks()
-    r = E.apply_tweaks(items, log, header=False) if items else {}
-    st = r.get("status", {})
-    if st.get(TWEAK, "ok") not in ("ok", "already"):
+    if not status()["active"]:
+        r = E.apply_tweaks([tweak()], log, header=False)
+        if r.get("status", {}).get(TWEAK) not in ("ok", "already"):
+            disable(log)
+            return {"ok": False, "error": tr("snd.fail")}
+    devs = missing()
+    ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
+    on = any(d["on"] for k in ("out", "mic") for d in devices(k))
+    if not ok or not on:  # без звуку чи без жодного пристрою не лишаємо
         disable(log)
-        return {"ok": False, "error": tr("snd.fail")}
-    on = [d for k in ("out", "mic") for d in devices(k) if d["on"]]
-    if not on:
-        disable(log)
-        return {"ok": False, "error": tr("snd.no_devs")}
-    if not restart_audio(log):  # без звуку не лишаємо
-        disable(log)
-        return {"ok": False, "error": tr("snd.fail")}
+        return {"ok": False, "error": tr("snd.fail" if not ok or bad else "snd.no_devs")}
+    if bad:
+        return {"ok": True, "note": tr("snd.dev_bad", names=", ".join(d["name"] for _k, d in bad))}
     return {"ok": True}
 
 

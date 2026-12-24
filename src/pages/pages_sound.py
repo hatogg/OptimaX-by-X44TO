@@ -519,7 +519,8 @@ class SoundPage(QWidget):
             self.fill_devices()
             self.sync()
             good = bool(r.get("ok"))
-            self.main.toast(ok if good else str(r.get("error") or tr("snd.fail")), "ok" if good else "bad")
+            text = (r.get("note") or ok) if good else str(r.get("error") or tr("snd.fail"))
+            self.main.toast(text, "bad" if not good else "warn" if r.get("note") else "ok")
             if then and r.get("ok"):
                 then()
         self.main.run_quick(tr("nav.sound"), job, busy=btn, silent=True, on_done=done)

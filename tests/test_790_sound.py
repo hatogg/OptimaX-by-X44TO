@@ -393,11 +393,12 @@ s = SC.choose_voice(SC.clean({"on": True, "mic_on": True}), "raw")
 s["bands"]["both"], s["mic_eq"] = [], []
 SE.save(SC.clean(s))
 logs = []
-R["ops"] = [[t.id] + [list(map(str, o)) for o in t.ops] for t in SE.device_tweaks()]
+R["ops"] = [[t.id] + [list(map(str, o)) for o in t.ops] for t in [SE._dev_tweak(k, d) for k, d in SE.missing()]]
 R["enable"] = SE.enable(lambda x: logs.append(str(x)))
 R["status"], R["logs"] = SE.status(), logs[-25:]
 R["on"] = [x["on"] for x in SE.devices("out") + SE.devices("mic")]
-time.sleep(2)
+R["fx"] = [[E.reg_get(SE.MMDEV + "\\Render\\" + x["id"] + "\\FxProperties", v) for v in SE.FX_VALUES] for x in SE.devices("out")]
+time.sleep(1)
 R["audiosrv"] = F.service_running("Audiosrv")
 def tone(f, sec, amp=0.2):
     p = os.path.join(d, f"t{f}.oxs")
@@ -472,17 +473,17 @@ def test_device_keeps_the_maker_module():
 import json, optimax_path
 import engine as E, soundengine as SE
 FX, G = SE.FX, "{11111111-1111-1111-1111-111111111111}"
-def ops(kind, vals, fresh=False, props=()):
+def ops(kind, vals, fresh=False, props=(), mode=""):
     base = SE.MMDEV + ("\\\\Render\\\\" if kind == "out" else "\\\\Capture\\\\") + G
     E.reg_subkeys = lambda p: ["Properties"] + ([] if fresh else ["FxProperties"])
     E.reg_get = lambda p, n: (1, vals[n]) if p == base + "\\\\FxProperties" and n in vals else (
         (1, 1) if p.endswith("Properties") and n in props else None)
-    o = SE.device_ops(kind, G)
+    o = SE.device_ops(kind, G, mode)
     return {x[2]: (x[3] if x[0] == "reg" else None) for x in o}
 V, W = "{aaaaaaaa-0000-0000-0000-000000000001}", "{aaaaaaaa-0000-0000-0000-000000000002}"
 print("RESULT " + json.dumps(dict(
     new=ops("out", {FX + "5": V, FX + "7": W, SE.FX_OFF: 1}), old=ops("out", {FX + "1": V, FX + "2": W}),
-    fresh=ops("mic", {}, True), bt=ops("out", {FX + "5": V}, props=["{b3f8fa53-0004-438e-9003-51a46e139bfc},41"]),
+    sfx=ops("out", {FX + "5": V, FX + "7": W}, mode="sfx"), fresh=ops("mic", {}, True), bt=ops("out", {FX + "5": V}, props=["{b3f8fa53-0004-438e-9003-51a46e139bfc},41"]),
     mic=ops("mic", {FX + "5": V, FX + "1": W}))))
 """)
     f = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},"
@@ -491,5 +492,6 @@ print("RESULT " + json.dumps(dict(
     assert (n["PreMixChild"][-3:], n["PostMixChild"][-3:], n[f + "5"], n[f + "7"]) == ("01}", "02}", pre, post)
     assert n["{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"] is None and "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5" in n
     assert (o[f + "1"], o[f + "2"], o["PreMixChild"][-3:], o["PostMixChild"][-3:]) == (pre, post, "01}", "02}")
-    assert r["fresh"][f + "1"] == pre and f + "2" not in r["fresh"] and r["bt"][f + "6"] == post
+    assert r["fresh"][f + "5"] == pre and f + "7" not in r["fresh"] and r["bt"][f + "6"] == post
+    assert r["sfx"][f + "5"] == pre and f + "7" not in r["sfx"] and r["sfx"]["PostMixChild"] == ""
     assert m[f + "5"] == pre and m[f + "1"] is None and f + "7" not in m and m["PostMixChild"] == ""

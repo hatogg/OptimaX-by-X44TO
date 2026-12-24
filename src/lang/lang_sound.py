@@ -28,6 +28,8 @@ STRINGS = {
     "snd.v.on": ("увімк.", "on"), "snd.v.off": ("вимк.", "off"),
     "snd.no_engine": ("У цій збірці немає звукових файлів. Перевстановіть OptimaX.",
                       "This build has no sound files. Reinstall OptimaX."),
+    "snd.dev_bad": ("Драйвер не пустив обробку сюди: {names}. Решта пристроїв працює.",
+                    "The driver blocked processing here: {names}. The other devices work."),
     "snd.no_devs": ("Не знайдено навушників, колонок чи мікрофона", "No headphones, speakers or microphone found"),
     "snd.audio_fail": ("  ⚠ Служба звуку Windows не запустилася. Перезавантажте ПК.",
                        "  ⚠ The Windows audio service did not start. Restart the PC."),
