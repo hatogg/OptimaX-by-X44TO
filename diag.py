@@ -61,28 +61,30 @@ def lev(x, f):
 def put(**k):
     st = dict(SE.state(), **k); SE.save(SC.clean(st)); SE.apply(SE.state()); time.sleep(1.0)
 
-import ctypes, glob
-E.reg_set(SE.REG, "EnableTrace", "true", "sz"); SE.restart_audio(lambda x: None); time.sleep(2)
-pl = SB.Player(); t1 = tone(1000, 590)
-pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
-def env(x):
-    return [round(lev(x[a:a + 2400], 1000)) for a in range(0, len(x) - 2399, 2400)]
-bad = 0
-for n in range(45):
-    g = 9 if n % 2 else 0
-    put(mic_eq=[SC.P(1000, 9, 1)] if g else [])
-    t = time.strftime("%H:%M:%S"); f = os.path.join(d, "r.oxs"); r = SE.tool_run(["record", "2", f], 30)
-    a = array("f"); a.frombytes(open(f, "rb").read()); e = env(a[::2])
-    ok = all(abs(v - (-14 + g)) <= 1 for v in e[8:])
-    bad += not ok
-    if not ok: print("BAD", n, t, "want", -14 + g, e, flush=True)
-print("RUNS 45 BAD", bad, flush=True)
-SE.disable(lambda x: None)
-for p in glob.glob(r"C:\Windows\ServiceProfiles\LocalService\AppData\Local\Temp\EqualizerAPO.log") + glob.glob(r"C:\Windows\Temp\EqualizerAPO.log"):
-    t = open(p, errors="replace").read().splitlines()
-    print("LOG", p, len(t))
-    import collections, re
-    c = collections.Counter(re.sub(r"^.*?\): |[0-9.]+", "", x)[:110] for x in t)
-    for k, v in c.most_common(60): print("  ", v, k)
-    print("\n".join(x[:260] for x in t if re.search("rror|not |fail|could", x, re.I))[-6000:])
+import cmath
+def glitches(tag):
+    f = os.path.join(d, "r.oxs"); r = SE.tool_run(["record", "29", f], 45)
+    a = array("f"); a.frombytes(open(f, "rb").read()); x = a[::2][24000:]
+    ph, n = None, 0
+    for k in range(0, len(x) - 479, 480):
+        c = sum(x[k + i] * cmath.exp(-2j * math.pi * 1000 * (i % 48) / 48000) for i in range(480))
+        p = cmath.phase(c) if abs(c) > 1 else None
+        if ph is not None and (p is None or abs(cmath.phase(cmath.exp(1j * (p - ph)))) > 0.15): n += 1
+        ph = p if p is not None else ph
+    print("GL", tag, "windows", len(x) // 480, "glitches", n, "peak", r.get("peak"), flush=True)
+t1 = tone(1000, 300)
+import wave as W
+def wav():
+    p = os.path.join(d, "t.wav"); w = W.open(p, "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
+    w.writeframes(array("h", [int(0.2 * 32767 * math.sin(2 * math.pi * 1000 * (i // 2) / 48000)) for i in range(48000 * 2 * 100)]).tobytes()); w.close(); return p
+for n in range(2):
+    pl = SB.Player(); pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+    glitches("ours, engine on"); pl.close()
+import winsound
+w = wav()
+winsound.PlaySound(w, winsound.SND_FILENAME | winsound.SND_ASYNC); time.sleep(1); glitches("winsound, engine on"); winsound.PlaySound(None, 0)
+print(SE.disable(lambda x: None)); time.sleep(2)
+pl = SB.Player(); pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+glitches("ours, engine OFF"); glitches("ours, engine OFF"); pl.close()
+winsound.PlaySound(w, winsound.SND_FILENAME | winsound.SND_ASYNC); time.sleep(1); glitches("winsound, engine OFF"); glitches("winsound, engine OFF")
 os._exit(0)
