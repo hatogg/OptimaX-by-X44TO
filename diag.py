@@ -52,7 +52,7 @@ def rec(sec=2):
     if not r.get("ok"):
         return r, []
     a = array("f"); a.frombytes(open(f, "rb").read())
-    return r, a[::2][24000:]
+    return r, a[::2][9600:]
 def lev(x, f):
     if not x: return -200.0
     a = sum(v * math.sin(2 * math.pi * f * i / 48000) for i, v in enumerate(x))
@@ -62,29 +62,35 @@ def put(**k):
     st = dict(SE.state(), **k); SE.save(SC.clean(st)); SE.apply(SE.state()); time.sleep(1.0)
 
 import cmath
-def glitches(tag):
-    f = os.path.join(d, "r.oxs"); r = SE.tool_run(["record", "29", f], 45)
-    a = array("f"); a.frombytes(open(f, "rb").read()); x = a[::2][24000:]
+def glitches(tag, sec="2", tot=[0]):
+    f = os.path.join(d, "r.oxs"); r = SE.tool_run(["record", sec, f], 45)
+    a = array("f"); a.frombytes(open(f, "rb").read()); x = a[::2][9600:]
     ph, n = None, 0
     for k in range(0, len(x) - 479, 480):
         c = sum(x[k + i] * cmath.exp(-2j * math.pi * 1000 * (i % 48) / 48000) for i in range(480))
         p = cmath.phase(c) if abs(c) > 1 else None
         if ph is not None and (p is None or abs(cmath.phase(cmath.exp(1j * (p - ph)))) > 0.15): n += 1
         ph = p if p is not None else ph
+    return n
     print("GL", tag, "windows", len(x) // 480, "glitches", n, "peak", r.get("peak"), flush=True)
-t1 = tone(1000, 300)
+t1 = tone(1000, 590)
 import wave as W
 def wav():
     p = os.path.join(d, "t.wav"); w = W.open(p, "wb"); w.setnchannels(2); w.setsampwidth(2); w.setframerate(48000)
     w.writeframes(array("h", [int(0.2 * 32767 * math.sin(2 * math.pi * 1000 * (i // 2) / 48000)) for i in range(48000 * 2 * 100)]).tobytes()); w.close(); return p
-for n in range(2):
-    pl = SB.Player(); pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
-    glitches("ours, engine on"); pl.close()
 import winsound
 w = wav()
-winsound.PlaySound(w, winsound.SND_FILENAME | winsound.SND_ASYNC); time.sleep(1); glitches("winsound, engine on"); winsound.PlaySound(None, 0)
-print(SE.disable(lambda x: None)); time.sleep(2)
+def many(tag, change):
+    c = []
+    for n in range(40):
+        if change: put(mic_eq=[SC.P(1000, 9, 1)] if n % 2 else [])
+        else: time.sleep(1)
+        c.append(glitches(tag))
+    print("GL", tag, "recordings with glitch", sum(x > 0 for x in c), "of 40", c, flush=True)
 pl = SB.Player(); pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
-glitches("ours, engine OFF"); glitches("ours, engine OFF"); pl.close()
-winsound.PlaySound(w, winsound.SND_FILENAME | winsound.SND_ASYNC); time.sleep(1); glitches("winsound, engine OFF"); glitches("winsound, engine OFF")
+many("engine on, params change", True); many("engine on, no change", False); pl.close()
+SE.disable(lambda x: None); time.sleep(2)
+pl = SB.Player(); pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+many("engine OFF, our player", False); pl.close()
+winsound.PlaySound(w, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_LOOP); time.sleep(1); many("engine OFF, winsound", False)
 os._exit(0)
