@@ -117,6 +117,7 @@ def test_hand_over_of_one_dx_value_and_of_a_reapplied_change(monkeypatch, tmp_pa
 
     reg.clear()
     monkeypatch.setattr(E, "JOURNAL", E.Journal(str(tmp_path / "re.json")))
+    monkeypatch.setattr(E.time, "time", lambda: 1000.0)  # годинник Windows за цей час міг і не зрушити
     E.JOURNAL.put("a", [full([1, "x"])])
     E.JOURNAL.put("b", [full([1, "a"])])
     E.JOURNAL.put("a", [full([1, "b"])])

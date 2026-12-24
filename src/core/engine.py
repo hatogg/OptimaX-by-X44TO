@@ -885,9 +885,12 @@ class Journal:
     def put(self, tid: str, undo: list, title: str = None, group: str = None) -> None:
         with self.lock:
             old = self.data["applied"].get(tid)
-            now = time.time()  # last — коли застосовано востаннє (для _hand_over); ts лишається першим
+            now = time.time()
+            # last — порядок останнього застосування (для _hand_over); ts лишається першим. Завжди більший за попередні:
+            # годинник Windows іде кроками по 15 мс, та й час можуть перевести назад
+            last = max([now] + [float(e.get("last") or 0) + 0.001 for e in self.data["applied"].values()])
             if old is not None:
-                old["last"] = now
+                old["last"] = last
                 # 6.17: після часткового відкату в записі лишилися лише кроки, що не повернулися. Повторне
                 # застосування знову змінило й решту — дописуємо їхні записи (найперший знімок кожного параметра
                 # лишається), інакше ці зміни вже ніщо не поверне.
@@ -905,7 +908,7 @@ class Journal:
                 else:
                     self._save()
                 return
-            entry = {"ts": int(now), "last": now, "undo": list(undo)}
+            entry = {"ts": int(now), "last": last, "undo": list(undo)}
             if title:
                 entry["title"] = title
             if group:
