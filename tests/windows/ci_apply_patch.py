@@ -17,7 +17,11 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
     skip = {"nic_power", "wifi_gaming", "ethernet_latency", "remove_onedrive", "compact_os", "defender_limit"}
     plan = F.build_plan({"device": "gaming", "usage": "games", "goal": "fps", "av": "defender", "ms": []}, {})
     order = [t.id for t in E.TWEAKS if t.id in plan and t.id not in skip]
-    log("STAGE mode", mode, len(order))
+    drop = {"nojunk": {"clean_junk"}, "nosvc": {"disable_services"},
+            "notask": {"disable_telemetry_tasks", "disable_spy_tasks"}, "noboth": {"clean_junk", "disable_services"}}.get(mode, set())
+    if drop:
+        order, mode = [i for i in order if i not in drop], "all"
+    log("STAGE mode", mode, len(order), "without", sorted(drop))
     def exps():
         return [p for p, n in E.processes() if (n or "").lower() == "explorer.exe"]
     log("STAGE explorer pids", exps())
