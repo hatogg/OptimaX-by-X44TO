@@ -12,18 +12,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tag: ["test-build-718d0bd", "7.8.0"]
+        tag: ["test-build-6cb06c7", "v7.8.0"]
     steps:
       - uses: actions/checkout@v7
-      - name: Download installer
+      - name: Download installer via REST (works for drafts)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "${{ matrix.tag }}" --repo "$GITHUB_REPOSITORY" -p "OptimaX-Setup-*.exe" -D dl
+        run: |
+          mkdir -p dl
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=40" --jq '.[]|select(.tag_name=="${{ matrix.tag }}")|.assets[]|select(.name|test("OptimaX-Setup-.*\\.exe$"))|.id' | head -1)
+          if [ -z "$id" ]; then echo "::error::no installer asset for ${{ matrix.tag }}"; exit 3; fi
+          gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > dl/setup.exe
+          ls -la dl
       - name: Scan on VirusTotal
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: |
           if [ -z "$VT_API_KEY" ]; then echo "::error::no VT_API_KEY secret"; exit 2; fi
-          f=$(ls dl/OptimaX-Setup-*.exe | head -1)
-          echo "## ${{ matrix.tag }}" >> "$GITHUB_STEP_SUMMARY"
-          python3 tools/vt_scan_one.py "$f" | tee -a "$GITHUB_STEP_SUMMARY"
+          { echo "## ${{ matrix.tag }}"; python3 tools/vt_scan_one.py dl/setup.exe; } | tee -a "$GITHUB_STEP_SUMMARY"
