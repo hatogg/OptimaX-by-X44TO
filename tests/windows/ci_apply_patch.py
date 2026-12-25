@@ -18,6 +18,22 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
     plan = F.build_plan({"device": "gaming", "usage": "games", "goal": "fps", "av": "defender", "ms": []}, {})
     order = [t.id for t in E.TWEAKS if t.id in plan and t.id not in skip]
     log("STAGE mode", mode, len(order))
+    def exps():
+        return [p for p, n in E.processes() if (n or "").lower() == "explorer.exe"]
+    log("STAGE explorer pids", exps())
+    def rm(l=None):
+        import shellrestart as SR
+        a = exps()
+        with SR.Paused(a) as x:
+            pass
+        _t.sleep(3)
+        log("STAGE rm ok", x.ok, "back", x.back, "err", x.err, a, "->", exps())
+    if mode.startswith("noexp"):
+        E.restart_explorer = lambda l=None: log("STAGE explorer skipped")
+    if mode.startswith("rm"):
+        E.restart_explorer = rm
+    if mode in ("noexp", "rm"):
+        mode = "all"
     _t.sleep(20)
     if mode == "idle":
         _t.sleep(240)
@@ -31,6 +47,23 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
             E.apply_tweaks([E.BY_ID[i]], lambda *a: None, None)
             _t.sleep(9)
         _t.sleep(60)
+    elif mode == "rmonly":
+        for _ in range(4):
+            rm()
+            _t.sleep(15)
+        _t.sleep(60)
+    elif mode == "kill":
+        for _ in range(4):
+            E.run("taskkill /f /im explorer.exe", 10, None)
+            _t.sleep(5)
+            log("STAGE killed", exps())
+            _t.sleep(15)
+        _t.sleep(60)
+    elif mode == "task":
+        for _ in range(4):
+            log("STAGE task", E.start_as_user(r"C:\\Windows\\System32\\notepad.exe"))
+            _t.sleep(15)
+        _t.sleep(60)
     elif mode == "sound":
         import soundengine as SE
         SE._put_engine()
@@ -43,3 +76,5 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
 
 def maintenance_main() -> int:''')
 open(p, "w", encoding="utf-8").write(s)
+import os, shutil
+shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "shellrestart.py"), "src/core/shellrestart.py")

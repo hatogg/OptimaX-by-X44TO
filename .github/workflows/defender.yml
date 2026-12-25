@@ -14,12 +14,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { label: "78-all", ref: "v7.8.0", mode: all }
-          - { label: "new-all", ref: "claude-audit", mode: all }
-          - { label: "new-one", ref: "claude-audit", mode: one }
-          - { label: "new-rev", ref: "claude-audit", mode: rev }
-          - { label: "new-sound", ref: "claude-audit", mode: sound }
-          - { label: "new-idle", ref: "claude-audit", mode: idle }
+          - { label: "noexp", ref: "claude-audit", mode: noexp }
+          - { label: "rm", ref: "claude-audit", mode: rm }
+          - { label: "rmonly", ref: "claude-audit", mode: rmonly }
+          - { label: "kill", ref: "claude-audit", mode: kill }
+          - { label: "task", ref: "claude-audit", mode: task }
     steps:
       - uses: actions/checkout@v7
         with: { path: tools }
