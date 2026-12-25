@@ -2,7 +2,7 @@
 
 [← Back to the main page](../../README.en.md) · [Українська](../uk/tweaks.md)
 
-Generated from the program code (131 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
+Generated from the program code (130 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
 
 Before applying, OptimaX checks compatibility with your hardware and Windows version: irrelevant items are disabled, items harmful to your PC (for example, turning off Game Bar on AMD X3D) are blocked, and the reason is shown under the item.
 
@@ -227,7 +227,6 @@ One-time actions: cleanup and a disk check.
 | 🔵 | Check disk (CHKDSK) <sub>(restart)</sub> | Checks and repairs the file system at the next restart. | — | no |
 | 🔵 | Clean device data | Rescans devices so Windows drops entries for ones that are gone. | — | no |
 | 🔵 | Clear Explorer history | Recent documents, Run, typed paths and UserAssist. Also resets every folder's view (ShellBags). For privacy — it doesn't make the PC faster. | — | no |
-| 🔵 | Deep junk cleanup | Windows Update and Edge caches and temporary files, up to a minute. Old update copies (WinSxS) are a separate action under Cleanup because they take long on laptops. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | no |
 
 ### Built-in apps
 

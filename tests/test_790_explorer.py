@@ -40,3 +40,12 @@ def test_restart_manager_without_processes_is_safe():
     with SR.Paused([]) as p:
         pass
     assert not p.ok and p.err == 0
+
+
+def test_plans_only_change_settings():
+    """Разове очищення (зупинка Windows Update, видалення TEMP) — дія в «Очищенні», а не частина плану."""
+    import features as F
+    assert "clean_junk" not in E.BY_ID and "junk_full" in E.ACTION_BY_ID
+    for dev in ("gaming", "laptop", "handheld", "old", "xeon"):
+        plan = F.build_plan({"device": dev, "usage": "games", "goal": "fps", "ms": []}, {})
+        assert all(E.BY_ID[i].reversible for i in plan), dev

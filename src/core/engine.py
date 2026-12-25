@@ -4050,7 +4050,8 @@ tw("reserved_storage_off", "space", [C("DISM /Online /Set-ReservedStorageState /
 tw("fix_errors", "maint", [F(f_chkdsk)], reversible=False, reboot=True)
 tw("clean_invalid", "maint", [F(f_clean_invalid)], reversible=False)
 tw("clean_registry", "maint", [F(f_clean_registry)], reversible=False)  # 6.9: не в планах — це не прискорення
-tw("clean_junk", "maint", [F(f_clean_junk)], p="FMLTOX", reversible=False)
+# 7.9: «Глибоке очищення» — лише дія в «Очищенні» (junk_full), не в планах: зупинка Windows Update і видалення тисяч
+# тимчасових файлів одразу після десятків змін для Microsoft Defender — замітання слідів, і він блокував OptimaX
 
 # ── Metro-додатки ──
 METRO = [
