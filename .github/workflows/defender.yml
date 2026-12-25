@@ -1,4 +1,3 @@
-# Чи блокує Microsoft Defender інсталятор: захист у реальному часі, поведінка й хмара ввімкнені.
 name: Defender check
 on:
   push:
@@ -7,38 +6,31 @@ permissions:
   contents: read
   actions: read
 jobs:
-  defender:
-    name: ${{ matrix.build }}
-    runs-on: windows-2025
-    timeout-minutes: 40
+  diag:
+    name: diag ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { build: "v7.8.0", run: "" }
-          - { build: "2f65a5d", run: "51701632599" }
-          - { build: "584815e", run: "51778708995" }
+        os: [windows-2022, windows-2025]
     steps:
-      - uses: actions/checkout@v7
-      - name: Get the installer
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ("${{ matrix.run }}") { gh run download ${{ matrix.run }} --repo $env:GITHUB_REPOSITORY -n optimax-build -D dl }
-          else { gh release download ${{ matrix.build }} --repo $env:GITHUB_REPOSITORY -p "OptimaX-Setup-*.exe" -D dl }
-          $f = Get-ChildItem dl -Recurse -Filter "OptimaX-Setup-*.exe" | Select-Object -First 1
-          "SETUP=$($f.FullName)" | Add-Content $env:GITHUB_ENV
-      - name: Defender on, scan, install, run
+      - name: Why is Defender off
         shell: powershell
-        run: ./tests/windows/defender_check.ps1 -Setup $env:SETUP -Out defender
-      - name: Summary
-        if: always()
-        shell: pwsh
-        run: Get-Content defender\defender.md -ErrorAction SilentlyContinue | Add-Content $env:GITHUB_STEP_SUMMARY
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: defender-${{ matrix.build }}
-          path: defender
-          if-no-files-found: ignore
+        run: |
+          $ErrorActionPreference = "Continue"
+          Get-Service WinDefend, WdNisSvc, Sense, mpssvc -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType -Auto | Out-String
+          try { Get-WindowsFeature *Defender* | Format-Table Name, InstallState -Auto | Out-String } catch { "$_" }
+          reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /s
+          reg query "HKLM\SOFTWARE\Microsoft\Windows Defender" /v DisableAntiSpyware
+          reg query "HKLM\SOFTWARE\Microsoft\Windows Defender" /v DisableAntiVirus
+          reg query "HKLM\SYSTEM\CurrentControlSet\Services\WinDefend" /v Start
+          reg query "HKLM\SYSTEM\CurrentControlSet\Services\WdFilter" /v Start
+          reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /f
+          reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /s
+          sc.exe start WinDefend
+          Start-Sleep 15
+          Get-Service WinDefend | Format-List Name, Status, StartType | Out-String
+          try { Get-MpComputerStatus -ErrorAction Stop | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IsTamperProtected, AntivirusSignatureVersion | Out-String } catch { "status: $_" }
+          Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform" -ErrorAction SilentlyContinue | Select-Object Name | Out-String
+          exit 0
