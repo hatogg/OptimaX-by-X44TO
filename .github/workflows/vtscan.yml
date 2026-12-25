@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        tag: ["test-build-6cb06c7", "v7.8.0"]
+        tag: ["test-build-6cb06c7"]
     steps:
       - uses: actions/checkout@v7
       - name: Download installer via REST (works for drafts)
@@ -20,8 +20,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p dl
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=40" --jq '.[]|select(.tag_name=="${{ matrix.tag }}")|.assets[]|select(.name|test("OptimaX-Setup-.*\\.exe$"))|.id' | head -1)
-          if [ -z "$id" ]; then echo "::error::no installer asset for ${{ matrix.tag }}"; exit 3; fi
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=40" --jq '.[]|select(.tag_name=="${{ matrix.tag }}")|.assets[]|[.id,.name]|@tsv' > a.tsv
+          echo "assets:"; cat a.tsv
+          id=$(grep -iE '\.exe\b' a.tsv | head -1 | cut -f1)
+          if [ -z "$id" ]; then echo "::error::no exe asset for ${{ matrix.tag }}"; exit 3; fi
           gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > dl/setup.exe
           ls -la dl
       - name: Scan on VirusTotal
