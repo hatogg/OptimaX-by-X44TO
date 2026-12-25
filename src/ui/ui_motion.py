@@ -635,23 +635,35 @@ def reveal_theme(window: QWidget, name: str, origin: QPoint = None) -> None:
 
 
 # ───────────────────────── заставка ─────────────────────────
+def _span(t: float, a: float, b: float) -> float:
+    """Частина спільного часу t від a до b як власний відрізок 0…1 з м'яким кінцем."""
+    x = max(0.0, min(1.0, (t - a) / (b - a)))
+    return 1 - (1 - x) ** 3
+
+
 class Splash(QWidget):
-    """Заставка під час запуску: логотип, назва, бігуча смужка. finish(window) — плавно передає
-    місце головному вікну."""
+    """Заставка під час запуску (7.9): нерівний графік часу кадру вирівнюється, червоніє й складається в «X».
+    Головне вікно будується в потоці інтерфейсу, тож після вступу кадри завмирають: останній кадр — завершений
+    логотип, а не смужка, що зупинилась посередині. finish(window) — плавно передає місце головному вікну."""
+    MS = 760  # вікно починає будуватися лише після вступу: довше — довше чекати
+    N = 96    # точок графіка
+    ARM = 33.0  # пів сторони «X»
 
     def __init__(self, title: str, sub: str):
         super().__init__(None, Qt.WindowType.FramelessWindowHint | Qt.WindowType.Tool
                          | Qt.WindowType.WindowStaysOnTopHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        self.setFixedSize(440, 300)
+        self.setFixedSize(480, 320)
         self.title, self.sub = title, sub
-        self.logo = logo_pixmap(84)
-        self.t = 0.0      # поява
-        self.spin = 0.0   # бігуча смужка
-        # 6.14: 350 мс замість 700 — головне вікно почне будуватися лише після вступу, тож довший вступ = довше чекати
-        self.anim = Anim(self, self._intro, 350, OUT)
-        self.timer = QTimer(self)
-        self.timer.timeout.connect(self._tick)
+        self.t = 0.0    # вступ
+        self.out = 0.0  # передача місця вікну
+        seed, self.noise = 11, []
+        for i in range(self.N):  # той самий «запис» щоразу: рівніший що далі, з трьома фризами на початку
+            seed = seed * 16807 % 2147483647
+            calm = max(0.0, 1 - i / (self.N * 0.62))
+            spike = {9: 34, 21: 46, 34: 28}.get(i, 0)
+            self.noise.append(((seed / 2147483647 - 0.5) * 22 + spike) * calm)
+        self.anim = Anim(self, self._intro, self.MS, QEasingCurve.Type.Linear)
         scr = QApplication.primaryScreen()
         if scr:
             g = scr.availableGeometry()
@@ -661,14 +673,9 @@ class Splash(QWidget):
         self.t = t
         self.update()
 
-    def _tick(self):
-        self.spin = (self.spin + 0.018) % 1.0
-        self.update()
-
     def play(self, then) -> None:
         self.show()
-        self.timer.start(16)
-        self.anim.to(1.0, 0.0, done=lambda: QTimer.singleShot(60, then))
+        self.anim.to(1.0, 0.0, done=lambda: QTimer.singleShot(40, then))
 
     def finish(self, window: QWidget) -> None:
         window.setWindowOpacity(0.0)
@@ -678,11 +685,12 @@ class Splash(QWidget):
         # інакше вони з'їдали перший кадр передачі, і вона помітно смикалась.
         window.repaint()
         QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
-        self.timer.stop()
         self._handed = False
 
         def step(v):
             if not self._handed:
+                self.out = v
+                self.update()
                 self.setWindowOpacity(1 - v)
                 window.setWindowOpacity(v)
 
@@ -706,36 +714,72 @@ class Splash(QWidget):
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         r = QRectF(self.rect()).adjusted(10, 10, -10, -10)
-        p.setOpacity(min(1.0, self.t * 1.4))
+        p.setOpacity(_span(self.t, 0.0, 0.22))
         p.setPen(QPen(QColor(T["line2"]), 1))
         p.setBrush(QColor(T["surf"]))
         p.drawRoundedRect(r, 16, 16)
-        p.setPen(Qt.PenStyle.NoPen)
-        c = QPointF(r.center().x(), r.top() + 104)
-        s = 0.9 + 0.1 * self.t
-        p.save()
-        p.translate(c)
-        p.scale(s, s)
-        p.drawPixmap(QPointF(-42, -42), self.logo)
-        p.restore()
+        c = QPointF(r.center().x(), r.top() + 112)
+        self._paint_mark(p, r, c)
+        k = _span(self.t, 0.66, 1.0)
+        p.setOpacity(k)
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(26, QFont.Weight.Medium))
-        p.drawText(QRectF(r.left(), r.top() + 160 + 8 * (1 - self.t), r.width(), 34), Qt.AlignmentFlag.AlignCenter,
+        p.drawText(QRectF(r.left(), r.top() + 184 + 10 * (1 - k), r.width(), 34), Qt.AlignmentFlag.AlignCenter,
                    self.title)
         p.setPen(QColor(T["mute"]))
         p.setFont(make_font(12))
-        p.drawText(QRectF(r.left(), r.top() + 196, r.width(), 18), Qt.AlignmentFlag.AlignCenter, self.sub)
-        # бігуча смужка
-        bar = QRectF(r.center().x() - 70, r.bottom() - 34, 140, 4)
-        p.setBrush(QColor(T["line"]))
-        p.drawRoundedRect(bar, 2, 2)
-        x = bar.left() + (bar.width() + 50) * self.spin - 50
-        seg = QRectF(max(bar.left(), x), bar.top(), min(50.0, bar.right() - max(bar.left(), x)), bar.height())
-        if seg.width() > 0:
-            p.setBrush(QColor(T["acc"]))
-            p.drawRoundedRect(seg, 2, 2)
+        p.drawText(QRectF(r.left(), r.top() + 220 + 10 * (1 - k), r.width(), 18), Qt.AlignmentFlag.AlignCenter,
+                   self.sub)
+        self._paint_ticks(p, r)
+
+    def _paint_mark(self, p: QPainter, r: QRectF, c: QPointF) -> None:
+        """Графік -> червона риска «X», поверх неї — світла."""
+        drawn = _span(self.t, 0.04, 0.46)
+        fold = _span(self.t, 0.40, 0.80)
+        cross = _span(self.t, 0.66, 0.96)
+        arm, left, w = self.ARM, r.left() + 1, r.width() - 2
+        pts = []
+        for i in range(max(2, round(self.N * drawn))):
+            u = i / (self.N - 1)
+            x0, y0 = left + w * u, c.y() - self.noise[i] * (1 - fold) ** 3
+            pts.append(QPointF(x0 + (c.x() - arm + 2 * arm * u - x0) * fold, y0 + (c.y() + arm * (1 - 2 * u) - y0) * fold))
+        p.save()
+        p.setClipRect(r.adjusted(1, 1, -1, -1))
+        p.translate(c)
+        p.scale(1 + 0.16 * self.out, 1 + 0.16 * self.out)  # знак трохи наближається, поки проступає вікно
+        p.translate(-c.x(), -c.y())
+        # сірий початок запису -> червоний рівний кінець; складаючись, уся риска червоніє
+        g = QLinearGradient(left, 0, left + w, 0)
+        red = QColor(T["acc"])
+        g.setColorAt(0.0, mix(QColor(T["mute"]), red, fold))
+        g.setColorAt(0.62, red)
+        pen = QPen(g, 2.2 + 14.8 * fold)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        path = QPainterPath(pts[0])
+        for q in pts[1:]:
+            path.lineTo(q)
+        p.drawPath(path)
+        if cross > 0:
+            pen = QPen(QColor(T["text"]), 17)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            p.setPen(pen)
+            d = 2 * arm * cross
+            p.drawLine(QPointF(c.x() - arm, c.y() - arm), QPointF(c.x() - arm + d, c.y() - arm + d))
+        p.restore()
+
+    def _paint_ticks(self, p: QPainter, r: QRectF) -> None:
+        """Шкала приладу внизу: засвічується разом зі вступом."""
+        n, step = 41, 6
+        x0, y = r.center().x() - (n - 1) * step / 2, r.bottom() - 24
+        lit = _span(self.t, 0.1, 1.0) * n
+        p.setOpacity(_span(self.t, 0.0, 0.3))
+        for i in range(n):
+            p.setPen(QPen(QColor(T["acc"] if i < lit else T["line2"]), 1.4))
+            p.drawLine(QPointF(x0 + i * step, y), QPointF(x0 + i * step, y - (10 if i % 10 == 0 else 6)))
 
 
 # ───────────────────────── лічильник ─────────────────────────

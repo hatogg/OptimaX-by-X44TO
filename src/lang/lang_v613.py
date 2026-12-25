@@ -45,8 +45,8 @@ STRINGS = {
     "set.rail.d": ("Вимкнено — у меню лише іконки, а підписи з'являються, коли наводите мишу.",
                    "Off: the menu shows icons only, and the labels slide out when you hover over it."),
     "set.splash": ("Заставка під час запуску", "Splash screen at start"),
-    "set.splash.d": ("Логотип на пів секунди, поки OptimaX готує вікно.",
-                     "The logo for half a second while OptimaX prepares the window."),
+    "set.splash.d": ("Коротка анімація логотипа, поки OptimaX готує вікно.",
+                     "A short logo animation while OptimaX prepares the window."),
 
     # ── дашборд ──
     "dash.title": ("Дашборд", "Dashboard"),
