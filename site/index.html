@@ -300,7 +300,7 @@ footer a:hover { color: var(--text); }
       <div class="tiles">
         <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></i><b id="st-dl">1 500+</b><span data-t="st_dl"></span></div>
         <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg></i><b id="st-ver">7.8.0</b><span data-t="st_ver"></span></div>
-        <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></i><b>139</b><span data-t="st_opt"></span></div>
+        <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></i><b>130</b><span data-t="st_opt"></span></div>
         <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></i><b>0 ₴</b><span data-t="st_price"></span></div>
       </div>
     </div>
@@ -370,7 +370,7 @@ footer a:hover { color: var(--text); }
         <p class="intro" data-t="never_intro"></p>
         <p class="note" data-t="verify_d"></p>
         <span class="cmd">Get-FileHash .\OptimaX-Setup-*.exe</span>
-        <p class="note"><a id="privacy-link" href="https://github.com/hatogg/OptimaX-by-X44TO/blob/main/docs/uk/code-signing.md" data-t="privacy_link"></a></p>
+        <p class="note"><a href="doc:code-signing" data-t="privacy_link"></a></p>
       </div>
       <div class="tiles">
         <div class="tile"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></i><b data-t="n1"></b><span data-t="n1d"></span></div>
@@ -384,7 +384,7 @@ footer a:hover { color: var(--text); }
   <section id="features">
     <div class="wrap">
       <h2 data-t="feat_h"></h2>
-      <p class="intro" data-t="feat_intro"></p>
+      <p class="intro"><span data-t="feat_intro"></span> <a href="doc:tweaks" data-t="feat_link"></a></p>
       <h3 class="gh" data-t="fg1"></h3>
       <dl class="tiles" id="fg1"></dl>
       <h3 class="gh" data-t="fg2"></h3><dl class="tiles" id="fg2"></dl>
@@ -408,6 +408,7 @@ footer a:hover { color: var(--text); }
     <div class="wrap">
       <h2 data-t="faq_h"></h2>
       <div id="faq-list"></div>
+      <p class="intro"><a href="doc:faq" data-t="faq_more"></a></p>
     </div>
   </section>
 </main>
@@ -418,7 +419,10 @@ footer a:hover { color: var(--text); }
     <nav aria-label="GitHub">
       <a href="https://github.com/hatogg/OptimaX-by-X44TO" data-t="f_code"></a>
       <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases" data-t="f_rel"></a>
-      <a id="f-docs" href="https://github.com/hatogg/OptimaX-by-X44TO/blob/main/docs/uk/guide.md" data-t="f_docs"></a>
+      <a href="doc:guide" data-t="f_docs"></a>
+      <a href="doc:tweaks" data-t="f_tweaks"></a>
+      <a href="doc:faq" data-t="f_faq"></a>
+      <a href="doc:hardware-center" data-t="f_hw"></a>
       <a href="https://github.com/hatogg/OptimaX-by-X44TO/blob/main/CHANGELOG.md" data-t="f_changes"></a>
       <a href="https://github.com/hatogg/OptimaX-by-X44TO/issues/new/choose" data-t="f_issue"></a>
       <a href="https://send.monobank.ua/jar/8c6mp6KcpG" rel="noopener" data-t="f_support"></a>
@@ -433,7 +437,7 @@ const T = {
   uk: {
     nav_screens: "Інтерфейс", nav_new: "Нове", nav_how: "Як це працює", nav_safe: "Безпека", nav_faq: "Питання",
     h1: "Оптимізація Windows, яку видно в замірах",
-    lead: "OptimaX розбирається, що за залізо у вашому ПК, показує кожну зміну до застосування, перевіряє результат FPS-тестом і повертає будь-що до вашого значення.",
+    lead: "OptimaX — безкоштовна програма з відкритим кодом для оптимізації Windows 10 і 11 під ігри. Розбирається, що за залізо у вашому ПК, показує кожну зміну до застосування, перевіряє результат FPS-тестом і повертає будь-що до вашого значення.",
     dl_setup: "Завантажити для Windows", dl_meta: "інсталятор", tg_btn: "Канал у Telegram",
     req: "Windows 10 (1809+) і Windows 11, 64-bit. Безкоштовно, з відкритим кодом.",
     scope_title: "Графік часу кадру: без оптимізації — нерівний, із фризами; після — нижчий і рівний",
@@ -451,7 +455,7 @@ const T = {
     w4: "Гра на P106 сама", w4d: "OptimaX визначає рушій гри й підбирає режим для майнінгової карти.",
     how_h: "Як це працює", how_intro: "П'ять кроків від першого запуску до перевіреного результату.",
     s1: "Аналіз", s1d: "Процесор з P/E-ядрами чи X3D, відеокарти, пам'ять, диски, монітор і батарея. І найслабше місце збірки.",
-    s2: "План", s2d: "Майстер складає план за кількома запитаннями, експертне меню дає 139 оптимізацій під повний контроль.",
+    s2: "План", s2d: "Майстер складає план за кількома запитаннями, експертне меню дає 130 оптимізацій під повний контроль.",
     s3: "Перегляд", s3d: "Кожна зміна видна заздалегідь. Те, що шкодить саме вашому залізу, заблоковано з поясненням.",
     s4: "Застосування", s4d: "Спершу точка відновлення, потім консоль і кнопка «Зупинити». За бажанням — пробний режим.",
     s5: "Заміри", s5d: "Тест FPS до і після або розумна оптимізація, яка сама прибирає те, що зашкодило.",
@@ -467,15 +471,15 @@ const T = {
     n3: "Захист Windows лишається", n3d: "Вимкнення Defender прибрано з програми, а ізоляція ядра й пауза оновлень не входять у готові плани — лише вручну.",
     n4: "Без реклами й нав'язаних програм", n4d: "Немає платних функцій і прихованих встановлень: у «Програмах» ставиться лише те, що ви вибрали.",
     verify_d: "Перевірте, що файл справжній: його хеш має збігатися з рядком у SHA256SUMS.txt того самого релізу.",
-    privacy_link: "Політика приватності й підпису коду", privacy_doc: "docs/uk/code-signing.md",
-    feat_h: "Що всередині", feat_intro: "Повний список — у посібнику й переліку всіх оптимізацій на GitHub.",
+    privacy_link: "Політика приватності й підпису коду",
+    feat_h: "Що всередині", feat_intro: "Кожна оптимізація описана: що змінює, який ризик і чи є відкат.", feat_link: "Усі оптимізації Windows списком",
     fg1: "Для ігор", fg2: "Для системи", fg3: "Інструменти",
     f: [
       ["fg1", "Розумна оптимізація", "Заміри до і після, шкідлива зміна знаходиться половинним поділом і прибирається. Без приросту — пояснює чому.", "wand"],
       ["fg1", "Тест FPS «до і після»", "Середній FPS, 1% і 0.1% low, фризи й графік часу кадру через PresentMon.", "gauge"],
       ["fg1", "Готовність до ігор", "Що обмежує FPS, і пресети для слабкого ПК у CS2, Fortnite і Minecraft — з відкатом.", "check"],
       ["fg1", "Режим гри й ядра", "Служби, фонові програми, таймер 0,5 мс; гра на кристалі V-Cache, P-ядрах чи E-ядра для фону.", "gamepad"],
-      ["fg2", "139 оптимізацій", "Процесор, пам'ять, мережа, приватність, AI і реклама Windows 11, служби, Провідник.", "sliders"],
+      ["fg2", "130 оптимізацій", "Процесор, пам'ять, мережа, приватність, AI і реклама Windows 11, служби, Провідник.", "sliders"],
       ["fg2", "Нові процесори", "Мікрокод Intel 13/14 і Core Ultra 200S, драйвер 3D V-Cache для двокристальних X3D.", "cpu"],
       ["fg2", "Ноутбук", "Гра не на вбудованій графіці, режим живлення, знос батареї, ліміт заряду, частота екрана.", "laptop"],
       ["fg2", "Блок реклами як Pi-hole", "DNS-фільтр на ПК для всіх програм і всієї домашньої мережі.", "ban"],
@@ -488,17 +492,20 @@ const T = {
     sup_btn: "Підтримати на банку",
     faq_h: "Питання",
     q: [
+      ["Що таке OptimaX?", "OptimaX — безкоштовна програма з відкритим кодом, яка оптимізує Windows 10 і 11 для ігор: аналізує залізо, пропонує план змін, міряє FPS до і після та повертає будь-яку зміну до вашого початкового значення."],
       ["Це безкоштовно?", "Так. OptimaX — вільне ПЗ під ліцензією GNU AGPL-3.0: користуйтеся, змінюйте й поширюйте, лишаючи код відкритим."],
       ["Чи можна все повернути?", "Так: кожну зміну окремо в «Резервних копіях», усе разом — однією кнопкою або через OptimaX-Rescue.cmd, усю систему — через точку відновлення."],
       ["Windows SmartScreen пише «Невідомий видавець». Що робити?", "Натисніть «Докладніше» → «Виконати в будь-якому разі». Файл не підписаний платним сертифікатом; перевірити, що його не підмінено, можна за SHA256SUMS.txt у релізі."],
       ["Після оптимізації Windows не завантажується.", "Завантажтеся в безпечний режим і відкрийте C:\\ProgramData\\OptimaX\\rescue\\OptimaX-Rescue.cmd. Покрокова інструкція — у посібнику."],
       ["Чи дасть це більше FPS?", "Залежить від ПК. Тому OptimaX і міряє: тест FPS чи розумна оптимізація покажуть реальну різницю, а те, що не допомогло, можна відкотити."],
+      ["Чи безпечно оптимізувати Windows програмою?", "Безпечно, коли видно, що саме змінюється, і це можна повернути. OptimaX показує кожну зміну до застосування, робить точку відновлення, записує ваше початкове значення й не вимикає Defender. Те, що впливає на звичні речі чи захист, позначено червоним."],
+      ["Чи підійде OptimaX для ноутбука або слабкого ПК?", "Так, є окремі профілі для ноутбука й старого ПК. На ноутбуці OptimaX враховує батарею й перевіряє, чи гра не працює на вбудованій графіці, а для слабкого ПК має пресети графіки для CS2, Fortnite і Minecraft."],
+      ["Чи забанить античит за OptimaX?", "OptimaX нічого не вбудовує в процес гри, а в іграх із суворим античитом (Vanguard, FACEIT, RICOCHET та інші) не змінює і пріоритет процесу — лише налаштування системи. Але гарантувати за чужий античит ніхто не може."],
       ["Де дізнаватися про оновлення?", "Програма сама повідомляє про нову версію, а коротко про кожен реліз пишемо в Telegram-каналі OptimaX."],
       ["Як підтримати OptimaX?", "Програма безкоштовна, без реклами й платних функцій. Якщо вона вам допомогла, можна закинути на банку — посилання «Підтримати» внизу сторінки. А ще допомагають зірка на GitHub і пост про ваш результат."],
     ],
     foot: "OptimaX by X44TO. Ліцензія GNU AGPL-3.0.",
-    f_code: "Код", f_rel: "Релізи", f_docs: "Посібник", f_changes: "Історія змін", f_issue: "Повідомити про помилку", f_support: "Підтримати",
-    docs: "docs/uk/guide.md", version: "версія {v}, {mb} МБ",
+    f_code: "Код", f_rel: "Релізи", f_docs: "Посібник", f_tweaks: "Усі оптимізації", f_faq: "Часті питання", f_hw: "Тести й датчики", faq_more: "Більше відповідей: фризи, сині екрани, антивірус, ноутбуки", f_changes: "Історія змін", f_issue: "Повідомити про помилку", f_support: "Підтримати", version: "версія {v}, {mb} МБ",
     tabs: [
       ["home", "Дашборд", "Оцінка ПК від 0 до 100, з чого вона складається, найслабше місце, швидкі дії та живі показники.", "pulse"],
       ["review", "Перегляд змін", "Перед застосуванням видно кожну зміну: що вплине на звичні речі, що помірне, а що безпечне. Зайве вимикається перемикачем.", "wand"],
@@ -515,7 +522,7 @@ const T = {
   en: {
     nav_screens: "Interface", nav_new: "New", nav_how: "How it works", nav_safe: "Safety", nav_faq: "Questions",
     h1: "Windows optimization you can measure",
-    lead: "OptimaX figures out what hardware your PC has, shows every change before it's applied, checks the result with an FPS test and rolls anything back to your own value.",
+    lead: "OptimaX is a free, open-source app that optimizes Windows 10 and 11 for gaming. It figures out what hardware your PC has, shows every change before it's applied, checks the result with an FPS test and rolls anything back to your own value.",
     dl_setup: "Download for Windows", dl_meta: "installer", tg_btn: "Telegram channel",
     req: "Windows 10 (1809+) and Windows 11, 64-bit. Free and open source.",
     scope_title: "Frame-time graph: without optimization it is uneven with stutters, after OptimaX it is lower and flat",
@@ -533,7 +540,7 @@ const T = {
     w4: "P106 on autopilot", w4d: "OptimaX detects the game engine and picks the mode for a mining card.",
     how_h: "How it works", how_intro: "Five steps from the first start to a checked result.",
     s1: "Analysis", s1d: "CPU with P/E cores or X3D, graphics cards, memory, drives, monitor and battery. And the weakest spot of the build.",
-    s2: "Plan", s2d: "The wizard builds a plan from a few questions; the expert menu puts 139 optimizations under full control.",
+    s2: "Plan", s2d: "The wizard builds a plan from a few questions; the expert menu puts 130 optimizations under full control.",
     s3: "Review", s3d: "Every change is visible in advance. Anything harmful to your particular hardware is blocked with an explanation.",
     s4: "Apply", s4d: "A restore point first, then a console and a Stop button. Optionally, trial mode.",
     s5: "Measure", s5d: "A before/after FPS test, or smart optimization that removes whatever hurt on its own.",
@@ -549,15 +556,15 @@ const T = {
     n3: "Windows protection stays on", n3d: "Turning off Defender is gone from the program, and core isolation and pausing updates are never in ready-made plans — only by hand.",
     n4: "No ads, no bundled apps", n4d: "No paid features and no hidden installs: Apps installs only what you picked.",
     verify_d: "Check that the file is genuine: its hash must match the line in SHA256SUMS.txt of the same release.",
-    privacy_link: "Privacy and code signing policy", privacy_doc: "docs/en/code-signing.md",
-    feat_h: "What's inside", feat_intro: "The full list is in the guide and in the list of all optimizations on GitHub.",
+    privacy_link: "Privacy and code signing policy",
+    feat_h: "What's inside", feat_intro: "Every optimization is described: what it changes, its risk and whether it can be undone.", feat_link: "The full list of Windows tweaks",
     fg1: "For games", fg2: "For the system", fg3: "Tools",
     f: [
       ["fg1", "Smart optimization", "Before and after measurements; a harmful change is found by halving and removed. No gain? It explains why.", "wand"],
       ["fg1", "Before/after FPS test", "Average FPS, 1% and 0.1% lows, stutters and a frame-time graph through PresentMon.", "gauge"],
       ["fg1", "Game readiness", "What limits your FPS, plus low-end presets for CS2, Fortnite and Minecraft — with rollback.", "check"],
       ["fg1", "Game mode and cores", "Services, background apps, a 0.5 ms timer; the game on the V-Cache die or the P-cores, background on E-cores.", "gamepad"],
-      ["fg2", "139 optimizations", "CPU, memory, network, privacy, Windows 11 AI and ads, services, File Explorer.", "sliders"],
+      ["fg2", "130 optimizations", "CPU, memory, network, privacy, Windows 11 AI and ads, services, File Explorer.", "sliders"],
       ["fg2", "New CPUs", "Intel 13th/14th gen and Core Ultra 200S microcode, the 3D V-Cache driver for dual-CCD X3D.", "cpu"],
       ["fg2", "Laptop", "Games off the integrated GPU, power mode, battery wear, charge limit, refresh rate.", "laptop"],
       ["fg2", "Ad blocker like Pi-hole", "A DNS filter on the PC for every app and the whole home network.", "ban"],
@@ -570,17 +577,20 @@ const T = {
     sup_btn: "Support on Monobank",
     faq_h: "Questions",
     q: [
+      ["What is OptimaX?", "OptimaX is a free, open-source app that optimizes Windows 10 and 11 for gaming: it analyses your hardware, suggests a plan of changes, measures FPS before and after, and returns any change to your original value."],
       ["Is it free?", "Yes. OptimaX is free software under the GNU AGPL-3.0: use it, change it and share it, keeping the code open."],
       ["Can I undo everything?", "Yes: any single change in Backups, everything at once with one button or through OptimaX-Rescue.cmd, the whole system through a restore point."],
       ["Windows SmartScreen says “Unknown publisher”. What do I do?", "Click More info → Run anyway. The file isn't signed with a paid certificate; you can check it wasn't tampered with using SHA256SUMS.txt in the release."],
       ["Windows doesn't start after the optimization.", "Start in Safe Mode and open C:\\ProgramData\\OptimaX\\rescue\\OptimaX-Rescue.cmd. Step-by-step instructions are in the guide."],
       ["Will it give me more FPS?", "It depends on the PC. That's exactly why OptimaX measures: the FPS test or smart optimization shows the real difference, and what didn't help can be rolled back."],
+      ["Is it safe to optimize Windows with an app?", "It is when you can see what changes and undo it. OptimaX shows every change before applying it, creates a restore point, records your original value and never turns Defender off. Anything that affects everyday habits or protection is marked red."],
+      ["Does OptimaX work on laptops and low-end PCs?", "Yes, there are separate laptop and old-PC profiles. On a laptop OptimaX takes the battery into account and checks that games don't run on the integrated graphics; for low-end PCs it has graphics presets for CS2, Fortnite and Minecraft."],
+      ["Can an anti-cheat ban me for OptimaX?", "OptimaX injects nothing into the game process, and in games with a strict anti-cheat (Vanguard, FACEIT, RICOCHET and others) it doesn't change the process priority either, only system settings. Still, nobody can guarantee anything on behalf of someone else's anti-cheat."],
       ["Where do I hear about updates?", "The app tells you about a new version itself, and every release gets a short note in the OptimaX Telegram channel."],
       ["How can I support OptimaX?", "The program is free, with no ads and no paid features. If it helped you, you can chip in to the Monobank jar — the Support link at the bottom of the page. A star on GitHub and a post about your result help too."],
     ],
     foot: "OptimaX by X44TO. GNU AGPL-3.0 license.",
-    f_code: "Code", f_rel: "Releases", f_docs: "Guide", f_changes: "Changelog", f_issue: "Report a bug", f_support: "Support",
-    docs: "docs/en/guide.md", version: "version {v}, {mb} MB",
+    f_code: "Code", f_rel: "Releases", f_docs: "Guide", f_tweaks: "All tweaks", f_faq: "FAQ", f_hw: "Tests & sensors", faq_more: "More answers: freezes, blue screens, antivirus, laptops", f_changes: "Changelog", f_issue: "Report a bug", f_support: "Support", version: "version {v}, {mb} MB",
     tabs: [
       ["home", "Dashboard", "A 0–100 PC score and what it is made of, the weakest spot, quick actions and live readings.", "pulse"],
       ["review", "Review changes", "Every change is visible before it's applied: what affects everyday things, what's moderate and what's safe. Switch off anything you don't want.", "wand"],
@@ -843,8 +853,6 @@ function apply(l) {
   const t = T[l];
   document.querySelectorAll("[data-t]").forEach(el => { if (typeof t[el.dataset.t] === "string") el.textContent = t[el.dataset.t]; });
   document.querySelectorAll(".lang button").forEach(b => b.setAttribute("aria-pressed", b.dataset.lang === l ? "true" : "false"));
-  document.getElementById("f-docs").href = `https://github.com/${REPO}/blob/main/${t.docs}`;
-  document.getElementById("privacy-link").href = `https://github.com/${REPO}/blob/main/${t.privacy_doc}`;
   scope.draw(); renderTabs(); showShot(); renderLists(); renderRelease();
 }
 
