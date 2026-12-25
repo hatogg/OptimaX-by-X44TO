@@ -109,9 +109,10 @@ RIDI_DEVICENAME = 0x20000007
 
 
 def parse_vidpid(path: str) -> tuple:
-    """«HID#VID_24AE&PID_4057&MI_00#…» -> (0x24AE, 0x4057); без VID/PID -> (None, None)."""
+    """«HID#VID_24AE&PID_4057&MI_00#…» -> (0x24AE, 0x4057); без VID/PID -> (None, None). 7.9: і Bluetooth —
+    «…_VID&0002046d_PID&b342», «…_Dev_VID&0224ae_PID&4510»: перед кодом — ще й джерело (1–2 байти)."""
     import re
-    m = re.search(r"VID_([0-9A-F]{4}).*?PID_([0-9A-F]{4})", path or "", re.I)
+    m = re.search(r"VID[_&](?:[0-9A-F]{2}|[0-9A-F]{4})?([0-9A-F]{4})[_&].*?PID[_&]([0-9A-F]{4})", path or "", re.I)
     return (int(m.group(1), 16), int(m.group(2), 16)) if m else (None, None)
 
 

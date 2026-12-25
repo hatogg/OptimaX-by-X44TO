@@ -37,6 +37,8 @@ RETRY_S = (15, 120)  # 7.9: паузи перед повторними спро�
 RESULTS = ("better", "same", "worse", "fixed", "unexplained", "blind", "mismatch")
 _NAME_RE = re.compile(r"[^\w .,()+\-@®™]", re.UNICODE)
 _GAME_RE = re.compile(r"^[\w.\- ()]{1,36}\.exe$", re.I | re.ASCII)  # 7.8 (аудит): як у worker.js (40 символів, ASCII)
+_CAP_RE = re.compile(r"^-?\d{1,3}:[0-9a-f]{4}:[0-9a-f]{4}:\d{1,5}/\d{1,5}/\d{1,5}$")
+_RAW_RE = re.compile(r"^[0-9A-Za-z\-]{1,8}:[0-9a-f]{2,64}$")
 _ID_RE = re.compile(r"^[a-z0-9_:.\-]{1,48}$")
 
 
@@ -141,17 +143,31 @@ def payload(kind: str, hw: dict, data: dict):
     return p if len(raw.encode("utf-8")) <= MAX_BYTES else None
 
 
+def device_payload(m: dict, kind: str, vendor: str, name: str) -> dict:
+    """7.9: «Неправильно визначило?» — що це за миша чи клавіатура насправді і як її бачить Windows: код VID/PID,
+    інтерфейси з довжинами звітів, байти налаштувань мишей SinoWealth. Без серійного номера. Назву Bluetooth-пристрою
+    не надсилаємо: її дає людина («Миша Олени»)."""
+    import mice as MC
+    return {"v": SCHEMA, "kind": "device", "app": str(E.VERSION)[:16],
+            "id": MC.fix_key(m), "bus": m.get("bus") or "", "is": kind, "brand": MC.clean_label(vendor),
+            "name": MC.clean_label(name), "was": m.get("kind") or "", "was_brand": MC.clean_label(m.get("vendor")),
+            "usb": "" if m.get("bus") == "bt" else MC.clean_label(m.get("usb_name")),
+            "caps": [c for c in m.get("caps") or [] if _CAP_RE.match(c)][:16],
+            "raw": m["raw"] if _RAW_RE.match(m.get("raw") or "") else ""}
+
+
 def preview(p: dict) -> str:
     """Дослівно те, що піде (показуємо в запитанні про згоду)."""
     return json.dumps(p, ensure_ascii=False, indent=1)
 
 
-def send(p: dict, log=None) -> threading.Thread:
-    """Надіслати у фоні; помилка мережі — лише рядок у журналі, без вікон. 7.9: тимчасову помилку повторюємо."""
+def send(p: dict, log=None, asked: bool = False) -> threading.Thread:
+    """Надіслати у фоні; помилка мережі — лише рядок у журналі, без вікон. 7.9: тимчасову помилку повторюємо.
+    asked — людина щойно сама поставила галочку для цього запису (звіт про мишу): згода на результати тестів — окремо."""
     def attempt() -> bool:
         """True — ще раз має сенс. Згоду перевіряємо щоразу: її могли забрати між спробами."""
         try:
-            if not enabled() or consent() is not True:
+            if not enabled() or not (asked or consent() is True):
                 return False
             body = json.dumps(p, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             if E.DRY_RUN or not E.IS_WIN:

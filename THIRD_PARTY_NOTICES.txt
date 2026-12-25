@@ -16,7 +16,8 @@ Third-party components
    Package @openmouse/protocol 0.62.0, (C) OpenMouse contributors.
    License: GNU AGPL-3.0-or-later (full text: LICENSE).
    Used in: mouse_atk.py (ATK / VXE protocol and model catalog), mouse_razer.py (Razer protocol and model
-   table), mouse_asus.py (ASUS protocol and model table) — ported to Python.
+   table), mouse_asus.py (ASUS protocol and model table), mouse_rapoo.py (Rapoo), mouse_sino.py (SinoWealth
+   258A:002E / 002F: Redragon M690 PRO, M910-KS, Cosmic Byte Kilonova) — ported to Python.
    OpenMouse in turn cross-checked Razer commands against OpenRazer (GPL-2.0) and took model identifiers
    from OpenRGB (GPL-2.0) and G-Helper (GPL-3.0). These are factual device identifiers, not code.
 

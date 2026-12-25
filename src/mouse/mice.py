@@ -11,6 +11,10 @@ OptimaX — підключені миші: назва, виробник, пот�
 • Миші ATK / VXE (VID 0x373B) — їхній протокол пам'яті (EEPROM), перенесений з OpenMouse: mouse_atk.py.
 • Миші Razer (VID 0x1532) — 90-байтові звіти функції, теж з OpenMouse: mouse_razer.py.
 • Миші ASUS ROG / TUF (VID 0x0B05), також через приймач ROG Omni, — з OpenMouse: mouse_asus.py.
+• 7.9: миші Rapoo VT9 Pro і VT2 — mouse_rapoo.py; Hator Pulsar та інші на платформі SinoWealth 258A:002E / 002F —
+  mouse_sino.py (протоколи з OpenMouse, лише читання).
+• Марка — за кодом виробника; якщо це код чипа, спільний для десятків марок (SinoWealth, Compx…), — за назвою
+  пристрою, а як і там її немає, так і кажемо. Помилку людина виправляє сама (hid_fix у налаштуваннях).
 • Інші миші: DPI пристрій без фірмового протоколу не повідомляє — «—»; частоту можна виміряти тестом Raw Input
   (розділ «Частота опитування»), і тоді вона показується як «виміряно».
 Зміна DPI й частоти (7.4) — лише через журнал відкату (change_tweak → E.apply_tweaks): спершу знімок того, що є
@@ -27,13 +31,33 @@ import time
 import engine as E
 import mouse_asus as AS
 import mouse_atk as ATK
+import mouse_rapoo as RP
 import mouse_razer as RZ
+import mouse_sino as SW
+import mousetools as MT
 
 # коди виробників USB (VID), у яких ми певні; решта — рядок виробника з самого пристрою
 VENDORS = {0x046D: "Logitech", 0x1532: "Razer", 0x1038: "SteelSeries", 0x1B1C: "Corsair", 0x0951: "HyperX",
            0x03F0: "HP", 0x045E: "Microsoft", 0x413C: "Dell", 0x17EF: "Lenovo", 0x0B05: "ASUS", 0x1E7D: "ROCCAT",
-           0x2516: "Cooler Master", 0x0458: "Genius", 0x24AE: "Rapoo", 0x046A: "Cherry", 0x258A: "SinoWealth",
-           0x093A: "PixArt"}
+           0x2516: "Cooler Master", 0x0458: "Genius", 0x24AE: "Rapoo", 0x046A: "Cherry", 0x05AC: "Apple",
+           0x09DA: "A4Tech", 0x12D1: "Huawei", 0x145F: "Trust", 0x1462: "MSI", 0x2717: "Xiaomi", 0x260D: "Dareu",
+           0x264A: "Thermaltake", 0x2DC8: "8BitDo", 0x3057: "VAXEE", 0x31E3: "Wooting", 0x3367: "Endgame Gear",
+           0x33E4: "G-Wolves", 0x3434: "Keychron", 0x361D: "Finalmouse", 0x3662: "Pwnage", 0x36A7: "WLMouse",
+           0x3710: "Pulsar", 0x3794: "Glorious", 0x37B0: "Lamzu", 0x3837: "MCHOSE"}
+# 7.9: коди виробників ЧИПІВ — під ними продають миші й клавіатури десятки марок (Hator, Redragon, AULA…)
+CHIPS = {0x258A: "SinoWealth", 0x093A: "PixArt", 0x3554: "Compx", 0x25A7: "Compx", 0x248A: "Telink", 0x1915: "Nordic",
+         0x04D9: "Holtek", 0x30FA: "Instant", 0x0C45: "Sonix", 0x320F: "Evision", 0x3151: "YiChip", 0x0BDA: "Realtek"}
+BRANDS = ("Hator", "Rapoo", "Redragon", "A4Tech", "Bloody", "Logitech", "Razer", "SteelSeries", "HyperX", "Corsair",
+          "Zowie", "Glorious", "Pulsar", "Lamzu", "Ajazz", "Attack Shark", "Dareu", "Keychron", "Akko", "AULA",
+          "Royal Kludge", "Fantech", "Trust", "Defender", "SVEN", "Gembird", "Genius", "2E Gaming", "Modecom", "MSI",
+          "Cougar", "Cherry", "Finalmouse", "VGN", "VXE", "MCHOSE", "Machenike", "Motospeed", "Canyon", "Marvo",
+          "Havit", "Dark Project", "Varmilo", "Ducky", "NuPhy", "Epomaker", "Wooting", "Cosmic Byte", "Leobog",
+          "Xiaomi", "Microsoft", "Lenovo", "ASUS")
+_BRAND_RE = re.compile(r"\b(" + "|".join(map(re.escape, BRANDS)) + r")\b", re.I)
+_BRAND = {b.lower(): b for b in BRANDS}
+# рядок «виробник», що нічого не каже про марку
+_NO_MAKER = re.compile(r"sino.?wealth|pixart|compx|telink|nordic|holtek|instant|sonix|evision|yichip|realtek|areson|"
+                       r"\b(usb|hid|generic|wireless|gaming|receiver|device|mouse|keyboard|2\.4g?)\b", re.I)
 LOGITECH = 0x046D
 HIDPP_PAGES = (0xFF00, 0xFF43)
 REPORT_SHORT, REPORT_LONG = 0x10, 0x11
@@ -52,13 +76,16 @@ KEYBOARD_NAME = re.compile(r"keyboard|keypad|клавіат|клавиат|\bkb\
 # «Wireless mouse-1k dongle»). ATK / VXE (VID 0x373B) роблять лише миші й їхні приймачі.
 MOUSE_NAME = re.compile(r"mouse|миша|мышь", re.I)
 RECEIVER_MICE = {(0x3554, 0xF58F): "VXE"}
+# 7.9: назва, з якої не видно, що це: порожня або «2.4G Wireless Receiver» — такі приймачі однакові в мишей і клавіатур
+VAGUE_NAME = re.compile(r"^$|receiver|dongle|2\.4\s?g|^usb (composite |hid |input )?device$|^wireless device$", re.I)
 
 
 class HidppError(Exception):
     pass
 
 
-PROTOCOLS = ("hidpp", "atk", "razer", "asus")  # 7.4: миші, які OptimaX читає й налаштовує сама
+# 7.4: миші, які OptimaX читає й налаштовує сама; 7.9: rapoo і sino — лише читає
+PROTOCOLS = ("hidpp", "atk", "razer", "asus", "rapoo", "sino")
 
 
 # ───────────────────────── HID++ 2.0 (поверх будь-якого транспорту) ─────────────────────────
@@ -267,10 +294,65 @@ def _win():
     hid.HidP_GetCaps.argtypes = [ctypes.c_void_p, ctypes.POINTER(HIDP_CAPS)]
     hid.HidD_SetFeature.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
     hid.HidD_GetFeature.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
+    hid.HidD_GetInputReport.argtypes = [W.HANDLE, ctypes.c_void_p, W.ULONG]
     g = GUID()
     ctypes.oledll.ole32.CLSIDFromString(GUID_HID, ctypes.byref(g))
     return dict(W=W, GUID=GUID, IFD=SP_DEVICE_INTERFACE_DATA, ATTR=HIDD_ATTRIBUTES, CAPS=HIDP_CAPS, OV=OVERLAPPED,
                 sa=sa, hid=hid, k=k, guid=g)
+
+
+class _PropKey(ctypes.Structure):
+    _fields_ = [("guid", ctypes.c_ubyte * 16), ("pid", ctypes.c_ulong)]
+
+
+def _propkey(guid: str, pid: int):
+    import uuid
+    return _PropKey((ctypes.c_ubyte * 16)(*uuid.UUID(guid).bytes_le), pid)
+
+
+DEVPKEY_INSTANCE = ("78c34fc8-104a-4aca-9ea4-524d52996e57", 256)
+DEVPKEY_CONTAINER = ("8c7ed206-3f8a-4827-b3ab-ae9e1faefc6c", 2)
+DEVPKEY_NAME = ("b725f130-47ef-101a-a5f1-02608c9eebac", 10)
+# «контейнер» самого комп'ютера (вбудовані пристрої, роз'єми без права виймання) — пристроїв не розрізняє
+PC_CONTAINER = "00000000-0000-0000-ffff-ffffffffffff"
+
+
+def _node(path: str) -> tuple:
+    """7.9: (контейнер, назва Bluetooth-пристрою) за шляхом HID-колекції. Контейнер — ідентифікатор фізичного пристрою у
+    Windows: у всіх інтерфейсів миші він один, а в двох однакових приймачів — різний. Не дізналися — порожні рядки."""
+    import uuid
+    cm = ctypes.WinDLL("cfgmgr32")
+
+    def prop(fn, target, key) -> bytes:
+        kind, n = ctypes.c_ulong(0), ctypes.c_ulong(1024)
+        buf = ctypes.create_string_buffer(n.value)
+        rc = fn(target, ctypes.byref(_propkey(*key)), ctypes.byref(kind), buf, ctypes.byref(n), 0)
+        return buf.raw[:n.value] if rc == 0 else b""
+
+    def text(raw: bytes) -> str:
+        return raw.decode("utf-16-le", "replace").split("\x00", 1)[0].strip()
+    inst = text(prop(cm.CM_Get_Device_Interface_PropertyW, ctypes.c_wchar_p(path), DEVPKEY_INSTANCE))
+    node = ctypes.c_ulong(0)
+    if not inst or cm.CM_Locate_DevNodeW(ctypes.byref(node), ctypes.c_wchar_p(inst), 0) != 0:
+        return "", ""
+    raw = prop(cm.CM_Get_DevNode_PropertyW, node, DEVPKEY_CONTAINER)
+    cont = str(uuid.UUID(bytes_le=raw)) if len(raw) == 16 else ""
+    name = ""
+    if is_bluetooth(path):  # сам HID-рівень Bluetooth назви часто не має — вона у пристрою кількома рівнями вище
+        for _ in range(4):
+            up = ctypes.c_ulong(0)
+            if cm.CM_Get_Parent(ctypes.byref(up), node, 0) != 0:
+                break
+            node = up
+            if re.match(r"BTH(LE|ENUM)\\DEV_", text(prop(cm.CM_Get_DevNode_PropertyW, node, DEVPKEY_INSTANCE)), re.I):
+                name = text(prop(cm.CM_Get_DevNode_PropertyW, node, DEVPKEY_NAME))
+                break
+    return "" if cont in (PC_CONTAINER, str(uuid.UUID(int=0))) else cont, name
+
+
+def is_bluetooth(path: str) -> bool:
+    """Служба HID у шляху: 1812 — Bluetooth LE, 1124 — звичайний Bluetooth."""
+    return re.search(r"\{0000(1812|1124)-0000-1000-8000-00805f9b34fb\}", path, re.I) is not None
 
 
 INVALID = ctypes.c_void_p(-1).value
@@ -348,7 +430,7 @@ def _info(api, h) -> dict:
         buf = ctypes.create_unicode_buffer(128)
         return buf.value.strip() if fn(h, buf, ctypes.sizeof(buf)) else ""
     return dict(vid=a.VendorID, pid=a.ProductID, page=caps.UsagePage, usage=caps.Usage,
-                out_len=caps.OutputReportByteLength, feat_len=caps.FeatureReportByteLength,
+                in_len=caps.InputReportByteLength, out_len=caps.OutputReportByteLength, feat_len=caps.FeatureReportByteLength,
                 product=s(hid.HidD_GetProductString),
                 maker=s(hid.HidD_GetManufacturerString))
 
@@ -421,6 +503,32 @@ class FeatureTransport:
         self.api["k"].CloseHandle(self.h)
 
 
+class ReportTransport(WinTransport):
+    """7.9: звіти з власним номером — GET_REPORT(Input) і звіти функції (Rapoo, SinoWealth)."""
+
+    def __init__(self, api, h, out_len: int, feat_len: int):
+        super().__init__(api, h)
+        self.out_len, self.feat_len = out_len, feat_len
+
+    def write(self, data: bytes) -> None:
+        super().write(data.ljust(self.out_len, b"\x00"))  # Windows приймає звіт лише повної довжини
+
+    def _hid(self, fn: str, data: bytes, n: int) -> bytes:
+        """Порожньо — Windows відмовила: для цих мишей це «ще не готово», а не кінець розмови (вирішує протокол)."""
+        buf = ctypes.create_string_buffer(data.ljust(n, b"\x00"), n)
+        return buf.raw if getattr(self.api["hid"], fn)(self.h, buf, n) else b""
+
+    def get_input(self, rid: int) -> bytes:
+        return self._hid("HidD_GetInputReport", bytes([rid]), self.in_len)
+
+    def get_feature(self, rid: int) -> bytes:
+        return self._hid("HidD_GetFeature", bytes([rid]), self.feat_len)
+
+    def set_feature(self, data: bytes) -> None:
+        if not self._hid("HidD_SetFeature", data, self.feat_len):
+            raise HidppError("HidD_SetFeature failed")
+
+
 def _razer_open(api, paths: list, pid: int):
     """Перша колекція, що відповіла протоколом Razer: (transport, Razer) або (None, None)."""
     for path, feat_len in paths:
@@ -436,10 +544,9 @@ def _razer_open(api, paths: list, pid: int):
 
 
 def _device_key(path: str) -> str:
-    """Один фізичний пристрій — кілька колекцій (mi_00 миша, mi_01 службова…) з різними шляхами: об'єднуємо за
-    VID/PID (дві однакові миші одночасно — рідкість, тоді вони покажуться однією карткою)."""
-    m = re.search(r"vid_([0-9a-f]{4})&pid_([0-9a-f]{4})", path.lower())
-    return f"{m.group(1)}:{m.group(2)}" if m else path.lower()
+    """«vid:pid» зі шляху колекції (USB, Bluetooth і Bluetooth LE пишуть їх по-різному — розбирає mousetools)."""
+    vid, pid = MT.parse_vidpid(path)
+    return path.lower() if vid is None else f"{vid:04x}:{pid:04x}"
 
 
 def vendor_name(vid: int, maker: str = "", pid: int = 0, name: str = "") -> str:
@@ -447,7 +554,18 @@ def vendor_name(vid: int, maker: str = "", pid: int = 0, name: str = "") -> str:
         return RECEIVER_MICE[(vid, pid)]
     if vid == ATK.VID:
         return "VXE" if "vxe" in (name or "").lower() else "ATK"
-    return VENDORS.get(vid) or (maker or "").strip() or f"VID {vid:04X}"
+    if vid in VENDORS:
+        return VENDORS[vid]
+    m = _BRAND_RE.search(f"{maker or ''} | {name or ''}")  # перша згадка: «HATOR Pulsar» — це Hator
+    if m:
+        return _BRAND[m.group(1).lower()]
+    maker = (maker or "").strip()
+    if maker and not _NO_MAKER.search(maker):
+        return maker
+    if vid in CHIPS:
+        from i18n import tr
+        return tr("v79m.chip", chip=CHIPS[vid])
+    return maker or f"VID {vid:04X}"
 
 
 def _scan_windows() -> dict:
@@ -463,11 +581,21 @@ def _scan_windows() -> dict:
             api["k"].CloseHandle(h)
         if not inf:
             continue
-        key = _device_key(path)
-        d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], cols=[], name="", maker="",
-                                      hidpp=[], atk=[], razer=[], asus=[], dpi=None, hz=None, source=""))
+        try:
+            cont, bt_name = _node(path)
+        except (OSError, AttributeError, ValueError):
+            cont, bt_name = "", ""
+        # 7.9: пристрій — це код і контейнер: Bluetooth-миша раніше розсипалась на колекції, а миша й клавіатура на
+        # двох приймачах з однаковим кодом зливалися в одне. Код — із самого пристрою, а не зі шляху
+        key = f"{inf['vid']:04x}:{inf['pid']:04x}" if inf["vid"] or inf["pid"] else path.lower()
+        key += f"#{cont}" if cont else ""
+        d = devs.setdefault(key, dict(key=key, vid=inf["vid"], pid=inf["pid"], cols=[], name="", maker="", caps=[],
+                                      hidpp=[], atk=[], razer=[], asus=[], rapoo=[], sino=[], dpi=None, hz=None,
+                                      source="", bus="bt" if is_bluetooth(path) else "usb"))
         d["cols"].append((_interface(path), inf["page"], inf["usage"]))
-        d["name"] = d["name"] or inf["product"]
+        d["caps"].append("{}:{:04x}:{:04x}:{}/{}/{}".format(_interface(path), inf["page"], inf["usage"], inf["in_len"],
+                                                            inf["out_len"], inf["feat_len"]))
+        d["name"] = d["name"] or bt_name or inf["product"]
         d["maker"] = d["maker"] or inf["maker"]
         if inf["vid"] == LOGITECH and inf["page"] in HIDPP_PAGES and inf["out_len"] == LONG_LEN:
             d["hidpp"].append(path)
@@ -477,6 +605,10 @@ def _scan_windows() -> dict:
             d["razer"].append((path, inf["feat_len"]))
         if AS.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"]):
             d["asus"].append((path, inf["out_len"]))
+        if RP.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"]):
+            d["rapoo"].append((path, inf["out_len"], inf["feat_len"]))
+        if SW.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"], inf["feat_len"]):
+            d["sino"].append((path, inf["out_len"], inf["feat_len"]))
     out = {"mice": [], "keyboards": []}
     for d in devs.values():
         if not any(page == 0x01 and usage in (0x02, 0x06) for _mi, page, usage in d["cols"]):
@@ -506,11 +638,14 @@ def _scan_windows() -> dict:
         asus = d.pop("asus", [])
         if not d["source"] and asus and _read_asus(api, d, asus):
             kind = POINTER_TYPES[0]  # приймач Omni несе й клавіатуру — але відповіла миша
-        what = classify(d["cols"], d["name"], kind, d["vid"], d["pid"])
-        if what == "mouse":
-            out["mice"].append(_finish(d))
-        elif what == "keyboard":
-            out["keyboards"].append(_finish(dict(d, dpi=None), "keyboard"))
+        rapoo, sino = d.pop("rapoo", []), d.pop("sino", [])
+        if rapoo and _read_reports(api, d, rapoo, "rapoo") or sino and _read_reports(api, d, sino, "sino"):
+            kind = POINTER_TYPES[0]
+        what = kinds(d["cols"], d["name"], kind, d["vid"], d["pid"])
+        if "mouse" in what:
+            out["mice"].append(_finish(dict(d, unsure=len(what) > 1)))
+        if "keyboard" in what:
+            out["keyboards"].append(_finish(dict(d, dpi=None, unsure=len(what) > 1), "keyboard"))
     try:
         out["keyboards"] += _ps2_keyboards()
     except OSError:
@@ -614,6 +749,33 @@ def _read_asus(api, d: dict, paths: list) -> bool:
     return True
 
 
+def _read_reports(api, d: dict, paths: list, proto: str) -> bool:
+    """7.9: миша Rapoo чи на платформі SinoWealth. Не відповіла (спить, програма виробника тримає канал) — лишається
+    звичайною HID."""
+    ts = []
+    try:
+        for path, out_len, feat_len in paths:
+            h = _open(api, path, GENERIC_RW, overlapped=True)
+            if h:
+                ts.append(ReportTransport(api, h, out_len, feat_len))
+        if proto == "rapoo":
+            st = RP.Rapoo(ts[0], d["pid"]).status() if ts else None
+        else:
+            cmd = next((t for t in ts if t.feat_len == SW.CMD_LEN), None)
+            block = next((t for t in ts if t.feat_len == SW.BLOCK_LEN), None)
+            st = SW.Sino(cmd, block, d["pid"]).status() if cmd and block else None
+    except (HidppError, RP.RapooError, SW.SinoError):
+        return False
+    finally:
+        for t in ts:
+            t.close()
+    if not st:
+        return False
+    d.update(name=st.get("name") or d["name"], dpi=st["dpi"], hz=st["hz"], battery=st["battery"], source=proto,
+             verified=st.get("verified", True), raw=st.get("raw", ""))
+    return True
+
+
 def _interface(path: str):
     m = re.search(r"&mi_([0-9a-f]{2})", path.lower())
     return int(m.group(1), 16) if m else -1
@@ -626,6 +788,8 @@ def is_mouse(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0) 
     if hidpp_type is not None:
         return hidpp_type in POINTER_TYPES
     if not any(page == 0x01 and usage == 0x02 for _mi, page, usage in cols):
+        return False
+    if any(page == 0x0D and usage == 0x05 for _mi, page, usage in cols):  # 7.9: тачпад ноутбука — не миша
         return False
     if vid == ATK.VID or (vid, pid) in RECEIVER_MICE:  # 7.5.2: приймач миші першим інтерфейсом має клавіатуру
         return True
@@ -647,6 +811,21 @@ def classify(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0):
     return "keyboard" if any(page == 0x01 and usage == 0x06 for _mi, page, usage in cols) else None
 
 
+def kinds(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0) -> tuple:
+    """7.9: ("mouse",), ("keyboard",), () або обидва — коли визначити чесно не можна: безіменний приймач, що першою
+    показує клавіатуру (миша з макросами? клавіатура? набір?), чи Bluetooth-пристрій без номерів інтерфейсів."""
+    what = classify(cols, name, hidpp_type, vid, pid)
+    if what is None:
+        return ()
+    have = {usage for _mi, page, usage in cols if page == 0x01}
+    known = hidpp_type is not None or vid == ATK.VID or (vid, pid) in RECEIVER_MICE \
+        or KEYBOARD_NAME.search(name or "") or MOUSE_NAME.search(name or "")
+    if {0x02, 0x06} <= have and not known:
+        if (what == "keyboard" and VAGUE_NAME.search((name or "").strip())) or max(mi for mi, _p, _u in cols) < 0:
+            return "mouse", "keyboard"
+    return (what,)
+
+
 def _finish(d: dict, kind: str = "mouse") -> dict:
     default = "USB mouse" if kind == "mouse" else "USB keyboard"
     name = re.sub(r"\s+", " ", d.get("name") or "").strip() or default
@@ -654,7 +833,9 @@ def _finish(d: dict, kind: str = "mouse") -> dict:
     return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
                 dpi=d.get("dpi"), hz=d.get("hz"), source=d.get("source") or "hid", bus=d.get("bus") or "usb",
                 index=d.get("index"), mode=d.get("mode"), dpis=list(d.get("dpis") or []),
-                rates=sorted(d.get("rates") or []), verified=d.get("verified"), battery=d.get("battery"))
+                rates=sorted(d.get("rates") or []), verified=d.get("verified"), battery=d.get("battery"),
+                unsure=bool(d.get("unsure")), caps=list(d.get("caps") or []), raw=d.get("raw") or "",
+                usb_name=name)
 
 
 # ───────────────────────── клавіатури не з USB (вбудовані PS/2 ноутбуків) ─────────────────────────
@@ -754,8 +935,17 @@ def dedupe(res: dict, laptop: bool) -> dict:
     for kind, items in res.items():
         seen, keep = {}, []
         for d in sorted(items, key=lambda m: m["source"] not in PROTOCOLS):
+            code = (d.get("vid"), d.get("pid"))
             k = (_norm(d["name"]), _norm(d["vendor"]))
-            if k in seen:
+            if d["name"] in ("USB mouse", "USB keyboard") or VAGUE_NAME.search(d["name"]):
+                k += code  # 7.9: безіменні пристрої з різними кодами — різні, а не «той самий через кабель і приймач»
+            old = seen.get(k)
+            if old and code[0] and code == (old.get("vid"), old.get("pid")) and d["key"] != old["key"]:
+                # 7.9: дві однакові миші (контейнери різні). Відкрити для зміни саме потрібну не вміємо — лише показуємо
+                old["twin"] = d["twin"] = True
+                keep.append(d)
+                continue
+            if old:
                 continue
             seen[k] = d
             keep.append(d)
@@ -1256,7 +1446,60 @@ def scan_all() -> dict:
             res = dedupe(found, laptop=has_battery())
         except OSError:
             res = {"mice": [], "keyboards": []}
-    return {k: _sorted(v) for k, v in res.items()}
+    return {k: _sorted(v) for k, v in apply_fixes(res, fixes()).items()}
+
+
+# ───────────────────────── 7.9: «Неправильно визначило?» ─────────────────────────
+FIX_KINDS = ("mouse", "keyboard", "both")
+MAX_LABEL = 40
+
+
+def clean_label(s) -> str:
+    """Марка чи назва від людини (і з settings.json, який може переписати будь-яка програма): без розмітки й керівних
+    символів, щонайбільше MAX_LABEL."""
+    return re.sub(r"\s+", " ", re.sub(r"[^\w .,+\-()/®™]", " ", str(s or ""))).strip()[:MAX_LABEL]
+
+
+def fix_key(m: dict) -> str:
+    return f"{m['vid']:04x}:{m['pid']:04x}"
+
+
+def fixes() -> dict:
+    """Виправлення з налаштувань: {«vid:pid»: {kind, vendor, name}} — лише правильної форми."""
+    import features as F
+    raw = F.CFG["hid_fix"]
+    return {k: dict(kind=v.get("kind"), vendor=clean_label(v.get("vendor")), name=clean_label(v.get("name")))
+            for k, v in (raw.items() if isinstance(raw, dict) else ())
+            if isinstance(k, str) and _KEY_RE.match(k) and isinstance(v, dict) and v.get("kind") in FIX_KINDS}
+
+
+def set_fix(m: dict, kind: str = "", vendor: str = "", name: str = "") -> None:
+    """kind "" — забути виправлення."""
+    import features as F
+    d = dict(fixes())
+    d.pop(fix_key(m), None)
+    if kind:
+        d[fix_key(m)] = dict(kind=kind, vendor=clean_label(vendor), name=clean_label(name))
+    F.CFG["hid_fix"] = d
+
+
+def apply_fixes(res: dict, fx: dict) -> dict:
+    out = {"mice": [], "keyboards": []}
+    done = set()
+    for d in res["mice"] + res["keyboards"]:  # миша — першою: у її запису є DPI й частота
+        f = fx.get(fix_key(d)) if d["vid"] or d["pid"] else None
+        if not f:
+            out["mice" if d["kind"] == "mouse" else "keyboards"].append(d)
+            continue
+        if d["key"] in done:
+            continue
+        done.add(d["key"])
+        d = dict(d, vendor=f["vendor"] or d["vendor"], name=f["name"] or d["name"], unsure=False, fixed=True)
+        if f["kind"] != "keyboard":
+            out["mice"].append(dict(d, kind="mouse"))
+        if f["kind"] != "mouse":
+            out["keyboards"].append(dict(d, kind="keyboard", dpi=None, hz=None))
+    return out
 
 
 def scan() -> list:
