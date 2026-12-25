@@ -1,26 +1,29 @@
 name: VT scan one
 on:
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: release tag to scan
-        required: true
+  push:
+    branches: ["defender-check"]
+    paths: [".github/workflows/vtscan.yml", "tools/vt_scan_one.py"]
 permissions:
   contents: read
 jobs:
   scan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: ["test-build-718d0bd", "7.8.0"]
     steps:
       - uses: actions/checkout@v7
-      - name: Download the installer from the draft release
+      - name: Download installer
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "${{ inputs.tag }}" --repo "$GITHUB_REPOSITORY" -p "OptimaX-Setup-*.exe" -D dl
+        run: gh release download "${{ matrix.tag }}" --repo "$GITHUB_REPOSITORY" -p "OptimaX-Setup-*.exe" -D dl
       - name: Scan on VirusTotal
         env:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: |
           if [ -z "$VT_API_KEY" ]; then echo "::error::no VT_API_KEY secret"; exit 2; fi
           f=$(ls dl/OptimaX-Setup-*.exe | head -1)
-          python3 tools/vt_scan_one.py "$f" | tee "$GITHUB_STEP_SUMMARY"
+          echo "## ${{ matrix.tag }}" >> "$GITHUB_STEP_SUMMARY"
+          python3 tools/vt_scan_one.py "$f" | tee -a "$GITHUB_STEP_SUMMARY"
