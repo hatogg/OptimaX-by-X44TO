@@ -55,4 +55,7 @@ jobs:
         uses: actions/deploy-pages@v5
       - name: Tell search engines (IndexNow)
         continue-on-error: true
-        run: python3 tools/build_site.py --indexnow | curl -sS --fail-with-body -m 30 -H "Content-Type: application/json; charset=utf-8" -d @- https://api.indexnow.org/indexnow
+        run: |
+          python3 tools/build_site.py --indexnow > /tmp/urls.json
+          curl -sS --fail-with-body -m 30 -H "Content-Type: application/json; charset=utf-8" \
+            -d @/tmp/urls.json https://api.indexnow.org/indexnow

@@ -58,7 +58,7 @@ jobs:
           # якщо хоч однієї бібліотеки немає — помилка тут, а не тихо пропущені тести вікна й OpenGL
           dpkg -s $pkgs > /dev/null
       - name: Python packages
-        run: python -m pip install -r requirements.txt pytest cryptography markdown==3.10
+        run: python -m pip install -r requirements.txt pytest cryptography markdown==3.10 pyyaml
       - name: Tests
         env:
           QT_QPA_PLATFORM: offscreen
@@ -97,7 +97,7 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
       - name: Python packages
-        run: python -m pip install -r requirements.txt pytest cryptography markdown==3.10
+        run: python -m pip install -r requirements.txt pytest cryptography markdown==3.10 pyyaml
       - name: Tests (preview mode only — nothing on this machine is changed here)
         env:
           OPTIMAX_TEST_SHOTS: ${{ runner.temp }}\shots

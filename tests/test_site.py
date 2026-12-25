@@ -145,3 +145,12 @@ def test_privacy_link_per_language(built):
 def test_robots_points_to_sitemap(built):
     assert BS.BASE.startswith("https://") and BS.BASE.endswith("/")
     assert f"Sitemap: {BS.BASE}sitemap.xml" in built["robots.txt"]
+
+
+def test_workflows_are_valid_yaml():
+    """Зламаний файл GitHub мовчки не запускає: сайт просто не оновлюється."""
+    yaml = pytest.importorskip("yaml")
+    folder = os.path.join(ROOT, ".github", "workflows")
+    for name in os.listdir(folder):
+        with open(os.path.join(folder, name), encoding="utf-8") as f:
+            assert yaml.safe_load(f)["jobs"], name
