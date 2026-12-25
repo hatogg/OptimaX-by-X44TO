@@ -108,6 +108,8 @@ def test_game_mode_waits_for_smart_measurements(monkeypatch):
 def test_priority_for_a_game_that_starts_after_game_mode(monkeypatch):
     procs, b = [], F.GameBooster(F.CFG)
     monkeypatch.setattr(E, "processes", lambda: list(procs))
+    monkeypatch.setattr(M, "_get_priority", lambda pid: 0x20)  # процес вигаданий — на справжній Windows його немає
+    monkeypatch.setattr(M, "_set_priority", lambda pid, c: True)
     st = {"ts": 1, "prio": []}
     F.CFG["booster_state"] = st
     try:
