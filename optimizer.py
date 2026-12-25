@@ -647,9 +647,11 @@ class Main(QWidget):
         exes = set(g.get("exes") or [])
         if not LB.setting("boost", True) or GP.has_profile(g):
             pass
-        elif F.BOOSTER.active and self.auto_boost:
+        elif F.BOOSTER.active and (self.auto_boost or GP.MANAGER.holds_booster()):
             # 7.9 (аудит): режим уже ввімкнено сам для іншої гри — тримаємо його й для цієї: раніше він вимикався, коли
             # закривали першу, і для другої вже не вмикався
+            if not self.auto_boost:  # увімкнув профіль іншої гри: коли її закриють, режим лишиться для цієї
+                self.auto_boost = GP.MANAGER.booster_shared = True
             old = self.lib_boost or {"names": set()}
             self.lib_boost = {"names": old["names"] | exes, "new": exes, "ts": time.time(), "seen": False}
         elif not F.BOOSTER.active or self._boost_stopping:  # режим саме вимикається — start() дочекається й увімкне знову
@@ -2136,7 +2138,7 @@ class Main(QWidget):
             def job(log, p):
                 SM.set_resume_task(False)
                 if missing:
-                    return E.apply_tweaks(SM.in_order(missing), log, p, header=False, hw=hw, by="smart")
+                    return SM.restore(missing, log, p, hw)
             self.run_quick("smart", job, silent=not missing)  # 7.1.1: фоном
             return
         if (s.pending or {}).get("do") == "reboot":

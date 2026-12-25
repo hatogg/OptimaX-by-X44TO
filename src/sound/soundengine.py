@@ -885,6 +885,7 @@ def _undo_dev(tid: str, log):
     return E.undo_one(tid, log)
 
 
+@E._serial
 def disable(log) -> dict:
     ids = [i for i in list(E.JOURNAL.data["applied"]) if i.startswith(TWEAK_DEV)]
     ids += [TWEAK] if E.JOURNAL.has(TWEAK) else []

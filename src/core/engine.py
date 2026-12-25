@@ -4871,7 +4871,8 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
         log(tr("e.journal_fail", err=str(e)))
         return {"ok": 0, "fail": 0, "skipped": len(items), "reboot": False, "error": "journal",
                 "conflicts": dropped}
-    for hook in list(BEFORE_APPLY):
+    # чужий (перерваний) пакет у журналі — перевірки «перед вашими змінами» прочитали б його, а не цю фонову зміну
+    for hook in list(BEFORE_APPLY) if own_op else ():
         try:
             hook(log)
         except Exception as e:  # знімок початкових налаштувань не має заважати оптимізації

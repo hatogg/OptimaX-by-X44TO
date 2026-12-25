@@ -253,3 +253,75 @@ def test_undoing_a_sound_device_respects_a_new_driver(monkeypatch):
     calls.clear()
     monkeypatch.setattr(E, "reg_subkeys", lambda k: [])
     assert SE.undo_step(tid, print) is True and calls == ["pop"], "пристрою вже немає"
+
+
+def test_network_card_starts_measuring_and_rests_behind_a_game():
+    r = run("""
+import netpath_ui as NU
+from types import SimpleNamespace as NS
+calls = []
+class Rec:
+    def __init__(self, n): self.n = n
+    def __getattr__(self, k): return lambda *a, **kw: calls.append(f"{self.n}.{k}") or (False if k == "isActive" else {})
+cls = next(c for c in vars(NU).values() if isinstance(c, type) and "_sync_run" in vars(c))
+def go(in_game, active_win):
+    calls.clear()
+    me = NS(_active=lambda: True, _in_game=lambda: in_game, timer=Rec("timer"), probe=Rec("probe"), map=Rec("map"),
+            window=lambda: NS(isActiveWindow=lambda: active_win), refresh=lambda: calls.append("refresh"), tick_n=1)
+    cls._sync_run(me)
+    return list(calls)
+free = go(False, True)
+me = NS(_in_game=lambda: True, probe=Rec("probe"), map=Rec("map"), tick_n=1,
+        window=lambda: NS(isActiveWindow=lambda: False))
+calls.clear(); cls.refresh(me)
+print("RESULT " + json.dumps({"free": free, "behind": list(calls)}))
+""")
+    assert {"timer.start", "probe.start", "refresh"} <= set(r["free"]) and "probe.stop" not in r["free"]
+    assert r["behind"] == ["probe.set_paused", "map.set_animating"]
+
+
+def test_turning_sound_off_is_one_locked_step():
+    import soundengine as SE
+    assert hasattr(SE.disable, "__wrapped__"), "між пристроями adopt() під'єднав би щойно повернений знову"
+
+
+def test_stopping_the_search_also_restores_power_settings(monkeypatch):
+    import smart_ui as SM
+    calls = []
+    monkeypatch.setattr(E, "apply_tweaks", lambda items, *a, **k: calls.append([t.id for t in items]) or {"ok": 1})
+    monkeypatch.setattr(E, "undo_ids", lambda ids, *a, **k: calls.append(list(ids)) or {"undone": 1})
+    monkeypatch.setattr(E.JOURNAL, "has", lambda i: i in ("ultimate_power", "usb_suspend"))
+    assert SM.restore(["ultimate_power"], print, None, {}) == {"ok": 1}
+    assert SM.undo(["ultimate_power"], print, None, {}) == {"undone": 1}
+    assert calls == [["ultimate_power"], ["usb_suspend"]] * 2
+
+
+def test_library_game_takes_over_game_mode_from_a_profile():
+    r = run(MAIN.replace("WEAK", "True") + """
+w.run_quick = lambda *a, **k: None
+F.CFG["booster_state"] = {"ts": 1, "auto": True}
+import gameprof as GP
+GP.MANAGER.booster_ours, w.auto_boost = True, False
+w.launch_game(dict(key="b", name="B", exes=["b.exe"], main=""))
+print("RESULT " + json.dumps([w.auto_boost, GP.MANAGER.booster_shared, GP.MANAGER.others_hold()]), flush=True)
+F.CFG["booster_state"] = None
+import os; os._exit(0)
+""")
+    assert r == [True, True, True]
+
+
+def test_windows_update_hold_when_game_mode_is_just_stopping(monkeypatch):
+    import wuhold as W
+    held = []
+    monkeypatch.setattr(W, "hold", lambda log, cfg: held.append(1) or {})
+    b = F.GameBooster(F.CFG)
+
+    def start(*_a):  # поки чекали на замок, попередній режим вимкнувся
+        F.CFG["booster_state"] = {"ts": 2, "wu": True}
+        return {"ok": True, "started": True}
+    monkeypatch.setattr(b, "_start", start)
+    F.CFG["booster_state"] = {"ts": 1}
+    try:
+        assert b.start(print) == {"ok": True} and held == [1]
+    finally:
+        F.CFG["booster_state"] = None

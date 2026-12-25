@@ -743,8 +743,6 @@ class NetPathCard(QFrame):
                 self.timer.start()
             # 7.8 (аудит): пауза для гри на слабкому ПК — до старту потоку, інакше перше трасування йшло посеред гри
             self.probe.set_paused(NP.paused_for_game(self._in_game()))
-        if self._in_game() and not self.window().isActiveWindow():
-            return  # 7.9 (аудит): сторінку за грою не перемальовуємо
             self.probe.start()
             self.refresh()
         else:
@@ -787,6 +785,9 @@ class NetPathCard(QFrame):
             self._sync_target()  # сервер гри міг з'явитися чи змінитися
         self.tick_n += 1
         self.probe.set_paused(NP.paused_for_game(self._in_game()))
+        if self._in_game() and not self.window().isActiveWindow():
+            self.map.set_animating(False)  # 7.9 (аудит): сторінку за грою не перемальовуємо
+            return
         snap = self.probe.snapshot()
         res = NP.analyze(snap["nodes"], snap["link"])
         self.summary.set_data(snap, res)

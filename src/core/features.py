@@ -571,9 +571,9 @@ class GameBooster:
         """Увімкнути режим гри (див. _start). 7.8: період активності Windows Update — уже після, поза _BOOST_LOCK:
         журнал бере CHANGE_LOCK, а профілі ігор (gameprof.sync) тримають CHANGE_LOCK і чекають на _BOOST_LOCK —
         у зворотному порядку два потоки заблокували б один одного."""
-        was = self.active
         res = self._start(log, game, skip, auto)
-        if not was and self.active and (self.cfg["booster_state"] or {}).get("wu"):
+        # 7.9 (аудит): «увімкнули щойно» каже сам _start: попередній режим міг ще вимикатися, поки ми чекали на замок
+        if res.pop("started", False) and self.active and (self.cfg["booster_state"] or {}).get("wu"):
             import wuhold as W
             r = W.hold(log, self.cfg)
             if r.get("partial"):
@@ -628,7 +628,7 @@ class GameBooster:
             self._heavy(state, heavy, log)
         self._light(state, opt, game, log)
         self.cfg["booster_state"] = state
-        return {"ok": True}
+        return {"ok": True, "started": True}
 
     def _take_plan(self, state: dict, log) -> None:
         """Схема режиму гри: «Максимальна продуктивність» до кінця гри."""

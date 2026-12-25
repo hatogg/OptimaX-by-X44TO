@@ -98,6 +98,19 @@ def power_again(ids, log, hw: dict) -> None:
         E.apply_tweaks(rest, log, header=False, hw=hw, by="smart")
 
 
+def restore(ids, log, p, hw: dict) -> dict:
+    """Повернути тимчасово відкочені зміни (зупинка, відмова продовжити)."""
+    res = E.apply_tweaks(in_order(ids), log, p, header=False, hw=hw, by="smart")
+    power_again(ids, log, hw)
+    return res
+
+
+def undo(ids, log, p, hw: dict, by: str = "") -> dict:
+    res = E.undo_ids(ids, log, p, by=by)
+    power_again(ids, log, hw)
+    return res
+
+
 def step_bad(do: str, ids, res, has) -> list:
     """7.5.1: які зміни кроку пошуку не дійшли до потрібного стану: відкочена лишилася в журналі, повернута — ні.
 
@@ -607,9 +620,7 @@ class SmartDialog(QDialog):
                 if first:  # 7.8 (аудит): schtasks і запис Rescue — у фоні, а не в потоці вікна (зависало до 20 с)
                     RS.record_batch(before, "smart", log)
                 return res
-            res = E.undo_ids(ids, log, prog, by="smart")
-            power_again(ids, log, hw)
-            return res
+            return undo(ids, log, prog, hw, by="smart")
 
         def done(res):
             # 7.5.1: відкат для заміру не вдався (частково, потрібні права) чи зміну не повернуто — замір порівнював би
@@ -791,7 +802,7 @@ class SmartDialog(QDialog):
                 self.main.toast(tr("sm.auto_revert_part", n=len(left)).strip(), "warn")
             elif n:
                 self.main.toast(tr("sm.reverted", n=n))
-        self._start_worker(lambda log, p: E.undo_ids(ids, log, p), done)
+        self._start_worker(lambda log, p: undo(ids, log, p, self.main.hw or {}), done)
 
     def _open_limits(self):
         self.accept()
@@ -819,7 +830,7 @@ class SmartDialog(QDialog):
             then([])
             return
         hw = self.main.hw or {}
-        self._start_worker(lambda log, p: E.apply_tweaks(in_order(missing), log, p, header=False, hw=hw, by="smart"),
+        self._start_worker(lambda log, p: restore(missing, log, p, hw),
                            lambda res: then(step_bad("apply", missing, res, E.JOURNAL.has)))
 
     def _end_text(self, head: str, plain: str, bad: list) -> str:
@@ -921,7 +932,7 @@ class SmartDialog(QDialog):
                 return
             btn.hide()
             self.main.toast(tr("sm.reverted", n=len(ids)))
-        self._start_worker(lambda log, p: E.undo_ids(ids, log, p), done)
+        self._start_worker(lambda log, p: undo(ids, log, p, self.main.hw or {}), done)
 
     def share(self):
         import sharecard as SC
