@@ -545,10 +545,6 @@ def check_defender(f: dict) -> dict:
         st = BAD
         det.append(_d("hc.def.threats", n=th))
         opens.append(["settings", "windowsdefender://threat"])
-    if mp.get("rtp") and not E.JOURNAL.has("defender_limit"):
-        # Defender гальмує ігри — відповідь не «вимкнути», а обмежити: наявна зміна каталогу (з відкатом)
-        det.append(_d("hc.def.limit_hint"))
-        opens.append(["tweak", "defender_limit"])
     head = {OK: "hc.def.ok", WARN: "hc.def.warn", BAD: "hc.def.bad"}[st]
     return _card("defender", st, head, det=det, fixes=fixes, opens=opens)
 
@@ -730,7 +726,7 @@ CHECK_CMD = {
 OPEN_LABEL = {"ms-settings:windowsupdate": "hc.o.wu", "windowsdefender:": "hc.o.sec",
               "windowsdefender://threat": "hc.o.threat", "windowsdefender://network": "hc.o.fw",
               "devmgmt.msc": "hc.o.devmgr", "ms-settings:dateandtime": "hc.o.time", "ms-settings:sound": "hc.o.sound",
-              "defender_limit": "hc.o.def_limit", "cleanup": "hc.o.cleanup", "backup": "hc.o.backup", "storage": "hc.o.storage", "crash": "hc.o.crash"}
+              "cleanup": "hc.o.cleanup", "backup": "hc.o.backup", "storage": "hc.o.storage", "crash": "hc.o.crash"}
 
 
 def _uniq(items: list) -> list:

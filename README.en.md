@@ -150,7 +150,7 @@ You need Windows 10 1809+ or Windows 11 (64-bit) and administrator rights; the p
 | --- | --- |
 | [Hardware Center](docs/en/hardware-center.md) | Hardware diagnostics and tests, the system latency test, GPU fans & undervolt (test mode), the FPS overlay, reports, what existed and what was added |
 | [Guide](docs/en/guide.md) | Everything it can do: smart optimization, emergency rollback, benchmarks, ad blocker, install and uninstall |
-| [All optimizations](docs/en/tweaks.md) | 132 changes with explanations, profiles and a rollback mark, generated from the program code |
+| [All optimizations](docs/en/tweaks.md) | 131 changes with explanations, profiles and a rollback mark, generated from the program code |
 | [FAQ](docs/en/faq.md) | Administrator rights, antivirus, SmartScreen, what to do if Windows doesn't start |
 | [For developers](docs/en/development.md) | Running from source, building the installer, tests, CI, publishing a release |
 | [Code signing and privacy](docs/en/code-signing.md) | The code signing policy (SignPath), roles, which network requests the program makes and why |

@@ -51,7 +51,8 @@ does to get fewer of these, without removing any protection:
   Only an emergency-rollback step whose value has characters `cmd.exe` would parse (quotes, line breaks, non-ASCII)
   stays encoded — that guards against command injection.
 - **No code that turns protection off.** The change that disabled Microsoft Defender hasn't been offered since 6.9;
-  7.8 also removes the code that applied it. Rollback for people who applied it earlier stays.
+  7.8 also removes the code that applied it. Since 7.9 OptimaX doesn't change antivirus settings at all (it used to cap
+  scan CPU usage). Rollback for people who applied these changes earlier stays.
 - **No hidden actions:** no self-deletion, Defender exclusions, downloading and running scripts from the internet, or
   WMI subscriptions. Startup only if you turn it on (the "OptimaX" scheduled task). An update runs only after its
   SHA-256 checksum (and signature, when there is one) is verified.

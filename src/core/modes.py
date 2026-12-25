@@ -26,13 +26,13 @@ SMART_BY_DEFAULT = {"gaming": True, "lowend": True}  # приріст має б�
 FOR_LIMIT = {
     "cpu": {"cpu_scheduling", "system_responsiveness", "core_parking", "power_throttling",
             "ultimate_power", "turbo_aggressive", "processor_idle", "min_cpu_state", "hybrid_cores",
-            "disable_services", "bg_apps_off", "sysmain_smart", "defender_limit", "timer_resolution",
+            "disable_services", "bg_apps_off", "sysmain_smart", "timer_resolution",
             "dynamic_tick", "disable_vbs", "lock_power"},
     "gpu": {"gpu_hw_scheduling", "msi_gpu", "windowed_opt", "vrr_windowed", "amd_ulps", "pcie_aspm",
             "disable_xbox_gamebar", "disable_vbs"},  # 7.8: без fso_global — лише вручну
     "ram": {"memory_compression", "bg_apps_off", "sysmain_smart", "disable_services", "visual_fx_perf",
             "transparency_off"},
-    "disk": {"disable_search_index", "sysmain_smart", "ntfs_lastaccess", "ntfs_8dot3", "defender_limit",
+    "disk": {"disable_search_index", "sysmain_smart", "ntfs_lastaccess", "ntfs_8dot3",
              "memory_compression"},
     "power": {"ultimate_power", "power_throttling", "laptop_ac_max", "min_cpu_state", "lock_power", "pcie_aspm"},
     "thermal": set(),
@@ -91,7 +91,7 @@ def _base(mode: str, hw: dict) -> list:
     if mode == "gaming":
         dev = ("handheld" if hw.get("device") == "handheld" else "laptop" if laptop else
                hw.get("device") if hw.get("device") in ("gaming", "xeon") else "gaming")
-        ans = {"device": dev, "usage": "games", "goal": "fps", "av": "defender", "ms": []}
+        ans = {"device": dev, "usage": "games", "goal": "fps", "ms": []}
         return F.build_plan(ans, hw)
     return []
 

@@ -77,6 +77,9 @@
 
 ### Виправлено
 
+- **OptimaX більше не змінює налаштувань антивіруса.** План сам ставив Defender ліміт 20 % процесора, а Defender вважає
+  підозрілою програму, що міняє його налаштування (`Behavior:Win32/DefenseEvasion.A!ml`). «Обмежити Defender» прибрано з
+  плану, профілів, майстра й «Здоров'я ПК»; застосовану раніше можна відкотити в «Резервних копіях».
 - **Незалежний аудит: режим гри й FPS.**
   - Увімкнений «Звук» зупиняв запис FPS, пошук нових ігор і перевірку, на якій карті йде гра (P106). Тепер ні; посеред гри
     пристрої перевіряються рідше, а на процесорах до 4 потоків — після гри.
@@ -221,6 +224,8 @@
 <details>
 <summary>English</summary>
 
+- OptimaX no longer changes antivirus settings: “Limit Defender to 20% CPU” is gone from every plan, because Defender
+  treats a program that edits its settings as suspicious. If applied earlier, it can be rolled back in Backups.
 - Mice and keyboards are detected properly: Hator and other brands on shared chips are no longer called “SinoWealth”,
   a Bluetooth mouse is one device, unnamed mice are not merged, and “Detected wrong?” lets you set the type and brand.
   Read from the mouse: Rapoo VT9 Pro and VT2, Hator Pulsar (rate, battery;

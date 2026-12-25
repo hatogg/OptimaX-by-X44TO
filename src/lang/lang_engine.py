@@ -144,12 +144,12 @@ STRINGS = {
     "risk.fps": ("може знизити FPS", "may lower FPS"),
     "risk.security": ("знижує захист", "lowers security"),
     # 6.9: зміни, які OptimaX більше не пропонує (застосовані раніше лишаються в журналі й відкочуються)
-    "b.retired": ("прибрано в 6.9", "removed in 6.9"),
-    "retired.na": ("Прибрано з OptimaX у 6.9 — застосовану раніше можна лише відкотити.",
-                   "Removed from OptimaX in 6.9 — if applied earlier, it can only be rolled back."),
-    "retired.note": ("З версії 6.9 OptimaX цю зміну не пропонує: {why} Якщо вона застосована, її можна відкотити до "
+    "b.retired": ("більше не пропонується", "no longer offered"),
+    "retired.na": ("Прибрано з OptimaX — застосовану раніше можна лише відкотити.",
+                   "Removed from OptimaX — if applied earlier, it can only be rolled back."),
+    "retired.note": ("OptimaX цю зміну більше не пропонує: {why} Якщо вона застосована, її можна відкотити до "
                      "вашого початкового значення в «Резервних копіях».",
-                     "Since 6.9 OptimaX no longer offers this change: {why} If it's applied, you can roll it back to "
+                     "OptimaX no longer offers this change: {why} If it's applied, you can roll it back to "
                      "your original value in Backups."),
     "retired.dup": ("вона повторювала «Пріоритет активного вікна» й «Віддати ресурси іграм», а дві зміни одного "
                     "значення плутали відкат.",
@@ -158,9 +158,13 @@ STRINGS = {
     "retired.legacy": ("IoPageLockLimit — параметр часів Windows XP, сучасна Windows його не читає.",
                        "IoPageLockLimit dates back to Windows XP; modern Windows ignores it."),
     "retired.defender": ("сучасна Windows ігнорує ці політики (захист від підробки), тож зміна виглядала застосованою, "
-                         "а Defender працював далі. Щоб Defender менше гальмував ігри — «Обмежити Defender до 20% процесора».",
+                         "а Defender працював далі.",
                          "modern Windows ignores these policies (Tamper Protection), so it looked applied while "
-                         "Defender kept running. To make Defender slow games down less, use Limit Defender to 20% CPU."),
+                         "Defender kept running."),
+    "retired.deflimit": ("OptimaX більше не змінює налаштувань антивіруса: сам Defender вважає це підозрілою "
+                         "поведінкою програми.",
+                         "OptimaX no longer changes antivirus settings: Defender itself treats that as suspicious "
+                         "behavior."),
     "retired.hpet": ("примусовий таймер HPET на більшості ПК знижує FPS і додає затримку.",
                      "forcing the HPET timer lowers FPS and adds latency on most PCs."),
     "retired.net": ("ці параметри або й так стоять у Windows за замовчуванням, або застаріли, а шутери працюють через "
@@ -170,8 +174,8 @@ STRINGS = {
     "retired.ctcp": ("CTCP замінює CUBIC, який у Windows 10/11 стоїть за замовчуванням і не гірший, а шутери працюють "
                      "через UDP.",
                      "CTCP replaces CUBIC, the Windows 10/11 default, which is no worse, and shooters use UDP."),
-    "e.retired_skip": ("  ↷ {title}: прибрано з OptimaX у 6.9 — не застосовується",
-                       "  ↷ {title}: removed from OptimaX in 6.9 — not applied"),
+    "e.retired_skip": ("  ↷ {title}: прибрано з OptimaX — не застосовується",
+                       "  ↷ {title}: removed from OptimaX — not applied"),
     "d.kv_part": ("лише цей параметр рядка", "only this part of the string"),
     "need.hybrid": ("Лише для процесорів Intel 12–14 покоління та Core Ultra з P- і E-ядрами.",
                     "Only for Intel 12th–14th gen and Core Ultra CPUs with P- and E-cores."),
@@ -257,9 +261,9 @@ STRINGS = {
     "prof.O.name": ("Старий ПК", "Old PC"),
     "prof.O.sub": ("2–4 ГБ, HDD", "2–4 GB, HDD"),
     "prof.O.desc": ("Для слабких і старих ПК та ноутбуків: без анімацій і прозорості, без фонових програм, звільнення "
-                    "місця, обережний Defender. Помітно пришвидшує роботу на 2–4 ГБ пам'яті.",
+                    "місця. Помітно пришвидшує роботу на 2–4 ГБ пам'яті.",
                     "For weak and old PCs and laptops: no animations or transparency, no background apps, freed disk "
-                    "space, a lighter Defender. Noticeably faster on 2–4 GB of RAM."),
+                    "space. Noticeably faster on 2–4 GB of RAM."),
     "prof.X.name": ("Xeon / X99", "Xeon / X99"),
     "prof.X.sub": ("Серверні збірки", "Server-chip builds"),
     "prof.X.desc": ("Для збірок на Xeon і китайських платах X99/X79: агресивний Turbo, мінімальний стан процесора 100%, "

@@ -124,18 +124,14 @@ def test_onedrive_uninstall_failure_is_reported():
     assert not ctx.failed and len(ctx.undo) == 1
 
 
-def test_defender_limit_without_old_values_changes_nothing():
+def test_defender_limit_is_never_applied_but_old_records_roll_back():
     ctx, _ = _ctx()
     calls = []
-    with patched(DRY_RUN=False, IS_WIN=True, ps_json=lambda *a, **k: None,
-                 ps=lambda code, *a, **k: (calls.append(code), (0, ""))[1]):
+    with patched(DRY_RUN=False, IS_WIN=True, ps=lambda code, *a, **k: (calls.append(code), (0, ""))[1]):
         E.f_defender_limit(ctx)
     assert calls == [] and list(ctx.undo) == [] and ctx.failed
-    ctx, _ = _ctx()
-    with patched(DRY_RUN=False, IS_WIN=True, ps_json=lambda *a, **k: {"a": 35, "b": False, "c": True},
-                 ps=lambda *a, **k: (1, "denied")):
-        E.f_defender_limit(ctx)
-    assert list(ctx.undo) == [] and ctx.failed
+    assert E.valid_undo({"t": "ps", "c": "Set-MpPreference -ScanAvgCPULoadFactor 50 -EnableLowCpuPriority $false "
+                                         "-ScanOnlyIfIdleEnabled $true"})
 
 
 # ───────────────────────── A6 / A3: списки аргументів ─────────────────────────

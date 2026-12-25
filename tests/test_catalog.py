@@ -110,7 +110,7 @@ def test_retired_changes_are_never_offered_or_applied():
     assert r["retired_ok"], "no profile, compat 'na', not guarded, explained in the description, badge shown"
     for name, ids in r["plans"].items():
         assert not set(ids) & set(r["retired"]), name
-    assert r["apply_retired"]["skipped"] == 1 and "removed from OptimaX in 6.9" in r["apply_retired"]["log"]
+    assert r["apply_retired"]["skipped"] == 1 and "removed from OptimaX" in r["apply_retired"]["log"]
 
 
 def test_default_plans_skip_irreversible_and_habit_changes():

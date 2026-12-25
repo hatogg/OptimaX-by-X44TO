@@ -2,7 +2,7 @@
 
 [← Back to the main page](../../README.en.md) · [Українська](../uk/tweaks.md)
 
-Generated from the program code (132 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
+Generated from the program code (131 optimizations in 17 sections, version 7.9.0). Marks: 🔴 affects everyday habits, 🟡 moderate impact, 🔵 safe. “Rollback” tells whether OptimaX restores the change to your own original value.
 
 Before applying, OptimaX checks compatibility with your hardware and Windows version: irrelevant items are disabled, items harmful to your PC (for example, turning off Game Bar on AMD X3D) are blocked, and the reason is shown under the item.
 
@@ -90,7 +90,7 @@ Plugged-in and battery power, heat, sleep that doesn't drain the battery.
 
 ### Lightweight
 
-For weak and old PCs: animations, background apps, widgets, Defender, NTFS, Windows 10 clutter.
+For weak and old PCs: animations, background apps, widgets, NTFS, Windows 10 clutter.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
@@ -100,7 +100,6 @@ For weak and old PCs: animations, background apps, widgets, Defender, NTFS, Wind
 | 🟡 | Turn off Widgets and news <sub>(sign out and in)</sub> | Removes the Widgets board (Windows 11) and News and interests (Windows 10). | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Stop Edge running in the background | Turns off Edge startup boost and background mode — a few processes and hundreds of MB freed. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Smart SysMain | Turns SysMain (Superfetch) off on SSDs when there is more than 12 GB of RAM: Windows cannot compress memory without it. On HDDs it stays on with tuned prefetch, where it speeds up launches. | Full, Medium, Laptop, Old PC, Xeon / X99 | yes |
-| 🔵 | Limit Defender to 20% CPU | Protection stays on, but scans don't slow the PC and only run when it's idle. | Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Remove startup delay | Startup apps launch right away, without Windows' artificial pause. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Don't record last access time (NTFS) <sub>(restart)</sub> | Opening a file no longer triggers a disk write — noticeable on HDDs. | Old PC | yes |
 | 🔵 | No 8.3 short names (NTFS) <sub>(restart)</sub> | Windows stops creating an extra DOS-style name for every new file — faster in folders with thousands of files. | Old PC | yes |
@@ -201,7 +200,7 @@ Lower audio latency and no game ducking during calls.
 
 ### System
 
-Defender, OneDrive, classic photo viewer, fast startup.
+OneDrive, classic photo viewer, fast startup.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
@@ -277,4 +276,5 @@ OptimaX no longer offers these changes. If one of them was applied earlier, it s
 | TCP/IP and DNS optimization | These settings are either Windows defaults already or obsolete, and shooters use UDP, which they don't affect. |
 | Network stack boost | These settings are either Windows defaults already or obsolete, and shooters use UDP, which they don't affect. |
 | Compound TCP | CTCP replaces CUBIC, the Windows 10/11 default, which is no worse, and shooters use UDP. |
-| Turn off Windows Defender | Modern Windows ignores these policies (Tamper Protection), so it looked applied while Defender kept running. To make Defender slow games down less, use Limit Defender to 20% CPU. |
+| Limit Defender to 20% CPU | OptimaX no longer changes antivirus settings: Defender itself treats that as suspicious behavior. |
+| Turn off Windows Defender | Modern Windows ignores these policies (Tamper Protection), so it looked applied while Defender kept running. |

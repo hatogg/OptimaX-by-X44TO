@@ -2688,33 +2688,11 @@ def f_pagefile(ctx: Ctx) -> None:
 # збірці й був зайвою ознакою для антивірусів.
 
 
-@cmd_doc("Set-MpPreference -ScanAvgCPULoadFactor 20 -EnableLowCpuPriority $true -ScanOnlyIfIdleEnabled $true")
+# 7.9: і «Обмежити Defender» прибрано: непідписана програма, що переписує налаштування антивіруса, для самого Defender —
+# Behavior:Win32/DefenseEvasion. OptimaX налаштувань антивіруса більше не змінює; відкат давніх записів — з журналу.
+@cmd_doc("Set-MpPreference -ScanAvgCPULoadFactor … (7.9: —)")
 def f_defender_limit(ctx: Ctx) -> None:
-    if not IS_WIN:  # демо: значень Defender немає — типові
-        old = {"a": 50, "b": False, "c": True}
-    else:
-        old = ps_json("$p=Get-MpPreference; @{a=$p.ScanAvgCPULoadFactor; b=$p.EnableLowCpuPriority; "
-                      "c=$p.ScanOnlyIfIdleEnabled} | ConvertTo-Json -Compress", 30)
-    # 7.1.1: старі значення не прочиталися (Defender вимкнено, інший антивірус) — нічого не змінюємо. Раніше
-    # у запис відкату йшли вигадані «типові» значення замість ваших.
-    if not (isinstance(old, dict) and isinstance(old.get("a"), int) and not isinstance(old.get("a"), bool)
-            and isinstance(old.get("b"), bool) and isinstance(old.get("c"), bool)):
-        ctx.log(tr("e.skipped", why="Get-MpPreference", cmd="Set-MpPreference"))
-        ctx.fail("defender limit")
-        return
-    a = max(0, min(100, old["a"]))
-    b = "$true" if old["b"] else "$false"
-    c = "$true" if old["c"] else "$false"
-    rec = {"t": "ps", "c": f"Set-MpPreference -ScanAvgCPULoadFactor {a} -EnableLowCpuPriority {b} "
-                           f"-ScanOnlyIfIdleEnabled {c}"}
-    ctx.undo.append(rec)  # 6.17: запис — до зміни
-    rc, out = ps("Set-MpPreference -ScanAvgCPULoadFactor 20 -EnableLowCpuPriority $true -ScanOnlyIfIdleEnabled $true",
-                 30, ctx.log, stoppable=False)
-    if rc != 0:  # 7.1.1: код повернення перевіряємо
-        ctx.log(tr("e.skipped", why=first_line(out, 60) or tr("e.code", rc=rc), cmd="Set-MpPreference"))
-        ctx.fail("defender limit")
-        if rc != TIMEOUT_RC:
-            ctx.undo.discard(rec)
+    ctx.fail("defender limit")
 
 
 # 7.8 (аудит): winget — справжній exe з пакета «Інсталятор програм» (Program Files\WindowsApps), шуканий у мить запуску.
@@ -3854,7 +3832,7 @@ tw("edge_bg_off", "lite", [R(r"HKLM\SOFTWARE\Policies\Microsoft\Edge", "StartupB
 # 7.9 (аудит): стиснення пам'яті обслуговує SysMain — без неї ПК із 8 ГБ раніше йде у файл підкачки, а
 # memory_compression у тому ж плані вмикає саме стиснення
 tw("sysmain_smart", "lite", [D(dyn_sysmain)], p="FMTOX", block_on=("low_ram_ssd",))
-tw("defender_limit", "lite", [F(f_defender_limit)], p="MLTOX", conflicts=("disable_defender",))
+tw("defender_limit", "lite", [F(f_defender_limit)], conflicts=("disable_defender",), retired="deflimit")
 tw("startup_delay", "lite", [R(EXPL + r"\Serialize", "StartupDelayInMSec", 0),
                              R(r"HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon", "SyncForegroundPolicy",
                                0)],

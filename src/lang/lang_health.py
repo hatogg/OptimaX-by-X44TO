@@ -286,12 +286,6 @@ STRINGS = {
     "hc.o.devmgr": ("Диспетчер пристроїв", "Device Manager"),
     "hc.o.time": ("Дата й час", "Date & time"),
     "hc.o.sound": ("Параметри звуку", "Sound settings"),
-    "hc.o.def_limit": ("Обмежити Defender до 20% процесора",
-                       "Limit Defender to 20% CPU"),
-    "hc.def.limit_hint": ("Defender гальмує ігри? Не вимикайте його, а обмежте: сканування займатиме до 20% "
-                          "процесора й запускатиметься, лише коли ПК простоює.",
-                          "Defender slowing your games? Don't turn it off — limit it: scans use up to 20% CPU and "
-                          "only run while the PC is idle."),
     "hc.o.cleanup": ("Очищення", "Cleanup"),
     "hc.o.backup": ("Резервні копії", "Backup"),
     "hc.o.storage": ("Накопичувачі", "Storage"),

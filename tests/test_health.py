@@ -8,6 +8,7 @@ from _util import ROOT
 
 sys.path.insert(0, ROOT)
 import engine as E  # noqa: E402
+import features as F  # noqa: E402
 import healthcheck as HC  # noqa: E402
 import i18n  # noqa: E402
 
@@ -89,12 +90,15 @@ def test_defender_rules():
         "a quick scan loads the PC for minutes — never in the one-click plan"
 
 
-def test_defender_load_is_limited_not_disabled():
+def test_antivirus_settings_are_never_offered():
+    """7.9: Defender вважає програму, що міняє його налаштування, підозрілою (Behavior:Win32/DefenseEvasion)."""
     c = card(facts(), "defender")
-    assert c["st"] == HC.OK and ["tweak", "defender_limit"] in c["opens"] and "defender_limit" in E.BY_ID
-    assert not E.BY_ID["defender_limit"].retired, "the hint must lead to a change the catalog still offers"
-    other = card(facts(avs=[dict(n="ESET Security", s=266240)]), "defender")
-    assert ["tweak", "defender_limit"] not in other["opens"], "no Defender hint when another antivirus protects"
+    assert c["st"] == HC.OK and not any(o[0] == "tweak" for o in c["opens"])
+    assert E.BY_ID["defender_limit"].retired and not E.BY_ID["defender_limit"].p
+    for dev in ("gaming", "laptop", "handheld", "old", "xeon"):
+        for goal in ("fps", "latency", "quiet"):
+            plan = F.build_plan({"device": dev, "usage": "games", "goal": goal, "ms": []}, {})
+            assert not {"defender_limit", "disable_defender"} & set(plan)
 
 
 def test_firewall_profiles_policy_and_other_firewalls():

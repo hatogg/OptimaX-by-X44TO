@@ -39,11 +39,11 @@ R = {"left": sorted(HOT & set(H.analyze(hw)["left_ids"])), "rec": sorted(HOT & s
      "prof": sorted(t.id for t in E.TWEAKS if "T" in t.p and t.id in HOT)}
 for dev in ("laptop", "gaming", "old", "xeon", "handheld"):
     for goal in ("fps", "latency", "quiet"):
-        ids = F.build_plan({"device": dev, "usage": "games", "goal": goal, "av": "defender", "ms": []}, hw)
+        ids = F.build_plan({"device": dev, "usage": "games", "goal": goal, "ms": []}, hw)
         R[f"{dev}/{goal}"] = sorted(HOT & set(ids))
 for m in ("safe", "gaming", "lowend"):
     R["mode/" + m] = sorted(HOT & set(MD.plan(m, hw, bottleneck={}, evidence={})["ids"]))
-ans = {"device": "gaming", "usage": "games", "goal": "fps", "av": "defender", "ms": []}
+ans = {"device": "gaming", "usage": "games", "goal": "fps", "ms": []}
 print("RESULT " + json.dumps(dict(hot=R, cpu=sorted(HOT), warn={i: E.compat(E.BY_ID[i], hw)[0] for i in HOT},
                                   pc=sorted(HOT & set(F.build_plan(ans, pc))))))
 """)
@@ -55,7 +55,7 @@ print("RESULT " + json.dumps(dict(hot=R, cpu=sorted(HOT), warn={i: E.compat(E.BY
 
 def test_wizard_answer_gaming_pc_on_a_laptop_gives_the_laptop_plan():
     r = run("""
-a = lambda dev, h: F.build_plan({"device": dev, "usage": "games", "goal": "fps", "av": "defender", "ms": []}, h)
+a = lambda dev, h: F.build_plan({"device": dev, "usage": "games", "goal": "fps", "ms": []}, h)
 print("RESULT " + json.dumps({"same": a("gaming", hw) == a("laptop", hw), "pm": "laptop_power_mode" in a("gaming", hw),
                               "pc": "laptop_power_mode" in a("gaming", pc)}))
 """)

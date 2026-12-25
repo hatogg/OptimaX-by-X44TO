@@ -1697,7 +1697,6 @@ WIZARD = [
     {"id": "device", "opts": ["gaming", "laptop", "handheld", "old", "xeon"]},
     {"id": "usage", "opts": ["games", "mixed", "work"]},
     {"id": "goal", "opts": ["latency", "fps", "quiet"], "when": ("usage", ("games", "mixed"))},
-    {"id": "av", "opts": ["defender", "other"]},
     {"id": "ms", "opts": ["onedrive", "xbox", "search", "copilot"], "multi": True},
 ]
 DEVICE_PROFILE = {"gaming": "M", "laptop": "T", "handheld": "T", "old": "O", "xeon": "X"}
@@ -1725,8 +1724,7 @@ GAME_ONLY = ["disable_mouse_accel", "timer_resolution", "dynamic_tick", "msi_gpu
 
 def wizard_defaults(hw: dict) -> dict:
     dev = hw.get("device", "gaming")
-    return {"device": dev, "usage": "games" if dev == "handheld" else "mixed", "goal": "fps", "av": "defender",
-            "ms": []}
+    return {"device": dev, "usage": "games" if dev == "handheld" else "mixed", "goal": "fps", "ms": []}
 
 
 def build_plan(ans: dict, hw: dict) -> list:
@@ -1759,13 +1757,6 @@ def build_plan(ans: dict, hw: dict) -> list:
         ids -= set(HOT) | set(HANDHELD_SKIP)
         if usage in ("games", "mixed"):
             ids |= set(HANDHELD_ADD)
-    # інший антивірус сам переводить Defender у пасивний режим; вимикати його політикою не можна — якщо той
-    # антивірус колись видалять, ПК лишиться без жодного захисту
-    ids.discard("disable_defender")
-    if ans.get("av") == "other":
-        ids.discard("defender_limit")
-    else:
-        ids.add("defender_limit")
     ms = set(ans.get("ms") or [])
     ids.discard("remove_onedrive")  # видалення OneDrive — лише вручну: файли «лише в хмарі» стають недоступні
     if "xbox" in ms:

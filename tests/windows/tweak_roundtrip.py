@@ -37,7 +37,6 @@ SKIP = {
 # Можуть не застосуватися на машині CI з причин, що не залежать від OptimaX: звіт показує їх, але не валить збірку
 ALLOW_FAIL = {
     "disable_defender": "Tamper Protection on the runner may block Defender policies",
-    "defender_limit": "Tamper Protection on the runner may block Defender settings",
     "ai_recall": "the Recall feature may be missing from the runner image",
     "reserved_storage_off": "reserved storage can be locked while updates are pending",
     "hibernation_off": "hibernation may be unsupported on the VM",
