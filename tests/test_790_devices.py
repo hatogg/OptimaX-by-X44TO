@@ -92,6 +92,10 @@ def test_user_fix(monkeypatch):
     r = MC.apply_fixes({"mice": [dict(kb, kind="mouse", dpi=800)], "keyboards": [kb]},
                        {"258a:002f": dict(kind="both", vendor="", name="")})
     assert r["mice"][0]["dpi"] == 800 and r["keyboards"][0]["dpi"] is None and len(r["mice"]) == len(r["keyboards"]) == 1
+    two = {"mice": [dict(dev("25a7:fa23#a"), twin=True)], "keyboards": [dict(dev("25a7:fa23#b", "keyboard"), twin=True)]}
+    r = MC.apply_fixes(two, {"25a7:fa23": dict(kind="mouse", vendor="Hator", name="")})
+    assert [m["vendor"] for m in r["mice"]] == ["Hator"] and [k["key"] for k in r["keyboards"]] == ["25a7:fa23#b"], \
+        "a keyboard on its own same-id receiver stays a keyboard"
     MC.set_fix(kb)
     assert MC.fixes() == {}
     F.CFG.data["hid_fix"] = {"x": {}, "258a:002f": {"kind": "rm"}, "258a:0001": 5, 7: {}}

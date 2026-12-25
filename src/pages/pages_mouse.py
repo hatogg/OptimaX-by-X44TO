@@ -1004,7 +1004,7 @@ def _control_card(page, m: dict, can: dict) -> QFrame:
         v.addWidget(label(tr("v79m.twin"), "muted", wrap=True))
     elif m.get("source") in ("rapoo", "sino"):
         fw = m.get("raw", "").split(":")[0]
-        key = "asleep" if not m.get("hz") or fw == "-" else "read_part" if fw and fw not in SW.FIRMWARE else "read_ok"
+        key = "asleep" if not m.get("hz") else "read_part" if fw and fw not in SW.FIRMWARE else "read_ok"
         v.addWidget(label(tr(f"v79m.{key}"), "muted", wrap=True))
     elif m.get("source") not in MC.PROTOCOLS:
         v.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))

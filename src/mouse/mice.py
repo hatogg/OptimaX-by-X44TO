@@ -1503,7 +1503,8 @@ def apply_fixes(res: dict, fx: dict) -> dict:
     done = set()
     for d in res["mice"] + res["keyboards"]:  # миша — першою: у її запису є DPI й частота
         f = fx.get(fix_key(d)) if d["vid"] or d["pid"] else None
-        if not f:
+        # кілька пристроїв з одним кодом: виправлення «миша Hator» не робить мишею й клавіатуру на такому ж приймачі
+        if not f or d.get("twin") and f["kind"] not in (d["kind"], "both" if d.get("unsure") else ""):
             out["mice" if d["kind"] == "mouse" else "keyboards"].append(d)
             continue
         if d["key"] in done:
