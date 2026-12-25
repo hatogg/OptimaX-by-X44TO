@@ -1,0 +1,37 @@
+@font-face { font-family: "Geologica"; src: url("fonts/Geologica.woff") format("woff"); font-weight: 100 900; font-display: swap; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 84px; }
+body { margin: 0; background: #141415; color: #EDEDED; font: 400 16px/1.65 "Geologica", "Segoe UI", system-ui, sans-serif;
+       -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+a { color: #FF6B73; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+a:hover { color: #EDEDED; }
+:focus-visible { outline: 2px solid #FF6B73; outline-offset: 3px; border-radius: 6px; }
+header { position: sticky; top: 0; z-index: 2; background: #0F0F10; border-bottom: 1px solid #262629; }
+.bar { max-width: 1080px; margin: 0 auto; padding: 0 20px; min-height: 64px; display: flex; align-items: center; gap: 18px; }
+.brand { display: flex; align-items: center; gap: 10px; color: #EDEDED; text-decoration: none; }
+.brand b { font-size: 18px; font-weight: 500; }
+header nav { display: flex; gap: 2px; margin-left: auto; overflow-x: auto; white-space: nowrap; font-size: 15px; }
+header nav a, .lang { color: #A1A1A6; text-decoration: none; padding: 7px 10px; border-radius: 10px; }
+header nav a:hover, header nav a[aria-current], .lang:hover { color: #EDEDED; background: #202022; }
+main { max-width: 1080px; margin: 0 auto; padding: 36px 20px 72px; }
+h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.1; font-weight: 520; letter-spacing: -.02em; margin: 0 0 20px; text-wrap: balance; }
+h2 { font-size: 25px; line-height: 1.25; font-weight: 520; margin: 48px 0 12px; }
+h3 { font-size: 19px; font-weight: 520; margin: 32px 0 8px; }
+p, ul, ol { margin: 0 0 16px; max-width: 76ch; }
+li { margin: 6px 0; }
+blockquote { margin: 0 0 16px; padding: 12px 18px; background: #19191B; border: 1px solid #262629; border-radius: 14px; }
+blockquote p { margin: 0; }
+code { font: .9em "Cascadia Mono", Consolas, ui-monospace, Menlo, monospace; background: #202022; padding: 2px 6px; border-radius: 6px; }
+pre { overflow-x: auto; background: #0F0F10; border: 1px solid #262629; border-radius: 14px; padding: 14px 18px; }
+pre code { background: none; padding: 0; }
+.tbl { overflow-x: auto; margin: 0 0 20px; border: 1px solid #262629; border-radius: 14px; background: #19191B; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; line-height: 1.5; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-top: 1px solid #262629; overflow-wrap: normal; }
+thead th { border-top: 0; color: #A1A1A6; font-weight: 500; }
+sub { font-size: 13px; vertical-align: baseline; color: #A1A1A6; }
+.get { margin-top: 56px; padding-top: 24px; border-top: 1px solid #262629; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.get a { background: #D92D3A; color: #fff; text-decoration: none; font-weight: 500; padding: 12px 22px; border-radius: 12px; }
+.get a:hover { background: #E5404C; color: #fff; }
+.get span { color: #A1A1A6; font-size: 14px; }
+@media (max-width: 760px) { .bar { flex-wrap: wrap; gap: 0 12px; padding-top: 8px; } header nav { order: 3; width: 100%; margin: 0 0 6px; }
+  .lang { margin-left: auto; } html { scroll-padding-top: 120px; } td:nth-child(3) { min-width: 240px; } }
