@@ -1,0 +1,44 @@
+# Чи блокує Microsoft Defender інсталятор: захист у реальному часі, поведінка й хмара ввімкнені.
+name: Defender check
+on:
+  push:
+    branches: ["defender-check"]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  defender:
+    name: ${{ matrix.build }}
+    runs-on: windows-2025
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: "v7.8.0", run: "" }
+          - { build: "2f65a5d", run: "51701632599" }
+          - { build: "584815e", run: "51778708995" }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the installer
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ("${{ matrix.run }}") { gh run download ${{ matrix.run }} --repo $env:GITHUB_REPOSITORY -n optimax-build -D dl }
+          else { gh release download ${{ matrix.build }} --repo $env:GITHUB_REPOSITORY -p "OptimaX-Setup-*.exe" -D dl }
+          $f = Get-ChildItem dl -Recurse -Filter "OptimaX-Setup-*.exe" | Select-Object -First 1
+          "SETUP=$($f.FullName)" | Add-Content $env:GITHUB_ENV
+      - name: Defender on, scan, install, run
+        shell: powershell
+        run: ./tests/windows/defender_check.ps1 -Setup $env:SETUP -Out defender
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: Get-Content defender\defender.md -ErrorAction SilentlyContinue | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: defender-${{ matrix.build }}
+          path: defender
+          if-no-files-found: ignore
