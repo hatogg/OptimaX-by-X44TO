@@ -28,12 +28,6 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
             pass
         _t.sleep(3)
         log("STAGE rm ok", x.ok, "back", x.back, "err", x.err, a, "->", exps())
-    if mode.startswith("noexp"):
-        E.restart_explorer = lambda l=None: log("STAGE explorer skipped")
-    if mode.startswith("rm"):
-        E.restart_explorer = rm
-    if mode in ("noexp", "rm"):
-        mode = "all"
     _t.sleep(20)
     if mode == "idle":
         _t.sleep(240)
@@ -47,22 +41,21 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
             E.apply_tweaks([E.BY_ID[i]], lambda *a: None, None)
             _t.sleep(9)
         _t.sleep(60)
-    elif mode == "rmonly":
-        for _ in range(4):
-            rm()
-            _t.sleep(15)
+    elif mode == "full":
+        import soundengine as SE
+        r = E.apply_tweaks([E.BY_ID[i] for i in order], lambda *a: None, None)
+        log("STAGE plan ok", r.get("ok"), "fail", r.get("fail"))
         _t.sleep(60)
-    elif mode == "kill":
-        for _ in range(4):
-            E.run("taskkill /f /im explorer.exe", 10, None)
-            _t.sleep(5)
-            log("STAGE killed", exps())
-            _t.sleep(15)
+        SE._put_engine()
+        r = E.apply_tweaks([SE.tweak()], lambda *a: None, None)
+        log("STAGE sound ok", r.get("ok"))
         _t.sleep(60)
-    elif mode == "task":
-        for _ in range(4):
-            log("STAGE task", E.start_as_user(r"C:\\Windows\\System32\\notepad.exe"))
-            _t.sleep(15)
+        r = E.undo_ids(E.JOURNAL.newest_first(), lambda *a: None, None)
+        log("STAGE undo all", {k: r.get(k) for k in ("ok", "fail", "partial")}, "left", len(E.JOURNAL.newest_first()))
+        _t.sleep(60)
+        log("STAGE restart explorer on request", exps())
+        E.restart_explorer(log)
+        log("STAGE explorer", exps())
         _t.sleep(60)
     elif mode == "sound":
         import soundengine as SE
@@ -76,5 +69,3 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
 
 def maintenance_main() -> int:''')
 open(p, "w", encoding="utf-8").write(s)
-import os, shutil
-shutil.copy(os.path.join(os.path.dirname(os.path.abspath(__file__)), "shellrestart.py"), "src/core/shellrestart.py")

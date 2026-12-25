@@ -8,17 +8,18 @@ permissions:
 jobs:
   defender:
     name: ${{ matrix.label }}
-    runs-on: windows-2025
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { label: "noexp", ref: "claude-audit", mode: noexp }
-          - { label: "rm", ref: "claude-audit", mode: rm }
-          - { label: "rmonly", ref: "claude-audit", mode: rmonly }
-          - { label: "kill", ref: "claude-audit", mode: kill }
-          - { label: "task", ref: "claude-audit", mode: task }
+          - { label: "all-1", ref: "claude-audit", mode: all, os: windows-2025 }
+          - { label: "all-2", ref: "claude-audit", mode: all, os: windows-2022 }
+          - { label: "one", ref: "claude-audit", mode: one, os: windows-2025 }
+          - { label: "rev", ref: "claude-audit", mode: rev, os: windows-2025 }
+          - { label: "full", ref: "claude-audit", mode: full, os: windows-2025 }
+          - { label: "full-22", ref: "claude-audit", mode: full, os: windows-2022 }
     steps:
       - uses: actions/checkout@v7
         with: { path: tools }
