@@ -14,16 +14,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { label: "all-1", ref: "claude-audit", mode: all, os: windows-2025 }
-          - { label: "all-2", ref: "claude-audit", mode: all, os: windows-2025 }
-          - { label: "all-3", ref: "claude-audit", mode: all, os: windows-2025 }
-          - { label: "all-4", ref: "claude-audit", mode: all, os: windows-2025 }
-          - { label: "all-5", ref: "claude-audit", mode: all, os: windows-2022 }
-          - { label: "all-6", ref: "claude-audit", mode: all, os: windows-2022 }
-          - { label: "full-1", ref: "claude-audit", mode: full, os: windows-2025 }
-          - { label: "full-2", ref: "claude-audit", mode: full, os: windows-2025 }
-          - { label: "full-3", ref: "claude-audit", mode: full, os: windows-2025 }
-          - { label: "full-4", ref: "claude-audit", mode: full, os: windows-2022 }
+          - { label: "undo-1", ref: "claude-audit", mode: undo, os: windows-2025 }
+          - { label: "undo-2", ref: "claude-audit", mode: undo, os: windows-2025 }
+          - { label: "undo-3", ref: "claude-audit", mode: undo, os: windows-2025 }
+          - { label: "undonotask-1", ref: "claude-audit", mode: undonotask, os: windows-2025 }
+          - { label: "undonotask-2", ref: "claude-audit", mode: undonotask, os: windows-2025 }
+          - { label: "undonotask-3", ref: "claude-audit", mode: undonotask, os: windows-2025 }
+          - { label: "undonosvc-1", ref: "claude-audit", mode: undonosvc, os: windows-2025 }
+          - { label: "undonosvc-2", ref: "claude-audit", mode: undonosvc, os: windows-2025 }
+          - { label: "undonosvc-3", ref: "claude-audit", mode: undonosvc, os: windows-2025 }
+          - { label: "undoone-1", ref: "claude-audit", mode: undoone, os: windows-2025 }
+          - { label: "undoone-2", ref: "claude-audit", mode: undoone, os: windows-2025 }
+          - { label: "sundo-1", ref: "claude-audit", mode: sundo, os: windows-2025 }
+          - { label: "sundo-2", ref: "claude-audit", mode: sundo, os: windows-2025 }
     steps:
       - uses: actions/checkout@v7
         with: { path: tools }

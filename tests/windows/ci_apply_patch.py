@@ -45,6 +45,29 @@ s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int
             E.apply_tweaks([E.BY_ID[i]], lambda *a: None, None)
             _t.sleep(9)
         _t.sleep(60)
+    elif mode in ("undo", "undonotask", "undonosvc", "undoone"):
+        out_ = {"undonotask": {"disable_telemetry_tasks", "disable_spy_tasks"}, "undonosvc": {"disable_services"}}.get(mode, set())
+        r = E.apply_tweaks([E.BY_ID[i] for i in order if i not in out_], lambda *a: None, None)
+        log("STAGE plan ok", r.get("ok"), "fail", r.get("fail"))
+        _t.sleep(60)
+        if mode == "undoone":
+            for i in E.JOURNAL.newest_first():
+                log("STAGE undo", i)
+                E.undo_ids([i], lambda *a: None, None)
+                _t.sleep(7)
+        else:
+            E.undo_ids(E.JOURNAL.newest_first(), lambda *a: log("undo", *a), None)
+        log("STAGE undo all left", len(E.JOURNAL.newest_first()))
+        _t.sleep(80)
+    elif mode == "sundo":
+        import soundengine as SE
+        SE._put_engine()
+        E.apply_tweaks([SE.tweak()], lambda *a: None, None)
+        log("STAGE sound on")
+        _t.sleep(40)
+        E.undo_ids(E.JOURNAL.newest_first(), lambda *a: None, None)
+        log("STAGE undo all left", len(E.JOURNAL.newest_first()))
+        _t.sleep(80)
     elif mode == "full":
         import soundengine as SE
         r = E.apply_tweaks([E.BY_ID[i] for i in order], lambda *a: None, None)
