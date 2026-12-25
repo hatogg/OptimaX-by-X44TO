@@ -114,7 +114,7 @@ Background services and search indexing.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
-| 🟡 | Turn off unneeded services | Turns off Windows services most people don't need: telemetry, error reporting, fax, retail demo, offline maps, remote registry, location, wallet. PC and laptop maker services, drivers, anti-cheats and VPNs are left alone. | Full, Medium, Old PC, Xeon / X99 | yes |
+| 🟡 | Turn off unneeded services | Turns off Windows services most people don't need: telemetry, error reporting, fax, retail demo, offline maps, remote registry, location, wallet. PC and laptop maker services, drivers, anti-cheats and VPNs are left alone. | — | yes |
 | 🔴 | Turn off search indexing | The drive isn't scanned in the background. Searching files from Start gets slower. | Old PC | yes |
 
 ## Comfort and privacy

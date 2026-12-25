@@ -49,3 +49,4 @@ def test_plans_only_change_settings():
     for dev in ("gaming", "laptop", "handheld", "old", "xeon"):
         plan = F.build_plan({"device": dev, "usage": "games", "goal": "fps", "ms": []}, {})
         assert all(E.BY_ID[i].reversible for i in plan), dev
+        assert "disable_services" not in plan, dev

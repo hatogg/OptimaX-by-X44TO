@@ -4033,7 +4033,9 @@ tw("set_photo_viewer", "system", [R(PV, "ApplicationName", r"@%ProgramFiles%\Win
       for ext in (".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff")], p="FMLTOX")
 
 # ── Служби ──
-tw("disable_services", "svc", [F(f_services)], p="FMOX", impact="medium")
+# 7.9: лише вручну. Ці 13 служб і так сплять (запуск на вимогу), тож FPS не дають, а їх масове повернення під час
+# «Відкотити все» Microsoft Defender вважає атакою й блокує OptimaX
+tw("disable_services", "svc", [F(f_services)], impact="medium")
 tw("disable_search_index", "svc", [S("WSearch")], p="O", impact="habits")  # 6.9: лише для старих ПК (диск)
 
 # ── Місце на диску ──
