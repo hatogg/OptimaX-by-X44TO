@@ -17,18 +17,13 @@ jobs:
           - { label: "all-1", ref: "claude-audit", mode: all, os: windows-2025 }
           - { label: "all-2", ref: "claude-audit", mode: all, os: windows-2025 }
           - { label: "all-3", ref: "claude-audit", mode: all, os: windows-2025 }
-          - { label: "nojunk-1", ref: "claude-audit", mode: nojunk, os: windows-2025 }
-          - { label: "nojunk-2", ref: "claude-audit", mode: nojunk, os: windows-2025 }
-          - { label: "nojunk-3", ref: "claude-audit", mode: nojunk, os: windows-2025 }
-          - { label: "nosvc-1", ref: "claude-audit", mode: nosvc, os: windows-2025 }
-          - { label: "nosvc-2", ref: "claude-audit", mode: nosvc, os: windows-2025 }
-          - { label: "nosvc-3", ref: "claude-audit", mode: nosvc, os: windows-2025 }
-          - { label: "notask-1", ref: "claude-audit", mode: notask, os: windows-2025 }
-          - { label: "notask-2", ref: "claude-audit", mode: notask, os: windows-2025 }
-          - { label: "notask-3", ref: "claude-audit", mode: notask, os: windows-2025 }
-          - { label: "noboth-1", ref: "claude-audit", mode: noboth, os: windows-2025 }
-          - { label: "noboth-2", ref: "claude-audit", mode: noboth, os: windows-2025 }
-          - { label: "noboth-3", ref: "claude-audit", mode: noboth, os: windows-2025 }
+          - { label: "all-4", ref: "claude-audit", mode: all, os: windows-2025 }
+          - { label: "all-5", ref: "claude-audit", mode: all, os: windows-2022 }
+          - { label: "all-6", ref: "claude-audit", mode: all, os: windows-2022 }
+          - { label: "full-1", ref: "claude-audit", mode: full, os: windows-2025 }
+          - { label: "full-2", ref: "claude-audit", mode: full, os: windows-2025 }
+          - { label: "full-3", ref: "claude-audit", mode: full, os: windows-2025 }
+          - { label: "full-4", ref: "claude-audit", mode: full, os: windows-2022 }
     steps:
       - uses: actions/checkout@v7
         with: { path: tools }
