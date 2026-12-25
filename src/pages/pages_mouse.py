@@ -10,13 +10,14 @@ import time
 from PyQt6.QtCore import (Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF,
                           QRegularExpression)
 from PyQt6.QtGui import QRegularExpressionValidator, QPainter, QPen, QColor, QPainterPath
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QWidget, QFrame, QLabel,
-                             QSizePolicy)
+from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel,
+                             QPlainTextEdit, QSizePolicy)
 
 import engine as E
 import secfs as SF
 import mousetools as MT
 import mice as MC
+import mouse_sino as SW
 from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, card,
                     section_card, Segmented, page_header, scroller, Worker, LOG)
@@ -363,7 +364,8 @@ def device_lines(m: dict, measured=None) -> tuple:
         hz = tr("mouse.dev.measured", hz=fmt_hz(measured))
     else:
         hz = tr("mouse.dev.hz_na")
-    tip = tr("mouse.dev.from_device") if m.get("source") in MC.PROTOCOLS else tr("mouse.dev.no_protocol")
+    own = m.get("source") in MC.PROTOCOLS and m.get("dpi")
+    tip = tr("mouse.dev.from_device") if own else tr("mouse.dev.no_protocol")
     return dpi, hz, tip
 
 
@@ -983,6 +985,8 @@ def _rate_card(page, m: dict, can: dict) -> QFrame:
     unit = tr("mouse.dev.hz_unit") + ("" if m.get("hz") or not hz else " · " + tr("mouse.dev.meas"))
     c, v = _card_head(tr("mouse.ui.rate"), big, unit)
     rates = (m.get("rates") if can["hz"] else None) or (125, 250, 500, 1000)
+    if hz and hz not in rates:  # 7.9: Rapoo на 4000 Гц — без цього жоден стовпчик не світився
+        rates = sorted({*rates, hz})
     # 7.4: стовпчики — частоти, які миша сама назвала; клік змінює (через журнал), поточна — акцентна
     v.addWidget(RateBars(rates, m.get("hz") or hz, (lambda r: change(page, m, hz=r)) if can["hz"] else None))
     v.addWidget(label(tr("mouse.ui.rate_d") if can["hz"] else tr("mouse.ui.rate_ro"), "desc", wrap=True))
@@ -999,7 +1003,9 @@ def _control_card(page, m: dict, can: dict) -> QFrame:
     if m.get("twin"):
         v.addWidget(label(tr("v79m.twin"), "muted", wrap=True))
     elif m.get("source") in ("rapoo", "sino"):
-        v.addWidget(label(tr("v79m.read_ok" if m.get("dpi") else "v79m.read_part"), "muted", wrap=True))
+        fw = m.get("raw", "").split(":")[0]
+        key = "asleep" if not m.get("hz") or fw == "-" else "read_part" if fw and fw not in SW.FIRMWARE else "read_ok"
+        v.addWidget(label(tr(f"v79m.{key}"), "muted", wrap=True))
     elif m.get("source") not in MC.PROTOCOLS:
         v.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))
         # інші бренди — відкритий браузерний центр OpenMouse (OptimaX лише відкриває сторінку)
@@ -1106,6 +1112,7 @@ class FixDialog(QDialog):
         v.addWidget(self.name)
         self.share = QCheckBox(tr("v79m.share"))
         self.what = QPlainTextEdit()  # з прокруткою: у миші буває й 16 інтерфейсів
+        self.what.setObjectName("log")
         self.what.setReadOnly(True)
         self.what.setFixedHeight(190)
         self.what.hide()
@@ -1128,10 +1135,11 @@ class FixDialog(QDialog):
     def _load(self) -> None:
         d = self.devices[self.dev.currentIndex()]
         f = MC.fixes().get(MC.fix_key(d))
-        self.kind.select(MC.FIX_KINDS.index(f["kind"] if f else d["kind"]))
+        self.kind.select(MC.FIX_KINDS.index(f["kind"] if f else "both" if d.get("unsure") else d["kind"]))
         self.brand.setEditText(d["vendor"] if d["vendor"] in MC.BRANDS or f and f["vendor"] else "")
         # назву Bluetooth-пристрою дає людина («Миша Олени») — сама собою в звіт автору вона не потрапляє
         self.name.setText("" if d.get("bus") == "bt" and not (f and f["name"]) else d["name"])
+        self.shown = self.brand.currentText(), self.name.text(), f or {}
         self.auto.setVisible(f is not None)
         self._sync()
 
@@ -1149,13 +1157,21 @@ class FixDialog(QDialog):
         self.what.setVisible(self.share.isChecked())
         if self.share.isChecked():
             self.what.setPlainText(TM.preview(self._payload()))
-        QTimer.singleShot(0, self.adjustSize)
+        QTimer.singleShot(0, self._fit)
+
+    def _fit(self) -> None:
+        self.layout().activate()
+        self.resize(self.width(), self.layout().totalHeightForWidth(self.width()))
 
     def _save(self) -> None:
         if self.share.isChecked():
             import telemetry as TM
             TM.send(self._payload(), LOG.write, asked=True)
-        MC.set_fix(*self._answer())
+        d, kind, brand, name = self._answer()
+        brand0, name0, f = self.shown
+        # незмінене поле — не виправлення: інакше «2.4G Receiver» лишився б і тоді, коли миша прокинеться й назветься
+        MC.set_fix(d, kind, f.get("vendor", "") if brand == brand0 else brand,
+                   f.get("name", "") if name == name0 else name)
         self.accept()
 
     def _auto(self) -> None:

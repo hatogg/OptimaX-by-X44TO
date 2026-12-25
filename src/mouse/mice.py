@@ -55,6 +55,7 @@ BRANDS = ("Hator", "Rapoo", "Redragon", "A4Tech", "Bloody", "Logitech", "Razer",
           "Xiaomi", "Microsoft", "Lenovo", "ASUS")
 _BRAND_RE = re.compile(r"\b(" + "|".join(map(re.escape, BRANDS)) + r")\b", re.I)
 _BRAND = {b.lower(): b for b in BRANDS}
+_WORDS = ("pulsar", "cherry", "trust", "defender", "genius", "canyon", "cougar")  # і назви моделей чи перемикачів
 # рядок «виробник», що нічого не каже про марку
 _NO_MAKER = re.compile(r"sino.?wealth|pixart|compx|telink|nordic|holtek|instant|sonix|evision|yichip|realtek|areson|"
                        r"\b(usb|hid|generic|wireless|gaming|receiver|device|mouse|keyboard|2\.4g?)\b", re.I)
@@ -506,15 +507,18 @@ class FeatureTransport:
 class ReportTransport(WinTransport):
     """7.9: звіти з власним номером — GET_REPORT(Input) і звіти функції (Rapoo, SinoWealth)."""
 
-    def __init__(self, api, h, out_len: int, feat_len: int):
+    def __init__(self, api, h, in_len: int, out_len: int, feat_len: int):
         super().__init__(api, h)
-        self.out_len, self.feat_len = out_len, feat_len
+        # точна довжина колекції: вона йде в мишу, і чужу довжину прошивка може відхилити
+        self.in_len, self.out_len, self.feat_len = in_len, out_len, feat_len
 
     def write(self, data: bytes) -> None:
         super().write(data.ljust(self.out_len, b"\x00"))  # Windows приймає звіт лише повної довжини
 
     def _hid(self, fn: str, data: bytes, n: int) -> bytes:
         """Порожньо — Windows відмовила: для цих мишей це «ще не готово», а не кінець розмови (вирішує протокол)."""
+        if n < len(data):  # у цій колекції такого звіту немає
+            return b""
         buf = ctypes.create_string_buffer(data.ljust(n, b"\x00"), n)
         return buf.raw if getattr(self.api["hid"], fn)(self.h, buf, n) else b""
 
@@ -525,8 +529,7 @@ class ReportTransport(WinTransport):
         return self._hid("HidD_GetFeature", bytes([rid]), self.feat_len)
 
     def set_feature(self, data: bytes) -> None:
-        if not self._hid("HidD_SetFeature", data, self.feat_len):
-            raise HidppError("HidD_SetFeature failed")
+        self._hid("HidD_SetFeature", data, self.feat_len)  # не прийняла — не буде й відповіді
 
 
 def _razer_open(api, paths: list, pid: int):
@@ -556,9 +559,11 @@ def vendor_name(vid: int, maker: str = "", pid: int = 0, name: str = "") -> str:
         return "VXE" if "vxe" in (name or "").lower() else "ATK"
     if vid in VENDORS:
         return VENDORS[vid]
-    m = _BRAND_RE.search(f"{maker or ''} | {name or ''}")  # перша згадка: «HATOR Pulsar» — це Hator
-    if m:
-        return _BRAND[m.group(1).lower()]
+    m = _BRAND_RE.search(maker or "")
+    # у назві моделі марка — перша, що не є водночас звичайним словом: «HATOR Pulsar» — Hator, «Pulsar Wireless» — ?
+    brand = m.group(1) if m else next((b for b in _BRAND_RE.findall(name or "") if b.lower() not in _WORDS), "")
+    if brand:
+        return _BRAND[brand.lower()]
     maker = (maker or "").strip()
     if maker and not _NO_MAKER.search(maker):
         return maker
@@ -606,9 +611,9 @@ def _scan_windows() -> dict:
         if AS.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"]):
             d["asus"].append((path, inf["out_len"]))
         if RP.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"]):
-            d["rapoo"].append((path, inf["out_len"], inf["feat_len"]))
+            d["rapoo"].append((path, inf["in_len"], inf["out_len"], inf["feat_len"]))
         if SW.candidate(inf["vid"], inf["pid"], inf["page"], inf["usage"], inf["feat_len"]):
-            d["sino"].append((path, inf["out_len"], inf["feat_len"]))
+            d["sino"].append((path, inf["in_len"], inf["out_len"], inf["feat_len"]))
     out = {"mice": [], "keyboards": []}
     for d in devs.values():
         if not any(page == 0x01 and usage in (0x02, 0x06) for _mi, page, usage in d["cols"]):
@@ -638,10 +643,12 @@ def _scan_windows() -> dict:
         asus = d.pop("asus", [])
         if not d["source"] and asus and _read_asus(api, d, asus):
             kind = POINTER_TYPES[0]  # приймач Omni несе й клавіатуру — але відповіла миша
+        if d["vid"] == RP.VID and d["pid"] in RP.MODELS:  # і коли спить: інакше кабель і приймач — ніби дві різні миші
+            d["name"] = f"Rapoo {RP.MODELS[d['pid']][0]}"
         rapoo, sino = d.pop("rapoo", []), d.pop("sino", [])
         if rapoo and _read_reports(api, d, rapoo, "rapoo") or sino and _read_reports(api, d, sino, "sino"):
             kind = POINTER_TYPES[0]
-        what = kinds(d["cols"], d["name"], kind, d["vid"], d["pid"])
+        what = kinds(d["cols"], d["name"], kind, d["vid"], d["pid"], d["bus"])
         if "mouse" in what:
             out["mice"].append(_finish(dict(d, unsure=len(what) > 1)))
         if "keyboard" in what:
@@ -754,12 +761,14 @@ def _read_reports(api, d: dict, paths: list, proto: str) -> bool:
     звичайною HID."""
     ts = []
     try:
-        for path, out_len, feat_len in paths:
+        for path, *lens in paths:
             h = _open(api, path, GENERIC_RW, overlapped=True)
             if h:
-                ts.append(ReportTransport(api, h, out_len, feat_len))
+                ts.append(ReportTransport(api, h, *lens))
         if proto == "rapoo":
-            st = RP.Rapoo(ts[0], d["pid"]).status() if ts else None
+            out = next((t for t in ts if t.out_len >= 8), None)
+            feat = next((t for t in ts if t.feat_len >= 5), None)  # VT2: відповідь може бути в сусідній колекції
+            st = RP.Rapoo(out, d["pid"], reader=feat if d["pid"] in RP.VT2_PIDS else None).status() if out else None
         else:
             cmd = next((t for t in ts if t.feat_len == SW.CMD_LEN), None)
             block = next((t for t in ts if t.feat_len == SW.BLOCK_LEN), None)
@@ -811,23 +820,23 @@ def classify(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0):
     return "keyboard" if any(page == 0x01 and usage == 0x06 for _mi, page, usage in cols) else None
 
 
-def kinds(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0) -> tuple:
+def kinds(cols, name: str = "", hidpp_type=None, vid: int = 0, pid: int = 0, bus: str = "usb") -> tuple:
     """7.9: ("mouse",), ("keyboard",), () або обидва — коли визначити чесно не можна: безіменний приймач, що першою
     показує клавіатуру (миша з макросами? клавіатура? набір?), чи Bluetooth-пристрій без номерів інтерфейсів."""
     what = classify(cols, name, hidpp_type, vid, pid)
     if what is None:
         return ()
-    have = {usage for _mi, page, usage in cols if page == 0x01}
-    known = hidpp_type is not None or vid == ATK.VID or (vid, pid) in RECEIVER_MICE \
-        or KEYBOARD_NAME.search(name or "") or MOUSE_NAME.search(name or "")
-    if {0x02, 0x06} <= have and not known:
-        if (what == "keyboard" and VAGUE_NAME.search((name or "").strip())) or max(mi for mi, _p, _u in cols) < 0:
+    sure = hidpp_type is not None or vid == ATK.VID or (vid, pid) in RECEIVER_MICE
+    if {0x02, 0x06} <= {usage for _mi, page, usage in cols if page == 0x01} and not sure:
+        said = bool(KEYBOARD_NAME.search(name or "")), bool(MOUSE_NAME.search(name or ""))
+        vague = what == "keyboard" and VAGUE_NAME.search((name or "").strip()) or bus == "bt"
+        if said == (True, True) or said == (False, False) and vague:  # «Wireless Keyboard Mouse» — набір
             return "mouse", "keyboard"
     return (what,)
 
 
 def _finish(d: dict, kind: str = "mouse") -> dict:
-    default = "USB mouse" if kind == "mouse" else "USB keyboard"
+    default = f"{'Bluetooth' if d.get('bus') == 'bt' else 'USB'} {kind}"
     name = re.sub(r"\s+", " ", d.get("name") or "").strip() or default
     vendor = d.get("vendor") or vendor_name(d.get("vid") or 0, d.get("maker", ""), d.get("pid") or 0, name)
     return dict(key=d["key"], kind=kind, name=name, vendor=vendor, vid=d.get("vid") or 0, pid=d.get("pid") or 0,
@@ -932,18 +941,24 @@ def dedupe(res: dict, laptop: bool) -> dict:
     • Два записи з однаковою назвою й виробником (той самий пристрій через кабель і приймач, кілька інтерфейсів із
       різними кодами) — один: лишаємо той, де більше даних (HID++)."""
     out = {}
+    # 7.9: кілька пристроїв з одним кодом USB (однакові миші, різні миші на однакових приймачах). Відкрити для зміни
+    # саме потрібний не вміємо — знайшовся б перший, — тож лише показуємо
+    owners = {}
+    for d in (d for items in res.values() for d in items if d.get("vid")):
+        owners.setdefault((d["vid"], d.get("pid")), set()).add(d["key"])
     for kind, items in res.items():
+        for d in items:
+            d["twin"] = len(owners.get((d.get("vid"), d.get("pid")), ())) > 1
         seen, keep = {}, []
-        for d in sorted(items, key=lambda m: m["source"] not in PROTOCOLS):
+        # перша — та, що відповіла: приймач Hator чи Redragon, поки миша на кабелі, знає лише стару копію
+        for d in sorted(items, key=lambda m: (m["source"] not in PROTOCOLS, not m.get("hz"))):
             code = (d.get("vid"), d.get("pid"))
             k = (_norm(d["name"]), _norm(d["vendor"]))
-            if d["name"] in ("USB mouse", "USB keyboard") or VAGUE_NAME.search(d["name"]):
+            if re.match(r"(USB|Bluetooth) (mouse|keyboard)$", d["name"]) or VAGUE_NAME.search(d["name"]):
                 k += code  # 7.9: безіменні пристрої з різними кодами — різні, а не «той самий через кабель і приймач»
             old = seen.get(k)
-            if old and code[0] and code == (old.get("vid"), old.get("pid")) and d["key"] != old["key"]:
-                # 7.9: дві однакові миші (контейнери різні). Відкрити для зміни саме потрібну не вміємо — лише показуємо
-                old["twin"] = d["twin"] = True
-                keep.append(d)
+            if old and d.get("twin") and code == (old.get("vid"), old.get("pid")) and d["key"] != old["key"]:
+                keep.append(d)  # 7.9: дві однакові миші
                 continue
             if old:
                 continue
@@ -1494,7 +1509,8 @@ def apply_fixes(res: dict, fx: dict) -> dict:
         if d["key"] in done:
             continue
         done.add(d["key"])
-        d = dict(d, vendor=f["vendor"] or d["vendor"], name=f["name"] or d["name"], unsure=False, fixed=True)
+        d = dict(d, vendor=f["vendor"] or d["vendor"], name=f["name"] or d["name"], unsure=False,
+                 was=("both" if d.get("unsure") else d["kind"], d["vendor"]))  # що визначила OptimaX — для звіту
         if f["kind"] != "keyboard":
             out["mice"].append(dict(d, kind="mouse"))
         if f["kind"] != "mouse":

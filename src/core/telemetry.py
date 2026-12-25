@@ -148,9 +148,10 @@ def device_payload(m: dict, kind: str, vendor: str, name: str) -> dict:
     інтерфейси з довжинами звітів, байти налаштувань мишей SinoWealth. Без серійного номера. Назву Bluetooth-пристрою
     не надсилаємо: її дає людина («Миша Олени»)."""
     import mice as MC
+    was, was_brand = m.get("was") or ("both" if m.get("unsure") else m.get("kind"), m.get("vendor"))
     return {"v": SCHEMA, "kind": "device", "app": str(E.VERSION)[:16],
             "id": MC.fix_key(m), "bus": m.get("bus") or "", "is": kind, "brand": MC.clean_label(vendor),
-            "name": MC.clean_label(name), "was": m.get("kind") or "", "was_brand": MC.clean_label(m.get("vendor")),
+            "name": MC.clean_label(name), "was": was or "", "was_brand": MC.clean_label(was_brand),
             "usb": "" if m.get("bus") == "bt" else MC.clean_label(m.get("usb_name")),
             "caps": [c for c in m.get("caps") or [] if _CAP_RE.match(c)][:16],
             "raw": m["raw"] if _RAW_RE.match(m.get("raw") or "") else ""}

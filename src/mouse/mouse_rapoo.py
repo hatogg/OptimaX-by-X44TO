@@ -21,13 +21,15 @@ VID = 0x24AE
 PAGE = 0xFF00
 VT9, VT2 = "VT9 Pro", "VT2"
 MODELS = {0x1205: (VT9, True), 0x4405: (VT9, False), 0x1422: (VT2, True), 0x4622: (VT2, False)}  # (модель, приймач)
+VT2_PIDS = (0x1422, 0x4622)
 USAGE = {VT9: 0x000E, VT2: 0x0002}
 READ, BATTERY = 0xA4, 0xAA
 LINK_RX, LINK_WIRE = 0xA5, 0xFF
 PERF, DPI, STAGE, PROFILE = 0x880, 0x888, 0x898, 0x10C
 RATES = {0x08: 125, 0x04: 250, 0x02: 500, 0x01: 1000, 0x84: 2000, 0x82: 4000, 0x81: 8000}
 STAGES, DPI_MIN, DPI_MAX = 7, 50, 26000
-SENDS, ACCEPT_S = 6, 0.12  # скільки разів слати кадр і скільки чекати «зайнята → готово» (драйвер Rapoo: 120 мс)
+ACCEPT_S = 0.12  # скільки чекати «зайнята → готово» (драйвер Rapoo: 120 мс)
+FIRST, SENDS = 6, 16  # скільки разів слати кадр: перший регістр — менше (миша спить), далі — як у драйвері Rapoo
 
 
 class RapooError(Exception):
@@ -50,11 +52,18 @@ def dpi_at(table: bytes, stage: int):
     return v if DPI_MIN <= v <= DPI_MAX else None
 
 
-class Rapoo:
-    """transport: write(звіт із номером), get_input(номер) / get_feature(номер) -> bytes із номером звіту попереду."""
+def body(r: bytes, rid: int) -> bytes:
+    """Звіт без номера: документація Windows лишає його першим байтом, а в знімку справжньої VT9 Pro його немає.
+    Плутанини не буде — стан відповіді (01, 02) з номером BA чи 08 не збігається."""
+    return r[1:] if r[:1] == bytes([rid]) else r
 
-    def __init__(self, transport, pid: int, sleep=time.sleep, clock=time.monotonic):
-        self.t, self.sleep, self.clock = transport, sleep, clock
+
+class Rapoo:
+    """transport: write(звіт із номером), get_input(номер) / get_feature(номер) -> bytes (порожньо — ще не готово).
+    reader — звідки читати, якщо це інша колекція."""
+
+    def __init__(self, transport, pid: int, sleep=time.sleep, clock=time.monotonic, reader=None):
+        self.t, self.r, self.sleep, self.clock, self.awake = transport, reader or transport, sleep, clock, False
         self.model, self.receiver = MODELS[pid]
         self.link = LINK_RX if self.receiver else LINK_WIRE
 
@@ -63,14 +72,15 @@ class Rapoo:
 
     def _read_vt9(self, addr: int, n: int) -> bytes:
         frame = b"\xba" + request(READ, addr, n, self.link).ljust(31, b"\x00")
-        for _ in range(SENDS):
+        for _ in range(SENDS if self.awake else FIRST):
             self.t.write(frame)
             end, busy = self.clock() + ACCEPT_S, False
             while self.clock() < end:
-                r = self.t.get_input(0xBA)[1:]
+                r = body(self.r.get_input(0xBA), 0xBA)
                 if len(r) >= 4 and r[0] != 1:
                     busy = True
                 elif busy and len(r) >= 4 + n and r[1] == 0:  # r[1] != 0 — відповідь про батарею
+                    self.awake = True
                     return bytes(r[4:4 + n])
                 self.sleep(0.002)
         raise RapooError("no answer")
@@ -79,7 +89,7 @@ class Rapoo:
         self.t.write(b"\x06" + request(READ, addr, n, self.link))
         for i in range(5):
             self.sleep(0.1 if i else 0.01)
-            r = self.t.get_feature(0x08)[1:]
+            r = body(self.r.get_feature(0x08), 0x08)
             if r[:1] == b"\x01" and len(r) >= 4 + n:
                 return bytes(r[4:4 + n])
         raise RapooError("no answer")
@@ -88,12 +98,13 @@ class Rapoo:
         """Лише VT9 Pro (VT2 надсилає заряд сама, коли захоче). None — не сказала."""
         if self.model != VT9:
             return None
-        self.t.write(b"\xba" + request(BATTERY, 0, 0, self.link).ljust(31, b"\x00"))
-        for _ in range(60):
-            r = self.t.get_input(0xBA)[1:]
-            if len(r) >= 3 and r[0] == 1 and r[1] in (1, 2) and r[2] <= 100:
-                return r[2]
-            self.sleep(0.004)
+        for _ in range(4):
+            self.t.write(b"\xba" + request(BATTERY, 0, 0, self.link).ljust(31, b"\x00"))
+            for _ in range(60):
+                r = body(self.r.get_input(0xBA), 0xBA)
+                if len(r) >= 3 and r[0] == 1 and r[1] in (1, 2) and r[2] <= 100:
+                    return r[2]
+                self.sleep(0.004)
         return None
 
     def status(self) -> dict:

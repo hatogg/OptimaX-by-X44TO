@@ -147,9 +147,9 @@ STRINGS = {
                        "Enter a DPI and sensitivity above zero."),
     # 7.4: підключені миші
     "mouse.dev.note": ("DPI і частоту Logitech, Razer, ASUS, ATK / VXE, Rapoo VT9 Pro і VT2 читаємо з самої миші. Інші "
-                       "DPI не повідомляють — частоту можна виміряти на вкладці «Перевірка».",
+                       "здебільшого DPI не повідомляють — частоту можна виміряти на вкладці «Перевірка».",
                        "DPI and rate for Logitech, Razer, ASUS, ATK / VXE, Rapoo VT9 Pro and VT2 are read from the "
-                       "mouse itself. Others don't report DPI — measure the rate on the Check tab."),
+                       "mouse itself. Most others don't report DPI — measure the rate on the Check tab."),
     "mouse.dev.refresh": ("Оновити", "Refresh"),
     "mouse.dev.scanning": ("Шукаємо миші…", "Looking for mice…"),
     "mouse.dev.none": ("Мишей не знайдено. Підключіть мишу й натисніть «Оновити».",

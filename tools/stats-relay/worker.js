@@ -40,6 +40,7 @@ function ipKey(ip) {
 }
 // назви процесора й відеокарти — лише ті символи, які лишає telemetry._NAME_RE, без «:» і «/» (посилання)
 const NAME_OK = /^[\p{L}\p{N}_ .,()+\-@®™]*$/u;
+const APP_OK = /^\d+(\.\d+){0,3}(-[a-z]+(\.\d+)?)?$/i;  // 7.9: «1.evil.com» Telegram зробив би посиланням
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e7 ? v : null);
 
 function metric(m) {
@@ -62,7 +63,7 @@ function validate(p) {
   }
   const app = str(p.app, 16), cpu = str(p.cpu, 64), gpu = str(p.gpu, 64);
   if (app === null || cpu === null || gpu === null || !NAME_OK.test(cpu) || !NAME_OK.test(gpu)) return null;
-  if (!/^[0-9][0-9a-z.\-]*$/i.test(app)) return null;
+  if (!APP_OK.test(app)) return null;
   const os = Number.isInteger(p.os) && p.os >= 0 && p.os < 1e6 ? p.os : null;
   const ram = Number.isInteger(p.ram) && p.ram >= 0 && p.ram < 4096 ? p.ram : null;
   if (os === null || ram === null) return null;
@@ -96,7 +97,7 @@ const LABEL_OK = /^[\p{L}\p{N}_ .,+\-()/®™·]{0,60}$/u;
 function validateDevice(p) {
   if (!p || typeof p !== "object" || p.v !== 1 || p.kind !== "device") return null;
   const app = str(p.app, 16);
-  if (app === null || !/^[0-9][0-9a-z.\-]*$/i.test(app)) return null;
+  if (app === null || !APP_OK.test(app)) return null;
   if (typeof p.id !== "string" || !/^[0-9a-f]{4}:[0-9a-f]{4}$/.test(p.id)) return null;
   if (typeof p.is !== "string" || !Object.hasOwn(TYPES, p.is)) return null;
   const was = typeof p.was === "string" && Object.hasOwn(TYPES, p.was) ? p.was : null;

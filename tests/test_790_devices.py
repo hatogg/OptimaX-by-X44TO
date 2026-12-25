@@ -34,6 +34,8 @@ def test_brand_is_not_the_chip_maker():
     assert v(0x258A, "HATOR", 0x2E, "") == "Hator" and v(0x258A, "", 0x2E, "HATOR Pulsar Wireless") == "Hator"
     assert v(0x258A, "SINO WEALTH", 0x2E, "M690-PRO") not in ("SinoWealth", "Hator"), "a shared USB id names no brand"
     assert "SinoWealth" in v(0x258A, "SINO WEALTH", 0x2E, "Gaming Mouse")
+    assert v(0x258A, "SINO WEALTH", 0x2F, "Pulsar Wireless") == v(0x258A, "", 0x2F, "KB Cherry MX") == v(0x258A)
+    assert v(0x3554, "Pulsar", 0xF508, "X2") == "Pulsar", "the maker string is not a model name"
     assert v(0x24AE, "RAPOO", 1, "Rapoo Gaming Device") == "Rapoo" and v(0x046D) == "Logitech"
     assert v(0x1234, "ACME ") == "ACME" and v(0x1234) == "VID 1234"
 
@@ -44,7 +46,10 @@ def test_kinds():
     assert k(KB_FIRST, "Gaming KB") == ("keyboard",) and k(KB_FIRST, "2.4G Dual Mode Mouse") == ("mouse",)
     assert k(KB_FIRST, "Apex 3 TKL") == ("keyboard",)
     assert k([(0, 1, 2), (1, 1, 6)], "2.4G Receiver") == ("mouse",), "mouse first: a mouse with macro keys"
-    assert k([(-1, 1, 6), (-1, 1, 2)], "MX Something") == ("mouse", "keyboard"), "Bluetooth has no interface numbers"
+    one = [(-1, 1, 6), (-1, 1, 2)]
+    assert k(one, "MX Something", bus="bt") == ("mouse", "keyboard"), "Bluetooth has no interface numbers"
+    assert k(one, "G-Lab Viper") == ("mouse",), "a single-interface USB mouse with macro keys"
+    assert k(KB_FIRST, "2.4G Wireless Keyboard Mouse") == ("mouse", "keyboard"), "a combo says so itself"
     assert k([(-1, 1, 6), (-1, 1, 2)], "x", 3) == ("mouse",) and k([(0, 0xC, 1)], "Headset") == ()
     assert k([(-1, 1, 2), (-1, 0x0D, 5)], "HIDI2C Device") == (), "a laptop touchpad is not a mouse"
 
@@ -56,6 +61,19 @@ def test_unnamed_and_identical_devices():
     same = MC.dedupe({"mice": [dev("24ae:1205#a", name="Rapoo VT9 Pro", source="rapoo", dpi=800),
                                dev("24ae:1205#b", name="Rapoo VT9 Pro", source="rapoo", dpi=1600)]}, False)["mice"]
     assert len(same) == 2 and all(m["twin"] for m in same)
+    other = MC.dedupe({"mice": [dev("046d:c539#a", name="G703"), dev("046d:c539#b", name="G305"), dev("046d:c08b", name="G502")],
+                       "keyboards": []}, False)["mice"]
+    assert [m["twin"] for m in other] == [True, True, False], "different mice on same-id receivers: the first would be opened"
+    import pages_mouse as PM
+    full = dict(source="hidpp", dpi=800, hz=1000, dpis=[(100, 8000, 50)], rates=[1000])
+    assert PM.can_write(dict(full, twin=True)) == {"dpi": False, "hz": False} and PM.can_write(full)["dpi"]
+
+    class Page:
+        ms = {"devices": other, "hz_by_dev": {(0x046D, 0xC539): 1000}}
+    assert PM._measured(Page, other[0]) is None, "whose rate it was is unknown"
+    links = MC.dedupe({"mice": [dev("258a:002f", name="M690-PRO", source="sino"),
+                                dev("258a:002e", name="M690-PRO", vendor=dev("258a:002f")["vendor"], source="sino", hz=500)]}, False)
+    assert [m["hz"] for m in links["mice"]] == [500], "the link in use wins over the receiver's old copy"
     both_links = MC.dedupe({"mice": [dev("24ae:1205#a", name="Rapoo VT9 Pro"), dev("24ae:4405#b", name="Rapoo VT9 Pro")]},
                            False)["mice"]
     assert len(both_links) == 1, "the same mouse over its cable and receiver"
@@ -95,11 +113,11 @@ class Clock:
 class FakeVt9:
     """Буфер тримає попередню відповідь; кожен drop-й кадр губиться; після прийнятого кадру миша спершу зайнята."""
 
-    def __init__(self, drop=(), asleep=False, empty=False):
+    def __init__(self, drop=(), asleep=False, empty=False, rid=True):
         self.mem = {0x880: bytes.fromhex("820001ff"), 0x898: bytes.fromhex("01000201"),
                     0x888: bytes.fromhex("90012003b0044006800c001990650200")}
         self.buf, self.next, self.n, self.drop, self.asleep = b"\x01\x00\x00\x00" + b"\x77" * 27, [], 0, set(drop), asleep
-        self.empty, self.sent = empty, []
+        self.empty, self.sent, self.rid = empty, [], b"\xba" if rid else b""
 
     def write(self, f):
         assert len(f) == 32 and f[0] == 0xBA and f[2] in (RP.READ, RP.BATTERY), "read commands only"
@@ -119,7 +137,7 @@ class FakeVt9:
             return b""
         if self.next:
             self.buf = self.next.pop(0)
-        return b"\xba" + self.buf
+        return self.rid + self.buf
 
 
 def rapoo(t, pid):
@@ -131,11 +149,13 @@ def test_rapoo_vt9():
     want = dict(name="Rapoo VT9 Pro", dpi=800, hz=4000, battery=98)
     assert rapoo(FakeVt9(), 0x1205).status() == want
     assert rapoo(FakeVt9(drop=(1, 2, 4)), 0x1205).status() == want, "dropped frames are sent again, stale answers ignored"
+    assert rapoo(FakeVt9(rid=False), 0x1205).status() == want, "the captured VT9 Pro answers without the report id"
+    assert rapoo(FakeVt9(drop=range(2, 14)), 0x1205).status() == want, "an awake mouse on a bad link gets more tries"
     assert rapoo(FakeVt9(), 0x4405).status()["hz"] == 1000, "the cable has its own rate"
     for t in (FakeVt9(asleep=True), FakeVt9(empty=True)):
         with pytest.raises(RP.RapooError):
             rapoo(t, 0x1205).status()
-        assert len(t.sent) == RP.SENDS, "a sleeping mouse is given up on after one register"
+        assert len(t.sent) == RP.FIRST, "a sleeping mouse is given up on after one register"
 
 
 class FakeVt2:
@@ -208,7 +228,11 @@ def test_sinowealth_known_and_unknown_firmware():
     st = sino(FakeSino(fw=b"9999")).status()  # як Hator: протокол той самий, таблиці DPI не знаємо
     assert (st["dpi"], st["hz"], st["battery"], st["verified"]) == (None, 1000, 70, False)
     assert st["raw"].startswith("9999:1104360003") and TM._RAW_RE.match(st["raw"])
-    assert sino(FakeSino(linked=False)).status()["battery"] is None, "a sleeping mouse: the receiver's charge is stale"
+    st = sino(FakeSino(linked=False)).status()
+    assert (st["dpi"], st["hz"], st["battery"]) == (None, None, None), "a sleeping mouse: the receiver only has an old copy"
+    mute = FakeSino()
+    mute.get_feature = lambda rid, get=mute.get_feature: get(rid) if rid == 8 or mute.ask == 1 else b""
+    assert sino(mute).status()["dpi"] == 1600, "no answer about the link or battery does not lose the settings"
     assert sino(FakeSino(fw=b"\0\0\0\0")).status()["dpi"] is None
     wired = FakeSino(fw=b"2945", code=0x11, block=("0811000000000000641303350001000200040008000c00").ljust(304, "0") + "a500")
     st = sino(wired, 0x2E).status()
@@ -220,8 +244,12 @@ def test_sinowealth_known_and_unknown_firmware():
 
 # ───────────────────────── звіт автору ─────────────────────────
 def test_device_report_is_anonymous_and_accepted_by_the_relay():
-    m = dev("258a:002f", name="2.4G Receiver", maker="SINO WEALTH", caps=["1:ff00:0001:0/0/520", "evil; rm", "0:0001:0002:8/0/0"],
-            raw="9999:11043600")
+    m = dev("258a:002f", name="2.4G Receiver", maker="SINO WEALTH", raw="9999:11043600",
+            caps=["1:ff00:0001:0/0/520", "evil; rm", "0:0001:0002:8/0/0"])
+    fixed = MC.apply_fixes({"mice": [], "keyboards": [dict(m, kind="keyboard")]},
+                           {"258a:002f": dict(kind="mouse", vendor="Hator", name="")})["mice"][0]
+    again = TM.device_payload(fixed, "mouse", "Hator", "x")
+    assert again["was"] == "keyboard" and "Hator" not in again["was_brand"], "what OptimaX itself got wrong"
     p = TM.device_payload(m, "mouse", "Hator", "Pulsar <Wireless>")
     assert p["caps"] == ["1:ff00:0001:0/0/520", "0:0001:0002:8/0/0"] and p["name"] == "Pulsar Wireless" and p["raw"]
     bt = TM.device_payload(dev("24ae:4510", name="Миша Олени", bus="bt"), "mouse", "Rapoo", "MT760")
@@ -232,14 +260,18 @@ def test_device_report_is_anonymous_and_accepted_by_the_relay():
     if not node:
         return
     src = (Path(__file__).resolve().parents[1] / "tools/stats-relay/worker.js").read_text(encoding="utf-8")
-    bad = [dict(p, **{"is": "toString"}), dict(p, id="x"), dict(p, brand="<a href>"), dict(p, name=5), None]
+    bad = [dict(p, **{"is": "toString"}), dict(p, id="x"), dict(p, brand="<a href>"), dict(p, name=5), None, dict(p, app="1.evil.com")]
     js = src.replace("export default", "const worker =") + (
         f"\nfor (const p of {json.dumps([p, bt, big])}) console.log(deviceMessage(validateDevice(p)) + '\\n====');"
-        f"\nconsole.log({json.dumps(bad)}.map((p) => validateDevice(p) === null).join());")
+        f"\nconsole.log({json.dumps(bad)}.map((p) => validateDevice(p) === null).join());"
+        f"\nglobalThis.fetch = async (u, o) => (console.log('TG ' + JSON.parse(o.body).text.includes('258a:002f')), {{ok: true}});"
+        f"\nconst raw = {json.dumps(json.dumps(p))};"
+        "\nworker.fetch(new Request('https://x/v1/result', {method: 'POST', body: raw, headers: {'content-length': "
+        "String(raw.length)}}), {}).then((r) => console.log(r.status));")
     out = subprocess.run([node, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     assert "258a:002f" in out.stdout and "Hator Pulsar Wireless" in out.stdout and "undefined" not in out.stdout
-    assert out.stdout.strip().endswith("true,true,true,true,true")
+    assert out.stdout.split()[-4:] == [",".join(["true"] * 6), "TG", "true", "204"], out.stdout
 
 
 def test_windows_device_nodes():
@@ -295,12 +327,19 @@ i = next(i for i, x in enumerate(dlg.devices) if x["bus"] == "bt")
 dlg.dev.setCurrentIndex(i); R["bt_name"] = dlg.name.text()
 i = next(i for i, x in enumerate(dlg.devices) if x["key"] == "25a7:fa23")
 dlg.dev.setCurrentIndex(i); dlg.kind.select(0, True); dlg.brand.setEditText("Hator"); dlg.name.setText("Stellar")
-dlg.share.setChecked(True); R["preview"] = json.loads(dlg.what.toPlainText())
+dlg.share.setChecked(True); dlg.name.setText("Stellar 2"); dlg.name.setText("Stellar"); R["preview"] = json.loads(dlg.what.toPlainText())
 if shot: dlg.show(); settle(); dlg.grab().save(shot + "dlg.png")
 dlg._save(); PM.refresh_devices(page); settle()
 R["sent"], R["fix"] = sent, MC.fixes()
 R["after"] = [[m["vendor"], m["name"]] for m in page.ms["devices"]]; R["kbds"] = [k["name"] for k in page.ms["keyboards"]]
 PM._moved(page, 0x258A, 0x010C); settle(); R["moved"] = MC.fixes().get("258a:010c")
+MC.set_fix(d("258a:010c", "keyboard"), "keyboard"); PM.refresh_devices(page); settle()
+PM._moved(page, 0x258A, 0x010C); R["kept"] = MC.fixes()["258a:010c"]["kind"]
+F.CFG["hid_fix"] = {}; PM.refresh_devices(page); settle(); n = len(sent)
+dlg = PM.FixDialog(page, page.ms["devices"]); dlg.dev.setCurrentIndex([x["key"] for x in dlg.devices].index("25a7:fa23"))
+dlg.brand.setEditText("Hator"); dlg._save(); R["quiet"], R["only_brand"] = len(sent) - n, MC.fixes()["25a7:fa23"]
+dlg = PM.FixDialog(page, page.ms["devices"]); dlg.dev.setCurrentIndex([x["key"] for x in dlg.devices].index("25a7:fa23"))
+dlg._auto(); R["auto"] = MC.fixes()
 print("RESULT " + json.dumps(R, ensure_ascii=False))
 """
 
@@ -319,3 +358,29 @@ def test_page_and_fix_dialog():
     assert r["sent"] == [[r["preview"], True]] and r["preview"]["is"] == "mouse" and r["preview"]["brand"] == "Hator"
     assert ["Hator", "Stellar"] in r["after"] and "2.4G Receiver" not in r["kbds"]
     assert r["moved"]["kind"] == "both", "a “keyboard” that moves the pointer is a mouse too"
+    assert r["kept"] == "keyboard", "a person's answer is not overridden by movement"
+    assert r["quiet"] == 0, "nothing is sent without the tick"
+    assert r["only_brand"] == {"kind": "both", "vendor": "Hator", "name": ""}, "untouched fields are not corrections"
+    assert r["auto"] == {}
+
+
+def test_scan_groups_by_device(monkeypatch):
+    """Сам обхід колекцій: Bluetooth — один пристрій, два приймачі з одним кодом — два, відповідь Rapoo не обов'язкова."""
+    import types
+    A, B = "11111111-0000-0000-0000-000000000001", "11111111-0000-0000-0000-000000000002"
+    # шлях: (контейнер, назва Bluetooth, vid, pid, page, usage, продукт)
+    cols = {BT % 1: (A, "Миша Олени", 0x24AE, 0x4510, 1, 2, ""), BT % 2: (A, "Миша Олени", 0x24AE, 0x4510, 1, 6, ""),
+            "x&mi_00#1": (A, "", 0x25A7, 0xFA23, 1, 2, "2.4G Receiver"), "x&mi_00#2": (B, "", 0x25A7, 0xFA23, 1, 6, "2.4G Receiver"),
+            "r&mi_00": (A, "", 0x24AE, 0x1205, 1, 2, "Rapoo Gaming Device"), "r&mi_01": (A, "", 0x24AE, 0x1205, 0xFF00, 0x0E, "")}
+    monkeypatch.setattr(MC, "_win", lambda: {"k": types.SimpleNamespace(CloseHandle=lambda h: 1)})
+    monkeypatch.setattr(MC, "_paths", lambda api: list(cols))
+    monkeypatch.setattr(MC, "_open", lambda api, p, *a, **k: None if k else p)  # для розмови не відкривається — спить
+    monkeypatch.setattr(MC, "_info", lambda api, p: dict(zip(("vid", "pid", "page", "usage", "product"), cols[p][2:]), maker="",
+                                                          in_len=8, out_len=0, feat_len=0))
+    monkeypatch.setattr(MC, "_node", lambda p: cols[p][:2])
+    monkeypatch.setattr(MC, "_ps2_keyboards", lambda: [])
+    r = MC.dedupe(MC._scan_windows(), False)
+    mice = {m["name"]: m for m in r["mice"]}
+    assert set(mice) == {"Миша Олени", "2.4G Receiver", "Rapoo VT9 Pro"} and mice["Миша Олени"]["bus"] == "bt"
+    assert [k["name"] for k in r["keyboards"]].count("2.4G Receiver") == 1, "a keyboard on its own same-id receiver"
+    assert mice["2.4G Receiver"]["twin"] and not mice["Rapoo VT9 Pro"]["twin"]

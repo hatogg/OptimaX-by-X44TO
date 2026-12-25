@@ -49,35 +49,38 @@ class Sino:
 
     def _ask(self, code: int) -> None:
         self.cmd.set_feature(bytes([5, code]).ljust(CMD_LEN, b"\x00"))
-        self.sleep(0.02)
+        self.sleep(0.06)  # програма виробника чекає 50–60 мс
 
     def short(self, code: int) -> bytes:
+        """Коротка відповідь або порожньо: без неї блок налаштувань усе одно читається."""
         self._ask(code)
         r = self.cmd.get_feature(5)
-        if len(r) < 4 or r[0] != 5 or r[1] != code:
-            raise SinoError(f"answer to {code:02x}: {r[:4].hex()}")
-        return r
+        return r if len(r) >= 6 and r[0] == 5 and r[1] == code else b""
 
     def config(self) -> bytes:
         code = 0x21 if self.receiver else 0x11
-        self._ask(code)
-        r = self.block.get_feature(8)
-        if len(r) < CONFIG_LEN or r[0] != 8 or r[1] != code or r[CONFIG_LEN - 2] != 0xA5:
-            raise SinoError(f"block {code:02x}: {r[:4].hex()}")
-        return r[:CONFIG_LEN]
+        for i in range(3):
+            self.sleep(0.15 if i else 0)
+            self._ask(code)
+            r = self.block.get_feature(8)
+            if len(r) >= CONFIG_LEN and r[0] == 8 and r[1] == code and r[CONFIG_LEN - 2] == 0xA5:
+                return r[:CONFIG_LEN]
+        raise SinoError(f"block {code:02x}: {r[:4].hex()}")
 
     def status(self) -> dict:
         fw = self.short(0x01)[2:6]
         fw = fw.decode("ascii") if fw.isalnum() else ""  # приймач до першого зв'язку з мишею відповідає нулями
-        battery = None
-        if self.receiver and self.short(0x80)[2] == 1:  # миша спить — приймач віддав би старий заряд
-            st = self.short(0x90)
-            battery = st[3] if st[2] & 1 and st[3] <= 100 else None
+        link = self.short(0x80) if self.receiver else b""
+        asleep = link[2:3] == b"\x00"
         c = self.config()
+        raw = f"{fw or '-'}:{c[9:0x19].hex()}"
+        if asleep:  # приймач відповідає з власної копії, а миша тим часом може працювати через кабель
+            return dict(dpi=None, hz=None, battery=None, fw=fw, verified=False, raw=raw)
+        st = self.short(0x90) if link else b""
+        battery = st[3] if st and st[2] & 1 and st[3] <= 100 else None
         count, stage = c[0x0B] & 0x0F, (c[0x0B] >> 4) - 1
         model, to_dpi = FIRMWARE.get(fw, (None, None))
         dpi = None
         if to_dpi and c[9] == model and 0 <= stage < min(count, 6):
             dpi = to_dpi(int.from_bytes(c[0x0D + 2 * stage:0x0F + 2 * stage], "little"))
-        return dict(dpi=dpi, hz=RATES.get(c[0x0A] & 0x0F), battery=battery, fw=fw, verified=dpi is not None,
-                    raw=f"{fw or '-'}:{c[9:0x19].hex()}")
+        return dict(dpi=dpi, hz=RATES.get(c[0x0A] & 0x0F), battery=battery, fw=fw, verified=dpi is not None, raw=raw)
