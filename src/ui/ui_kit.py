@@ -655,13 +655,6 @@ def icon_pixmap(name: str, color: str, size: int = 20) -> QPixmap:
     return pm
 
 
-def nav_icon(name: str) -> QIcon:
-    ic = QIcon()
-    ic.addPixmap(icon_pixmap(name, T["sub"]), QIcon.Mode.Normal, QIcon.State.Off)
-    ic.addPixmap(icon_pixmap(name, T["text"]), QIcon.Mode.Normal, QIcon.State.On)
-    return ic
-
-
 _LOGO: dict = {}  # 7.4: розмір -> готовий логотип; icon.png (512 px) декодується й масштабується лише раз
 
 

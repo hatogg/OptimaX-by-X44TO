@@ -6,7 +6,6 @@ OptimaX by X44TO — ядро: запуск команд, реєстр, журн
 """
 from __future__ import annotations
 
-import base64
 import calendar
 import ctypes
 import glob

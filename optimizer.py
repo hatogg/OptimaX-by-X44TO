@@ -930,7 +930,7 @@ class Main(QWidget):
         kind, text = (("warn", tr("app.preview")) if E.DRY_RUN else
                       ("ok", tr("app.admin")) if ADMIN else ("bad", tr("app.no_admin")))
         v.addWidget(UM.StatusLine(self, kind, text))
-        self.boost_dot = self.boost_lbl = UM.StatusLine(self, "ok", tr("g.on"))
+        self.boost_dot = UM.StatusLine(self, "ok", tr("g.on"))
         v.addWidget(self.boost_dot)
         self.boost_dot.hide()
         v.addSpacing(4)
@@ -1848,10 +1848,6 @@ class Main(QWidget):
     def open_expert(self):
         self.go("optimize")
         self.pages["optimize"].set_mode(2)
-
-    def open_modes(self):
-        self.go("optimize")
-        self.pages["optimize"].set_mode(0)
 
     def open_profile(self, key: str):
         self.go("optimize")

@@ -21,6 +21,7 @@ OptimaX працює як адміністратор, а значить усе, 
 from __future__ import annotations
 
 import ctypes
+import ipaddress
 import os
 import stat
 import subprocess
@@ -370,6 +371,19 @@ def psq(s) -> str:
     for q in PS_QUOTES:
         out = out.replace(q, q + q)
     return "'" + out + "'"
+
+
+def ps_ips(servers) -> str:
+    """7.1.1: DNS-адреси для PowerShell — лише справжні IP, кожна в лапках psq. Адреси беруться з реєстру адаптерів і
+    dns-backup.json — це дані, а не частина команди."""
+    ok = []
+    for s in servers:
+        try:
+            ipaddress.ip_address(str(s).split("%")[0])
+        except ValueError:
+            continue
+        ok.append(psq(s))
+    return ",".join(ok)
 
 
 # ───────────────────────── власник, посилання, розташування ─────────────────────────

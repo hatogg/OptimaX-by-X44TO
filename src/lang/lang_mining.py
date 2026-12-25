@@ -93,14 +93,10 @@ STRINGS = {
     "mg.store.mine": ("Мої ігри", "My games"),
 
     # ── шари: DXVK і Mesa ──
-    "mg.on_btn": ("Увімкнути {what}", "Enable {what}"),
-    "mg.off_btn": ("Вимкнути {what}", "Disable {what}"),
     "mg.get": ("Завантажити {what}", "Download {what}"),
     "mg.got": ("{what} готова", "{what} is ready"),
     "mg.have": ("{what} {v} завантажена.", "{what} {v} is downloaded."),
     "mg.none": ("{what} ще не завантажена.", "{what} is not downloaded yet."),
-    "mg.need": ("Спершу завантажте {what} кнопкою вище.",
-                "Download {what} with the button above first."),
     "mg.dxvk_t": ("DirectX 9 через DXVK", "DirectX 9 via DXVK"),
     "mg.dxvk_d": ("DirectX 9 (і 8) бачить лише відеокарту з монітором, тож «Графіка» Windows на такі ігри (CS:Source, "
                   "Half-Life 2, старі ігри) не діє. DXVK перекладає DirectX 9 на Vulkan, а Vulkan бачить {gpu}. "
@@ -112,10 +108,6 @@ STRINGS = {
                   "and Vulkan sees the {gpu}. It is enabled per game: d3d9.dll goes into the game folder and is "
                   "removed by rollback. DXVK is made mainly for Linux — not every game starts with it on Windows, and "
                   "online games with anti-cheat may refuse a foreign d3d9.dll; then just disable DXVK."),
-    "mg.dxvk_q": ("Увімкнути DXVK для «{game}»? Якщо гра не запуститься, покаже чорний екран або це онлайн-гра з "
-                  "античитом — вимкніть DXVK тут же.",
-                  "Enable DXVK for “{game}”? If the game doesn't start, shows a black screen or is an online game "
-                  "with anti-cheat — disable DXVK right here."),
     "mg.mesa_t": ("OpenGL через Mesa", "OpenGL via Mesa"),
     "mg.mesa_d": ("Налаштування «Графіка» Windows на OpenGL не діє. Mesa перекладає OpenGL на DirectX 12, і тоді гру "
                   "малює {gpu}. Вмикається для кожної гри окремо: бібліотеки кладуться в папку гри й прибираються "
@@ -125,10 +117,6 @@ STRINGS = {
                   "{gpu} renders the game. It is enabled per game: the libraries go into the game folder and are "
                   "removed by rollback. Online games with anti-cheat may refuse to start with a foreign opengl32.dll — "
                   "don't enable it for those. The OptimaX GPU test also needs Mesa to render on the {gpu}."),
-    "mg.mesa_q": ("Увімкнути Mesa для «{game}»? Якщо гра онлайн і з античитом, вона може не запуститися — тоді "
-                  "вимкніть Mesa тут же.",
-                  "Enable Mesa for “{game}”? If it is an online game with anti-cheat, it may refuse to start — then "
-                  "disable Mesa right here."),
 
     # ── GPU-тест ──
     "gb.mesa_note": ("Тест на OpenGL, тож на ПК з {gpu} його малює вбудована графіка. Завантажте Mesa на сторінці "

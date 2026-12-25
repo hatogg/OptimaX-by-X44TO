@@ -415,11 +415,6 @@ STRINGS = {
                           "OptimaX shows the result under Windows diagnostics."),
 
     # ── диски ──
-    "hwc.sh.check": ("Перевірити стан дисків", "Check disk health"),
-    "hwc.sh.note": ("SMART / NVMe — лише читання. Що диск повідомляє про себе й що OptimaX підтверджує тестами, — "
-                    "різні речі.",
-                    "SMART / NVMe is read-only. What a disk reports about itself and what OptimaX confirms with tests "
-                    "are different things."),
     "hwc.db.title": ("Швидкість і читання диска", "Disk speed and read check"),
     "hwc.db.sub": ("Підтверджено OptimaX: швидкість у тимчасовому файлі, вибіркове читання поверхні, перевірка "
                    "файлової системи лише для читання.",

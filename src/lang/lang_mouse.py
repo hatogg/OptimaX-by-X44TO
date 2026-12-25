@@ -146,9 +146,6 @@ STRINGS = {
     "mouse.conv.bad": ("Введіть DPI і чутливість більші за нуль.",
                        "Enter a DPI and sensitivity above zero."),
     # 7.4: підключені миші
-    "mouse.dev.title": ("Миші", "Mice"),
-    "mouse.dev.sub": ("Ваші підключені миші. Виберіть, щоб відкрити.",
-                      "Your connected mice. Pick one to open it."),
     "mouse.dev.note": ("DPI і частоту миші Logitech читаємо з неї самої (HID++), нічого в ній не змінюючи. Інші миші "
                        "без програми виробника DPI не повідомляють — частоту можна виміряти тестом нижче.",
                        "For Logitech mice the DPI and rate are read from the mouse itself (HID++), changing nothing. "
@@ -168,13 +165,8 @@ STRINGS = {
     "mouse.dev.no_protocol": ("Ця миша не повідомляє DPI без програми виробника. Частоту можна виміряти тестом нижче.",
                               "This mouse doesn't report DPI without its maker's app. Measure the rate with the test "
                               "below."),
-    "mouse.dev.back": ("‹ Усі миші", "‹ All mice"),
-    "mouse.dev.check": ("Перевірка миші", "Mouse check"),
-    "mouse.dev.dpi_t": ("DPI", "DPI"),
-    "mouse.dev.poll_t": ("ЧАСТОТА ОПИТУВАННЯ", "POLLING"),
     "mouse.dev.hz_unit": ("Гц", "Hz"),
     "mouse.dev.meas": ("виміряно", "measured"),
-    "mouse.dev.higher": ("Вища — плавніше.", "Higher is smoother."),
     "mouse.dev.readonly": ("Значення прочитано з самої миші. Змінювати DPI й частоту OptimaX ще не вміє — це буде "
                            "окремим кроком із журналом і відкатом.",
                            "Values are read from the mouse itself. OptimaX can't change DPI or rate yet — that comes "
@@ -182,20 +174,11 @@ STRINGS = {
     "mouse.pad.hint": ("Рухайте мишею тут: кожна точка — один звіт миші.",
                        "Move your mouse here: every dot is one report from the mouse."),
     # 7.4: клавіатури
-    "kbd.title": ("Клавіатури", "Keyboards"),
-    "kbd.sub": ("Підключені клавіатури: назва з самого пристрою й виробник. Клік — перевірка клавіш.",
-                "Connected keyboards: the name reported by the device and the maker. Click to test the keys."),
     "kbd.none": ("Клавіатур не знайдено.", "No keyboards found."),
     "kbd.bus.usb": ("USB", "USB"),
     "kbd.bus.ps2": ("Вбудована · PS/2", "Built-in · PS/2"),
     "kbd.click": ("Натисніть, щоб перевірити клавіші.",
                   "Click to test the keys."),
-    "kbd.note": ("Ігрові миші часто мають «клавіатуру» для макрокнопок, а клавіатури — «мишу» для макросів: OptimaX "
-                 "показує пристрій там, чим він є насправді. Частоту опитування показуємо, лише коли її повідомляє "
-                 "сама клавіатура (Logitech, HID++).",
-                 "Gaming mice often include a \"keyboard\" for macro buttons and keyboards a \"mouse\" for macros: "
-                 "OptimaX lists each device as what it really is. The polling rate is shown only when the keyboard "
-                 "reports it itself (Logitech, HID++)."),
     # 7.4: зміна DPI й частоти
     "mouse.set.title": ("Миша {name}: DPI і частота", "Mouse {name}: DPI and rate"),
     "mouse.set.host": ("  Миша працювала з профілем у своїй пам'яті — перемикаю на налаштування від програми "

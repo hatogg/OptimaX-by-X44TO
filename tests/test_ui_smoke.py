@@ -63,8 +63,6 @@ def check_66(st: dict) -> None:
 def hwc_sections() -> tuple:
     """SECTIONS із pages_hwcenter.py без імпорту Qt (кількість розділів міняється з кожною версією)."""
     import ast
-    import os
-    from _util import ROOT
     tree = ast.parse(open(src_path("pages_hwcenter.py"), encoding="utf-8").read())
     for node in tree.body:
         if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "SECTIONS":
@@ -182,8 +180,6 @@ def test_mining_card():
 def test_hwc_groups_cover_every_section_once():
     """7.4: угорі Hardware Center — групи; кожен розділ рівно в одній групі, груп небагато."""
     import ast
-    import os
-    from _util import ROOT
     tree = ast.parse(open(src_path("pages_hwcenter.py"), encoding="utf-8").read())
     groups = next(ast.literal_eval(n.value) for n in tree.body
                   if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "GROUPS")

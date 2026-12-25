@@ -23,7 +23,7 @@ import engine as E
 import netpath as NP
 import ui_kit as UK
 from i18n import tr
-from ui_kit import T, make_font, vbox, hbox, label, button, badge, style_badge, Segmented
+from ui_kit import qc as _color, make_font, vbox, hbox, label, button, badge, style_badge, Segmented
 
 AL_L = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 AL_R = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
@@ -38,12 +38,6 @@ COLS = (("ping", 66), ("add", 62), ("jit", 58), ("loss", 50))  # колонки 
 
 def level_key(lv) -> str:
     return lv if lv in ("ok", "warn", "bad") else "line3"
-
-
-def _color(key: str, alpha: int = 255) -> QColor:
-    c = QColor(T[key])
-    c.setAlpha(alpha)
-    return c
 
 
 # ───────────────────────── векторні іконки (сітка 24×24, як ui_kit.icon_pixmap) ─────────────────────────

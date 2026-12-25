@@ -70,13 +70,13 @@ def test_detect_merged():
     assert m["wifi"] and m["vbs_running"]
     lb = res()["labels"]
     assert lb["cpu"] == "ядер: 28, потоків: 56, процесорів: 2, базова частота 2.40 ГГц"
-    assert lb["ram"] == "32 ГБ DDR4, 3200 МГц" and lb["ram_sub"] == "DDR4, 3200 МГц, модулів: 2"
+    assert lb["ram"] == "32 ГБ DDR4, 3200 МГц"
 
 
 def test_labels_never_show_zero_or_question_marks():
     f = res()["fmt"]
     assert f == ["16 ГБ", "Не визначено", "Відеопам'ять 512 МБ", "Відеопам'ять 8 ГБ", "Відеопам'ять 1.5 ГБ", "", "SATA",
-                 "NVMe", "Не визначено", "WDC", "", ""]
+                 "NVMe", "Не визначено", "WDC", ""]
     checks = res()["checks_unknown"]
     assert not {"xmp", "channel", "refresh", "disk"} & set(checks), checks
 

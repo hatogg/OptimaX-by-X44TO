@@ -51,12 +51,6 @@ def to_level(pct: int, lo: int, default: int, hi: int) -> int:
     return int(round(lo + (default - lo) * pct / 50))
 
 
-def to_pct(level: int, lo: int, default: int, hi: int) -> int:
-    if level >= default:
-        return 50 + int(round(50 * (level - default) / (hi - default))) if hi > default else 50
-    return int(round(50 * (level - lo) / (default - lo))) if default > lo else 0
-
-
 # ── демо (не Windows): уявний монітор NVIDIA з типовими для NVIDIA App рівнями ──
 _DEMO = {0: {"cur": 0, "min": -63, "max": 63, "default": 0}}
 

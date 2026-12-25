@@ -922,13 +922,6 @@ NV_PAIR_VENDORS = ("nvidia",)
 _DEV_RE = re.compile(r"ven_([0-9a-f]{4})&dev_([0-9a-f]{4})", re.I)
 
 
-def _cached_probe() -> dict:
-    """Остання перевірка DirectX / Vulkan (gpuinfo.probe кешує її до перезавантаження), без нового запуску."""
-    import features as F
-    pr = F.CFG["gpu_probe"]
-    return pr if isinstance(pr, dict) and pr.get("dxgi") is not None else {}
-
-
 def class_keys() -> list:
     """Розділи драйверів відеокарт: [{sub, path, desc, ven, dev}]. Розділи без PCI-ідентифікатора (стандартний
     адаптер Microsoft, віддалений робочий стіл) пропускаємо. Лише читання."""
@@ -971,7 +964,8 @@ def nv_pair(pr: dict, keys: list = None) -> dict:
 
 def nv_pair_state(pr: dict = None) -> dict:
     """-> {state: "na" | "nvpair", render, display, visible}: visible — чи бачить майнінгову карту DirectX."""
-    pr = pr if pr is not None else _cached_probe()
+    import gpuselect as GS
+    pr = pr if pr is not None else GS.cached_probe()
     pair = nv_pair(pr)
     if not pair:
         return dict(state="na")
@@ -992,9 +986,8 @@ LAYERS = {
                  api="dx9", prefix="dxvk:",
                  asset=re.compile(r"^OptimaX-DXVK-(\d+(?:\.\d+)*)\.zip$", re.I)),
 }
-MESA_FILES, MESA_REQUIRED = LAYERS["mesa"]["files"], LAYERS["mesa"]["required"]
-DXVK_FILES, DXVK_REQUIRED = LAYERS["dxvk"]["files"], LAYERS["dxvk"]["required"]
-MESA_ASSET_RE = LAYERS["mesa"]["asset"]
+MESA_FILES = LAYERS["mesa"]["files"]
+DXVK_FILES = LAYERS["dxvk"]["files"]
 DEMO_VERSION = {"mesa": DEMO_MESA, "dxvk": "2.6.2"}
 # які бібліотеки DXVK потрібні грі на якому API: DirectX 9 / 8 — d3d9 (+ d3d8); DirectX 10 / 11 — dxgi + d3d11 + d3d10core
 DXVK_SETS = {"dx9": ("d3d9.dll", "d3d8.dll"), "dx10": ("dxgi.dll", "d3d11.dll", "d3d10core.dll"),

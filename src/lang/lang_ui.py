@@ -37,7 +37,6 @@ STRINGS = {
 
     # ── меню ──
     "nav.g.optimize": ("Головне", "Main"),
-    "nav.g.device": ("Пристрій", "Device"),
     "nav.g.tools": ("Інструменти", "Tools"),
     "nav.g.system": ("Система", "System"),
     "nav.home": ("Дашборд", "Dashboard"),
@@ -469,15 +468,8 @@ STRINGS = {
     "hw.sockets": ("процесорів: {n}", "{n} CPUs"),
     "hw.vram": ("Відеопам'ять {gb} ГБ", "{gb} GB VRAM"),
     "hw.vram_mb": ("Відеопам'ять {mb} МБ", "{mb} MB VRAM"),
-    "hw.driver": ("драйвер від {d}", "driver from {d}"),
-    "hw.integrated": ("Вбудована графіка", "Integrated graphics"),
-    "hw.mining": ("майнінгова {model}, без відеовиходів",
-                  "{model} mining card, no video outputs"),
     "hw.mhz": ("{v} МГц", "{v} MHz"),
-    "hw.modules": ("модулів: {n}", "{n} module(s)"),
     "hw.hz": ("{hz} Гц", "{hz} Hz"),
-    "hw.hz_max": ("Максимум: {hz} Гц", "Maximum: {hz} Hz"),
-    "hw.build": ("Збірка {b}", "Build {b}"),
     "hw.checks": ("Перевірка збірки", "Build check"),
     "hw.checks_d": ("Типові помилки, через які ПК працює повільніше, ніж може.",
                     "Common mistakes that make a PC slower than it could be."),

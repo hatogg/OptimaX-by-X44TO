@@ -1,5 +1,4 @@
 """Повний аудит 7.9: мережа, миша, програми. Команди Windows не виконуються — усе підмінено."""
-import json
 import os
 import socket
 import sys

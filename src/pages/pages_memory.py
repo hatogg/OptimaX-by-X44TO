@@ -277,9 +277,6 @@ class CleanSheet(UM.GlassSheet):
             s.set_state("done" if j < i else "run" if j == i else "wait")
         self.bar_anim.to(100.0 * (i + 0.6))
 
-    def step_value(self, i: int, text: str) -> None:
-        self.steps[i].val.setText(text)
-
     def show_result(self, res: dict) -> None:
         self.bar_anim.to(300.0, ms=300)
         for s in self.steps:

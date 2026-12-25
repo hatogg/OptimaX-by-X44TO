@@ -67,9 +67,7 @@ from i18n import tr
 PREFIX = "gpreset:"
 FORMATS = ("vkv", "ini", "opt", "cod", "xml", "kv")
 SEP = "|"  # «Секція|Ключ»
-KEY_RE = re.compile(r"^[A-Za-z0-9_.]{1,64}$")
 VAL_RE = re.compile(r"^[A-Za-z0-9_.\-]{0,32}$")
-SECTION_RE = re.compile(r"^[A-Za-z0-9_./ ]{0,64}$")
 MAX_BYTES = 512 * 1024
 PRESETS = {
     # Counter-Strike 2: Steam\userdata\<акаунт>\730\local\cfg\cs2_video.txt (KeyValues Valve). Тіні гравців
@@ -442,10 +440,6 @@ def split_key(p: dict, key: str) -> tuple:
     return (lim[0] if lim and key == lim[1] else p["section"]), key
 
 
-def section_of(p: dict, key: str) -> str:
-    return split_key(p, key)[0]
-
-
 def is_ue(p) -> bool:
     return bool(p) and bool(p.get("ue"))
 
@@ -743,7 +737,7 @@ def file_ok(p: dict, path: str) -> bool:
 def cod_roots() -> list:
     """Папки налаштувань Call of Duty цього користувача (змінні середовища — дані, тож шлях потім перевіряється)."""
     out = []
-    local, home = os.environ.get("LOCALAPPDATA") or "", os.environ.get("USERPROFILE") or ""
+    local = os.environ.get("LOCALAPPDATA") or ""
     if local and os.path.isabs(local):
         out += [os.path.join(local, "Activision", "Call of Duty", d) for d in ("players", "playersBeta")]
     # 7.9 (аудит): «Документи» перенесено на інший диск чи в локалізований OneDrive — як в інших іграх, docs_roots

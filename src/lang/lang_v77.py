@@ -65,14 +65,6 @@ STRINGS = {
     "gp.g.minecraft": ("Minecraft (Java)", "Minecraft (Java)"),
     "gp.title": ("{game}: налаштування для слабкого ПК", "{game}: low-end PC settings"),
     "gp.card": ("Налаштування графіки ігор", "Game graphics settings"),
-    "gp.card_d": ("Тіні, деталі, згладжування й ефекти — на мінімум у файлі налаштувань гри. На слабкому залізі це "
-                  "дає більше FPS, ніж будь-які зміни Windows. Роздільність і тіні гравців не змінюються. Гра має "
-                  "бути закрита; відкат — у «Резервних копіях» (лише ці параметри).",
-                  "Shadows, detail, anti-aliasing and effects set to minimum in the game's settings file. On a "
-                  "low-end PC this gives more FPS than any Windows change. Resolution and player shadows stay. "
-                  "Close the game first; undo is in Backups (these settings only)."),
-    "gp.none": ("Ігор із пресетом (CS2, Fortnite, Minecraft Java) не знайдено — або їх ще не запускали.",
-                "No games with a preset (CS2, Fortnite, Minecraft Java) found — or they haven't been run yet."),
     "gp.state_n": ("змінить параметрів: {n}", "will change {n} settings"),
     "gp.state_done": ("уже на мінімумі", "already at minimum"),
     "gp.state_applied": ("застосовано OptimaX", "applied by OptimaX"),

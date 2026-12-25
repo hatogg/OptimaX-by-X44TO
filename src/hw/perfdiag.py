@@ -18,7 +18,6 @@ from collections import Counter
 
 from i18n import tr
 
-CONF = ("high", "medium", "low")
 
 
 def to_monitor(s: dict) -> dict:

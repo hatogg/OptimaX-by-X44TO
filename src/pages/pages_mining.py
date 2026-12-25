@@ -283,15 +283,8 @@ class MiningCard(QFrame):
         self.shader_scan()
 
     # ── сумісність зі старими викликами ──
-    @property
-    def btn_mesa(self):
-        return self.layer_btn["mesa"]
-
     def sync_mesa(self):
         self.sync_layers()
-
-    def get_mesa(self):
-        self.get_layer("mesa")
 
     # ── загальне ──
     def _switch(self, key: str, on: bool):

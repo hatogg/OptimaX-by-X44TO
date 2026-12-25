@@ -353,10 +353,6 @@ def sane(rec) -> dict:
     return dict(ids=ids, how=how, kernel=kernel, ts=ts, dir=d[:400])
 
 
-def is_strict(ac_id: str) -> bool:
-    return ac_id in STRICT
-
-
 def describe(rec: dict) -> dict:
     """Запис -> {id, name, kernel, strict, how} головного античиту або {}."""
     rec = rec or {}
@@ -384,11 +380,6 @@ def tooltip(info: dict) -> str:
     parts = [tr(f"v78ac.how.{info.get('how') or 'known'}", date=CHECKED)]
     parts.append(tr("v78ac.tip_strict") if info.get("strict") else tr("v78ac.tip_normal"))
     return "\n".join(parts)
-
-
-def safe_kill(names) -> list:
-    """Список «закрити на час гри» без процесів античитів (їх OptimaX не завершує ніколи)."""
-    return [n for n in names if str(n).lower() not in AC_PROCS]
 
 
 # ───────────────────────── кеш (налаштування бібліотеки) ─────────────────────────

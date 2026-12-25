@@ -123,19 +123,6 @@ def dns_benchmark(log, progress) -> list:
     return cands
 
 
-def _ps_ips(servers) -> str:
-    """7.1.1: DNS-адреси для PowerShell — лише справжні IP, кожна через secfs.psq (а не сирий '{s}')."""
-    import secfs as SF
-    ok = []
-    for s in servers:
-        try:
-            ipaddress.ip_address(str(s).split("%")[0])
-        except ValueError:
-            continue
-        ok.append(SF.psq(s))
-    return ",".join(ok)
-
-
 # запису немає — порожній вивід і код 0; немає самої команди (не той PowerShell) — код 2
 DOH_GET = ("if (-not (Get-Command Get-DnsClientDohServerAddress -ErrorAction SilentlyContinue)) {{ exit 2 }}; "
            "$d=Get-DnsClientDohServerAddress -ServerAddress {ip} -ErrorAction SilentlyContinue; if ($d) "
@@ -167,7 +154,7 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
     @E.cmd_doc(f"Set-DnsClientServerAddress -ServerAddresses {', '.join(ips)}" + ("; DNS-over-HTTPS" if doh else ""))
     def apply(ctx: E.Ctx) -> None:
         import secfs as SF
-        new = _ps_ips(ips)
+        new = SF.ps_ips(ips)
         if not new:  # 7.1.1: жодної справжньої IP-адреси — нічого не змінюємо
             ctx.fail("dns ips")
             return
@@ -176,7 +163,7 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
             ctx.fail("dns: no adapters")
         for c in conns:
             idx = int(c["idx"])
-            old = _ps_ips(c["servers"]) if c["static"] else ""
+            old = SF.ps_ips(c["servers"]) if c["static"] else ""
             # 7.8 (аудит): номер інтерфейсу Windows роздає заново (перевстановлений драйвер, USB-адаптер в іншому
             # порту) — відкат шукає адаптер за GUID у мить відкату; адаптера вже немає — повертати нічого
             guid = c.get("guid") or ""
@@ -192,7 +179,7 @@ def dns_tweak(provider: dict, doh: bool) -> E.Tweak:
             else:
                 back = f"{target} -ResetServerAddresses"
                 # 7.9 (аудит): скидання стирає DNS обох родин — ваші ручні IPv6-адреси (IPv4 — з DHCP) ставимо назад
-                old6 = _ps_ips(c.get("ns6") or [])
+                old6 = SF.ps_ips(c.get("ns6") or [])
                 if old6:
                     back += f" -ErrorAction Stop; {target.split('; ')[-1]} -ServerAddresses ({old6})"
             # 7.1.1: запис відкату — до зміни і на кожен адаптер окремо (раніше — один, після всіх адаптерів:

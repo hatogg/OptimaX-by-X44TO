@@ -235,11 +235,9 @@ def test_merge_services_keeps_strict_first():
 
 
 # ───────────────────────── суворість і дані з settings.json ─────────────────────────
-def test_is_strict():
+def test_strict_list():
     strict = {"vanguard", "ace", "hoyo", "ricochet", "javelin", "netease", "gameguard", "xigncode", "denuvo", "faceit"}
     assert set(AC.STRICT) == strict
-    assert all(AC.is_strict(a) for a in strict)
-    assert not any(AC.is_strict(a) for a in ("eac", "battleye", "punkbuster", "nope", ""))
 
 
 def test_cache_from_settings_is_whitelisted():
@@ -254,7 +252,6 @@ def test_cache_from_settings_is_whitelisted():
 def test_never_kills_anticheat_processes():
     import features as F
     assert not [p for p in F.BOOST_KILL if p.lower() in AC.AC_PROCS]
-    assert AC.safe_kill(["OneDrive.exe", "EasyAntiCheat.exe", "SGuard64.exe"]) == ["OneDrive.exe"]
     import monitor as M
     assert AC.AC_PROCS <= M.PROTECTED, "the background balancer never lowers an anti-cheat process"
 

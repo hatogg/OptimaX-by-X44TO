@@ -214,8 +214,6 @@ def test_vibrance_percent_maps_like_nvidia_app():
     assert VB.to_level(0, -63, 0, 63) == -63
     assert VB.to_level(90, -63, 0, 63) == 50
     assert VB.to_level(100, 0, 0, 63) == 63 and VB.to_level(30, 0, 0, 63) == 0  # старий інтерфейс: 0…63
-    for pct in (0, 25, 50, 60, 90, 100):
-        assert VB.to_pct(VB.to_level(pct, -63, 0, 63), -63, 0, 63) == pct
     assert VB.valid_items([[0, 10, 50], [1, "x", 2], [99, 1, 2], [0, True, 1]]) == [[0, 10, 50]]
 
 

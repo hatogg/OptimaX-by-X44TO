@@ -24,27 +24,7 @@ from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Ring,
 
 # ───────────────────────── тест частоти опитування ─────────────────────────
 class _RawFilter(QAbstractNativeEventFilter):
-    """WM_INPUT з черги повідомлень Qt → RawMouse. Помилку не ховаємо: її покаже результат тесту."""
-
-    def __init__(self, raw: MT.RawMouse):
-        super().__init__()
-        import ctypes.wintypes as W
-        self.raw = raw
-        self.MSG = W.MSG
-
-    def nativeEventFilter(self, event_type, message):
-        try:
-            if bytes(event_type) == b"windows_generic_MSG" and message:
-                m = self.MSG.from_address(int(message))
-                if m.message == MT.WM_INPUT:
-                    self.raw.on_input(m.lParam or 0)
-        except Exception as e:  # виняток у віртуальному методі Qt закрив би програму — записуємо в результат
-            self.raw.error = self.raw.error or f"{type(e).__name__}: {e}"
-        return False, 0
-
-
-class _RawKbFilter(QAbstractNativeEventFilter):
-    """7.6: WM_INPUT клавіатури → RawKeyboard (тест клавіатури)."""
+    """WM_INPUT з черги повідомлень Qt → RawMouse або RawKeyboard. Помилку не ховаємо: її покаже результат тесту."""
 
     def __init__(self, raw):
         super().__init__()
@@ -58,7 +38,7 @@ class _RawKbFilter(QAbstractNativeEventFilter):
                 m = self.MSG.from_address(int(message))
                 if m.message == MT.WM_INPUT:
                     self.raw.on_input(m.lParam or 0)
-        except Exception as e:  # виняток у віртуальному методі Qt закрив би програму
+        except Exception as e:  # виняток у віртуальному методі Qt закрив би програму — записуємо в результат
             self.raw.error = self.raw.error or f"{type(e).__name__}: {e}"
         return False, 0
 
@@ -399,50 +379,6 @@ class ElideLabel(QLabel):
         super().resizeEvent(e)
 
 
-class MouseCard(QFrame):
-    """Велика картка миші в переліку: малюнок, назва, «під'єднано · виробник», DPI і частота. Клік — налаштування."""
-
-    def __init__(self, m: dict, measured, on_open):
-        super().__init__()
-        self.setObjectName("card")
-        self.setFixedWidth(300)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.on_open = lambda: on_open(m)
-        v = vbox(self, (14, 14, 14, 14), 8)
-        pic = QFrame()
-        pic.setObjectName("row")
-        pic.setFixedHeight(220)
-        ph = hbox(pic, (0, 0, 0, 0), 0)
-        ph.addStretch()
-        ph.addWidget(MouseGlyph(130), 0, Qt.AlignmentFlag.AlignVCenter)
-        ph.addStretch()
-        v.addWidget(pic)
-        name = label("", "h2")
-        v.addWidget(name)
-        _elide(name, m["name"], 270)
-        st = hbox(spacing=6)
-        st.addWidget(dot(T["ok"], 8))
-        st.addWidget(label(tr("mouse.dev.connected", vendor=m["vendor"]), "desc"))
-        st.addStretch()
-        v.addLayout(st)
-        line = QFrame()
-        line.setFixedHeight(1)
-        line.setStyleSheet(f"background:{T['line2']};")
-        v.addWidget(line)
-        dpi, hz, tip = device_lines(m, measured)
-        row = hbox(spacing=18)
-        for t in (dpi, hz):
-            row.addWidget(label(t, "h3"))
-        row.addStretch()
-        v.addLayout(row)
-        self.setToolTip(tip)
-
-    def mouseReleaseEvent(self, e):
-        if e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint()):
-            self.on_open()
-        super().mouseReleaseEvent(e)
-
-
 class TrailPad(QFrame):
     """«Рухайте мишею тут»: слід із точок — кожна точка — один звіт миші (Raw Input), тож на 1000 Гц слід густий, на
     125 Гц — рідкий. Звичайні події вікна Qt приходять з частотою екрана, тому вони — лише запасний шлях (демо)."""
@@ -694,51 +630,6 @@ class KeyboardGlyph(QWidget):
                 p.drawRoundedRect(QRectF(body.left() + 8 + c_ * (kw + gap), body.top() + 8 + r_ * (kh + gap), kw, kh),
                                   3, 3)
         p.end()
-
-
-class KeyboardCard(QFrame):
-    """Картка клавіатури: малюнок, назва, «під'єднано · виробник», підключення й частота (якщо клавіатура каже)."""
-
-    def __init__(self, k: dict, on_test):
-        super().__init__()
-        self.setObjectName("card")
-        self.setFixedWidth(300)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.on_test = on_test
-        v = vbox(self, (14, 14, 14, 14), 8)
-        pic = QFrame()
-        pic.setObjectName("row")
-        pic.setFixedHeight(140)
-        ph = hbox(pic, (0, 0, 0, 0), 0)
-        ph.addStretch()
-        ph.addWidget(KeyboardGlyph(220), 0, Qt.AlignmentFlag.AlignVCenter)
-        ph.addStretch()
-        v.addWidget(pic)
-        name = label("", "h2")
-        v.addWidget(name)
-        _elide(name, k["name"], 270)
-        st = hbox(spacing=6)
-        st.addWidget(dot(T["ok"], 8))
-        st.addWidget(label(tr("mouse.dev.connected", vendor=k["vendor"]), "desc"))
-        st.addStretch()
-        v.addLayout(st)
-        line = QFrame()
-        line.setFixedHeight(1)
-        line.setStyleSheet(f"background:{T['line2']};")
-        v.addWidget(line)
-        row = hbox(spacing=18)
-        row.addWidget(label(tr("kbd.bus.ps2") if k.get("bus") == "ps2" else tr("kbd.bus.usb"), "h3"))
-        if k.get("hz"):
-            row.addWidget(label(fmt_hz(k["hz"]), "h3"))
-        row.addStretch()
-        v.addLayout(row)
-        self.setToolTip(tr("kbd.click"))
-
-    def mouseReleaseEvent(self, e):
-        hit = e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint())
-        super().mouseReleaseEvent(e)
-        if hit:  # 7.3: модальний тест — після обробки події: поки він відкритий, картку можуть перебудувати
-            QTimer.singleShot(0, self.on_test)
 
 
 PROTO_NAME = {"hidpp": "HID++", "atk": "ATK", "razer": "Razer", "asus": "ASUS"}
@@ -1566,7 +1457,7 @@ class KeyTestDialog(QDialog):
         if E.IS_WIN and self.raw is None:
             self.raw = MT.RawKeyboard(self._raw_key)
             if self.raw.start(int(self.winId())):
-                self.raw_filter = _RawKbFilter(self.raw)
+                self.raw_filter = _RawFilter(self.raw)
                 QCoreApplication.instance().installNativeEventFilter(self.raw_filter)
 
     def done(self, r):

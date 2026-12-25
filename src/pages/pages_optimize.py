@@ -965,22 +965,6 @@ class AxisTile(Tile):
         p.end()
 
 
-class StatMini(QFrame):
-    def __init__(self, caption: str, color: str):
-        super().__init__()
-        self.setObjectName("card")
-        h = hbox(self, (14, 12, 14, 12), 12)
-        self.ring = Ring(color, 52, 5, 12)
-        h.addWidget(self.ring)
-        v = vbox(spacing=2)
-        v.addStretch()
-        v.addWidget(label(caption, "h3"))
-        self.detail = label("", "desc")
-        v.addWidget(self.detail)
-        v.addStretch()
-        h.addLayout(v, 1)
-
-
 METRIC_ROWS = [("boot_ms", "ba.boot", True), ("processes", "ba.processes", True), ("services", "ba.services", True),
                ("ram_used_gb", "ba.ram", True), ("startup", "ba.startup", True), ("disk_free_gb", "ba.disk", False)]
 

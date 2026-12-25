@@ -324,9 +324,7 @@ STRINGS = {
                       "передньому плані. Так видно, чи не впав FPS після оновлень.",
                       "Via PresentMon: 60 seconds after 2 minutes of play, then every 15 minutes while the game is in "
                       "front. Shows whether FPS dropped after updates."),
-    "lib.time": ("Зіграно: {t}", "Played: {t}"),
     "lib.never": ("Ще не грали з OptimaX", "Not played with OptimaX yet"),
-    "lib.last": ("востаннє {when}", "last {when}"),
     "lib.sessions": ("сесій: {n}", "sessions: {n}"),
     "lib.anticheat": ("античит {name}", "anti-cheat {name}"),
     "lib.fps_last": ("Останній замір ({when}): {avg} FPS, 1% low {low}, фризів {st} / хв. Замірів: {n}.",

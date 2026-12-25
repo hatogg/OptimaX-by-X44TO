@@ -26,6 +26,7 @@ import features as F  # noqa: E402
 import library as LB  # noqa: E402
 import netlab as N  # noqa: E402
 import release as REL  # noqa: E402
+import secfs as SF  # noqa: E402
 import updater as U  # noqa: E402
 
 TYPO = "a\u2019b\u2018c'd"
@@ -50,8 +51,8 @@ def test_ps_quote_doubles_typographic_quotes():
 
 
 def test_dns_servers_for_powershell_are_validated():
-    assert AB._ps_servers(["127.0.0.1", "1.1.1.1'); calc; ('", "::1", "fe80::1%12"]) == "'127.0.0.1','::1','fe80::1%12'"
-    assert N._ps_ips(["8.8.8.8", "x\u2019; calc"]) == "'8.8.8.8'"
+    assert SF.ps_ips(["127.0.0.1", "1.1.1.1'); calc; ('", "::1", "fe80::1%12"]) == "'127.0.0.1','::1','fe80::1%12'"
+    assert SF.ps_ips(["8.8.8.8", "x\u2019; calc"]) == "'8.8.8.8'"
     assert AB._ps_idx(12) == 12 and AB._ps_idx("17") == 17
     assert AB._ps_idx("12; calc") is None and AB._ps_idx(True) is None
 

@@ -53,8 +53,6 @@ STRINGS = {
                      "гальмує.",
                      "Hardware Center → Boot: how long Windows takes to boot before and after OptimaX changes, and "
                      "what slows it."),
-    "wn.740b.etw": ("Вимір DPC/ISR тепер на Rust — у ~12 разів швидше обробляє події, тож менше впливає на систему.",
-                    "DPC/ISR measurement now runs in Rust — ~12× faster per event, so it disturbs the system less."),
     # ── 7.4.2: Telegram-канал у вікні «Що нового» ──
     "wn.tg": ("📢 Новини, бети й анонси OptimaX — у Telegram-каналі t.me/OptimaX_by_X44TO. Підписуйтеся, щоб "
               "дізнаватися першими.",

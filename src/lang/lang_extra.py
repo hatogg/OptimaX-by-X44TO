@@ -494,8 +494,6 @@ STRINGS = {
                  "Update all apps in one click and install essentials on a fresh system — via winget, no hunting "
                  "for installers."),
     "apps.no_winget": ("winget не знайдено", "winget not found"),
-    "apps.no_winget_d": ("Встановіть «Інсталятор програм» (App Installer) з Microsoft Store — winget входить до нього.",
-                         "Install App Installer from the Microsoft Store — winget comes with it."),
     "apps.get_winget": ("Відкрити Microsoft Store", "Open Microsoft Store"),
     "apps.upd": ("Оновлення програм", "App updates"),
     "apps.upd_d": ("Знайдемо застарілі версії встановлених програм і оновимо вибрані або всі.",

@@ -825,15 +825,6 @@ def cpu_sub(hw: dict) -> str:
     return ", ".join(parts)
 
 
-def ram_sub(hw: dict) -> str:
-    parts = [hw.get("ram_type") or ""]
-    if hw.get("ram_speed"):
-        parts.append(tr("hw.mhz", v=hw["ram_speed"]))
-    if hw.get("ram_modules"):
-        parts.append(tr("hw.modules", n=hw["ram_modules"]))
-    return ", ".join(p for p in parts if p)
-
-
 def ram_line(hw: dict) -> str:
     """«16 ГБ DDR4, 3200 МГц» без порожніх частин."""
     if not hw.get("ram_gb"):

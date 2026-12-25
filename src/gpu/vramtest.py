@@ -26,6 +26,7 @@ import tempfile
 import time
 
 import engine as E
+import gpubench as GB
 from i18n import tr
 
 CHUNK = 64 << 20
@@ -34,12 +35,10 @@ RESERVE_MB = 512
 IGPU_MAX_MB = 512
 CHOICES = (25, 50, 75)  # % вільної відеопам'яті
 
-GL_ARRAY_BUFFER = 0x8892
 GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER = 0x8F36, 0x8F37
 GL_STATIC_DRAW = 0x88E4
 GL_OUT_OF_MEMORY = 0x0505
-GL_RENDERER, GL_VENDOR, GL_VERSION = 0x1F01, 0x1F00, 0x1F02
-GL_GPU_MEM_TOTAL_NVX, GL_GPU_MEM_AVAIL_NVX = 0x9048, 0x9049
+GL_GPU_MEM_AVAIL_NVX = 0x9049
 GL_TEXTURE_FREE_MEMORY_ATI = 0x87FC
 
 _e, _i, _u, _p, _sz = ctypes.c_uint, ctypes.c_int, ctypes.c_uint, ctypes.c_void_p, ctypes.c_ssize_t
@@ -58,35 +57,9 @@ _SIGS = {
 }
 
 
-class GLB:
+class GLB(GB.GL):
     """Функції OpenGL для роботи з буферами (адреси дає Qt або EGL)."""
-
-    def __init__(self, getproc):
-        functype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
-        legacy = None
-        if E.IS_WIN:
-            try:
-                legacy = ctypes.WinDLL("opengl32")
-            except OSError:
-                legacy = None
-        for name, sig in _SIGS.items():
-            addr = 0
-            try:
-                addr = int(getproc(name.encode()) or 0)
-            except Exception:
-                addr = 0
-            if addr in (0, 1, 2, 3, -1) and legacy is not None:
-                try:
-                    addr = ctypes.cast(getattr(legacy, name), ctypes.c_void_p).value or 0
-                except AttributeError:
-                    addr = 0
-            if not addr:
-                raise RuntimeError(f"OpenGL: {name}")
-            setattr(self, name, functype(*sig)(addr))
-
-    def info(self) -> dict:
-        get = lambda k: (self.glGetString(k) or b"").decode("utf-8", "replace")  # noqa: E731
-        return dict(renderer=get(GL_RENDERER), vendor=get(GL_VENDOR), version=get(GL_VERSION))
+    SIGS = _SIGS
 
     def free_mb(self) -> int:
         """Вільна відеопам'ять за розширенням драйвера (NVIDIA / AMD) або 0, якщо драйвер не каже."""
@@ -245,13 +218,6 @@ def run_core(core: Core, state: dict, write_state, should_stop) -> None:
 
 
 # ───────────────────────── окремий процес ─────────────────────────
-def _arg(argv, name: str, default: str = "") -> str:
-    for a in argv:
-        if a.startswith(f"--{name}="):
-            return a.split("=", 1)[1]
-    return default
-
-
 def _write(path: str, data: dict) -> None:
     try:
         tmp = path + ".tmp"
@@ -264,13 +230,12 @@ def _write(path: str, data: dict) -> None:
 
 def run_child(argv) -> int:
     """OptimaX.exe --vram-test --pct=50 --out=<json> [--want-name=… --want-vendor=… --vram-mb=… --igpu=1]"""
-    import gpubench as GB
-    mesa = GB.load_mesa(_arg(argv, "mesa", ""))
-    out = _arg(argv, "out") or os.path.join(tempfile.gettempdir(), "optimax-vram.json")
-    pct = int(_arg(argv, "pct", "50") or 50)
-    total_mb = int(_arg(argv, "vram-mb", "0") or 0)
-    igpu = _arg(argv, "igpu", "") == "1"
-    want = dict(name=_arg(argv, "want-name", ""), vendor=_arg(argv, "want-vendor", ""))
+    mesa = GB.load_mesa(GB._arg(argv, "mesa", ""))
+    out = GB._arg(argv, "out") or os.path.join(tempfile.gettempdir(), "optimax-vram.json")
+    pct = int(GB._arg(argv, "pct", "50") or 50)
+    total_mb = int(GB._arg(argv, "vram-mb", "0") or 0)
+    igpu = GB._arg(argv, "igpu", "") == "1"
+    want = dict(name=GB._arg(argv, "want-name", ""), vendor=GB._arg(argv, "want-vendor", ""))
     state = dict(state="starting", kind="vram", pid=os.getpid(), mesa=mesa, t=0.0)
     _write(out, state)
     t0 = time.time()
@@ -322,7 +287,6 @@ class Run:
     """Запуск перевірки VRAM з програми (план вибору карти — gpuselect)."""
 
     def __init__(self, pct: int, adapter: dict = None, vram_mb: int = 0, igpu: bool = False):
-        import gpubench as GB
         import gpuselect as GS
         self.adapter = dict(adapter or {})
         self.out = os.path.join(tempfile.gettempdir(), f"optimax-vram-{os.getpid()}-{int(time.time() * 1000)}.json")

@@ -159,7 +159,7 @@ hw = fake_detect(CORE, STORAGE, nat2)
 R["merged"] = {k: hw.get(k) for k in ("cpu", "cores", "threads", "sockets", "mhz", "ram_gb", "ram_type", "ram_speed",
                                       "ram_max_speed", "ram_modules", "gpus", "disk_type", "disk_bus", "disk_name", "os",
                                       "build", "vendor", "model", "wifi", "vbs_running")}
-R["labels"] = dict(cpu=H.cpu_sub(hw), ram=H.ram_line(hw), ram_sub=H.ram_sub(hw), disk=H.disk_line(hw),
+R["labels"] = dict(cpu=H.cpu_sub(hw), ram=H.ram_line(hw), disk=H.disk_line(hw),
                    kind=H.disk_kind(hw))
 
 # майнінгова P106-100 з пропатченим драйвером (зветься «GTX 1060 6GB»), монітор — у материнській платі (HD 4000)
@@ -187,7 +187,7 @@ R["mining_ids"] = [H.mining_model(p) for p in ("PCI\\VEN_10DE&DEV_1C09&SUBSYS_1\
 R["fmt"] = [H.ram_line({"ram_gb": 15.96}), H.ram_line({}), H.vram_text(0.5), H.vram_text(7.99), H.vram_text(1.5),
             H.vram_text(0), H.disk_kind({"disk_type": "?", "disk_bus": "SATA"}),
             H.disk_kind({"disk_type": "NVMe", "disk_bus": "NVMe"}), H.disk_kind({}), H.disk_line({"disk_name": "WDC"}),
-            H.cpu_sub({"cores": 0}), H.ram_sub({"ram_type": "", "ram_speed": 0, "ram_modules": 0})]
+            H.cpu_sub({"cores": 0})]
 demo = H.detect_hw()
 R["demo"] = dict(ram_type=demo["ram_type"], ram=H.ram_line(demo), cpu=H.cpu_sub(demo))
 checks = H.build_check(dict(demo, ram_modules=0, ram_speed=0, ram_max_speed=0, refresh=(0, 0), disk_type="?",

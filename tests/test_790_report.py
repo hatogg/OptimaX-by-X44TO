@@ -4,7 +4,6 @@ import os
 import subprocess
 import sys
 import tempfile
-import time
 
 from _util import IS_WIN, ROOT, env_for, has_qt, skip
 

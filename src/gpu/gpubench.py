@@ -381,7 +381,8 @@ _SIGS = {
 
 
 class GL:
-    """Функції OpenGL за адресами. getproc(b"glName") -> адреса (int) або 0."""
+    """Функції OpenGL за адресами. getproc(b"glName") -> адреса (int) або 0. SIGS — свій набір у vramtest.GLB."""
+    SIGS = _SIGS
 
     def __init__(self, getproc):
         functype = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)
@@ -391,7 +392,7 @@ class GL:
                 legacy = ctypes.WinDLL("opengl32")
             except OSError:
                 legacy = None
-        for name, sig in _SIGS.items():
+        for name, sig in self.SIGS.items():
             addr = 0
             try:
                 addr = int(getproc(name.encode()) or 0)

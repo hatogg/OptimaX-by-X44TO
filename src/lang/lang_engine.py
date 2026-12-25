@@ -26,8 +26,6 @@ STRINGS = {
                         "показати цей пункт знову.",
                         "  ⚠ The rollback was done, but the journal could not be saved ({err}). OptimaX may show "
                         "this item again after a restart."),
-    "e.tamper": ("  ⚠ «Захист від підробки» може блокувати вимкнення — вимкніть його в «Безпека Windows»",
-                 "  ⚠ Tamper Protection may block this — turn it off in Windows Security"),
     "e.od_winget": ("  · видалено через winget", "  · removed with winget"),
     "e.od_classic": ("  · winget недоступний — класичний деінсталятор",
                      "  · winget unavailable — using the classic uninstaller"),

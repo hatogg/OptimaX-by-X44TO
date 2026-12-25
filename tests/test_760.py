@@ -6,7 +6,7 @@ import sys
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from _util import ROOT, cases
+from _util import ROOT
 
 sys.path.insert(0, ROOT)
 import engine as E  # noqa: E402

@@ -1005,20 +1005,6 @@ def adapters() -> dict:
     return d
 
 
-def _ps_servers(servers: list) -> str:
-    """7.1.1: список DNS для PowerShell — лише справжні IP-адреси, кожна в лапках secfs.psq. Адреси беруться з
-    реєстру адаптерів і dns-backup.json — це дані, а не частина команди."""
-    import secfs as SF
-    ok = []
-    for s in servers:
-        try:
-            ipaddress.ip_address(str(s).split("%")[0])
-        except ValueError:
-            continue
-        ok.append(SF.psq(s))
-    return ",".join(ok)
-
-
 def _ps_idx(idx):
     """Номер інтерфейсу — лише ціле число (у dns-backup.json міг опинитися будь-який рядок); None — недійсний."""
     return int(idx) if isinstance(idx, int) and not isinstance(idx, bool) or str(idx).isdigit() else None
@@ -1046,6 +1032,7 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
             changed = True
     if changed:
         _write_json(_path("dns-backup.json"), backup)
+    import secfs as SF
     ok = bool(info["adapters"])  # 7.9 (аудит): жодного адаптера — нічого не фільтрується
     for a in info["adapters"]:
         ns4 = _split(a.get("ns4"))
@@ -1058,11 +1045,11 @@ def point_system_dns(slog, ipv6: bool, strict: bool) -> dict:
             continue
         if E.IS_WIN and not E.DRY_RUN:
             rc, out = 1, "bad interface index"
-            if _ps_idx(a.get("idx")) is not None and _ps_servers(servers):
+            if _ps_idx(a.get("idx")) is not None and SF.ps_ips(servers):
                 # на адаптері вимкнено IPv6 — ::1 може не прийнятися, тоді ставимо лише IPv4
                 for want in [servers] + ([[s for s in servers if ":" not in s]] if ipv6 else []):
                     rc, out = E.ps(f"Set-DnsClientServerAddress -InterfaceIndex {_ps_idx(a['idx'])} "
-                                   f"-ServerAddresses ({_ps_servers(want)}) -ErrorAction Stop", 30)
+                                   f"-ServerAddresses ({SF.ps_ips(want)}) -ErrorAction Stop", 30)
                     if rc == 0:
                         break
             if rc != 0:  # 7.9 (аудит): Windows відмовила — не «dns: … -> 127.0.0.1»
@@ -1109,13 +1096,13 @@ def _restore_one_ps(guid: str, servers: list) -> str:
     телефон) — пишемо NameServer прямо в реєстр, щоб, під'єднаний знову, він не лишився з 127.0.0.1; ключа немає —
     адаптер прибрано назавжди, повертати нічого. Коди: 0 — повернуто, 1 — помилка."""
     import secfs as SF
-    lst = _ps_servers(servers)
+    lst = SF.ps_ips(servers)
     put = f"Set-DnsClientServerAddress -InterfaceIndex $a.ifIndex -ServerAddresses @({lst}) -ErrorAction Stop;" \
         if lst else ""
     gone = ""
     for stack, v6 in (("Tcpip", False), ("Tcpip6", True)):
         key = rf"HKLM:\SYSTEM\CurrentControlSet\Services\{stack}\Parameters\Interfaces\{guid}"
-        value = ",".join(str(s) for s in servers if (":" in str(s)) == v6 and _ps_servers([s]))
+        value = ",".join(str(s) for s in servers if (":" in str(s)) == v6 and SF.ps_ips([s]))
         gone += (f"$k={SF.psq(key)}; if (Test-Path -LiteralPath $k) "
                  f"{{ Set-ItemProperty -LiteralPath $k -Name NameServer -Value {SF.psq(value)} -ErrorAction Stop }};")
     # список адаптерів не прочитався (збій WMI) — це не «адаптера немає»

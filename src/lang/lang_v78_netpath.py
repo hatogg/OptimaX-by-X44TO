@@ -29,7 +29,6 @@ STRINGS = {
     "v78np.z.beyond": ("провайдер і далі", "provider and beyond"),
     "v78np.s.to_inet": ("інтернету", "the internet"),
     "v78np.s.to_server": ("сервера гри", "the game server"),
-    "v78np.sum": ("{z} {ms} мс", "{z} {ms} ms"),
     # підсумок над картою
     "v78np.top.to": ("пінг до {to}", "ping to {to}"),
     "v78np.top.most": ("Найбільший внесок: {z}", "Biggest share: {z}"),

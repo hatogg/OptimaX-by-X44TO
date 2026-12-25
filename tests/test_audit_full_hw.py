@@ -2,7 +2,6 @@
 звіт, перевірка збірки, диски, стрес-тести. Windows підмінено: PowerShell і kernel32 — фальшиві."""
 import ctypes
 import os
-import subprocess
 import sys
 import tempfile
 import time

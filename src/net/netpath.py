@@ -324,16 +324,6 @@ def zone_name(zn: str, link: dict = None) -> str:
     return tr(f"v78np.z.{zn}")
 
 
-def summary_text(res: dict, link: dict = None) -> str:
-    """«Wi-Fi 4 мс · провайдер 7 мс · магістраль і ціль 19 мс» — порахований внесок зон."""
-    out = []
-    for zn in ZONES + ("beyond",):
-        z = res["zones"].get(zn)
-        if z is not None:
-            out.append(tr("v78np.sum", z=zone_name(zn, link), ms=fmt_ms(z["ms"])))
-    return " · ".join(out)
-
-
 def group_rows(nodes: list, states: list, n: int = GROUP_SILENT) -> list:
     """Рядки карти: [(«node», k)] або [(«group», [k…])] — n і більше проміжних вузлів без відповіді підряд стають одним
     рядком «вузли без відповіді: N» (ціль і ПК ніколи не групуються)."""

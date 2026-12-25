@@ -138,10 +138,7 @@ other = MC._finish(dict(key="1532:0084", vid=0x1532, pid=0x0084, name="Razer Dea
 R = {"scan": [(m["name"], m["vendor"], m["dpi"], m["hz"], m["source"]) for m in mice + [other]]}
 R["lines"] = [PM.device_lines(m) for m in mice + [other]]
 R["measured"] = PM.device_lines(other, 1000)[1]
-c = PM.MouseCard(mice[0], None, lambda m: None)
-R["card_h"] = c.sizeHint().height()
-kbs = MC.scan_all()["keyboards"]
-R["kbd_h"] = [PM.KeyboardCard(k, lambda: None).sizeHint().height() for k in kbs]
+R["kbd"] = len(MC.scan_all()["keyboards"])
 print("RESULT " + json.dumps(R, ensure_ascii=False))
 """
 
@@ -158,8 +155,8 @@ def test_demo_scan_and_cards():
     assert r["scan"][1][2:] == [None, None, "hid"]
     assert r["lines"][0][:2] == ["800 DPI", "1K Гц"]
     assert r["lines"][1][:2] == ["DPI —", "Гц —"]
-    assert r["measured"] == "≈1K Гц · виміряно" and r["card_h"] > 150
-    assert len(r["kbd_h"]) == 1 and min(r["kbd_h"]) > 100, "desktop: one USB keyboard, no phantom PS/2"
+    assert r["measured"] == "≈1K Гц · виміряно"
+    assert r["kbd"] == 1, "desktop: one USB keyboard, no phantom PS/2"
 
 
 def test_real_windows_scan_does_not_fail():

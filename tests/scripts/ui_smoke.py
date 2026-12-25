@@ -355,7 +355,7 @@ if mc is not None:
                             "hist": len(F.CFG["diag_hist"] or []), "hist_rows": dp.hist_grid.count()}
 
 # режими оптимізації: план під демо-залізо → перегляд змін (для «Ігрового» — із замірами)
-w.open_modes()
+w.go("optimize"); w.pages["optimize"].set_mode(0)
 pump(timeout=0.2)
 opt = w.pages["optimize"]
 shot(w, "modes")

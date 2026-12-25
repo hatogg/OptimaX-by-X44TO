@@ -8,7 +8,6 @@
 • зупинка завантаження оновлення — не «файл не пройшов перевірку» (OX-017);
 • undo_or_default повертає справжній результат (OX-028)."""
 import os
-import subprocess
 import sys
 import tempfile
 import threading

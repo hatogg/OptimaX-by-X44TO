@@ -52,7 +52,6 @@ STRINGS = {
     "dash.title": ("Дашборд", "Dashboard"),
     "dash.sub": ("Оцінка вашого ПК, що відбувається просто зараз і що можна покращити.",
                  "Your PC's score, what's happening right now and what can be improved."),
-    "dash.score": ("Оцінка продуктивності", "Performance score"),
     "dash.of100": ("/ 100", "/ 100"),
     "dash.how": ("З чого складається?", "How is it calculated?"),
     "dash.how_t": ("Оцінка {n} зі 100", "Score: {n} out of 100"),

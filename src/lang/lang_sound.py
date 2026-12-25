@@ -147,7 +147,7 @@ STRINGS = {
     "snd.f": ("Частота", "Frequency"), "snd.gain": ("Підсилення", "Gain"), "snd.q": ("Ширина (Q)", "Width (Q)"),
     "snd.hz": ("{v} Гц", "{v} Hz"), "snd.khz": ("{v} кГц", "{v} kHz"), "snd.db": ("{v} дБ", "{v} dB"),
     "snd.save_as": ("Зберегти як свій", "Save as mine"), "snd.save_name": ("Назва пресета", "Preset name"),
-    "snd.save_btn": ("Зберегти", "Save"), "snd.del_own": ("Видалити пресет", "Delete preset"),
+    "snd.del_own": ("Видалити пресет", "Delete preset"),
     "snd.reset_band": ("Прибрати точку", "Remove point"),
     "snd.tn.bass": ("Бас", "Bass"), "snd.tn.voice": ("Голоси", "Voices"), "snd.tn.wide": ("Простір", "Space"),
     "snd.tn.night": ("Нічний режим", "Night mode"),

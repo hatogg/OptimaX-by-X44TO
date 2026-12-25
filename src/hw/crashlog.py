@@ -48,7 +48,6 @@ BUGCHECKS = {
     0x154: ("UNEXPECTED_STORE_EXCEPTION", "disk"), 0xEF: ("CRITICAL_PROCESS_DIED", "system"),
     0xF4: ("CRITICAL_OBJECT_TERMINATION", "disk"), 0x7B: ("INACCESSIBLE_BOOT_DEVICE", "disk"),
 }
-CATEGORIES = ("gpu", "memory", "driver", "hardware", "cpu", "disk", "power", "button", "system", "unknown")
 
 # «Подій не знайдено» і «такого джерела немає» Get-WinEvent видає як EventLogException, яку SilentlyContinue
 # не глушить (на чистій Windows немає nvlddmkm і подій WHEA), — тому кожен запит окремо в try/catch.
