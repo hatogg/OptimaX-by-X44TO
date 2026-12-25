@@ -16,7 +16,7 @@ jobs:
         os: [windows-2022, windows-2025]
         label: [old, fixed]
         include:
-          - { label: old, ref: "584815e6" }
+          - { label: old, ref: "584815eaec7d5776c490f4bde90446ba2df7336c" }
           - { label: fixed, ref: "claude-audit" }
     steps:
       - uses: actions/checkout@v7
