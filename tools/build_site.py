@@ -157,6 +157,11 @@ def esc(s) -> str:
     return html.escape(str(s), quote=True)
 
 
+def icon(name: str) -> str:
+    """Значок зі спрайта на сторінці (#i-…), як icon() у скрипті."""
+    return f'<svg class="ic" aria-hidden="true"><use href="#i-{esc(name)}"/></svg>'
+
+
 def head_block(lang: str, t: dict) -> str:
     m = LANGS[lang]
     alts = "".join(f'<link rel="alternate" hreflang="{l}" href="{LANGS[l]["url"]}">\n' for l in LANGS)
@@ -179,7 +184,7 @@ def head_block(lang: str, t: dict) -> str:
         "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
         "inLanguage": list(LANGS),
         "image": BASE + "assets/logo.png",
-        "screenshot": f"{BASE}assets/screens/{lang}/analysis.png",
+        "screenshot": f"{BASE}screens/{lang}/home.webp",
         "author": {"@type": "Person", "name": "X44TO", "url": "https://github.com/hatogg"},
         "sameAs": [REPO],
     }
@@ -226,21 +231,22 @@ def render(page: str, lang: str, t_all: dict) -> str:
 
     # списки можливостей, питання, вкладки зі скриншотами
     for g in ("fg1", "fg2", "fg3"):
-        items = "".join(f"<dt>{esc(title)}</dt><dd>{esc(d)}</dd>" for grp, title, d in t.get("f") or [] if grp == g)
-        out = re.sub(rf'(<dl id="{g}">)\s*(</dl>)', lambda x: x.group(1) + items + x.group(2), out, count=1)
+        items = "".join(f'<div class="tile"><i class="chip">{icon(ic)}</i><dt>{esc(title)}</dt><dd>{esc(d)}</dd></div>'
+                        for grp, title, d, ic in t.get("f") or [] if grp == g)
+        out = re.sub(rf'(<dl class="tiles" id="{g}">)\s*(</dl>)', lambda x: x.group(1) + items + x.group(2), out, count=1)
     faq = "".join(f"<details><summary>{esc(q)}</summary><p>{esc(a)}</p></details>" for q, a in t.get("q") or [])
     out = re.sub(r'(<div id="faq-list">)\s*(</div>)', lambda x: x.group(1) + faq + x.group(2), out, count=1)
     tabs = t.get("tabs") or []
     if tabs:
         btns = "".join(
             f'<button type="button" role="tab" id="tab-{esc(i)}" aria-selected="{"true" if n == 0 else "false"}" '
-            f'aria-controls="shot-panel" tabindex="{0 if n == 0 else -1}">{esc(name)}</button>'
-            for n, (i, name, _cap) in enumerate(tabs))
+            f'aria-controls="shot-panel" tabindex="{0 if n == 0 else -1}">{icon(ic)}{esc(name)}</button>'
+            for n, (i, name, _cap, ic) in enumerate(tabs))
         out = re.sub(r'(<div class="tabs" role="tablist" id="tabs">)\s*(</div>)', lambda x: x.group(1) + btns + x.group(2),
                      out, count=1)
-        sid, sname, scap = tabs[0]
+        sid, sname, scap, _ic = tabs[0]
         out = re.sub(r'<img id="shot" src="[^"]*" alt="[^"]*"',
-                     f'<img id="shot" src="assets/screens/{lang}/{esc(sid)}.png" alt="{esc(sname)}: {esc(scap)}"', out, count=1)
+                     f'<img id="shot" src="screens/{lang}/{esc(sid)}.webp" alt="{esc(sname)}: {esc(scap)}"', out, count=1)
         out = re.sub(r'(<p class="caption" id="caption"[^>]*>)\s*(</p>)', lambda x: x.group(1) + esc(scap) + x.group(2),
                      out, count=1)
     out = re.sub(r'(<a id="f-docs" href=")[^"]*(")',

@@ -185,10 +185,10 @@ class ProcSampler:
     def __init__(self):
         self.prev, self.t = {}, None
 
-    def sample(self) -> dict:
+    def sample(self, procs: list = None) -> dict:
         now = time.perf_counter()
         cur = {}
-        for pid, name in E.processes():
+        for pid, name in E.processes() if procs is None else procs:
             if pid in (0, 4):
                 continue
             t = _proc_time(pid) if E.IS_WIN else None
@@ -709,7 +709,8 @@ class Balancer:
         self.count = 0      # скільки разів втрутився з запуску
         self._demo = 0
 
-    def tick(self, games: set, log, fg_pid: int = 0, busy_only: bool = False) -> None:
+    def tick(self, games: set, log, fg_pid: int = 0, busy_only: bool = False,
+             procs: list = None) -> None:
         if not E.IS_WIN:
             self._demo += 1
             if self._demo == 1:
@@ -718,7 +719,8 @@ class Balancer:
                 log(tr("bal.lowered", name="chrome.exe", pct=18))
                 self._save()
             return
-        shares = self.sampler.sample()
+        shares = self.sampler.sample(procs) if procs else self.sampler.sample()
+        keep = None
         total = sum(s for _, s in shares.values())
         # 7.4: активне вікно — це й інші процеси тієї самої програми (вкладки Chrome/Edge, Electron, UWP)
         fg_name = (shares.get(fg_pid) or ("",))[0].lower() if fg_pid else ""
@@ -736,6 +738,10 @@ class Balancer:
             if fg or share < self.HIGH or low in PROTECTED or low in games:
                 continue
             if busy_only and total < self.BUSY:
+                continue
+            if keep is None:
+                keep = self._keep({n.lower() for n, _s in shares.values()} & games)
+            if low in keep:
                 continue
             if AC.for_exe(name):
                 # 7.8 (аудит): гра із суворим античитом, якої немає серед відомих ігор (VALORANT, Genshin… ставлять
@@ -756,6 +762,15 @@ class Balancer:
                 changed = True
         if changed:
             self._save()
+
+    @staticmethod
+    def _keep(running: set) -> set:
+        """7.9 (аудит): кого не приглушуємо й під час сплеску: голос, запис і стрім, «Не чіпати» для запущеної гри, а
+        також лаунчери — гра, яку запускає приглушений лаунчер, успадковує нижчий пріоритет назавжди."""
+        import bgrules as BR
+        import features as F
+        return BR.VOICE | F.STREAM_APPS | F.BG_LAUNCHERS | {"steam.exe", "steamwebhelper.exe", "agent.exe"} \
+            | BR._by_hand(running)[1]
 
     def _restore(self, pid: int, log) -> None:
         name, old, _q, ct, eco = self.lowered.pop(pid)

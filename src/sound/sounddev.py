@@ -79,7 +79,7 @@ def find(log) -> dict:
     if not E.IS_WIN or E.DRY_RUN:
         log("  [dry-run] pnputil /scan-devices")
         return {"ok": True, "text": tr("snd.fd.fine")}
-    said = []
+    said, generic = [], []  # generic — кому поставили драйвер Windows замість драйвера виробника
     for s in SERVICES:
         if E.svc_get_start(s) == "disabled":
             said.append(tr("snd.fd.svc", name=s))
@@ -97,7 +97,9 @@ def find(log) -> dict:
             time.sleep(3)
             if d["id"] not in {x["id"] for x in problems()}:
                 continue
-        if d["code"] not in NO_DRIVER or not windows_driver(d, log):
+        if d["code"] in NO_DRIVER and windows_driver(d, log):
+            generic.append(d.get("name") or tr("snd.fd.noname"))
+        else:
             E.run(["pnputil", "/restart-device", d["id"]], 60, log)
     if any(d["code"] != 22 for d in bad):
         time.sleep(3)
@@ -108,4 +110,6 @@ def find(log) -> dict:
     for k, ids in groups:
         if ids:
             said.append(tr(f"snd.fd.{k}", names=", ".join(dict.fromkeys(name.get(i, i) for i in ids))))
+    if generic:
+        said.append(tr("snd.fd.generic", names=", ".join(dict.fromkeys(generic))))
     return {"ok": not left, "text": " ".join(said) or tr("snd.fd.fine")}

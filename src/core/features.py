@@ -391,6 +391,16 @@ STREAM_APPS = {"obs64.exe", "obs32.exe", "streamlabs obs.exe", "streamlabs deskt
 STREAM_KEEP = {"chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe", "vivaldi.exe", "telegram.exe"}
 BELOW_NORMAL = 0x4000
 HIGH_PRIORITY = 0x80
+
+
+def behind_game(widget) -> bool:
+    """7.9 (аудит): вікно OptimaX відкрите за грою — живі показники й анімації лише забирали б у неї кадри. Гра — і та,
+    для якої режим гри не вмикався (гра зі Steam поза «Моїми іграми»)."""
+    win = widget.window()
+    tracker = getattr(win, "tracker", None)
+    return bool(BOOSTER.active or getattr(tracker, "active", None)) and not win.isActiveWindow()
+
+
 # класи пріоритету Windows, які режим гри може повертати процесу: idle, below normal, normal, above normal, high.
 # 7.1.1: без realtime (0x100) — клас береться з settings.json (пише будь-яка програма користувача), а realtime
 # від імені адміністратора може «покласти» систему; режим гри сам ставить лише high
@@ -592,14 +602,18 @@ class GameBooster:
             log(tr("eco.booster"))
         state = {"ts": int(time.time()), "services": [], "onedrive": False, "plan": None, "timer": False,
                  "dnd": None, "profile": boost_profile(game), "game": game or "", "prio": [],
-                 "wu": bool(opt.get("wu_hold"))}  # 7.8: Windows Update на час гри (wuhold.py)
+                 "auto": bool(auto), "wu": bool(opt.get("wu_hold"))}  # 7.8: Windows Update на час гри (wuhold.py)
         self.cfg["booster_state"] = state  # одразу зберігаємо, щоб відновити після аварійного закриття
         log(tr("g.boost_on"))
         why = boost_power_skip() if opt.get("power") else ""
         if why:  # 7.9: на Ryzen і від батареї «Максимальна продуктивність» лише шкодить — схему не чіпаємо
             opt["power"] = False
             log(tr(f"v79.power_skip_{why}"))
-        if opt.get("power"):
+        if opt.get("power") and OWN_PLAN:
+            # 7.9 (аудит): гра запустилася вже для замірів «Розумної оптимізації» — «до» йшло б на Ultimate, а
+            # «після» на вашій схемі, і корисна зміна виглядала б шкідливою. Схему візьмемо, коли вікно закриють
+            state["plan_again"] = True
+        elif opt.get("power"):
             self._take_plan(state, log)
         heavy = {k: bool(opt.get(k)) for k in HEAVY_KEYS}
         if auto:  # 7.9 (аудит): гра вже йде — очищення кешу пам'яті лише змусило б її перечитувати свої файли
@@ -771,20 +785,11 @@ class GameBooster:
             if ac:  # 7.8: суворий античит — обережний режим: процес гри не відкриваємо на зміну
                 log(tr("v78ac.log_boost", game=game_name(game), ac=AC.label(ac)))
         if opt.get("prio") and game and not ac:
-            import monitor as M
             exe = os.path.basename(game.replace("\\", "/")).lower()
-            for pid, n in E.processes():
-                if (n or "").lower() == exe:
-                    old = M._get_priority(pid) if E.IS_WIN else 0x20
-                    if old and old != HIGH_PRIORITY:
-                        state["prio"].append([pid, n, old])
-                        self.cfg["booster_state"] = state
-                        if E.IS_WIN and not M._set_priority(pid, HIGH_PRIORITY):
-                            state["prio"].pop()
-            if state["prio"]:
-                log(tr("g.prio_high", n=len(state["prio"])))
+            if not self._raise_prio(state, exe, log):
+                state["prio_want"] = exe  # 7.9 (аудит): запуск із «Бібліотеки» — гри ще немає, піднімемо, коли з'явиться
         state["bg_on"] = bool(opt.get("bg_low"))
-        self._bg_next, self._bg_seen = 0.0, {}
+        self._bg_next, self._bg_seen, self._game_pids = 0.0, {}, None
         if opt.get("bg_low") and E.IS_WIN:
             self._quiet(state, {ntpath.basename(game).lower()} if game else set(), log)
         if opt.get("winkey") and E.IS_WIN:
@@ -792,10 +797,44 @@ class GameBooster:
             import winkey as WK
             log(tr("g.winkey") if WK.BLOCKER.start() else tr("g.winkey_fail"))
 
+    def _raise_prio(self, state: dict, exe: str, log) -> int:
+        """Високий пріоритет процесам гри; що повертати — у стан до зміни."""
+        import monitor as M
+        for pid, n in E.processes():
+            if (n or "").lower() == exe:
+                old = M._get_priority(pid) if E.IS_WIN else 0x20
+                if old and old != HIGH_PRIORITY:
+                    state["prio"].append([pid, n, old])
+                    self.cfg["booster_state"] = state
+                    if E.IS_WIN and not M._set_priority(pid, HIGH_PRIORITY):
+                        state["prio"].pop()
+        if state["prio"]:
+            log(tr("g.prio_high", n=len(state["prio"])))
+        return len(state["prio"])
+
+    def prio_due(self, procs) -> bool:
+        """Гра, якій треба високий пріоритет, щойно з'явилася серед процесів. procs — функція: знімок потрібен рідко."""
+        st = self.cfg["booster_state"]
+        want = st.get("prio_want") if isinstance(st, dict) else None
+        return isinstance(want, str) and any((n or "").lower() == want for _pid, n in procs())
+
+    @_boost_locked
+    def prio_late(self, log) -> dict:
+        state = self.cfg["booster_state"]
+        exe = state.pop("prio_want", None) if isinstance(state, dict) else None
+        if isinstance(exe, str) and isinstance(state.get("prio"), list):
+            import anticheat as AC
+            if not AC.for_exe(exe):  # суворий античит міг визначитися вже після ввімкнення режиму
+                self._raise_prio(state, exe, log)
+            self.cfg["booster_state"] = state
+        return {"ok": True}
+
     # ── «Тихіший фон» (7.6; 7.9 — за фактом і посеред гри) ──
     last = None  # boost_summary останнього вимкненого режиму гри — для звіту після гри
     _bg_next = 0.0
     _bg_seen: dict = {}  # pid -> ім'я: кого вже розглянули — пріоритет, який ви повернули самі, вдруге не чіпаємо
+
+    _game_pids = None  # процеси гри, які вже бачили; None — ще не дивилися
 
     def _bg_new(self, exes: set, procs: list) -> list:
         """Фонові програми цієї гри, яких ще не розглядали: [(pid, ім'я)]."""
@@ -817,7 +856,9 @@ class GameBooster:
         if not (isinstance(st, dict) and st.get("bg_on") is True and exes) or now < self._bg_next:
             return False
         self._bg_next = now + BG_WATCH_S
-        return bool(self._bg_new(exes, procs))
+        # 7.9 (аудит): і новий процес самої гри — запущена вдруге з приглушеного лаунчера успадковує його пріоритет
+        old, self._game_pids = self._game_pids, {p for p, n in procs if (n or "").lower() in exes}
+        return bool(old is not None and self._game_pids - old or self._bg_new(exes, procs))
 
     @_boost_locked
     def bg_watch(self, exes: set, log) -> dict:

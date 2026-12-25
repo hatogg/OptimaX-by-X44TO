@@ -74,6 +74,7 @@ import crashlog as CL
 import ecomode as ECO
 import freezecatch as FZ
 import gameprof as GP
+import gameserver as GSV
 import wuhold as WU
 import library as LB
 import phonemon as PH
@@ -208,7 +209,9 @@ class Main(QWidget):
         self._titled = False
         self.purges = 0
         self.auto_boost = False
-        self.lib_boost = None  # {names, ts, seen} — режим гри, увімкнений запуском із «Бібліотеки»
+        self._boost_stopping = 0  # скільки вимкнень режиму гри саме виконується
+        GP.MANAGER.others_hold = lambda: bool(self.lib_boost) or self._auto_wants()
+        self.lib_boost = None  # {names, new, ts, seen} — режим гри, увімкнений запуском із «Бібліотеки»
         self._render_seen = {}  # exe -> коли помітили запуск гри (None — уже перевірено)
         self.tracker = LB.Tracker()
         self._ticks = 0
@@ -412,12 +415,12 @@ class Main(QWidget):
                 return
             self._mguard_done(res.get("mguard"))
             new = CL.new_since(res, int(F.CFG["crash_seen"] or 0))
-            dg = self.pages["diagnose"]
             if res["incidents"]:
                 F.CFG["crash_seen"] = max(i["ts"] for i in res["incidents"])
             if not new or self.crash:
                 return
             F.CFG["crash_last"] = dict(res, days=7)
+            dg = self.pages["diagnose"]  # 7.9 (аудит): сторінку будуємо, лише коли є що показати
             dg.crash.show(F.CFG["crash_last"])
             inc = new[0]
             title, _text = CL.explain(inc)
@@ -641,8 +644,16 @@ class Main(QWidget):
         """Запуск із «Бібліотеки»: режим гри (якщо ввімкнено) — до запуску, вимкнеться сам, коли гра закриється."""
         main_exe = g.get("main") or ""
         # гра з профілем: режим гри вмикає (чи ні) сам профіль, коли гра запуститься (gameprof.py)
-        if LB.setting("boost", True) and not F.BOOSTER.active and not GP.has_profile(g):
-            self.lib_boost = {"names": set(g.get("exes") or []), "ts": time.time(), "seen": False}
+        exes = set(g.get("exes") or [])
+        if not LB.setting("boost", True) or GP.has_profile(g):
+            pass
+        elif F.BOOSTER.active and self.auto_boost:
+            # 7.9 (аудит): режим уже ввімкнено сам для іншої гри — тримаємо його й для цієї: раніше він вимикався, коли
+            # закривали першу, і для другої вже не вмикався
+            old = self.lib_boost or {"names": set()}
+            self.lib_boost = {"names": old["names"] | exes, "new": exes, "ts": time.time(), "seen": False}
+        elif not F.BOOSTER.active or self._boost_stopping:  # режим саме вимикається — start() дочекається й увімкне знову
+            self.lib_boost = {"names": exes, "new": exes, "ts": time.time(), "seen": False}
             self.auto_boost = True
             self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.start(log, game=main_exe or None, auto=True),
                            silent=True,
@@ -711,14 +722,13 @@ class Main(QWidget):
         lb = self.lib_boost
         if lb:
             on = bool(names & lb["names"])
-            lb["seen"] = lb["seen"] or on
-            if (lb["seen"] and not on) or (not lb["seen"] and time.time() - lb["ts"] > 600):
+            lb["seen"] = lb["seen"] or bool(names & lb["new"])
+            if not on and (lb["seen"] or time.time() - lb["ts"] > 600):
                 self.lib_boost = None
-                if F.BOOSTER.active and self.auto_boost:
-                    self.auto_boost = False
-                    self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
-                                   on_done=lambda r: (self.update_booster_ui(), self._boost_toast(r, "g.auto_off")))
-        if not LB.setting("fps", True) or self._workers:
+                if F.BOOSTER.active and self.auto_boost and not self._auto_wants() and not GP.MANAGER.holds_booster():
+                    self._auto_stop()
+        # 7.9 (аудит): на процесорі до 4 потоків фоновий запис посеред гри коштував би їй кадрів
+        if not LB.setting("fps", True) or self._busy() or GSV.weak_cpu():
             return
         import fpstest as FT
         real = (M.foreground_process() or "") if E.IS_WIN else next(iter(self.tracker.active), "")
@@ -734,6 +744,22 @@ class Main(QWidget):
             LB.add_fps(fg, res)
             return res
         self.run_quick("FPS", job, silent=True)
+
+    def _auto_wants(self) -> bool:
+        """Працює гра, для якої режим гри вмикається сам (і людина його для неї не вимкнула)."""
+        return bool(F.CFG["booster"].get("auto")
+                    and set(getattr(self, "_boost_running", ())) - getattr(self, "_boost_declined", set()))
+
+    def _auto_stop(self) -> None:
+        self.auto_boost = False
+        self._boost_stopping += 1
+
+        def done(r):
+            self._boost_stopping -= 1
+            self.update_booster_ui()
+            if not F.BOOSTER.active:
+                self._boost_toast(r, "g.auto_off")
+        self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True, on_done=done)
 
     def _pm_sessions(self, res: dict):
         """Фонові процеси під час гри (procmon): запис від запуску гри до її закриття, потім — підсумок."""
@@ -780,6 +806,9 @@ class Main(QWidget):
         import soundengine as SE
         if self.quitting or getattr(self, "_snd_busy", False) or not SE.is_on():
             return
+        # 7.9 (аудит): посеред гри — рідше, а на процесорі до 4 потоків — після неї
+        if self.tracker.active and (GSV.weak_cpu() or self._ticks % 4):
+            return
         self._snd_busy = True
 
         def done(r):
@@ -794,7 +823,7 @@ class Main(QWidget):
                 self.toast(tr("snd.joined_wait", names=", ".join(r["wait"])))
             else:
                 self.toast(tr("snd.dev_bad", names=", ".join(r["bad"])), "warn")
-        self.run_quick(tr("nav.sound"), lambda log, p: SE.adopt(log), silent=True, on_done=done)
+        self.run_quick(tr("nav.sound"), lambda log, p: SE.adopt(log), silent=True, quiet=True, on_done=done)
 
     def _sound_start(self):
         """Після запуску: модуль міг оновитися разом з OptimaX, а минулого разу міг лишитися пресет гри."""
@@ -1239,8 +1268,13 @@ class Main(QWidget):
         self._toast.show_msg(text, kind, QRectF(self.stack.geometry()))
 
     # ── фонові задачі ──
+    def _busy(self) -> bool:
+        """Чи виконується дія, з якою не варто починати фонову роботу. Опитування пристроїв «Звуку» йде щотакту: поки
+        воно рахувалося, з увімкненим «Звуком» не працювали запис FPS, пошук нових ігор і перевірка карти P106."""
+        return any(not getattr(w, "quiet", False) for w in list(self._workers))
+
     def run_quick(self, title: str, job, busy: QPushButton = None, on_done=None, ok_msg: str = None,
-                  silent: bool = False):
+                  silent: bool = False, quiet: bool = False):
         """Коротка дія у фоні; журнал — у спільний лог, підсумок — спливаючим повідомленням."""
         if busy:
             # 7.9 (аудит): дві дії поспіль з однією кнопкою — друга запам'ятовувала вже «Виконується…», і підпис лишався
@@ -1252,6 +1286,7 @@ class Main(QWidget):
             busy.setEnabled(False)
             busy.setText(tr("btn.working"))
         w = Worker(job)
+        w.quiet = quiet  # 7.9 (аудит): регулярне опитування — не «OptimaX зайнята» (_busy)
         w.log.connect(LOG.write)
 
         def finished(res):
@@ -1480,9 +1515,7 @@ class Main(QWidget):
                                on_done=lambda r: (self.update_booster_ui(), self._boost_toast(r, "g.auto_on")))
             elif (not game_on and F.BOOSTER.active and self.auto_boost and not self.lib_boost
                   and not GP.MANAGER.holds_booster()):
-                self.auto_boost = False
-                self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.stop(log), silent=True,
-                               on_done=lambda r: (self.update_booster_ui(), self._boost_toast(r, "g.auto_off")))
+                self._auto_stop()
         # 7.4: нові ігри в бібліотеці — раз на ~5 хв; і вимкненому, поки в журналі ще є його записи (вимкнули
         # посеред першої синхронізації, налаштування скинулися) — щоб їх прибрати
         if (F.CFG["games_prio_all"] or F.prio_all_applied()) and self._ticks % 75 == 10:
@@ -1492,6 +1525,8 @@ class Main(QWidget):
             self._boost_deferring = True
             self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.finish_deferred(log), silent=True,
                            on_done=lambda _r: setattr(self, "_boost_deferring", False))
+        if F.BOOSTER.prio_due(procs):
+            self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.prio_late(log), silent=True)
         if F.BOOSTER.active and F.BOOSTER.plan_again_due() and not getattr(self, "_boost_deferring", False):
             self._boost_deferring = True
             self.run_quick(tr("g.title"), lambda log, p: F.BOOSTER.plan_again(log), silent=True,
@@ -1536,9 +1571,12 @@ class Main(QWidget):
         if self.hw and any(g.get("cores") for g in games):
             self.cores.tick(games, self.hw, LOG.write)
         # балансувальник фону: на час гри або (7.4) завжди — тоді лише коли процесора не вистачає. 7.3: усі відомі ігри
-        game_bal = F.BOOSTER.active and F.CFG["booster"].get("balance")
+        # 7.9 (аудит): на процесорі до 4 потоків опитування всіх процесів посеред гри саме забирало кадри — там фон
+        # приглушує лише «Тихіший фон» (раз, а не щотакту)
+        game_bal = F.BOOSTER.active and F.CFG["booster"].get("balance") and not GSV.weak_cpu()
         if game_bal or F.CFG["booster"].get("balance_always"):
-            self.balancer.tick(self._game_names(games), LOG.write, fg_pid=M.foreground_pid(), busy_only=not game_bal)
+            self.balancer.tick(self._game_names(games), LOG.write, fg_pid=M.foreground_pid(), busy_only=not game_bal,
+                               procs=procs())
         elif self.balancer.lowered:
             self.balancer.restore_all(LOG.write)
         # частота екрана від живлення
@@ -1556,7 +1594,7 @@ class Main(QWidget):
                                on_done=lambda _r: (setattr(self, "_eco_busy", False), self.update_eco_ui()))
         # майнінгова карта: нові ігри — на неї (раз на 15 хвилин, якщо ввімкнено). Лише коли нічого іншого не
         # працює: оптимізація, відкат чи розумна оптимізація пишуть той самий журнал відкату
-        if (self.hw and MG.active(self.hw) and MG.auto_due(F.CFG) and not self._workers and not MG.busy()
+        if (self.hw and MG.active(self.hw) and MG.auto_due(F.CFG) and not self._busy() and not MG.busy()
                 and QApplication.activeModalWidget() is None and not E.JOURNAL.op() and not self._game_now(procs)):
             MG.mark_scan(F.CFG)
             hw = self.hw
@@ -1579,7 +1617,7 @@ class Main(QWidget):
                 if fresh:
                     self.toast(tr("mg.new_games", n=len(fresh), names=", ".join(fresh[:3])))
             self.run_quick(tr("mg.title", gpu=MG.model(hw)), job, silent=True, on_done=done)
-        elif (F.CFG["booster"].get("found") and F.game_exes_due() and not self._workers
+        elif (F.CFG["booster"].get("found") and F.game_exes_due() and not self._busy()
               and QApplication.activeModalWidget() is None and not self._game_now(procs)):
             F.mark_game_exes()
             self.run_quick("games", lambda log, p: LB.refresh(), silent=True)
@@ -1647,7 +1685,7 @@ class Main(QWidget):
     def _render_watch(self, names=None):
         card = self.pages["games"].mining
         games = card.games if card else []
-        if not games or self._workers or MG.busy():
+        if not games or self._busy() or MG.busy():
             return
         names = names if names is not None else F.running_game_names()
         now = time.time()
@@ -2098,8 +2136,7 @@ class Main(QWidget):
             def job(log, p):
                 SM.set_resume_task(False)
                 if missing:
-                    return E.apply_tweaks([E.BY_ID[i] for i in missing if i in E.BY_ID], log, p, header=False,
-                                          hw=hw, by="smart")
+                    return E.apply_tweaks(SM.in_order(missing), log, p, header=False, hw=hw, by="smart")
             self.run_quick("smart", job, silent=not missing)  # 7.1.1: фоном
             return
         if (s.pending or {}).get("do") == "reboot":

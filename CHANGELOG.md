@@ -70,6 +70,22 @@
 
 ### Виправлено
 
+- **Незалежний аудит: режим гри й FPS.**
+  - Увімкнений «Звук» зупиняв запис FPS, пошук нових ігор і перевірку, на якій карті йде гра (P106). Тепер ні; посеред гри
+    пристрої перевіряються рідше, а на процесорах до 4 потоків — після гри.
+  - Закрили одну гру з двох — режим гри лишається для другої.
+  - Гра, запущена з приглушеного лаунчера, більше не лишається з нижчим пріоритетом; «Високий пріоритет» діє і для гри,
+    запущеної з «Бібліотеки».
+  - Балансувальник не чіпає лаунчерів, програм голосу й запису та позначених «Не чіпати». На процесорах до 4 потоків він
+    і фоновий запис FPS під час гри не працюють: саме опитування забирало кадри.
+  - Вікно OptimaX за грою нічого не міряє й не малює — і для ігор, для яких режим гри не вмикався.
+- **«Розумна оптимізація».** За втрати 2–3 % винною ставала нешкідлива зміна; «до» й «після» у грі могли міряти на різних
+  схемах живлення; після перевірки застосованих змін частина параметрів живлення не діяла, хоча значилася як залишена.
+- **Андервольт, після якого ПК упав,** не застосовується знову, якщо після перезавантаження драйвер ще не був готовий.
+- **«Відкотити все» зі «Звуком»** не повертає модулі старого звукового драйвера поверх нового. «Не бачить?» каже, кому
+  поставлено драйвер Windows і як повернути попередній.
+- **Пропозиція відкотити перерваний пакет** не зникає, якщо тим часом запустилася гра з профілем.
+- **Сніг узимку** навантажує процесор удвічі менше.
 - **Режим гри повертає схему живлення, навіть якщо Windows відмовила з першого разу.** Раніше після такої відмови
   «Максимальна продуктивність» лишалася назавжди; тепер OptimaX пробує ще у фоні. Те саме — зі службами й сповіщеннями.
 - **Voicemeeter, Discord Canary і PTB, Krisp, Voicemod** та інші програми голосу й запису не приглушуються під час гри.
@@ -201,6 +217,14 @@
 - Library: a game's card shows whether its anti-cheat (Vanguard, FACEIT, RICOCHET in Black Ops 7, Javelin in Battlefield
   6, EAC, BattlEye) will let this PC in, what is missing and a "How to fix" button. Turning off core isolation is no
   longer suggested, and shows a warning, when FACEIT or Vanguard is installed.
+- Independent audit: with Sound on, FPS recording, new-game search and the P106 render check stopped working; closing one
+  of two games turned game mode off for the other; a game started by a lowered launcher kept a lower priority; the
+  balancer now skips launchers, voice/recording apps and "Don't touch" programs, and is off mid-game on CPUs with up to 4
+  threads, as is background FPS recording. Nothing is measured or drawn while the OptimaX window is behind a game.
+- Smart optimization no longer blames a harmless change for a 2–3% loss, measures "before" and "after" on the same power
+  plan, and keeps power settings in effect after re-checking applied changes.
+- An undervolt that crashed the PC is not applied again; undoing Sound keeps a newer audio driver's modules; the offer to
+  revert an interrupted batch survives a game launch; winter snow costs half as much CPU.
 - New start animation: a rough frame-time graph evens out and folds into the "X" logo.
 - Library: older PhysX games (Borderlands 2, Metro 2033 / Last Light, Batman: Arkham Asylum / City, Mafia II, Mirror's
   Edge, Cryostasis) get a "PhysX on all cores" block that downloads and opens UnhobbleX (villevu/UnhobbleX, MIT). Only

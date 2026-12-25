@@ -231,6 +231,12 @@ def run_check(log=lambda *_: None) -> dict:
                 admin=bool(E.is_admin()) if E.IS_WIN else True)
 
 
+def readable(res) -> bool:
+    """Перевірка відбулася: прочитано хоч одну ознаку (час PowerShell міг вийти)."""
+    return isinstance(res, dict) and isinstance(res.get("rows"), list) and \
+        any(v is not None for v in (res.get("features") or {}).values())
+
+
 def from_cache(d) -> dict:
     """Остання перевірка з settings.json. Його пише будь-яка програма користувача, тож рядки не беремо як є: лише
     ознаки True / False / None і id встановлених античитів, а стан перераховуємо самі."""

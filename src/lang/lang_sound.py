@@ -73,6 +73,10 @@ STRINGS = {
                     "USB port for the receiver, or pair them in Bluetooth settings."),
     "snd.fd.svc": ("Службу Windows «{name}» вимкнено.", "The Windows service “{name}” is disabled."),
     "snd.fd.fixed": ("Запрацювали: {names}.", "Working now: {names}."),
+    "snd.fd.generic": ("Поставлено драйвер Windows: {names}. Повернути попередній: Диспетчер пристроїв → властивості "
+                       "пристрою → «Драйвер» → «Відкотити».",
+                       "The Windows driver was installed for: {names}. To go back: Device Manager → the device's "
+                       "properties → Driver → Roll Back Driver."),
     "snd.fd.off": ("Вимкнено в Диспетчері пристроїв: {names}.", "Disabled in Device Manager: {names}."),
     "snd.fd.left": ("Драйвер не запустився: {names}. Перезавантажте ПК або вставте пристрій в інший порт.",
                     "The driver did not start: {names}. Restart the PC or use another port."),

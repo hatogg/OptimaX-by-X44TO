@@ -80,6 +80,24 @@ def to_restore(s) -> list:
     return [i for i in s.applied_live() if not E.JOURNAL.has(i)]
 
 
+def in_order(ids) -> list:
+    """7.9 (аудит): зміни в порядку каталогу. Список перевірки йде від найновішої, і повернуті так «Ultimate» ставала
+    останньою: інші параметри живлення лягали в попередню схему й не діяли."""
+    want = set(ids)
+    return [t for t in E.TWEAKS if t.id in want]
+
+
+def power_again(ids, log, hw: dict) -> None:
+    """7.9 (аудит): «Ultimate Performance» відкотили чи повернули — активна схема інша (її відкат видаляє створену), і
+    параметри живлення решти змін лишилися в попередній. Записуємо їх у ту, що діє зараз."""
+    if "ultimate_power" not in ids:
+        return
+    rest = [t for t in E.TWEAKS if t.id != "ultimate_power" and E.JOURNAL.has(t.id)
+            and any(op[0] == "pw" for op in t.ops)]
+    if rest:
+        E.apply_tweaks(rest, log, header=False, hw=hw, by="smart")
+
+
 def step_bad(do: str, ids, res, has) -> list:
     """7.5.1: які зміни кроку пошуку не дійшли до потрібного стану: відкочена лишилася в журналі, повернута — ні.
 
@@ -584,12 +602,14 @@ class SmartDialog(QDialog):
 
         def job(log, prog):
             if a["do"] == "apply":
-                items = [E.BY_ID[i] for i in ids if i in E.BY_ID]
-                res = E.apply_tweaks(items, log, prog, header=False, hw=hw, restore_point=rp, by="smart")
+                res = E.apply_tweaks(in_order(ids), log, prog, header=False, hw=hw, restore_point=rp, by="smart")
+                power_again(ids, log, hw)
                 if first:  # 7.8 (аудит): schtasks і запис Rescue — у фоні, а не в потоці вікна (зависало до 20 с)
                     RS.record_batch(before, "smart", log)
                 return res
-            return E.undo_ids(ids, log, prog, by="smart")
+            res = E.undo_ids(ids, log, prog, by="smart")
+            power_again(ids, log, hw)
+            return res
 
         def done(res):
             # 7.5.1: відкат для заміру не вдався (частково, потрібні права) чи зміну не повернуто — замір порівнював би
@@ -604,6 +624,9 @@ class SmartDialog(QDialog):
                     self.s.pending = None
                     self._fail(tr("sm.step_fail", n=len(bad)))
                     return
+            elif self.s.mode == "audit":  # 7.9 (аудит): повертаємо ваші ж зміни — про неповернуту кажемо, а не мовчимо
+                for i in self.s.exclude(step_bad("apply", ids, res, E.JOURNAL.has)):
+                    self.log(tr("sm.skip_apply", title=E.entry_title(i)))
             if a["do"] == "apply":
                 self.s.ok(applied=[i for i in ids if E.JOURNAL.has(i)])
             else:
@@ -796,8 +819,7 @@ class SmartDialog(QDialog):
             then([])
             return
         hw = self.main.hw or {}
-        self._start_worker(lambda log, p: E.apply_tweaks([E.BY_ID[i] for i in missing if i in E.BY_ID], log, p,
-                                                         header=False, hw=hw, by="smart"),
+        self._start_worker(lambda log, p: E.apply_tweaks(in_order(missing), log, p, header=False, hw=hw, by="smart"),
                            lambda res: then(step_bad("apply", missing, res, E.JOURNAL.has)))
 
     def _end_text(self, head: str, plain: str, bad: list) -> str:

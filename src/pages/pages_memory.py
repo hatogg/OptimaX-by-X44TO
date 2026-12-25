@@ -473,7 +473,7 @@ class MemoryPage(QWidget):
 
     def _behind_game(self) -> bool:
         """7.9 (аудит): вікно відкрите за грою — заміри й анімації лише забирали б у неї кадри (як на «Дашборді»)."""
-        return bool(F.BOOSTER.active) and not self.running and not self.window().isActiveWindow()
+        return not self.running and F.behind_game(self)
 
     def tick(self):
         if self.graph.vals and self._behind_game():

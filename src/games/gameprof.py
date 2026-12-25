@@ -491,6 +491,8 @@ class Manager:
         self.seen: dict = {}  # key -> pid усіх процесів з іменами exe гри на час останньої синхронізації
         self.power = None  # ціль схеми, яку вже пробували для поточного набору ігор
         self.booster_ours = False
+        self.booster_shared = False  # режим увімкнули не ми, а гра з «Бібліотеки» чи знайдена сама
+        self.others_hold = lambda: False  # чи тримає режим гри ще хтось (головне вікно)
         self.ready = False  # до відновлення після аварії (recover) нічого не застосовуємо
         self.retry_at = 0.0  # схему живлення повернути не вдалося — коли спробувати знову (0 — не треба)
         self.power_skip = ""  # 7.9: чому «Максимальну продуктивність» профілю пропущено (щоб писати в журнал раз)
@@ -773,9 +775,12 @@ class Manager:
             if E.JOURNAL.has(POWER_ID):
                 skip.append("power")
             F.BOOSTER.start(log, game=self.active[first]["main"] or None, skip=tuple(skip), auto=True)
-            self.booster_ours = F.BOOSTER.active
+            self.booster_ours, self.booster_shared = F.BOOSTER.active, False
+        elif want and not self.booster_ours and (F.CFG["booster_state"] or {}).get("auto") is True:
+            # 7.9 (аудит): режим уже ввімкнувся сам для іншої гри — тепер він тримається і заради цієї
+            self.booster_ours = self.booster_shared = True
         elif not want and self.booster_ours:
-            if F.BOOSTER.active:
+            if F.BOOSTER.active and not (self.booster_shared and self.others_hold()):
                 res["fail"] += int((F.BOOSTER.stop(log) or {}).get("partial") or 0)
             self.booster_ours = False
 

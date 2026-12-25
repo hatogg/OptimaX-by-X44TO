@@ -654,7 +654,8 @@ class LibraryPage(QWidget):
         ids = AC.info(g).get("ids") or []
         st, text = AR.game_line(AR.for_game(AR.from_cache(F.CFG["ac_last"]), g["name"], ids))
         self.det_ready.setText(text)
-        self.det_ready.setStyleSheet(f"color: {T['bad' if st == AR.BAD else 'warn']};" if st in (AR.BAD, AR.WARN) else "")
+        col = {AR.BAD: "bad", AR.WARN: "warn"}.get(st)
+        self.det_ready.setStyleSheet(f"color: {T[col]};" if col else "")
         self.btn_ready.setVisible(st in (AR.BAD, AR.WARN))
         playing = getattr(getattr(self.main, "tracker", None), "active", None) or F.BOOSTER.active
         # FACEIT з'ясовується лише перевіркою, тож для CS2 запускаємо її й без відомого античита
@@ -663,11 +664,13 @@ class LibraryPage(QWidget):
         self._ready_asked = True
 
         def done(res):
-            if isinstance(res, dict) and isinstance(res.get("rows"), list):
+            if not AR.readable(res):  # PowerShell не відповів — попередній результат лишаємо, спробуємо ще
+                self._ready_asked = False
+            else:
                 F.CFG["ac_last"] = res
                 if self.sel:
                     self.sync_ready(self.sel)
-        self.main.run_quick(tr("ac.title"), lambda log, p: AR.run_check(log), silent=True, on_done=done)
+        self.main.run_quick(tr("ac.title"), lambda log, p: AR.run_check(), silent=True, on_done=done)
 
     # ── 7.8: режим гри (gamepresets) ──
     def _gm_hw(self) -> tuple:

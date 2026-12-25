@@ -1433,7 +1433,7 @@ class HomePage(QWidget):
         win = self.window()
         if win.isMinimized():  # 7.1.1: згорнуте вікно дочірнім віджетам hideEvent не надсилає
             return
-        if F.BOOSTER.active and not win.isActiveWindow():  # 7.9 (аудит): вікно за грою — не забирати в неї кадри
+        if F.behind_game(self):  # 7.9 (аудит): вікно за грою — не забирати в неї кадри
             return
         s = H.sys_stats()
         self.stats = s

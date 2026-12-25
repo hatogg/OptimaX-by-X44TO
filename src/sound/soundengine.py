@@ -318,10 +318,13 @@ def default_device(kind: str) -> str:
         return DEMO[kind][0]["id"]
     try:
         with _Com() as c:
-            p = ctypes.c_wchar_p()
+            p = ctypes.c_void_p()
             if _call(c.device(kind), 5, [ctypes.c_void_p], ctypes.byref(p)) < 0 or not p.value:
                 return ""
-            return p.value.rsplit(".", 1)[-1].lower()  # рядок COM свідомо не звільняємо окремо: десятки байтів
+            try:
+                return ctypes.wstring_at(p.value).rsplit(".", 1)[-1].lower()
+            finally:  # 7.9 (аудит): питаємо щотакту, тож рядок COM звільняємо
+                ctypes.windll.ole32.CoTaskMemFree(p)
     except OSError:
         return ""
 
@@ -870,6 +873,18 @@ def enable(log) -> dict:
 
 
 @E._serial
+def _undo_dev(tid: str, log):
+    """Відкат одного запису «Звуку». 7.9 (аудит): і зі «Змін», і з «відкотити все» — з тією самою перевіркою, що й у
+    «Вимкнути»: інакше поверх нового драйвера записувалися модулі старого."""
+    if tid.startswith(TWEAK_DEV) and not demo():
+        kind, guid = tid[len(TWEAK_DEV):].split(":", 1)
+        if "{%s}" % guid not in [g.lower() for g in E.reg_subkeys(_side(kind))]:
+            E.JOURNAL.pop(tid)  # Windows уже забула цей пристрій: повертати нічого
+            return True
+        _forget_driver(kind, "{%s}" % guid)
+    return E.undo_one(tid, log)
+
+
 def disable(log) -> dict:
     ids = [i for i in list(E.JOURNAL.data["applied"]) if i.startswith(TWEAK_DEV)]
     ids += [TWEAK] if E.JOURNAL.has(TWEAK) else []
@@ -882,13 +897,7 @@ def disable(log) -> dict:
             _hand_over(ids, log)
             ids = [TWEAK] if E.JOURNAL.has(TWEAK) else []
     for i in ids:
-        if i.startswith(TWEAK_DEV) and not demo():
-            kind, guid = i[len(TWEAK_DEV):].split(":", 1)
-            if "{%s}" % guid not in [g.lower() for g in E.reg_subkeys(_side(kind))]:
-                E.JOURNAL.pop(i)  # Windows уже забула цей пристрій: повертати нічого
-                continue
-            _forget_driver(kind, "{%s}" % guid)
-        ok = E.undo_one(i, log) is True and ok
+        ok = _undo_dev(i, log) is True and ok
     ok = restart_audio(log) and ok
     if ok and not demo() and not os.path.isfile(os.path.join(own_dir(), "Uninstall.exe")):
         shutil.rmtree(path("engine"), ignore_errors=True)
@@ -1034,7 +1043,10 @@ def undo_step(tid: str, log):
     if tid == TWEAK:
         return True if disable(log)["ok"] else "partial"
     _skip(["{%s}" % tid.rsplit(":", 1)[-1]])
-    return E.undo_one(tid, log)
+    if not demo() and taken_over():  # двигун уже людини — її пристроїв не чіпаємо (як у disable)
+        E.JOURNAL.pop(tid)
+        return True
+    return _undo_dev(tid, log)
 
 
 def edit_plugin(kind: str, name: str, log) -> dict:

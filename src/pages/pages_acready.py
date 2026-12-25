@@ -49,7 +49,7 @@ class AnticheatCard:
                             on_done=self._done)
 
     def _done(self, res):
-        if isinstance(res, dict) and isinstance(res.get("rows"), list):
+        if AC.readable(res):
             F.CFG["ac_last"] = res
             self.show(res)
         else:  # перевірка не відбулася — кажемо про це, а не мовчимо

@@ -4824,6 +4824,7 @@ def create_restore_point(log: Callable) -> dict:
 
 # Викликаються перед першою зміною кожного пакета (baseline.py: знімок початкових налаштувань Windows).
 BEFORE_APPLY: list = []
+BACKGROUND_BY = ("gameprof", "booster", "auto")  # застосування без людини — див. own_op в apply_tweaks
 
 
 @_serial
@@ -4859,8 +4860,13 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
         log(tr("e.retired_skip", title=t.title))
     if not DRY_RUN and not is_admin() and any(needs_admin(t) for t in items):
         log(tr("e.need_admin_all"))
+    # 7.9 (аудит): фонове застосування (профіль гри, Windows Update) не затирає позначку пакета, який обірвався
+    # минулого разу, — інакше пропозиція його відкотити зникала б (для відкату так само — undo_ids, 7.8)
+    cur = JOURNAL.op()
+    own_op = not (by in BACKGROUND_BY and cur and op_pending(cur))
     try:
-        JOURNAL.begin_op("apply", [t.id for t in items], by)
+        if own_op:
+            JOURNAL.begin_op("apply", [t.id for t in items], by)
     except JournalError as e:  # журнал не записується (диск повний, немає доступу) — не змінюємо нічого
         log(tr("e.journal_fail", err=str(e)))
         return {"ok": 0, "fail": 0, "skipped": len(items), "reboot": False, "error": "journal",
@@ -4916,7 +4922,8 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
         reboot = reboot or t.reboot
     for kind in sorted(ctx.deferred or ()):
         live_refresh(kind, log)
-    JOURNAL.end_op()  # пакет дійшов до кінця (перевірка цілісності нижче нічого не змінює в журналі)
+    if own_op:
+        JOURNAL.end_op()  # пакет дійшов до кінця (перевірка цілісності нижче нічого не змінює в журналі)
     if sfc and not CANCEL.is_set() and not error:
         integrity_check(log, progress, step + len(items), total)
     if progress:

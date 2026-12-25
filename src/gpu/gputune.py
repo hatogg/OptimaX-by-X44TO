@@ -1203,9 +1203,13 @@ def remember_original(cfg, t: Tuner) -> dict:
     return orig[t.key]
 
 
+_MARKED = [False]  # позначку «перевіряється» поставив саме цей запуск OptimaX
+
+
 def mark_pending(cfg, t: Tuner, what: str) -> None:
     st = state(cfg)
     st["pending"] = dict(key=t.key, what=what, ts=int(time.time()))
+    _MARKED[0] = True
     save_state(cfg, st)
 
 
@@ -1311,7 +1315,9 @@ def confirm_stable(cfg) -> bool:
     """Позначку «перевіряється» знімаємо, коли після зміни минуло CONFIRM_SECONDS без збою."""
     st = state(cfg)
     p = st.get("pending")
-    if p and not st.get("tuning") and time.time() - (p.get("ts") or 0) >= CONFIRM_SECONDS:
+    # 7.9 (аудит): позначку з минулого запуску лишаємо для startup(): після збою драйвер ще міг бути не готовий, вона
+    # ставала «стабільно», і той самий андервольт, що звалив ПК, застосовувався знову
+    if p and _MARKED[0] and not st.get("tuning") and time.time() - (p.get("ts") or 0) >= CONFIRM_SECONDS:
         clear_pending(cfg)
         return True
     return False
@@ -1623,7 +1629,7 @@ def on_quit() -> None:
     st = state(F.CFG)
     tuning = st.get("tuning")
     if not tuning:
-        if (st.get("pending") or {}).get("what") == "apply":
+        if _MARKED[0] and (st.get("pending") or {}).get("what") == "apply":
             clear_pending(F.CFG)
         return
     vendor, idx, name = (str(tuning.get("key") or "::").split(":", 2) + ["", ""])[:3]

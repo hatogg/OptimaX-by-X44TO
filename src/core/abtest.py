@@ -543,7 +543,10 @@ class Session:
 
             def gain(x: dict) -> bool:
                 return (self._cmp(x, self.current) == "better"
-                        or (self.overall == "worse" and self.verdict(x) != "worse"))
+                        # 7.9 (аудит): «вже не гірше» щось доводить, лише якщо поточний стан сам гірший за verdict():
+                        # за втрати 2–3 % він і так «без змін», і винною ставала перша-ліпша нешкідлива зміна
+                        or (self.overall == "worse" and self.verdict(self.current) == "worse"
+                            and self.verdict(x) != "worse"))
             ok = gain(m)
             if ok and len(self.checks) < 2:
                 return  # стадія confirm лишається: next() попросить другий замір
