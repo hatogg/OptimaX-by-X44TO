@@ -10,6 +10,7 @@ OptimaX 7.5 — «Готовність до античитів»: чи пуст�
 """
 from __future__ import annotations
 
+import re
 import time
 
 import engine as E
@@ -245,6 +246,48 @@ def from_cache(d) -> dict:
     if not 0 < ts <= time.time() + 86400:
         ts = 0  # час з майбутнього чи від'ємний — показуємо «—», а не падаємо на localtime
     return dict(ts=ts, features=f, rows=evaluate(f, inst, ours), checked=CHECKED)
+
+
+# ───────────────────────── одна гра (7.9) ─────────────────────────
+# Вимога TPM / Secure Boot у RICOCHET і Javelin — не для всіх ігор серії: лише для названих у джерелах
+_BO7 = re.compile(r"black ops 7|^call of duty\W*(hq)?$", re.I)
+_BF6 = re.compile(r"battlefield\W*6", re.I)
+_LOL = re.compile(r"league of legends", re.I)
+_CS2 = re.compile(r"counter-strike 2|^cs ?2$", re.I)
+
+
+def ids_for_game(name: str, ac_ids=(), inst=()) -> list:
+    """Гра з «Бібліотеки» -> id рядків ANTICHEATS. ac_ids — що визначив anticheat.py, inst — installed()."""
+    name, out = str(name or "").strip(), []
+    for a in ac_ids or ():
+        if a == "vanguard":
+            out.append("vanguard_lol" if _LOL.search(name) else "vanguard")
+        elif a == "ricochet" and _BO7.search(name) or a == "javelin" and _BF6.search(name) or a in ("eac", "battleye"):
+            out.append(a)
+    if "faceit" in (inst or ()) and _CS2.search(name):
+        out.append("faceit")
+    return out
+
+
+def for_game(res: dict, name: str, ac_ids=()) -> list:
+    """Рядки перевірки для цієї гри (з готового результату run_check / from_cache)."""
+    rows = [r for r in (res or {}).get("rows") or [] if r.get("id") in BY_ID]
+    want = ids_for_game(name, ac_ids, {r["id"] for r in rows if r.get("installed")})
+    return [r for r in rows if r["id"] in want]
+
+
+def game_line(rows: list) -> tuple:
+    """(стан, текст) одним рядком для картки гри; нічого певного сказати — ("", "")."""
+    if not rows:
+        return "", ""
+    r = min(rows, key=lambda x: ORDER[x["st"]])
+    if r["st"] in (OK, INFO):
+        return OK, tr("v79a.ready", name=", ".join(BY_ID[x["id"]]["name"] for x in rows))
+    if r["st"] == UNKNOWN:
+        return "", ""
+    what = ", ".join(tr("v79a.is_on" if n in ("off", "blocks") else "v79a.is_off", f=tr(f"ac.f.{f}"))
+                     for f, n, s in r["items"] if s in (BAD, WARN))
+    return r["st"], tr("v79a.blocked" if r["st"] == BAD else "v79a.maybe", name=BY_ID[r["id"]]["name"], what=what)
 
 
 # ───────────────────────── тексти ─────────────────────────

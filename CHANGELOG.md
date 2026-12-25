@@ -16,6 +16,10 @@
   - *Радіо- й Bluetooth-навушники:* видно, як під'єднано кожен пристрій; щойно ввімкнені підхоплюються самі. «Не бачить?»
     шукає пристрої ще раз і ставить універсальний драйвер Windows туди, де драйвер не працює.
   - Усе потрібне вже в інсталяторі: одна кнопка вмикає «Звук» на всіх пристроях, «Вимкнути» повертає все, як було.
+- **Чи пустить античит — прямо на картці гри.** «Бібліотека» показує, чи готовий ПК до Vanguard, FACEIT, RICOCHET (Black
+  Ops 7), Javelin (Battlefield 6), EAC і BattlEye: чого бракує (TPM 2.0, Secure Boot…) і кнопка «Що зробити».
+- **Ізоляцію ядра не радимо вимикати, якщо стоїть FACEIT чи Vanguard:** вони можуть її вимагати. «Діагностика» більше
+  не пропонує цю зміну на таких ПК, а в експертному меню біля неї є попередження.
 - **Звіт після гри** («Ігри» → «Остання гра»): FPS, 1% low і фризи, хто вантажив процесор і що зробив режим гри. Чого не
   виміряно, так і написано. Біля кожної програми — «Приглушувати» чи «Не чіпати» саме для цієї гри. На процесорах до
   4 потоків фон рахується з двох знімків, до й після гри: посеред гри OptimaX нічого не опитує.
@@ -192,6 +196,9 @@
 <details>
 <summary>English</summary>
 
+- Library: a game's card shows whether its anti-cheat (Vanguard, FACEIT, RICOCHET in Black Ops 7, Javelin in Battlefield
+  6, EAC, BattlEye) will let this PC in, what is missing and a "How to fix" button. Turning off core isolation is no
+  longer suggested, and shows a warning, when FACEIT or Vanguard is installed.
 - Library: older PhysX games (Borderlands 2, Metro 2033 / Last Light, Batman: Arkham Asylum / City, Mafia II, Mirror's
   Edge, Cryostasis) get a "PhysX on all cores" block that downloads and opens UnhobbleX (villevu/UnhobbleX, MIT). Only
   the unchanged official archive is accepted (checksum pinned in OptimaX), from the OptimaX release or a file

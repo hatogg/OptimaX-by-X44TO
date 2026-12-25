@@ -3783,7 +3783,8 @@ tw("disable_vbs", "hw", [R(r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard",
                            "EnableVirtualizationBasedSecurity", 0),
                          R(r"HKLM\SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios"
                            r"\HypervisorEnforcedCodeIntegrity", "Enabled", 0)],
-   reboot=True, impact="habits", risky="security")  # 6.7: лише вручну — вимикає захист ядра (Memory Integrity)
+   reboot=True, impact="habits", risky="security",  # 6.7: лише вручну — вимикає захист ядра (Memory Integrity)
+   auto_off=("ac_vbs",))  # 7.9: FACEIT і Vanguard можуть вимагати VBS / HVCI — без них гра не запуститься
 tw("pcie_aspm", "hw", [P("ASPM", 0, "SUB_PCIEXPRESS")], p="FMX", auto_off=LAP)
 tw("usb_suspend", "hw", [P(USB_SET, 0, USB_SUB)], p="FMTX")
 

@@ -352,6 +352,17 @@ STRINGS = {
                      "покупкою» прибрано. Що обмежує FPS і чому впав ПК — усе в «Діагностиці».",
                      "Fewer repeats: the same features from different tabs now live in one place, and the pre-purchase "
                      "PC check is gone. What limits FPS and why the PC crashed are all in Diagnostics."),
+    # ── чи пустить античит гру (картка гри в «Бібліотеці») ──
+    "v79a.ready": ("{name}: цей ПК готовий", "{name}: this PC is ready"),
+    "v79a.blocked": ("{name} не пустить у гру: {what}", "{name} will block the game: {what}"),
+    "v79a.maybe": ("{name} може не запуститися: {what}", "{name} may fail to start: {what}"),
+    "v79a.is_off": ("немає або вимкнено {f}", "{f} is missing or off"),
+    "v79a.is_on": ("увімкнено {f}", "{f} is on"),
+    "v79a.fix": ("Що зробити", "How to fix"),
+    "wn.790.acgame": ("«Бібліотека»: на картці гри видно, чи пустить вас античит — Vanguard, FACEIT, RICOCHET, Javelin, "
+                      "EAC чи BattlEye — і що ввімкнути, якщо ні.",
+                      "Library: a game's card shows whether its anti-cheat — Vanguard, FACEIT, RICOCHET, Javelin, EAC "
+                      "or BattlEye — will let you in, and what to turn on if not."),
     "wn.790.audit": ("Повний аудит: «Розумна оптимізація» не лишає мінуса, відкат повертає початкове в будь-якому "
                      "порядку, на ноутбуці OptimaX працює й від батареї, у «Бібліотеці» є Xbox і Game Pass.",
                      "Full audit: smart optimization never keeps a loss, rollback returns the original in any order, "

@@ -206,6 +206,10 @@ STRINGS = {
                         "вистачає «Режиму живлення» Windows.",
                         "Laptop: the CPU takes watts from the GPU and FPS drops. Not part of automatic plans — the "
                         "Windows power mode is enough."),
+    "auto_off.ac_vbs": ("У вас стоїть FACEIT або Riot Vanguard: вони можуть вимагати ізоляцію ядра, і без неї гра не "
+                        "запуститься.",
+                        "FACEIT or Riot Vanguard is installed: they may require core isolation, and the game won't "
+                        "start without it."),
     "bc.laptop_cpu.warn.t": ("Ноутбук: ці зміни забирають FPS", "Laptop: these changes cost FPS"),
     "bc.laptop_cpu.warn.d": ("Застосовано: {list}. Процесор бере більше ват, а відеокарті лишається менше. "
                              "Відкотіть їх у «Резервних копіях».",

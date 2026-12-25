@@ -753,6 +753,7 @@ def detect_hw(cache: bool = False) -> dict:
     except Exception:
         hw["refresh"] = (0, 0)
     hw["vbs_running"] = data.get("vbs") == 2
+    hw["ac_vbs"] = needs_core_isolation()
     osd = data.get("os") if isinstance(data.get("os"), dict) else {}
     hw["os"] = HN.clean_os(osd.get("Caption")) if osd.get("Caption") else (nat.get("os") or "Windows")
     hw["build"] = _int(osd.get("BuildNumber")) or _int(nat.get("build")) or E.win_build()
@@ -875,6 +876,17 @@ def _vram_from_registry(name: str) -> float:
 
 
 # ───────────────────────── аналіз (як у BoosterX) ─────────────────────────
+def needs_core_isolation() -> bool:
+    """7.9: у системі є античит, який може вимагати VBS / HVCI (acready.py: FACEIT, Riot Vanguard). Тоді «вимкнути
+    ізоляцію ядра» не радимо: гра могла б не запуститися."""
+    import acready as AR
+    names = {s for a in AR.ANTICHEATS if {"vbs", "hvci"} & set(a["need"]) for s in a["services"]}
+    try:
+        return any(E.reg_get(rf"HKLM\SYSTEM\CurrentControlSet\Services\{s}", "Start") for s in names)
+    except Exception:
+        return False
+
+
 def analyze(hw: dict) -> dict:
     """Рівень оптимізації, приватності, потенціал прискорення, найслабше місце."""
     prof = hw.get("profile", "M")
@@ -1122,7 +1134,7 @@ def build_check(hw: dict, games=None) -> list:
     hags = E.reg_get(r"HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode")
     if hw.get("dgpu") and not mining and hw.get("build", 0) >= 19041 and (not hags or hags[1] != 2) and E.IS_WIN:
         add("hags", "info", ("tweak", "gpu_hw_scheduling"))
-    if hw.get("vbs_running"):
+    if hw.get("vbs_running") and not hw.get("ac_vbs"):  # 7.9: з FACEIT чи Vanguard не радимо
         add("vbs", "info", ("tweak", "disable_vbs"))
     if hw.get("x3d_dual"):
         add("x3d", "info")

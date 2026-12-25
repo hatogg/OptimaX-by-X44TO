@@ -13,6 +13,7 @@ from PyQt6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QPi
 from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QGridLayout, QFileIconProvider, QFileDialog, QLineEdit,
                              QSizePolicy, QToolTip)
 
+import acready as AR
 import anticheat as AC
 import engine as E
 import features as F
@@ -385,7 +386,10 @@ class LibraryPage(QWidget):
         ah = hbox(spacing=8)
         self.det_ac = badge("", "muted")  # 7.8: античит гри й обережний режим (підказка — що OptimaX не робить)
         ah.addWidget(self.det_ac)
-        ah.addStretch()
+        self.det_ready = label("", "desc", wrap=True)  # 7.9: чи пустить античит цю гру на цьому ПК (acready.py)
+        ah.addWidget(self.det_ready, 1)
+        self.btn_ready = button(tr("v79a.fix"), "ghost", lambda: self.main.go("gameready"))
+        ah.addWidget(self.btn_ready)
         dv.addLayout(ah)
         bh = hbox(spacing=8)
         self.btn_play = button(tr("lib.play"), "primary", self.play)
@@ -446,6 +450,7 @@ class LibraryPage(QWidget):
         self.gm_box.hide()
         dv.addWidget(self.gm_box)
         self.gm = {}
+        self._ready_asked = False
         dv.addWidget(label(tr("lib.fps_title"), "h3"))
         self.chart = FpsBars()
         dv.addWidget(self.chart)
@@ -598,6 +603,7 @@ class LibraryPage(QWidget):
         self.det_info.setVisible(bool(info))
         sync_profile_badge(self.det_prof, g)
         sync_ac_badge(self.det_ac, g)
+        self.sync_ready(g)
         self.gm_scan(g)
         self.sync_ux(g)
         self.btn_profile.setEnabled(bool(GP.sane_game(g)))
@@ -640,6 +646,28 @@ class LibraryPage(QWidget):
                 self.det_mining.setText(text)
             else:
                 self.det_mining.setText("")
+
+    # ── 7.9: чи пустить античит (acready) ──
+    def sync_ready(self, g: dict) -> None:
+        """Рядок біля значка античита. Стан системи читаємо раз за запуск OptimaX і не під час гри: Secure Boot і TPM
+        без перезавантаження не змінюються."""
+        ids = AC.info(g).get("ids") or []
+        st, text = AR.game_line(AR.for_game(AR.from_cache(F.CFG["ac_last"]), g["name"], ids))
+        self.det_ready.setText(text)
+        self.det_ready.setStyleSheet(f"color: {T['bad' if st == AR.BAD else 'warn']};" if st in (AR.BAD, AR.WARN) else "")
+        self.btn_ready.setVisible(st in (AR.BAD, AR.WARN))
+        playing = getattr(getattr(self.main, "tracker", None), "active", None) or F.BOOSTER.active
+        # FACEIT з'ясовується лише перевіркою, тож для CS2 запускаємо її й без відомого античита
+        if self._ready_asked or playing or not AR.ids_for_game(g["name"], ids, {"faceit"}):
+            return
+        self._ready_asked = True
+
+        def done(res):
+            if isinstance(res, dict) and isinstance(res.get("rows"), list):
+                F.CFG["ac_last"] = res
+                if self.sel:
+                    self.sync_ready(self.sel)
+        self.main.run_quick(tr("ac.title"), lambda log, p: AR.run_check(log), silent=True, on_done=done)
 
     # ── 7.8: режим гри (gamepresets) ──
     def _gm_hw(self) -> tuple:
