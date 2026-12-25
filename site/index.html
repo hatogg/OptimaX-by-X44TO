@@ -10,7 +10,7 @@
 <meta property="og:image" content="https://optimax.x44to.xyz/assets/social-preview-uk.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#141415">
+<meta name="theme-color" content="#0F0F10">
 <link rel="icon" type="image/png" href="assets/logo.png">
 <link rel="apple-touch-icon" href="assets/logo.png">
 <style>
@@ -21,235 +21,225 @@
   font-display: swap;
 }
 :root {
-  /* 7.7: графіт + один червоний акцент X44TO; стиль приладу — шкали, риски, моноширинні показники */
-  --night: #141415; --panel: #19191B; --panel2: #202022; --panel3: #27272A;
-  --line: rgba(237, 237, 237, .07); --line2: rgba(237, 237, 237, .12); --line3: rgba(237, 237, 237, .22);
-  --text: #EDEDED; --sub: #A1A1A6; --mute: #7E7E85;
-  --accent: #D92D3A; --accent-hover: #E5404C; --accent-ink: #FF6B73;
+  /* 7.9: той самий вигляд, що й у програмі, — графітові картки зі шкалою, плитки зі значками, підписи груп із лінією;
+     червоним — лише дія, вибране й головне число (палітра — ui_kit.THEMES["dark"]) */
+  --bg: #141415; --side: #0F0F10; --surf: #19191B; --surf2: #202022; --hover: #29292C;
+  --line: #262629; --line2: #323236; --line3: #46464B;
+  --text: #EDEDED; --sub: #A1A1A6; --mute: #85858B;
+  --acc: #D92D3A; --acc-f: #E5404C; --acc-h: #FF6B73; --acc-line: #5C2A2F; --acc-bg: #2E1719; --ok: #4CC38A;
   --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, "SF Mono", Menlo, monospace;
-  --radius-s: 8px; --radius-m: 12px; --radius-l: 18px;
-  --gutter: clamp(16px, 4vw, 48px);
-  --max: 1200px;
+  --gutter: clamp(16px, 4vw, 40px);
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 72px; }
+html { scroll-behavior: smooth; scroll-padding-top: 80px; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body {
-  margin: 0; background: var(--night); color: var(--text);
-  font-family: "Geologica", "Segoe UI", system-ui, sans-serif; font-size: 17px; line-height: 1.55;
-  font-variation-settings: "SHRP" 0; -webkit-font-smoothing: antialiased; overflow-x: hidden;
-}
-a { color: var(--accent-ink); text-decoration-thickness: 1px; text-underline-offset: 3px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.55 "Geologica", "Segoe UI", system-ui, sans-serif;
+       font-variation-settings: "SHRP" 0; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+a { color: var(--acc-h); text-decoration-thickness: 1px; text-underline-offset: 3px; }
 a:hover { color: var(--text); }
-:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; border-radius: 4px; }
+:focus-visible { outline: 2px solid var(--acc-h); outline-offset: 3px; border-radius: 6px; }
 img { max-width: 100%; display: block; }
-.wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
+[hidden] { display: none !important; }
+.wrap { max-width: 1200px; margin: 0 auto; padding: 0 var(--gutter); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round;
+      stroke-linejoin: round; flex: none; }
 
 /* шапка */
-header { position: sticky; top: 0; z-index: 10; background: rgba(20, 20, 21, .86); backdrop-filter: blur(12px);
+header { position: sticky; top: 0; z-index: 10; background: rgba(15, 15, 16, .9); backdrop-filter: blur(12px);
          -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-.bar { display: flex; align-items: center; gap: 24px; height: 64px; }
+.bar { display: flex; align-items: center; gap: 22px; height: 64px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; margin-right: auto; }
-.brand img { width: 28px; height: 28px; }
-.brand b { font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
-nav.links { display: flex; gap: 24px; font-size: 15px; }
-nav.links a { color: var(--sub); text-decoration: none; }
-nav.links a:hover { color: var(--text); }
-.lang { display: flex; border: 1px solid var(--line2); border-radius: 8px; padding: 2px; }
-.lang button { font: inherit; font-size: 13px; color: var(--sub); background: none; border: 0; padding: 4px 10px;
-               border-radius: 6px; cursor: pointer; }
-.lang button:hover { color: var(--text); }
-.lang button[aria-pressed="true"] { background: var(--panel3); color: var(--text); }
-.icons { display: flex; gap: 14px; }
-.icons a { color: var(--sub); display: flex; }
-.icons a:hover { color: var(--text); }
+.brand img { width: 32px; height: 32px; }
+.brand b { font-size: 18px; font-weight: 500; }
+nav.links { display: flex; gap: 4px; font-size: 15px; }
+nav.links a { color: var(--sub); text-decoration: none; padding: 7px 12px; border-radius: 10px; }
+nav.links a:hover { color: var(--text); background: var(--surf2); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 12px; padding: 4px; background: var(--surf); }
+.seg button { font: inherit; font-size: 14px; color: var(--sub); background: none; border: 0; padding: 7px 14px;
+              border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--hover); color: var(--text); }
+.lang button { font-size: 13px; padding: 4px 10px; }
+.icons { display: flex; gap: 4px; }
+.icons a { color: var(--sub); display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; }
+.icons a:hover { color: var(--text); background: var(--surf2); }
 
-/* перший екран */
-.hero { padding: clamp(44px, 7vw, 96px) 0 0; }
-.hero-text { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px clamp(24px, 5vw, 72px);
-             align-items: end; }
-h1 { margin: 0; font-size: clamp(40px, 6.2vw, 84px); line-height: .98; letter-spacing: -0.035em; font-weight: 520;
+/* картка-шапка зі шкалою, як на дашборді */
+.card { background: var(--surf); border: 1px solid var(--line); border-radius: 18px; }
+.hero { padding: clamp(20px, 3vw, 36px) 0 0; }
+.hero-card { position: relative; overflow: hidden; border-color: var(--acc-line);
+             padding: clamp(24px, 4.4vw, 60px) clamp(20px, 4.4vw, 60px) 0;
+             background: radial-gradient(120% 150% at 0 0, #451B21 0, #2A1719 34%, var(--surf) 68%); }
+.hero-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(200px, 27vw, 330px); gap: 24px clamp(24px, 5vw, 72px);
+             align-items: center; }
+h1 { margin: 0; font-size: clamp(36px, 5.2vw, 68px); line-height: 1.02; letter-spacing: -.03em; font-weight: 520;
      font-variation-settings: "SHRP" 100; text-wrap: balance; }
-.lead { margin: 0; font-size: clamp(17px, 1.5vw, 19px); color: var(--sub); max-width: 32em; }
+.lead { margin: 20px 0 0; font-size: clamp(16px, 1.4vw, 18px); color: #C2C2C7; max-width: 36em; }
+#mark { width: 100%; aspect-ratio: 1; display: block; overflow: visible; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
-.btn { display: inline-flex; flex-direction: column; justify-content: center; min-height: 56px; padding: 8px 24px;
-       border-radius: var(--radius-s); text-decoration: none; font-weight: 500; line-height: 1.2; }
-.btn small { font-family: var(--mono); font-weight: 400; font-size: 12px; opacity: .8; margin-top: 4px;
-             font-variant-numeric: tabular-nums; }
-.btn.primary { background: var(--accent); color: #fff; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16); }
-.btn.primary:hover { background: var(--accent-hover); color: #fff; }
-.btn.quiet { background: var(--panel); border: 1px solid var(--line2); color: var(--text); flex-direction: row;
-             align-items: center; gap: 10px; }
-.btn.quiet:hover { background: var(--panel2); }
-.req { margin: 16px 0 0; font-size: 14px; color: var(--mute); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 8px 24px;
+       border-radius: 12px; border: 1px solid transparent; text-decoration: none; font-weight: 500; line-height: 1.2; }
+.btn small { font-family: var(--mono); font-weight: 400; font-size: 12px; opacity: .85; }
+.btn.primary { background: var(--acc); color: #fff; }
+.btn.primary:hover { background: var(--acc-f); color: #fff; }
+.btn.quiet { background: var(--surf2); border-color: var(--line2); color: var(--text); }
+.btn.quiet:hover { background: var(--hover); }
+.btn .ic { width: 18px; height: 18px; }
+.req { margin: 14px 0 0; font-size: 14px; color: var(--sub); }
+.scale { display: block; width: 100%; height: 34px; margin-top: clamp(28px, 4vw, 48px); margin-bottom: 20px; }
 
-/* осцилограф часу кадру — головний елемент сторінки */
-.scope { margin: clamp(36px, 5vw, 60px) 0 0; border: 1px solid var(--line2); border-radius: var(--radius-l);
-         background: var(--panel); overflow: hidden; }
-.scope-screen { position: relative; height: clamp(220px, 30vw, 360px); }
-.scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.scope-panel { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 32px; padding: 16px 20px;
-               border-top: 1px solid var(--line2); background: var(--panel2); }
-.switch { display: flex; padding: 3px; border-radius: 10px; background: var(--night); border: 1px solid var(--line2); }
-.switch button { font: inherit; font-size: 15px; color: var(--sub); background: none; border: 0; cursor: pointer;
-                 padding: 9px 16px; border-radius: 7px; display: flex; align-items: center; gap: 9px; }
-.switch button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--mute); }
-.switch button[data-mode="after"]::before { background: var(--accent-ink); }
-.switch button:hover { color: var(--text); }
-.switch button[aria-pressed="true"] { background: var(--panel3); color: var(--text); }
+/* підпис групи з лінією */
+.gh { display: flex; align-items: center; gap: 16px; margin: 0 0 16px; font-size: 13px; font-weight: 500; line-height: 1.4;
+      color: var(--sub); text-transform: uppercase; letter-spacing: .02em; }
+.gh::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+/* плитки */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 0; }
+.tiles + .gh { margin-top: 36px; }
+.tile { position: relative; padding: 20px; background: var(--surf); border: 1px solid var(--line); border-radius: 16px;
+        transition: border-color .15s, background .15s; }
+.tile:hover { border-color: var(--line2); background: #1C1C1E; }
+.tile.on::before { content: ""; position: absolute; left: -1px; top: 50%; width: 3px; height: 30px; margin-top: -15px;
+                   border-radius: 2px; background: var(--acc); }
+.chip { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; background: var(--acc-bg);
+        color: var(--acc-h); margin-bottom: 16px; }
+.chip.calm { background: var(--surf2); color: var(--sub); }
+.tile dt, .tile b { display: block; font-weight: 500; font-size: 16px; line-height: 1.35; }
+.tile dd, .tile span { display: block; margin: 6px 0 0; color: var(--sub); font-size: 14px; line-height: 1.5; }
+.stat { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 14px; }
+.stat .chip { margin: 0; }
+.tile.stat b { font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 400; font-size: 26px;
+               line-height: 1.1; text-align: right; white-space: nowrap; }
+.tile.stat span { grid-column: 1 / -1; margin-top: 14px; }
+
+section { padding: clamp(56px, 7vw, 96px) 0 0; }
+h2 { margin: 0 0 10px; font-size: clamp(27px, 3.1vw, 40px); line-height: 1.12; letter-spacing: -.02em; font-weight: 500;
+     font-variation-settings: "SHRP" 80; text-wrap: balance; }
+.intro { color: var(--sub); max-width: 44em; margin: 0 0 28px; }
+
+/* осцилограф часу кадру */
+.scope { margin: 14px 0 0; overflow: hidden; }
+.scope-top { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 32px; padding: 20px 24px; }
+.scope-top h2 { font-size: 20px; margin: 0; letter-spacing: 0; }
 .readouts { display: flex; gap: clamp(20px, 3vw, 40px); margin-left: auto; }
-.ro { min-width: 88px; }
-.ro span { display: block; font-size: 13px; color: var(--mute); }
-.ro b { display: block; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 400;
-        font-size: 26px; line-height: 1.2; letter-spacing: -0.02em; transition: color .3s; }
-.ro b small { font-size: 13px; color: var(--mute); margin-left: 3px; letter-spacing: 0; }
-.ro b.good { color: var(--accent-ink); }
-.demo { margin: 12px 0 0; font-size: 13px; color: var(--mute); }
+.ro span { display: block; font-size: 13px; color: var(--sub); }
+.ro b { display: block; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 400; font-size: 24px;
+        line-height: 1.25; }
+.ro b.good { color: var(--acc-h); }
+.scope-screen { position: relative; height: clamp(200px, 25vw, 290px); background: #0B0B0C; border-top: 1px solid var(--line); }
+.scope canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.demo { margin: 12px 0 14px; font-size: 13px; color: var(--mute); }
 
-/* шкала з реальних даних */
-.gauges { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: clamp(48px, 7vw, 88px) 0 0;
-          border-top: 1px solid var(--line2); }
-.gauge { padding: 20px 20px 0 0; position: relative; }
-.gauge + .gauge { padding-left: 20px; border-left: 1px solid var(--line); }
-.gauge b { display: block; font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 400;
-           font-size: clamp(30px, 3.6vw, 46px); line-height: 1.1; letter-spacing: -0.03em; }
-.gauge b small { font-size: .42em; color: var(--mute); margin-left: 6px; letter-spacing: 0; }
-.gauge span { display: block; color: var(--sub); font-size: 15px; margin-top: 6px; }
-.ticks { height: 10px; margin-top: 18px; opacity: .9;
-         background: repeating-linear-gradient(90deg, var(--line3) 0 1px, transparent 1px 8px) bottom / 100% 5px no-repeat,
-                     repeating-linear-gradient(90deg, var(--line3) 0 1px, transparent 1px 40px) bottom / 100% 10px no-repeat; }
-
-/* розділи */
-section { padding: clamp(64px, 9vw, 120px) 0; }
-section + section { border-top: 1px solid var(--line); }
-.hero + section { margin-top: clamp(40px, 6vw, 80px); border-top: 1px solid var(--line); }
-h2 { margin: 0 0 16px; font-size: clamp(30px, 3.8vw, 48px); line-height: 1.08; letter-spacing: -0.025em;
-     font-weight: 500; font-variation-settings: "SHRP" 80; text-wrap: balance; max-width: 18em; }
-.intro { color: var(--sub); max-width: 38em; margin: 0 0 40px; }
-
-/* інтерфейс: вкладки збоку, скриншот у вікні Windows */
-.viewer { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
-.tabs { display: flex; flex-direction: column; gap: 2px; position: sticky; top: 88px; }
-.tabs button { font: inherit; font-size: 15px; text-align: left; color: var(--sub); background: none;
-               border: 0; border-left: 2px solid var(--line2); padding: 9px 14px; cursor: pointer; }
-.tabs button:hover { color: var(--text); background: var(--panel); }
-.tabs button[aria-selected="true"] { color: var(--text); border-left-color: var(--accent); background: var(--panel); }
-.win { border-radius: var(--radius-m); overflow: hidden; border: 1px solid var(--line2); background: var(--panel);
-       box-shadow: 0 30px 80px -30px rgba(0, 0, 0, .7); }
-.win-bar { display: flex; align-items: center; gap: 10px; height: 36px; padding-left: 12px; font-size: 13px;
-           color: var(--sub); background: var(--night); border-bottom: 1px solid var(--line); }
-.win-bar img { width: 16px; height: 16px; }
-.win-bar i { margin-left: auto; display: flex; height: 100%; font-style: normal; }
-.win-bar i span { width: 46px; display: grid; place-items: center; color: var(--mute); }
-.win-bar i span svg { width: 10px; height: 10px; }
-.shot img { width: 100%; height: auto; aspect-ratio: 1920 / 1260; object-fit: cover; object-position: top;
-            transition: opacity .18s; }
+/* інтерфейс: меню програми збоку, знімок у вікні */
+.viewer { display: grid; grid-template-columns: 216px minmax(0, 1fr); overflow: hidden; }
+.tabs { display: flex; flex-direction: column; gap: 2px; padding: 14px 10px; background: var(--side);
+        border-right: 1px solid var(--line); }
+.tabs button { position: relative; display: flex; align-items: center; gap: 12px; font: inherit; font-size: 15px;
+               text-align: left; color: var(--sub); background: none; border: 1px solid transparent; border-radius: 11px;
+               padding: 9px 12px; cursor: pointer; }
+.tabs button:hover { color: var(--text); background: var(--surf); }
+.tabs button[aria-selected="true"] { color: var(--text); background: var(--surf2); border-color: var(--line2); }
+.tabs button[aria-selected="true"]::before { content: ""; position: absolute; left: -1px; top: 11px; bottom: 11px; width: 3px;
+                                             border-radius: 2px; background: var(--acc); }
+.shot img { width: 100%; height: auto; aspect-ratio: 1920 / 1260; transition: opacity .18s; }
 .shot img.fade { opacity: .25; }
-.caption { color: var(--sub); margin: 16px 0 0; font-size: 15px; min-height: 2.6em; max-width: 46em; }
+.caption { color: var(--sub); margin: 14px 4px 0; font-size: 15px; min-height: 3em; max-width: 52em; }
+.soon { display: flex; gap: 12px; align-items: flex-start; margin: 0 0 16px; padding: 14px 18px; border: 1px solid var(--line2);
+        border-radius: 14px; background: var(--surf2); color: var(--sub); font-size: 15px; }
+.soon .ic { color: var(--acc-h); margin-top: 2px; }
 
-/* кроки на лінійці: це справжня послідовність */
-ol.steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
-           gap: 0 24px; counter-reset: s; position: relative; }
-ol.steps::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 12px;
-  background: repeating-linear-gradient(90deg, var(--line3) 0 1px, transparent 1px 12px) top / 100% 5px no-repeat; }
-ol.steps li { counter-increment: s; padding-top: 30px; border-top: 1px solid var(--line3); position: relative; }
-ol.steps li::before { content: counter(s, decimal-leading-zero); display: block; font-family: var(--mono);
-                      font-size: 13px; color: var(--accent-ink); margin-bottom: 12px; font-variant-numeric: tabular-nums; }
-ol.steps li::after { content: ""; position: absolute; left: 0; top: -1px; width: 2px; height: 18px; background: var(--accent); }
-ol.steps b { display: block; font-size: 19px; font-weight: 500; margin-bottom: 8px; }
-ol.steps span { color: var(--sub); font-size: 15px; }
+/* кроки: як у «Розумній оптимізації» */
+ol.steps { list-style: none; margin: 0; padding: 26px 24px 28px; display: grid; gap: 22px 24px; counter-reset: s;
+           grid-template-columns: repeat(5, minmax(0, 1fr)); }
+ol.steps li { counter-increment: s; position: relative; }
+ol.steps li::before { content: counter(s); display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+                      border: 1.5px solid var(--acc); color: var(--acc-h); font-family: var(--mono); font-size: 14px;
+                      margin-bottom: 14px; }
+ol.steps li:not(:last-child)::after { content: ""; position: absolute; left: 46px; right: -12px; top: 17px; height: 1px;
+                                      background: var(--line2); }
+ol.steps b { display: block; font-weight: 500; margin-bottom: 4px; }
+ol.steps span { color: var(--sub); font-size: 14px; line-height: 1.5; display: block; }
 
 /* безпека */
-.safe { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 5vw, 72px); }
-.safe ul { list-style: none; margin: 0; padding: 0; }
-.safe li { padding: 18px 0; border-bottom: 1px solid var(--line); display: grid; grid-template-columns: 28px 1fr; }
-.safe li:first-child { padding-top: 0; }
-.safe li::before { content: ""; width: 9px; height: 9px; margin-top: 8px; border: 1.5px solid var(--accent-ink); border-radius: 50%; }
-.safe li b { display: block; font-weight: 500; margin-bottom: 4px; }
-.safe li span { color: var(--sub); font-size: 15px; grid-column: 2; }
-.safe li b { grid-column: 2; }
-.note { color: var(--sub); font-size: 15px; max-width: 34em; margin: 0 0 12px; }
-.note.gap { margin-top: 20px; }
-.cmd { display: inline-block; margin-top: 20px; font-family: var(--mono); font-size: 13px;
-       background: var(--night); border: 1px solid var(--line2); border-radius: var(--radius-s); padding: 10px 14px;
-       color: var(--text); }
-.cmd::before { content: "> "; color: var(--accent-ink); }
-
-/* можливості */
-.groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; border: 1px solid var(--line2);
-          border-radius: var(--radius-l); overflow: hidden; }
-.groups > div { padding: clamp(20px, 3vw, 32px); background: var(--panel); }
-.groups > div + div { border-left: 1px solid var(--line2); }
-.groups h3 { margin: 0 0 4px; font-size: 21px; font-weight: 500; font-variation-settings: "SHRP" 60; }
-.groups dl { margin: 0; }
-.groups dt { font-weight: 500; margin-top: 18px; }
-.groups dd { margin: 4px 0 0; color: var(--sub); font-size: 15px; }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 14px; align-items: stretch; }
+.split > .card { padding: clamp(22px, 3vw, 34px); }
+.split .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.split .tiles .tile:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.split .intro { margin-bottom: 0; }
+.note { color: var(--sub); font-size: 14px; margin: 20px 0 0; }
+.cmd { display: block; margin-top: 18px; font-family: var(--mono); font-size: 13px; background: #0B0B0C;
+       border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; overflow-x: auto; white-space: nowrap; }
+.cmd::before { content: "> "; color: var(--acc-h); }
 
 /* Telegram і підтримка */
-.news { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 48px; align-items: center; }
-.news .intro { margin: 0; }
-.news .cta { margin: 0; }
+.news { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 20px 48px; align-items: center;
+        padding: clamp(22px, 3vw, 36px); }
+.news .intro, .news .cta { margin: 0; }
 
 /* питання */
-#faq-list { max-width: 840px; border-top: 1px solid var(--line); }
-details { border-bottom: 1px solid var(--line); }
-summary { cursor: pointer; padding: 20px 0; font-weight: 500; list-style: none; display: flex; gap: 16px;
+#faq-list { display: grid; gap: 8px; margin-top: 24px; }
+details { border: 1px solid var(--line); border-radius: 14px; background: var(--surf); }
+details:hover { border-color: var(--line2); }
+summary { cursor: pointer; padding: 16px 20px; font-weight: 500; list-style: none; display: flex; gap: 16px;
           justify-content: space-between; }
 summary::-webkit-details-marker { display: none; }
-summary::after { content: "+"; color: var(--mute); font-family: var(--mono); font-weight: 400; font-size: 20px;
-                 line-height: 1; transition: transform .2s; }
-details[open] summary::after { transform: rotate(45deg); color: var(--accent-ink); }
-details p { margin: 0 0 20px; color: var(--sub); max-width: 44em; }
+summary::after { content: "+"; color: var(--mute); font-family: var(--mono); font-weight: 400; font-size: 20px; line-height: 1.2;
+                 transition: transform .2s; }
+details[open] summary::after { transform: rotate(45deg); color: var(--acc-h); }
+details p { margin: 0; padding: 0 20px 18px; color: var(--sub); max-width: 58em; }
 
-footer { border-top: 1px solid var(--line); padding: 36px 0 48px; color: var(--mute); font-size: 14px; }
+footer { border-top: 1px solid var(--line); margin-top: clamp(56px, 7vw, 96px); padding: 28px 0 40px; background: var(--side);
+         color: var(--mute); font-size: 14px; }
 footer .wrap { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
 footer nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-left: auto; }
 footer a { color: var(--sub); text-decoration: none; }
 footer a:hover { color: var(--text); }
 
 @media (max-width: 960px) {
-  .hero-text, .safe, .news { grid-template-columns: 1fr; }
-  ol.steps { grid-template-columns: 1fr; gap: 28px; }
-  ol.steps::before { display: none; }
-  .groups { grid-template-columns: 1fr; }
-  .groups > div + div { border-left: 0; border-top: 1px solid var(--line2); }
   nav.links { display: none; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .split, .news { grid-template-columns: 1fr; }
+  ol.steps { grid-template-columns: 1fr; gap: 20px; }
+  ol.steps li { padding-left: 50px; min-height: 34px; }
+  ol.steps li::before { position: absolute; left: 0; top: 0; }
+  ol.steps li:not(:last-child)::after { left: 17px; right: auto; top: 40px; bottom: -14px; width: 1px; height: auto; }
   .viewer { grid-template-columns: 1fr; }
-  .tabs { flex-direction: row; position: static; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--gutter));
-          padding: 0 var(--gutter); }
+  .tabs { flex-direction: row; overflow-x: auto; scrollbar-width: none; border-right: 0; border-bottom: 1px solid var(--line);
+          padding: 8px; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tabs button { white-space: nowrap; border-left: 0; border-bottom: 2px solid var(--line2); }
-  .tabs button[aria-selected="true"] { border-bottom-color: var(--accent); }
-  .gauges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gauge:nth-child(3) { padding-left: 0; border-left: 0; }
-  .gauge:nth-child(n+3) { border-top: 1px solid var(--line); margin-top: 20px; }
+  .tabs button { white-space: nowrap; }
+  .tabs button[aria-selected="true"]::before { left: 12px; right: 12px; top: auto; bottom: -1px; width: auto; height: 3px; }
 }
-@media (max-width: 600px) {
-  .bar { gap: 14px; }
-  .scope-panel { padding: 14px; }
+@media (max-width: 640px) {
+  .bar { gap: 10px; }
+  .hero-grid { grid-template-columns: 1fr; }
+  #mark { width: 132px; order: -1; }
+  .btn { width: 100%; }
+  .scope-top { padding: 18px; }
   .readouts { margin-left: 0; width: 100%; justify-content: space-between; gap: 12px; }
-  .ro { min-width: 0; }
-  .ro b { font-size: 22px; }
-  .switch { width: 100%; }
-  .switch button { flex: 1; justify-content: center; white-space: nowrap; font-size: 14px; padding: 9px 8px; }
-  .btn { width: 100%; align-items: center; text-align: center; }
-  .win-bar i { display: none; }
+  .scope-top .seg { width: 100%; }
+  .scope-top .seg button { flex: 1; padding: 9px 6px; }
+  .tile { padding: 16px; }
+  .split .tiles, .tiles.one { grid-template-columns: 1fr; }
+  .tile.stat b { font-size: 20px; }
+  footer nav { margin-left: 0; }
 }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol><symbol id="i-wand" viewBox="0 0 24 24"><path d="m4 20 11-11M14 4v3M20 10h-3M18.5 5.5l-2 2M9 5v2M19 15v2"/></symbol><symbol id="i-ram" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="9" rx="1.5"/><path d="M7 10v3M12 10v3M17 10v3M6 16v3M10 16v3M14 16v3M18 16v3"/></symbol><symbol id="i-library" viewBox="0 0 24 24"><rect x="4" y="4" width="4" height="16" rx="1"/><rect x="10" y="4" width="4" height="16" rx="1"/><path d="m16.5 5 3 14.5"/></symbol><symbol id="i-gamepad" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="5"/><path d="M7 10.5v3M5.500 12h3M15.500 12h.01M18 11h.01"/></symbol><symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4.500 18a9 9 0 1 1 15 0M12 14l4-5"/></symbol><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.500"/><rect x="14" y="4" width="6" height="6" rx="1.500"/><rect x="4" y="14" width="6" height="6" rx="1.500"/><rect x="14" y="14" width="6" height="6" rx="1.500"/></symbol><symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 15v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.500"/><rect x="17" y="14" width="4" height="6" rx="1.500"/></symbol><symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8.500 12 2.500 2.500 4.500-5"/></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h9M17 17h3"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="15" cy="17" r="2"/></symbol><symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol><symbol id="i-laptop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2.500 19h19"/></symbol><symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></symbol><symbol id="i-gpu" viewBox="0 0 24 24"><rect x="4" y="7" width="17" height="10" rx="1.500"/><circle cx="14.500" cy="12" r="2.500"/><path d="M2 5v15M7 17v2M11 17v2"/></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 17 5-5 4 4 3-3 4 4"/></symbol><symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" transform="translate(0 -2.500)"/></symbol><symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h4"/></symbol><symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.500"/></symbol><symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.500 11 12 15.500 16.500 11M5 20h14"/></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 4h8l8 8-8 8-8-8z"/><path d="M8 8h.01"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol></svg>
 <header>
   <div class="wrap bar">
     <a class="brand" href="#top" aria-label="OptimaX"><img src="assets/logo.png" alt=""><b>OptimaX</b></a>
     <nav class="links" aria-label="Розділи">
       <a href="#screens" data-t="nav_screens"></a>
+      <a href="#new" data-t="nav_new"></a>
       <a href="#how" data-t="nav_how"></a>
       <a href="#safe" data-t="nav_safe"></a>
       <a href="#faq" data-t="nav_faq"></a>
     </nav>
-    <div class="lang" role="group" aria-label="Мова / Language">
+    <div class="seg lang" role="group" aria-label="Мова / Language">
       <button type="button" data-lang="uk" aria-pressed="true">UA</button>
       <button type="button" data-lang="en" aria-pressed="false">EN</button>
     </div>
@@ -267,29 +257,32 @@ footer a:hover { color: var(--text); }
 <main id="top">
   <div class="hero">
     <div class="wrap">
-      <div class="hero-text">
-        <h1 data-t="h1"></h1>
-        <div>
-          <p class="lead" data-t="lead"></p>
-          <div class="cta">
-            <a class="btn primary" id="dl-setup" href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest">
-              <span data-t="dl_setup"></span><small id="dl-setup-meta" data-t="dl_meta"></small>
-            </a>
-            <a class="btn quiet" href="https://t.me/OptimaX_by_X44TO" rel="noopener">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1.1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5z"/></svg>
-              <span data-t="tg_btn"></span>
-            </a>
+      <div class="card hero-card">
+        <div class="hero-grid">
+          <div>
+            <h1 data-t="h1"></h1>
+            <p class="lead" data-t="lead"></p>
+            <div class="cta">
+              <a class="btn primary" id="dl-setup" href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest">
+                <svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><span data-t="dl_setup"></span><small id="dl-setup-meta" data-t="dl_meta"></small>
+              </a>
+              <a class="btn quiet" href="https://t.me/OptimaX_by_X44TO" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1.1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5z"/></svg><span data-t="tg_btn"></span></a>
+            </div>
+            <p class="req" data-t="req"></p>
           </div>
-          <p class="req" data-t="req"></p>
+          <svg id="mark" viewBox="-60 -60 120 120" aria-hidden="true">
+            <defs><linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="-60" y1="0" x2="60" y2="0">
+              <stop id="mg0" offset="0" stop-color="#D92D3A"/><stop offset=".62" stop-color="#D92D3A"/></linearGradient></defs>
+            <polyline id="m-red" points="-38,38 38,-38" fill="none" stroke="url(#mg)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
+            <line id="m-light" x1="-38" y1="-38" x2="38" y2="38" stroke="#EDEDED" stroke-width="19" stroke-linecap="round"/>
+          </svg>
         </div>
+        <canvas class="scale" id="scale" aria-hidden="true"></canvas>
       </div>
 
-      <figure class="scope">
-        <div class="scope-screen">
-          <canvas id="scope" role="img" aria-labelledby="scope-title"></canvas>
-        </div>
-        <div class="scope-panel">
-          <div class="switch" role="group" aria-labelledby="scope-title">
+      <figure class="card scope">
+        <div class="scope-top">
+          <div class="seg" id="scope-seg" role="group" aria-labelledby="scope-title">
             <button type="button" data-mode="before" aria-pressed="true" data-t="mode_before"></button>
             <button type="button" data-mode="after" aria-pressed="false" data-t="mode_after"></button>
           </div>
@@ -299,15 +292,16 @@ footer a:hover { color: var(--text); }
             <div class="ro"><span data-t="r_stut"></span><b id="ro-stut">—</b></div>
           </div>
         </div>
+        <div class="scope-screen"><canvas id="scope" role="img" aria-labelledby="scope-title"></canvas></div>
         <p class="sr" id="scope-title" data-t="scope_title"></p>
       </figure>
       <p class="demo" data-t="demo_note"></p>
 
-      <div class="gauges">
-        <div class="gauge"><b id="st-dl">1 400+</b><span data-t="st_dl"></span><div class="ticks"></div></div>
-        <div class="gauge"><b id="st-ver">7.7.1</b><span data-t="st_ver"></span><div class="ticks"></div></div>
-        <div class="gauge"><b>139</b><span data-t="st_opt"></span><div class="ticks"></div></div>
-        <div class="gauge"><b>0<small>₴</small></b><span data-t="st_price"></span><div class="ticks"></div></div>
+      <div class="tiles">
+        <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></i><b id="st-dl">1 500+</b><span data-t="st_dl"></span></div>
+        <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg></i><b id="st-ver">7.8.0</b><span data-t="st_ver"></span></div>
+        <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></i><b>139</b><span data-t="st_opt"></span></div>
+        <div class="tile stat"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></i><b>0 ₴</b><span data-t="st_price"></span></div>
       </div>
     </div>
   </div>
@@ -316,18 +310,24 @@ footer a:hover { color: var(--text); }
     <div class="wrap">
       <h2 data-t="screens_h"></h2>
       <p class="intro" data-t="screens_intro"></p>
-      <div class="viewer">
+      <p class="soon" data-soon><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span data-t="soon"></span></p>
+      <div class="card viewer">
         <div class="tabs" role="tablist" id="tabs"></div>
-        <div>
-          <div class="win">
-            <div class="win-bar" aria-hidden="true"><img src="assets/logo.png" alt="">OptimaX<i>
-              <span><svg viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg></span>
-              <span><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg></span>
-              <span><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10" stroke="currentColor"/></svg></span></i></div>
-            <div class="shot" role="tabpanel" id="shot-panel"><img id="shot" src="assets/screens/uk/analysis.png" alt="" width="1920" height="1260"></div>
-          </div>
-          <p class="caption" id="caption" aria-live="polite"></p>
-        </div>
+        <div class="shot" role="tabpanel" id="shot-panel"><img id="shot" src="screens/uk/home.webp" alt="" width="1920" height="1260"></div>
+      </div>
+      <p class="caption" id="caption" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <section id="new">
+    <div class="wrap">
+      <h2 data-t="new_h"></h2>
+      <p class="intro"><span data-t="new_d"></span> <span data-soon data-t="new_soon"></span></p>
+      <div class="tiles">
+        <div class="tile on"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-sound"/></svg></i><b data-t="w1"></b><span data-t="w1d"></span></div>
+        <div class="tile on"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-gauge"/></svg></i><b data-t="w2"></b><span data-t="w2d"></span></div>
+        <div class="tile on"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></i><b data-t="w3"></b><span data-t="w3d"></span></div>
+        <div class="tile on"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-gpu"/></svg></i><b data-t="w4"></b><span data-t="w4d"></span></div>
       </div>
     </div>
   </section>
@@ -336,7 +336,7 @@ footer a:hover { color: var(--text); }
     <div class="wrap">
       <h2 data-t="how_h"></h2>
       <p class="intro" data-t="how_intro"></p>
-      <ol class="steps">
+      <ol class="card steps">
         <li><b data-t="s1"></b><span data-t="s1d"></span></li>
         <li><b data-t="s2"></b><span data-t="s2d"></span></li>
         <li><b data-t="s3"></b><span data-t="s3d"></span></li>
@@ -347,37 +347,37 @@ footer a:hover { color: var(--text); }
   </section>
 
   <section id="safe">
-    <div class="wrap safe">
-      <div>
+    <div class="wrap split">
+      <div class="card">
         <h2 data-t="safe_h"></h2>
         <p class="intro" data-t="safe_intro"></p>
         <span class="cmd">OptimaX-Rescue.cmd /all</span>
       </div>
-      <ul>
-        <li><b data-t="g1"></b><span data-t="g1d"></span></li>
-        <li><b data-t="g2"></b><span data-t="g2d"></span></li>
-        <li><b data-t="g3"></b><span data-t="g3d"></span></li>
-        <li><b data-t="g4"></b><span data-t="g4d"></span></li>
-        <li><b data-t="g5"></b><span data-t="g5d"></span></li>
-      </ul>
+      <div class="tiles">
+        <div class="tile"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-undo"/></svg></i><b data-t="g1"></b><span data-t="g1d"></span></div>
+        <div class="tile"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg></i><b data-t="g2"></b><span data-t="g2d"></span></div>
+        <div class="tile"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg></i><b data-t="g3"></b><span data-t="g3d"></span></div>
+        <div class="tile"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg></i><b data-t="g4"></b><span data-t="g4d"></span></div>
+        <div class="tile"><i class="chip"><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg></i><b data-t="g5"></b><span data-t="g5d"></span></div>
+      </div>
     </div>
   </section>
 
   <section id="never">
-    <div class="wrap safe">
-      <div>
+    <div class="wrap split">
+      <div class="card">
         <h2 data-t="never_h"></h2>
         <p class="intro" data-t="never_intro"></p>
         <p class="note" data-t="verify_d"></p>
         <span class="cmd">Get-FileHash .\OptimaX-Setup-*.exe</span>
-        <p class="note gap"><a id="privacy-link" href="https://github.com/hatogg/OptimaX-by-X44TO/blob/main/docs/uk/code-signing.md" data-t="privacy_link"></a></p>
+        <p class="note"><a id="privacy-link" href="https://github.com/hatogg/OptimaX-by-X44TO/blob/main/docs/uk/code-signing.md" data-t="privacy_link"></a></p>
       </div>
-      <ul>
-        <li><b data-t="n1"></b><span data-t="n1d"></span></li>
-        <li><b data-t="n2"></b><span data-t="n2d"></span></li>
-        <li><b data-t="n3"></b><span data-t="n3d"></span></li>
-        <li><b data-t="n4"></b><span data-t="n4d"></span></li>
-      </ul>
+      <div class="tiles">
+        <div class="tile"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></i><b data-t="n1"></b><span data-t="n1d"></span></div>
+        <div class="tile"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-sliders"/></svg></i><b data-t="n2"></b><span data-t="n2d"></span></div>
+        <div class="tile"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></i><b data-t="n3"></b><span data-t="n3d"></span></div>
+        <div class="tile"><i class="chip calm"><svg class="ic" aria-hidden="true"><use href="#i-ban"/></svg></i><b data-t="n4"></b><span data-t="n4d"></span></div>
+      </div>
     </div>
   </section>
 
@@ -385,23 +385,21 @@ footer a:hover { color: var(--text); }
     <div class="wrap">
       <h2 data-t="feat_h"></h2>
       <p class="intro" data-t="feat_intro"></p>
-      <div class="groups">
-        <div><h3 data-t="fg1"></h3><dl id="fg1"></dl></div>
-        <div><h3 data-t="fg2"></h3><dl id="fg2"></dl></div>
-        <div><h3 data-t="fg3"></h3><dl id="fg3"></dl></div>
-      </div>
+      <h3 class="gh" data-t="fg1"></h3>
+      <dl class="tiles" id="fg1"></dl>
+      <h3 class="gh" data-t="fg2"></h3><dl class="tiles" id="fg2"></dl>
+      <h3 class="gh" data-t="fg3"></h3><dl class="tiles" id="fg3"></dl>
     </div>
   </section>
 
   <section id="news">
-    <div class="wrap news">
-      <div>
-        <h2 data-t="tg_h"></h2>
-        <p class="intro" data-t="tg_d"></p>
-      </div>
-      <div class="cta">
-        <a class="btn primary" href="https://t.me/OptimaX_by_X44TO" rel="noopener"><span data-t="tg_btn"></span></a>
-        <a class="btn quiet" href="https://send.monobank.ua/jar/8c6mp6KcpG" rel="noopener"><span data-t="sup_btn"></span></a>
+    <div class="wrap">
+      <div class="card news">
+        <div><h2 data-t="tg_h"></h2><p class="intro" data-t="tg_d"></p></div>
+        <div class="cta">
+          <a class="btn primary" href="https://t.me/OptimaX_by_X44TO" rel="noopener"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21.9 4.3 18.7 19.4c-.2 1.1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13 1.4 11.5c-1-.3-1.1-1 .2-1.5L20.5 2.8c.9-.3 1.6.2 1.4 1.5z"/></svg><span data-t="tg_btn"></span></a>
+          <a class="btn quiet" href="https://send.monobank.ua/jar/8c6mp6KcpG" rel="noopener"><span data-t="sup_btn"></span></a>
+        </div>
       </div>
     </div>
   </section>
@@ -433,7 +431,7 @@ footer a:hover { color: var(--text); }
 const REPO = "hatogg/OptimaX-by-X44TO";
 const T = {
   uk: {
-    nav_screens: "Інтерфейс", nav_how: "Як це працює", nav_safe: "Безпека", nav_faq: "Питання",
+    nav_screens: "Інтерфейс", nav_new: "Нове", nav_how: "Як це працює", nav_safe: "Безпека", nav_faq: "Питання",
     h1: "Оптимізація Windows, яку видно в замірах",
     lead: "OptimaX розбирається, що за залізо у вашому ПК, показує кожну зміну до застосування, перевіряє результат FPS-тестом і повертає будь-що до вашого значення.",
     dl_setup: "Завантажити для Windows", dl_meta: "інсталятор", tg_btn: "Канал у Telegram",
@@ -444,7 +442,13 @@ const T = {
     demo_note: "Демонстрація того, як OptimaX показує заміри. Справжні цифри для вашого ПК дає тест FPS у програмі.",
     ms60: "16,7 мс · 60 FPS", ms120: "8,3 мс · 120 FPS",
     st_dl: "завантажень з GitHub", st_ver: "остання версія", st_opt: "оптимізацій, кожна з відкатом", st_price: "без реклами й платних функцій",
-    screens_h: "Інтерфейс", screens_intro: "Темний, спокійний і з поясненням до кожного пункту. Скриншоти з режиму перегляду на демо-конфігурації.",
+    screens_h: "Інтерфейс", screens_intro: "Кожен пункт із поясненням, темна й світла теми. Знімки з режиму перегляду на демо-конфігурації.",
+    soon: "На знімках — 7.9, вона готується до виходу. Зараз завантажується остання стабільна версія.",
+    new_h: "Що нового у 7.9", new_d: "Новий вигляд усіх вкладок і чотири великі доповнення.", new_soon: "Вийде з наступним оновленням.",
+    w1: "Звук", w1d: "Еквалайзер із пресетами під ігри, шумодав для мікрофона, саундпад і свої VST. «Вимкнути» повертає все, як було.",
+    w2: "Звіт після гри", w2d: "FPS, 1% low і фризи, хто вантажив процесор і кого приглушити наступного разу.",
+    w3: "Чи пустить античит", w3d: "На картці гри видно, чи готовий ПК до Vanguard, FACEIT, RICOCHET чи Javelin і що ввімкнути.",
+    w4: "Гра на P106 сама", w4d: "OptimaX визначає рушій гри й підбирає режим для майнінгової карти.",
     how_h: "Як це працює", how_intro: "П'ять кроків від першого запуску до перевіреного результату.",
     s1: "Аналіз", s1d: "Процесор з P/E-ядрами чи X3D, відеокарти, пам'ять, диски, монітор і батарея. І найслабше місце збірки.",
     s2: "План", s2d: "Майстер складає план за кількома запитаннями, експертне меню дає 139 оптимізацій під повний контроль.",
@@ -467,18 +471,18 @@ const T = {
     feat_h: "Що всередині", feat_intro: "Повний список — у посібнику й переліку всіх оптимізацій на GitHub.",
     fg1: "Для ігор", fg2: "Для системи", fg3: "Інструменти",
     f: [
-      ["fg1", "Розумна оптимізація", "Заміри до і після, шкідлива зміна знаходиться половинним поділом і прибирається. Без приросту — пояснює чому."],
-      ["fg1", "Тест FPS «до і після»", "Середній FPS, 1% і 0.1% low, фризи й графік часу кадру через PresentMon."],
-      ["fg1", "Готовність до ігор", "Що обмежує FPS, і пресети для слабкого ПК у CS2, Fortnite і Minecraft — з відкатом."],
-      ["fg1", "Режим гри й ядра", "Служби, фонові програми, таймер 0,5 мс; гра на кристалі V-Cache, P-ядрах чи E-ядра для фону."],
-      ["fg2", "139 оптимізацій", "Процесор, пам'ять, мережа, приватність, AI і реклама Windows 11, служби, Провідник."],
-      ["fg2", "Нові процесори", "Мікрокод Intel 13/14 і Core Ultra 200S, драйвер 3D V-Cache для двокристальних X3D."],
-      ["fg2", "Ноутбук", "Гра не на вбудованій графіці, режим живлення, знос батареї, ліміт заряду, частота екрана."],
-      ["fg2", "Блок реклами як Pi-hole", "DNS-фільтр на ПК для всіх програм і всієї домашньої мережі."],
-      ["fg3", "Датчики й відеокарта", "Дугові шкали температури й навантаження, частоти, споживання і графік за 2 хвилини."],
-      ["fg3", "Майнінгова карта", "Гра на P106 і подібних картах, DXVK без ліміту кадрів і захист від падінь."],
-      ["fg3", "GPU-тест і стрес-тест", "Власна 3D-сцена з балами й покадровою перевіркою стабільності."],
-      ["fg3", "Картка результату", "Картинка з реально заміряними цифрами для Telegram, Discord чи форуму."],
+      ["fg1", "Розумна оптимізація", "Заміри до і після, шкідлива зміна знаходиться половинним поділом і прибирається. Без приросту — пояснює чому.", "wand"],
+      ["fg1", "Тест FPS «до і після»", "Середній FPS, 1% і 0.1% low, фризи й графік часу кадру через PresentMon.", "gauge"],
+      ["fg1", "Готовність до ігор", "Що обмежує FPS, і пресети для слабкого ПК у CS2, Fortnite і Minecraft — з відкатом.", "check"],
+      ["fg1", "Режим гри й ядра", "Служби, фонові програми, таймер 0,5 мс; гра на кристалі V-Cache, P-ядрах чи E-ядра для фону.", "gamepad"],
+      ["fg2", "139 оптимізацій", "Процесор, пам'ять, мережа, приватність, AI і реклама Windows 11, служби, Провідник.", "sliders"],
+      ["fg2", "Нові процесори", "Мікрокод Intel 13/14 і Core Ultra 200S, драйвер 3D V-Cache для двокристальних X3D.", "cpu"],
+      ["fg2", "Ноутбук", "Гра не на вбудованій графіці, режим живлення, знос батареї, ліміт заряду, частота екрана.", "laptop"],
+      ["fg2", "Блок реклами як Pi-hole", "DNS-фільтр на ПК для всіх програм і всієї домашньої мережі.", "ban"],
+      ["fg3", "Датчики й відеокарта", "Дугові шкали температури й навантаження, частоти, споживання і графік за 2 хвилини.", "pulse"],
+      ["fg3", "Майнінгова карта", "Гра на P106 і подібних картах, DXVK без ліміту кадрів і захист від падінь.", "gpu"],
+      ["fg3", "GPU-тест і стрес-тест", "Власна 3D-сцена з балами й покадровою перевіркою стабільності.", "bolt"],
+      ["fg3", "Картка результату", "Картинка з реально заміряними цифрами для Telegram, Discord чи форуму.", "image"],
     ],
     tg_h: "Оновлення — першими в Telegram", tg_d: "Коротко про кожен реліз: що нового, що виправлено й на що звернути увагу. Там же можна написати про баг або ідею.",
     sup_btn: "Підтримати на банку",
@@ -496,19 +500,20 @@ const T = {
     f_code: "Код", f_rel: "Релізи", f_docs: "Посібник", f_changes: "Історія змін", f_issue: "Повідомити про помилку", f_support: "Підтримати",
     docs: "docs/uk/guide.md", version: "версія {v}, {mb} МБ",
     tabs: [
-      ["analysis", "Дашборд", "Оцінка ПК від 0 до 100, рівень оптимізації й приватності, найслабше місце, швидкі дії та живі показники."],
-      ["review", "Перегляд змін", "Перед застосуванням видно кожну зміну: що вплине на звичні речі, що помірне, а що безпечне. Зайве вимикається перемикачем."],
-      ["smart", "Розумна оптимізація", "Заміри до і після: приріст показано разом із похибкою, а зміну, з якою FPS падає, програма прибирає сама."],
-      ["fps-test", "Тест FPS", "Середній FPS, 1% low і графік часу кадру до і після змін у вашій грі."],
-      ["diagnose", "Чому лагає?", "Що гальмує саме в грі: упор у процесор, фонова програма, перегрів чи брак пам'яті — з кнопкою виправлення."],
-      ["memory", "Пам'ять", "Скільки RAM зайнято насправді, хто її тримає, і звільнення лише програм, що сплять у фоні."],
-      ["gpu-test", "GPU-тест", "Власна 3D-сцена OptimaX: бенчмарк на хвилину або стрес-тест до години."],
-      ["ad-blocker", "Блок реклами", "Статистика запитів за добу, топ заблокованих доменів, пристрої мережі."],
-      ["crash-banner", "Аварійний відкат", "Після аварійного перезавантаження програма пропонує відкотити саме останні зміни."],
+      ["home", "Дашборд", "Оцінка ПК від 0 до 100, з чого вона складається, найслабше місце, швидкі дії та живі показники.", "pulse"],
+      ["review", "Перегляд змін", "Перед застосуванням видно кожну зміну: що вплине на звичні речі, що помірне, а що безпечне. Зайве вимикається перемикачем.", "wand"],
+      ["library", "Бібліотека", "Ігри з усіх магазинів: запуск, час гри, профіль, графіка гри та історія FPS із замірів.", "library"],
+      ["games", "Ігри", "Режим гри: що OptimaX робить, поки ви граєте. Після виходу все повертається як було.", "gamepad"],
+      ["diagnose", "Діагностика", "Що гальмує саме в грі, тест FPS «до і після», здоров'я ПК і чому він впав чи завис.", "gauge"],
+      ["bench", "Бенчмарки", "Розумна оптимізація з доказом: заміри до і після, зміна, з якою FPS падає, прибирається сама. Поруч — GPU-тест.", "bolt"],
+      ["memory", "Пам'ять", "Скільки RAM зайнято насправді, хто її тримає, і звільнення лише програм, що сплять у фоні.", "ram"],
+      ["tools", "Інструменти", "Датчики, процесор, відеокарта, диски, монітор, кулери й перевірки — плитками в одному місці.", "grid"],
+      ["sound", "Звук", "Еквалайзер, мікрофон і саундпад для всіх програм та ігор одразу.", "sound"],
+      ["network", "Мережа", "Де виникає затримка: ПК, роутер, провайдер чи сервер гри. Тут само — блок реклами.", "globe"],
     ],
   },
   en: {
-    nav_screens: "Interface", nav_how: "How it works", nav_safe: "Safety", nav_faq: "Questions",
+    nav_screens: "Interface", nav_new: "New", nav_how: "How it works", nav_safe: "Safety", nav_faq: "Questions",
     h1: "Windows optimization you can measure",
     lead: "OptimaX figures out what hardware your PC has, shows every change before it's applied, checks the result with an FPS test and rolls anything back to your own value.",
     dl_setup: "Download for Windows", dl_meta: "installer", tg_btn: "Telegram channel",
@@ -519,7 +524,13 @@ const T = {
     demo_note: "A demo of how OptimaX shows its measurements. The real numbers for your PC come from the FPS test in the app.",
     ms60: "16.7 ms · 60 FPS", ms120: "8.3 ms · 120 FPS",
     st_dl: "downloads from GitHub", st_ver: "latest version", st_opt: "optimizations, each with rollback", st_price: "no ads, no paid features",
-    screens_h: "Interface", screens_intro: "Dark, calm and with an explanation for every item. Screenshots from preview mode on a demo configuration.",
+    screens_h: "Interface", screens_intro: "Every item is explained, in a dark or a light theme. Screenshots from preview mode on a demo configuration.",
+    soon: "The screenshots show 7.9, which is getting ready for release. The download is the latest stable version.",
+    new_h: "What's new in 7.9", new_d: "A new look for every tab and four big additions.", new_soon: "Coming with the next update.",
+    w1: "Sound", w1d: "An equalizer with game presets, microphone noise removal, a soundboard and your own VSTs. “Turn off” puts everything back.",
+    w2: "After-game report", w2d: "FPS, 1% low and stutters, what loaded the CPU, and what to quiet down next time.",
+    w3: "Will the anti-cheat let you in", w3d: "A game's card shows whether the PC is ready for Vanguard, FACEIT, RICOCHET or Javelin and what to turn on.",
+    w4: "P106 on autopilot", w4d: "OptimaX detects the game engine and picks the mode for a mining card.",
     how_h: "How it works", how_intro: "Five steps from the first start to a checked result.",
     s1: "Analysis", s1d: "CPU with P/E cores or X3D, graphics cards, memory, drives, monitor and battery. And the weakest spot of the build.",
     s2: "Plan", s2d: "The wizard builds a plan from a few questions; the expert menu puts 139 optimizations under full control.",
@@ -542,18 +553,18 @@ const T = {
     feat_h: "What's inside", feat_intro: "The full list is in the guide and in the list of all optimizations on GitHub.",
     fg1: "For games", fg2: "For the system", fg3: "Tools",
     f: [
-      ["fg1", "Smart optimization", "Before and after measurements; a harmful change is found by halving and removed. No gain? It explains why."],
-      ["fg1", "Before/after FPS test", "Average FPS, 1% and 0.1% lows, stutters and a frame-time graph through PresentMon."],
-      ["fg1", "Game readiness", "What limits your FPS, plus low-end presets for CS2, Fortnite and Minecraft — with rollback."],
-      ["fg1", "Game mode and cores", "Services, background apps, a 0.5 ms timer; the game on the V-Cache die or the P-cores, background on E-cores."],
-      ["fg2", "139 optimizations", "CPU, memory, network, privacy, Windows 11 AI and ads, services, File Explorer."],
-      ["fg2", "New CPUs", "Intel 13th/14th gen and Core Ultra 200S microcode, the 3D V-Cache driver for dual-CCD X3D."],
-      ["fg2", "Laptop", "Games off the integrated GPU, power mode, battery wear, charge limit, refresh rate."],
-      ["fg2", "Ad blocker like Pi-hole", "A DNS filter on the PC for every app and the whole home network."],
-      ["fg3", "Sensors and GPU", "Arc gauges for temperature and load, clocks, power draw and a 2-minute graph."],
-      ["fg3", "Mining card", "Games on a P106 and similar cards, DXVK with no frame cap and a crash guard."],
-      ["fg3", "GPU test and stress test", "Its own 3D scene with a score and a frame-exact stability check."],
-      ["fg3", "Result card", "An image with actually measured numbers for Telegram, Discord or a forum."],
+      ["fg1", "Smart optimization", "Before and after measurements; a harmful change is found by halving and removed. No gain? It explains why.", "wand"],
+      ["fg1", "Before/after FPS test", "Average FPS, 1% and 0.1% lows, stutters and a frame-time graph through PresentMon.", "gauge"],
+      ["fg1", "Game readiness", "What limits your FPS, plus low-end presets for CS2, Fortnite and Minecraft — with rollback.", "check"],
+      ["fg1", "Game mode and cores", "Services, background apps, a 0.5 ms timer; the game on the V-Cache die or the P-cores, background on E-cores.", "gamepad"],
+      ["fg2", "139 optimizations", "CPU, memory, network, privacy, Windows 11 AI and ads, services, File Explorer.", "sliders"],
+      ["fg2", "New CPUs", "Intel 13th/14th gen and Core Ultra 200S microcode, the 3D V-Cache driver for dual-CCD X3D.", "cpu"],
+      ["fg2", "Laptop", "Games off the integrated GPU, power mode, battery wear, charge limit, refresh rate.", "laptop"],
+      ["fg2", "Ad blocker like Pi-hole", "A DNS filter on the PC for every app and the whole home network.", "ban"],
+      ["fg3", "Sensors and GPU", "Arc gauges for temperature and load, clocks, power draw and a 2-minute graph.", "pulse"],
+      ["fg3", "Mining card", "Games on a P106 and similar cards, DXVK with no frame cap and a crash guard.", "gpu"],
+      ["fg3", "GPU test and stress test", "Its own 3D scene with a score and a frame-exact stability check.", "bolt"],
+      ["fg3", "Result card", "An image with actually measured numbers for Telegram, Discord or a forum.", "image"],
     ],
     tg_h: "Updates first, on Telegram", tg_d: "A short note on every release: what's new, what's fixed and what to watch out for. You can report a bug or share an idea there too.",
     sup_btn: "Support on Monobank",
@@ -571,15 +582,16 @@ const T = {
     f_code: "Code", f_rel: "Releases", f_docs: "Guide", f_changes: "Changelog", f_issue: "Report a bug", f_support: "Support",
     docs: "docs/en/guide.md", version: "version {v}, {mb} MB",
     tabs: [
-      ["analysis", "Dashboard", "A 0–100 PC score, optimization and privacy levels, the weakest spot, quick actions and live readings."],
-      ["review", "Review changes", "Every change is visible before it's applied: what affects everyday things, what's moderate and what's safe. Switch off anything you don't want."],
-      ["smart", "Smart optimization", "Measured before and after: the gain is shown with its error, and a change that drops FPS is removed automatically."],
-      ["fps-test", "FPS test", "Average FPS, 1% low and a frame-time graph before and after the changes in your game."],
-      ["diagnose", "Why is it lagging?", "What slows your game down: a CPU bottleneck, a background app, overheating or low memory — with a button to fix it."],
-      ["memory", "Memory", "How much RAM is really in use, what holds it, and a clean-up that touches only apps asleep in the background."],
-      ["gpu-test", "GPU test", "The OptimaX 3D scene: a one-minute benchmark or a stress test of up to an hour."],
-      ["ad-blocker", "Ad blocker", "Query statistics for the day, top blocked domains, network devices."],
-      ["crash-banner", "Emergency rollback", "After a crash restart the program offers to roll back exactly the latest changes."],
+      ["home", "Dashboard", "A 0–100 PC score and what it is made of, the weakest spot, quick actions and live readings.", "pulse"],
+      ["review", "Review changes", "Every change is visible before it's applied: what affects everyday things, what's moderate and what's safe. Switch off anything you don't want.", "wand"],
+      ["library", "Library", "Games from every store: launch, play time, profile, game graphics and FPS history from measurements.", "library"],
+      ["games", "Games", "Game mode: what OptimaX does while you play. Everything goes back when you quit.", "gamepad"],
+      ["diagnose", "Diagnostics", "What slows your game down, a before/after FPS test, PC health and why it crashed or froze.", "gauge"],
+      ["bench", "Benchmarks", "Smart optimization with proof: measured before and after, and a change that drops FPS is removed. The GPU test is next to it.", "bolt"],
+      ["memory", "Memory", "How much RAM is really in use, what holds it, and a clean-up that touches only apps asleep in the background.", "ram"],
+      ["tools", "Tools", "Sensors, CPU, graphics card, drives, display, fans and tests as tiles in one place.", "grid"],
+      ["sound", "Sound", "An equalizer, microphone and soundboard for every app and game at once.", "sound"],
+      ["network", "Network", "Where the delay comes from: the PC, router, provider or game server. The ad blocker lives here too.", "globe"],
     ],
   },
 };
@@ -598,6 +610,7 @@ let downloads = null;
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function fmt(s, kw) { return s.replace(/\{(\w+)\}/g, (_, k) => kw[k]); }
+function icon(n) { return `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`; }
 function num(n) { return n.toLocaleString(lang === "uk" ? "uk-UA" : "en-US"); }
 
 // ───────── осцилограф часу кадру (демо: показує, як виглядає звіт, а не заміряні цифри) ─────────
@@ -657,7 +670,7 @@ const scope = (() => {
     }
     const tag = () => { for (const [label, yy] of labels) {
       const w = ctx.measureText(label).width + 12;
-      ctx.fillStyle = "rgba(25,25,27,.92)"; ctx.fillRect(10, yy - 21, w, 18);
+      ctx.fillStyle = "rgba(11,11,12,.9)"; ctx.fillRect(10, yy - 21, w, 18);
       ctx.fillStyle = "#8E8E95"; ctx.fillText(label, 16, yy - 8);
     } };
     if (filled < 2) { tag(); return; }
@@ -719,7 +732,7 @@ const scope = (() => {
   function set(m, user) {
     target = m === "after" ? 1 : 0;
     if (user) touched = true;
-    document.querySelectorAll(".switch button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m ? "true" : "false"));
+    document.querySelectorAll("#scope-seg button").forEach(b => b.setAttribute("aria-pressed", b.dataset.mode === m ? "true" : "false"));
     if (REDUCED) { mix = target; prefill(); }
   }
   function prefill() {
@@ -731,7 +744,7 @@ const scope = (() => {
     if (keep === 0) { for (let k = 0; k < N; k++) push(); }
     draw(); readouts();
   }
-  document.querySelectorAll(".switch button").forEach(b => b.addEventListener("click", () => set(b.dataset.mode, true)));
+  document.querySelectorAll("#scope-seg button").forEach(b => b.addEventListener("click", () => set(b.dataset.mode, true)));
   new ResizeObserver(size).observe(cv);
   new IntersectionObserver(es => { visible = es[0].isIntersecting; visible ? start() : stop(); }).observe(cv);
   document.addEventListener("visibilitychange", () => (document.hidden ? stop() : start()));
@@ -745,15 +758,59 @@ const scope = (() => {
   return { draw, readouts };
 })();
 
+
+// ───────── знак «X», як у заставці програми: нерівний графік часу кадру вирівнюється й складається в логотип ─────────
+(() => {
+  const red = document.getElementById("m-red"), light = document.getElementById("m-light"), g0 = document.getElementById("mg0");
+  const scale = document.getElementById("scale"), sc = scale.getContext("2d");
+  const N = 96, A = 38, noise = [], span = (t, a, b) => 1 - Math.pow(1 - Math.max(0, Math.min(1, (t - a) / (b - a))), 3);
+  let seed = 11, t = 1;
+  for (let i = 0; i < N; i++) {
+    seed = seed * 16807 % 2147483647;
+    noise.push(((seed / 2147483647 - .5) * 18 + ({ 9: 28, 21: 38, 34: 24 }[i] || 0)) * Math.max(0, 1 - i / (N * .62)));
+  }
+  function draw() {
+    const fold = span(t, .4, .8), cross = span(t, .66, .96), n = Math.max(2, Math.round(N * span(t, .04, .46))), pts = [];
+    for (let i = 0; i < n; i++) {
+      const u = i / (N - 1), x = -60 + 120 * u, y = -noise[i] * Math.pow(1 - fold, 3);
+      pts.push(`${(x + (-A + 2 * A * u - x) * fold).toFixed(2)},${(y + (A - 2 * A * u - y) * fold).toFixed(2)}`);
+    }
+    red.setAttribute("points", pts.join(" "));
+    red.setAttribute("stroke-width", 2 + 17 * fold);
+    g0.setAttribute("stop-color", `rgb(${[133, 133, 139].map((c, i) => Math.round(c + ([217, 45, 58][i] - c) * fold)).join()})`);
+    light.style.opacity = cross > 0 ? 1 : 0;
+    light.setAttribute("x2", -A + 2 * A * cross); light.setAttribute("y2", -A + 2 * A * cross);
+    // шкала дашборду: засвічується разом зі знаком
+    const w = scale.clientWidth, h = scale.clientHeight, d = Math.min(2, devicePixelRatio || 1), k = w < 600 ? 50 : 100;
+    if (!w) return;
+    if (scale.width !== Math.round(w * d)) { scale.width = Math.round(w * d); scale.height = Math.round(h * d); }
+    sc.setTransform(d, 0, 0, d, 0, 0); sc.clearRect(0, 0, w, h); sc.lineWidth = 2;
+    const lit = span(t, .1, 1) * k;
+    for (let i = 0; i <= k; i++) {
+      const x = 1 + (w - 2) * i / k;
+      sc.strokeStyle = i <= lit ? "#D92D3A" : "#46464B";
+      sc.beginPath(); sc.moveTo(x, h); sc.lineTo(x, h - (i % 10 ? 14 : 24)); sc.stroke();
+    }
+  }
+  new ResizeObserver(draw).observe(scale);
+  if (REDUCED) { draw(); return; }
+  t = 0; draw();
+  let t0 = 0;
+  requestAnimationFrame(function step(now) {
+    t0 = t0 || now; t = Math.min(1, (now - t0) / 1500); draw();
+    if (t < 1) requestAnimationFrame(step);
+  });
+})();
+
 function renderTabs() {
   const t = T[lang], box = document.getElementById("tabs");
   box.innerHTML = "";
-  t.tabs.forEach(([id, name], i) => {
+  t.tabs.forEach(([id, name, , ic], i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.setAttribute("role", "tab");
     b.id = "tab-" + id;
-    b.textContent = name;
+    b.innerHTML = icon(ic); b.append(name);
     b.setAttribute("aria-selected", i === tab ? "true" : "false");
     b.setAttribute("aria-controls", "shot-panel");
     b.tabIndex = i === tab ? 0 : -1;
@@ -771,7 +828,7 @@ function renderTabs() {
 
 function showShot() {
   const [id, name, cap] = T[lang].tabs[tab];
-  const img = document.getElementById("shot"), src = `assets/screens/${lang}/${id}.png`;
+  const img = document.getElementById("shot"), src = `screens/${lang}/${id}.webp`;
   document.getElementById("shot-panel").setAttribute("aria-labelledby", "tab-" + id);
   document.getElementById("caption").textContent = cap;
   if (img.getAttribute("src") === src) { img.alt = `${name}: ${cap}`; return; }
@@ -784,10 +841,11 @@ function showShot() {
 function renderLists() {
   const t = T[lang];
   for (const g of ["fg1", "fg2", "fg3"]) document.getElementById(g).innerHTML = "";
-  for (const [g, title, d] of t.f) {
-    const dt = document.createElement("dt"), dd = document.createElement("dd");
+  for (const [g, title, d, ic] of t.f) {
+    const box = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd");
+    box.className = "tile"; box.innerHTML = `<i class="chip">${icon(ic)}</i>`;
     dt.textContent = title; dd.textContent = d;
-    document.getElementById(g).append(dt, dd);
+    box.append(dt, dd); document.getElementById(g).appendChild(box);
   }
   const faq = document.getElementById("faq-list");
   faq.innerHTML = "";
@@ -808,6 +866,9 @@ function renderRelease() {
       document.getElementById("dl-setup-meta").textContent = fmt(t.version, { v, mb: mb(setup) });
     }
     if (v) document.getElementById("st-ver").textContent = v;
+    // 7.9 вийшла — примітка «готується до виходу» зникає сама
+    const [major, minor] = v.split(".").map(Number);
+    if (major > 7 || (major === 7 && minor >= 9)) document.querySelectorAll("[data-soon]").forEach(el => { el.hidden = true; });
   }
   if (downloads) document.getElementById("st-dl").textContent = num(downloads);
 }

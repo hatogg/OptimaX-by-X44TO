@@ -51,7 +51,13 @@ def test_page_has_text_and_seo_tags(built, name, lang):
     ld = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', s, re.S).group(1))
     assert ld["@type"] == "SoftwareApplication" and ld["url"] == m["url"] and ld["offers"]["price"] == "0"
     assert "aggregateRating" not in ld  # без вигаданих оцінок
-    assert f"assets/screens/{lang}/" in s
+    assert f'src="screens/{lang}/' in s
+    # 7.9: знімки й значки, на які посилається сторінка, справді є
+    t = BS.extract_dict(open(os.path.join(ROOT, "site", "index.html"), encoding="utf-8").read())[lang]
+    for i, _n, _c, ic in t["tabs"]:
+        assert os.path.isfile(os.path.join(ROOT, "site", "screens", lang, i + ".webp")), i
+        assert f'id="i-{ic}"' in s, ic
+    assert all(f'id="i-{x[3]}"' in s for x in t["f"])
     assert len(m["title"]) <= 70 and len(m["desc"]) <= 170
 
 
