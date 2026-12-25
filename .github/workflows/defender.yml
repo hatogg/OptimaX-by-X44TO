@@ -1,36 +1,54 @@
+# Чи блокує Microsoft Defender програму, коли вона застосовує план: стара збірка проти виправленої.
 name: Defender check
 on:
   push:
     branches: ["defender-check"]
 permissions:
   contents: read
-  actions: read
 jobs:
-  diag:
-    name: diag ${{ matrix.os }}
+  defender:
+    name: ${{ matrix.label }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         os: [windows-2022, windows-2025]
+        label: [old, fixed]
+        include:
+          - { label: old, ref: "584815e6" }
+          - { label: fixed, ref: "claude-audit" }
     steps:
-      - name: Why is Defender off
+      - uses: actions/checkout@v7
+        with: { path: tools }
+      - uses: actions/checkout@v7
+        with: { path: app, fetch-depth: 0 }
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: Source of this arm
+        shell: pwsh
+        working-directory: app
+        run: |
+          git fetch -q origin claude-audit
+          $r = "${{ matrix.ref }}"; if ($r -eq "claude-audit") { $r = "origin/claude-audit" }
+          git checkout -q --detach $r
+          python ..\tools\tests\windows\ci_apply_patch.py optimizer.py
+          python packaging/release.py soundengine packaging/soundengine
+          if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe","$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+      - name: Build
+        shell: cmd
+        working-directory: app
+        run: call packaging\build_installer.bat
+      - name: Defender on, scan, install, run, apply
         shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
-          Get-Service WinDefend, WdNisSvc, Sense, mpssvc -ErrorAction SilentlyContinue | Format-Table Name, Status, StartType -Auto | Out-String
-          try { Get-WindowsFeature *Defender* | Format-Table Name, InstallState -Auto | Out-String } catch { "$_" }
-          reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /s
-          reg query "HKLM\SOFTWARE\Microsoft\Windows Defender" /v DisableAntiSpyware
-          reg query "HKLM\SOFTWARE\Microsoft\Windows Defender" /v DisableAntiVirus
-          reg query "HKLM\SYSTEM\CurrentControlSet\Services\WinDefend" /v Start
-          reg query "HKLM\SYSTEM\CurrentControlSet\Services\WdFilter" /v Start
-          reg delete "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /f
-          reg query "HKLM\SOFTWARE\Policies\Microsoft\Windows Defender" /s
-          sc.exe start WinDefend
-          Start-Sleep 15
-          Get-Service WinDefend | Format-List Name, Status, StartType | Out-String
-          try { Get-MpComputerStatus -ErrorAction Stop | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, BehaviorMonitorEnabled, IsTamperProtected, AntivirusSignatureVersion | Out-String } catch { "status: $_" }
-          Get-ChildItem "C:\ProgramData\Microsoft\Windows Defender\Platform" -ErrorAction SilentlyContinue | Select-Object Name | Out-String
-          exit 0
+          $f = Get-ChildItem app\Output -Filter "OptimaX-Setup-*.exe" | Select-Object -First 1
+          & tools\tests\windows\defender_check.ps1 -Setup $f.FullName -Out defender
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: defender-${{ matrix.label }}-${{ matrix.os }}
+          path: defender
+          if-no-files-found: ignore

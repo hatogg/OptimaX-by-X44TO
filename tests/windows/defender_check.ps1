@@ -22,9 +22,14 @@ Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $f
     -DisableScriptScanning $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples `
     -PUAProtection Enabled
 Update-MpSignature -ErrorAction SilentlyContinue
-Start-Sleep 5
-$s = Get-MpComputerStatus
-Say ("defender: antivirus={0} realtime={1} behavior={2} signatures={3} exclusions={4}" -f $s.AntivirusEnabled, $s.RealTimeProtectionEnabled, $s.BehaviorMonitorEnabled, $s.AntivirusSignatureVersion, @((Get-MpPreference).ExclusionPath).Count)
+$s = $null
+for ($i = 0; $i -lt 24; $i++) {
+    Start-Sleep 5
+    try { $s = Get-MpComputerStatus -ErrorAction Stop } catch { Start-Service WinDefend -ErrorAction SilentlyContinue; continue }
+    if ($s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled) { break }
+    try { Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -ErrorAction Stop } catch { }
+}
+Say ("defender: antivirus={0} realtime={1} behavior={2} signatures={3}" -f $s.AntivirusEnabled, $s.RealTimeProtectionEnabled, $s.BehaviorMonitorEnabled, $s.AntivirusSignatureVersion)
 $active = $s.RealTimeProtectionEnabled -and $s.BehaviorMonitorEnabled
 
 function Found([string]$step) {
@@ -44,18 +49,26 @@ Found "scan program folder"
 $t = Start-Process $exe -ArgumentList "--selftest=`"$Out\selftest.json`"", "--selftest-ui" -Wait -PassThru -ErrorAction SilentlyContinue
 Say "self-test exit: $($t.ExitCode)"
 Found "self-test"
-foreach ($a in @("--tray", "--profile=perf", "--profile=eco")) {
+foreach ($a in @("--tray")) {
     Start-Process $exe -ArgumentList $a -ErrorAction SilentlyContinue
     Start-Sleep 45
     Found "run $a"
 }
+Get-Process OptimaX -ErrorAction SilentlyContinue | Stop-Process -Force
+Start-Process $exe -ArgumentList "--ci-apply=`"$Out\apply.txt`"" -ErrorAction SilentlyContinue
+for ($i = 0; $i -lt 60; $i++) {
+    Start-Sleep 15
+    if (-not (Get-Process OptimaX -ErrorAction SilentlyContinue)) { break }
+}
+Found "apply plan with the real exe"
+Get-Content "$Out\apply.txt" -ErrorAction SilentlyContinue | ForEach-Object { Say "  $_" }
 Say "running: $(@(Get-Process OptimaX -ErrorAction SilentlyContinue).Count), exe present: $(Test-Path $exe)"
 Get-Process OptimaX -ErrorAction SilentlyContinue | Stop-Process -Force
 
 $names = @{}
 Get-MpThreat -ErrorAction SilentlyContinue | ForEach-Object { $names["$($_.ThreatID)"] = $_.ThreatName }
 $det = @(Get-MpThreatDetection -ErrorAction SilentlyContinue)
-foreach ($x in $det) { Say ("THREAT {0} process={1} resources={2}" -f $names["$($x.ThreatID)"], $x.ProcessName, ($x.Resources -join "; ")) }
+foreach ($x in $det) { Say ("THREAT {3:HH:mm:ss} {0} process={1} resources={2}" -f $names["$($x.ThreatID)"], $x.ProcessName, ($x.Resources -join "; "), $x.InitialDetectionTime) }
 Get-WinEvent -FilterHashtable @{ LogName = "Microsoft-Windows-Windows Defender/Operational"; Id = 1006, 1015, 1116, 1117, 1121 } -ErrorAction SilentlyContinue |
     Format-List TimeCreated, Id, Message | Out-File "$Out\events.txt" -Encoding utf8
 $log | Set-Content "$Out\defender.md" -Encoding utf8
