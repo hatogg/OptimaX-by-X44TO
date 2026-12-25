@@ -247,6 +247,8 @@ def render(page: str, lang: str, t_all: dict) -> str:
         sid, sname, scap, _ic = tabs[0]
         out = re.sub(r'<img id="shot" src="[^"]*" alt="[^"]*"',
                      f'<img id="shot" src="screens/{lang}/{esc(sid)}.webp" alt="{esc(sname)}: {esc(scap)}"', out, count=1)
+        out = re.sub(r'<img id="hero-shot" src="[^"]*" alt="[^"]*"',
+                     f'<img id="hero-shot" src="screens/{lang}/home.webp" alt="{esc(sname)}"', out, count=1)
         out = re.sub(r'(<p class="caption" id="caption"[^>]*>)\s*(</p>)', lambda x: x.group(1) + esc(scap) + x.group(2),
                      out, count=1)
     out = re.sub(r'(<a id="f-docs" href=")[^"]*(")',
