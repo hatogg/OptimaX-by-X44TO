@@ -271,10 +271,7 @@ footer a:hover { color: var(--text); }
             <p class="req" data-t="req"></p>
           </div>
           <svg id="mark" viewBox="-60 -60 120 120" aria-hidden="true">
-            <defs><linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="-60" y1="0" x2="60" y2="0">
-              <stop id="mg0" offset="0" stop-color="#D92D3A"/><stop offset=".62" stop-color="#D92D3A"/></linearGradient></defs>
-            <polyline id="m-red" points="-38,38 38,-38" fill="none" stroke="url(#mg)" stroke-width="19" stroke-linecap="round" stroke-linejoin="round"/>
-            <line id="m-light" x1="-38" y1="-38" x2="38" y2="38" stroke="#EDEDED" stroke-width="19" stroke-linecap="round"/>
+            <g stroke-width="19" stroke-linecap="round"><path d="M-38 38 38-38" stroke="#D92D3A"/><path d="M-38-38 38 38" stroke="#EDEDED"/></g>
           </svg>
         </div>
         <canvas class="scale" id="scale" aria-hidden="true"></canvas>
@@ -759,47 +756,19 @@ const scope = (() => {
 })();
 
 
-// ───────── знак «X», як у заставці програми: нерівний графік часу кадру вирівнюється й складається в логотип ─────────
+// ───────── шкала дашборду під заголовком (нерухома) ─────────
 (() => {
-  const red = document.getElementById("m-red"), light = document.getElementById("m-light"), g0 = document.getElementById("mg0");
   const scale = document.getElementById("scale"), sc = scale.getContext("2d");
-  const N = 96, A = 38, noise = [], span = (t, a, b) => 1 - Math.pow(1 - Math.max(0, Math.min(1, (t - a) / (b - a))), 3);
-  let seed = 11, t = 1;
-  for (let i = 0; i < N; i++) {
-    seed = seed * 16807 % 2147483647;
-    noise.push(((seed / 2147483647 - .5) * 18 + ({ 9: 28, 21: 38, 34: 24 }[i] || 0)) * Math.max(0, 1 - i / (N * .62)));
-  }
-  function draw() {
-    const fold = span(t, .4, .8), cross = span(t, .66, .96), n = Math.max(2, Math.round(N * span(t, .04, .46))), pts = [];
-    for (let i = 0; i < n; i++) {
-      const u = i / (N - 1), x = -60 + 120 * u, y = -noise[i] * Math.pow(1 - fold, 3);
-      pts.push(`${(x + (-A + 2 * A * u - x) * fold).toFixed(2)},${(y + (A - 2 * A * u - y) * fold).toFixed(2)}`);
-    }
-    red.setAttribute("points", pts.join(" "));
-    red.setAttribute("stroke-width", 2 + 17 * fold);
-    g0.setAttribute("stop-color", `rgb(${[133, 133, 139].map((c, i) => Math.round(c + ([217, 45, 58][i] - c) * fold)).join()})`);
-    light.style.opacity = cross > 0 ? 1 : 0;
-    light.setAttribute("x2", -A + 2 * A * cross); light.setAttribute("y2", -A + 2 * A * cross);
-    // шкала дашборду: засвічується разом зі знаком
+  new ResizeObserver(() => {
     const w = scale.clientWidth, h = scale.clientHeight, d = Math.min(2, devicePixelRatio || 1), k = w < 600 ? 50 : 100;
     if (!w) return;
-    if (scale.width !== Math.round(w * d)) { scale.width = Math.round(w * d); scale.height = Math.round(h * d); }
-    sc.setTransform(d, 0, 0, d, 0, 0); sc.clearRect(0, 0, w, h); sc.lineWidth = 2;
-    const lit = span(t, .1, 1) * k;
+    scale.width = Math.round(w * d); scale.height = Math.round(h * d);
+    sc.setTransform(d, 0, 0, d, 0, 0); sc.lineWidth = 2; sc.strokeStyle = "#D92D3A";
     for (let i = 0; i <= k; i++) {
       const x = 1 + (w - 2) * i / k;
-      sc.strokeStyle = i <= lit ? "#D92D3A" : "#46464B";
       sc.beginPath(); sc.moveTo(x, h); sc.lineTo(x, h - (i % 10 ? 14 : 24)); sc.stroke();
     }
-  }
-  new ResizeObserver(draw).observe(scale);
-  if (REDUCED) { draw(); return; }
-  t = 0; draw();
-  let t0 = 0;
-  requestAnimationFrame(function step(now) {
-    t0 = t0 || now; t = Math.min(1, (now - t0) / 1500); draw();
-    if (t < 1) requestAnimationFrame(step);
-  });
+  }).observe(scale);
 })();
 
 function renderTabs() {
