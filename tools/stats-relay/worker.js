@@ -40,7 +40,6 @@ function ipKey(ip) {
 }
 // назви процесора й відеокарти — лише ті символи, які лишає telemetry._NAME_RE, без «:» і «/» (посилання)
 const NAME_OK = /^[\p{L}\p{N}_ .,()+\-@®™]*$/u;
-const APP_OK = /^\d+(\.\d+){0,3}(-[a-z]+(\.\d+)?)?$/i;  // 7.9: «1.evil.com» Telegram зробив би посиланням
 const num = (v) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e7 ? v : null);
 
 function metric(m) {
@@ -63,7 +62,7 @@ function validate(p) {
   }
   const app = str(p.app, 16), cpu = str(p.cpu, 64), gpu = str(p.gpu, 64);
   if (app === null || cpu === null || gpu === null || !NAME_OK.test(cpu) || !NAME_OK.test(gpu)) return null;
-  if (!APP_OK.test(app)) return null;
+  if (!/^[0-9][0-9a-z.\-]*$/i.test(app)) return null;
   const os = Number.isInteger(p.os) && p.os >= 0 && p.os < 1e6 ? p.os : null;
   const ram = Number.isInteger(p.ram) && p.ram >= 0 && p.ram < 4096 ? p.ram : null;
   if (os === null || ram === null) return null;
@@ -88,38 +87,6 @@ function validate(p) {
     kept: Number.isInteger(p.kept) && p.kept >= 0 && p.kept < 1000 ? p.kept : 0, removed,
     laptop: typeof p.laptop === "boolean" ? p.laptop : null, ac: typeof p.ac === "boolean" ? p.ac : null,
   };
-}
-
-// 7.9: «Неправильно визначило?» — миша чи клавіатура, яку OptimaX розпізнала не так: що це насправді й як її бачить Windows
-const TYPES = { mouse: "миша", keyboard: "клавіатура", both: "набір (миша + клавіатура)" };
-const LABEL_OK = /^[\p{L}\p{N}_ .,+\-()/®™·]{0,60}$/u;
-
-function validateDevice(p) {
-  if (!p || typeof p !== "object" || p.v !== 1 || p.kind !== "device") return null;
-  const app = str(p.app, 16);
-  if (app === null || !APP_OK.test(app)) return null;
-  if (typeof p.id !== "string" || !/^[0-9a-f]{4}:[0-9a-f]{4}$/.test(p.id)) return null;
-  if (typeof p.is !== "string" || !Object.hasOwn(TYPES, p.is)) return null;
-  const was = typeof p.was === "string" && Object.hasOwn(TYPES, p.was) ? p.was : null;
-  const label = {};
-  for (const k of ["brand", "name", "was_brand", "usb"]) {
-    if (typeof p[k] !== "string" || !LABEL_OK.test(p[k])) return null;
-    label[k] = p[k];
-  }
-  const caps = Array.isArray(p.caps) ? p.caps.filter((c) => typeof c === "string" &&
-    /^-?\d{1,3}:[0-9a-f]{4}:[0-9a-f]{4}:\d{1,5}\/\d{1,5}\/\d{1,5}$/.test(c)).slice(0, 16) : [];
-  const raw = typeof p.raw === "string" && /^[0-9A-Za-z\-]{1,8}:[0-9a-f]{2,64}$/.test(p.raw) ? p.raw : "";
-  return { app, id: p.id, is: p.is, was, caps, raw, bus: p.bus === "bt" ? "Bluetooth" : "USB", ...label };
-}
-
-function deviceMessage(r) {
-  const lines = [`🖱 <b>OptimaX ${esc(r.app)}</b> · пристрій <code>${r.id}</code> · ${r.bus}`];
-  lines.push(`Насправді: <b>${TYPES[r.is]}</b> <code>${esc(r.brand || "?")} ${esc(r.name || "")}</code>`);
-  lines.push(`OptimaX: ${r.was ? TYPES[r.was] : "?"} <code>${esc(r.was_brand || "?")}</code>` +
-    (r.usb ? ` · назва <code>${esc(r.usb)}</code>` : ""));
-  if (r.raw) lines.push(`Байти: <code>${esc(r.raw)}</code>`);
-  if (r.caps.length) lines.push(`<code>${r.caps.join("\n")}</code>`);
-  return lines.join("\n");
 }
 
 const RESULTS = {
@@ -177,13 +144,12 @@ export default {
     } catch {
       return new Response(null, { status: 400 });
     }
-    const device = p && p.kind === "device";
-    const r = device ? validateDevice(p) : validate(p);
+    const r = validate(p);
     if (!r) return new Response(null, { status: 422 });
     const tg = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: env.CHAT_ID, text: device ? deviceMessage(r) : message(r), parse_mode: "HTML",
+      body: JSON.stringify({ chat_id: env.CHAT_ID, text: message(r), parse_mode: "HTML",
                              disable_web_page_preview: true }),
     });
     if (tg.ok) return new Response(null, { status: 204 });

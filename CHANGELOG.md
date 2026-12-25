@@ -18,13 +18,6 @@
   - Усе потрібне вже в інсталяторі: одна кнопка вмикає «Звук» на всіх пристроях, «Вимкнути» повертає все, як було.
 - **Чи пустить античит — прямо на картці гри.** «Бібліотека» показує, чи готовий ПК до Vanguard, FACEIT, RICOCHET (Black
   Ops 7), Javelin (Battlefield 6), EAC і BattlEye: чого бракує (TPM 2.0, Secure Boot…) і кнопка «Що зробити».
-- **Миші й клавіатури розпізнаються правильно.** Hator та інші марки на спільних чипах більше не звуться «SinoWealth»;
-  Bluetooth-миша — один пристрій; дві безіменні миші не зливаються в одну; тачпад ноутбука — не миша. Безіменний приймач
-  показуємо і в мишах, і в клавіатурах, доки не стане видно. «Неправильно визначило?» — вкажіть самі й, за бажання,
-  надішліть автору (без серійного номера, текст видно до надсилання).
-- **Rapoo VT9 Pro і VT2:** DPI, частота, у VT9 Pro — й батарея. **Hator Pulsar, Redragon M690 PRO / M910-KS, Cosmic Byte
-  Kilonova:** частота й батарея, у Redragon і Kilonova — ще й DPI. Лише читання; протоколи — з OpenMouse. На живій
-  Hator Pulsar ще не перевірено.
 - **Ізоляцію ядра не радимо вимикати, якщо стоїть FACEIT чи Vanguard:** вони можуть її вимагати. «Діагностика» більше
   не пропонує цю зміну на таких ПК, а в експертному меню біля неї є попередження.
 - **Нова заставка.** Нерівний графік часу кадру вирівнюється й складається в логотип «X»; поки OptimaX будує вікно,
@@ -235,10 +228,6 @@
   on the Cleanup page, and Turn off unneeded services is manual only: those services sleep anyway.
 - OptimaX no longer changes antivirus settings: “Limit Defender to 20% CPU” is gone from every plan, because Defender
   treats a program that edits its settings as suspicious. If applied earlier, it can be rolled back in Backups.
-- Mice and keyboards are detected properly: Hator and other brands on shared chips are no longer called “SinoWealth”,
-  a Bluetooth mouse is one device, unnamed mice are not merged, and “Detected wrong?” lets you set the type and brand.
-  Read from the mouse: Rapoo VT9 Pro and VT2, Hator Pulsar (rate, battery;
-  not yet tested on a real one), Redragon M690 PRO / M910-KS, Kilonova.
 - Library: a game's card shows whether its anti-cheat (Vanguard, FACEIT, RICOCHET in Black Ops 7, Javelin in Battlefield
   6, EAC, BattlEye) will let this PC in, what is missing and a "How to fix" button. Turning off core isolation is no
   longer suggested, and shows a warning, when FACEIT or Vanguard is installed.

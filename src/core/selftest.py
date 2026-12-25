@@ -35,9 +35,8 @@ MODULES = ("engine", "features", "guard", "hardware", "hwnative", "hotkeys", "li
            # 7.4: модулі, додані після 7.2 — збірка має їх містити
            "gpuz", "pages_gpuz", "lang_gpuz", "sensors", "pages_sensors", "lang_sensors", "gameprof",
            "pages_gameprof", "lang_gameprof", "mousetools", "pages_mouse", "lang_mouse", "mice", "mouse_atk",
-           "mouse_razer", "mouse_asus", "mouse_rapoo", "mouse_sino", "native", "boottime", "latencytest",
-           "gputune", "pages_gputune", "healthcheck",
-           "lang_health", "pages_health", "lang_channel", "wingetfix", "lang_winget", "memtools",
+           "mouse_razer", "mouse_asus", "native", "boottime", "latencytest", "gputune", "pages_gputune",
+           "healthcheck", "lang_health", "pages_health", "lang_channel", "wingetfix", "lang_winget", "memtools",
            "pages_memory", "ui_motion", "lang_v613", "lang_tune", "cpusensors", "secfs")
 UI_TIMEOUT = 120  # секунд на визначення заліза у вікні
 _PROGRESS = None  # <звіт>-progress.txt: що робилося перед аварійним завершенням

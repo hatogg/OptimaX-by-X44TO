@@ -363,41 +363,6 @@ STRINGS = {
                       "EAC чи BattlEye — і що ввімкнути, якщо ні.",
                       "Library: a game's card shows whether its anti-cheat — Vanguard, FACEIT, RICOCHET, Javelin, EAC "
                       "or BattlEye — will let you in, and what to turn on if not."),
-    # ── миші й клавіатури: марка, тип, Rapoo і Hator ──
-    "v79m.chip": ("Марка невідома · чип {chip}", "Unknown brand · {chip} chip"),
-    "v79m.bt": ("Bluetooth", "Bluetooth"),
-    "v79m.via_bt": ("Bluetooth HID", "Bluetooth HID"),
-    "v79m.unsure": ("Миша чи клавіатура?", "Mouse or keyboard?"),
-    "v79m.twin": ("Під'єднано кілька пристроїв з однаковим кодом USB. Щоб змінити DPI чи частоту, лишіть один:"
-                  " інакше зміна могла б піти не в ту мишу.",
-                  "Several devices with the same USB id are connected. Leave one plugged in to change DPI or rate, so "
-                  "the change can't go to the wrong mouse."),
-    "v79m.asleep": ("Миша спить або працює через інше під'єднання. Порухайте нею й натисніть «Оновити».",
-                    "The mouse is asleep or using another connection. Move it and press Refresh."),
-    "v79m.read_ok": ("Значення прочитано з самої миші. Змінювати їх OptimaX поки не вміє — лише в програмі виробника.",
-                     "Read from the mouse itself. OptimaX can't change them yet — use the maker's app."),
-    "v79m.read_part": ("Протокол миші відомий, а таблиця DPI її прошивки — ще ні, тож DPI не вигадуємо. Допоможіть "
-                       "додати: "
-                       "«Неправильно визначило?» → «Надіслати автору».",
-                       "The mouse's protocol is known, but its firmware's DPI table isn't, so no DPI is made up. "
-                       "Help add it: “Detected wrong?” → “Send to the author”."),
-    "v79m.wrong": ("Неправильно визначило?", "Detected wrong?"),
-    "v79m.fix_d": ("Виберіть пристрій і вкажіть, що це насправді. OptimaX запам'ятає для цього коду USB.",
-                   "Pick the device and say what it really is. OptimaX remembers it for this USB id."),
-    "v79m.k_mouse": ("Миша", "Mouse"),
-    "v79m.k_keyboard": ("Клавіатура", "Keyboard"),
-    "v79m.k_both": ("Миша + клавіатура", "Mouse + keyboard"),
-    "v79m.brand": ("Марка, наприклад Hator", "Brand, e.g. Hator"),
-    "v79m.model": ("Модель", "Model"),
-    "v79m.share": ("Надіслати автору анонімно, щоб розпізнавалося в усіх",
-                   "Send to the author anonymously so it works for everyone"),
-    "v79m.auto": ("Визначати автоматично", "Detect automatically"),
-    "v79m.save": ("Зберегти", "Save"),
-    "wn.790.mice": ("«Миша»: правильна марка й тип (Hator більше не «SinoWealth»), Bluetooth — одним пристроєм. DPI й "
-                    "частота Rapoo VT9 Pro і VT2; частота й батарея Hator Pulsar — пробно. Помилилось — виправте самі.",
-                    "Mouse: correct brand and type (Hator is no longer “SinoWealth”), Bluetooth as one device. DPI "
-                    "and rate for Rapoo VT9 Pro and VT2; rate and battery for Hator Pulsar are experimental. Wrong? "
-                    "Fix it."),
     "wn.790.audit": ("Повний аудит: «Розумна оптимізація» не лишає мінуса, відкат повертає початкове в будь-якому "
                      "порядку, на ноутбуці OptimaX працює й від батареї, у «Бібліотеці» є Xbox і Game Pass.",
                      "Full audit: smart optimization never keeps a loss, rollback returns the original in any order, "

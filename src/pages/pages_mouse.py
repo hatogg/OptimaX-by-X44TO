@@ -10,14 +10,13 @@ import time
 from PyQt6.QtCore import (Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF,
                           QRegularExpression)
 from PyQt6.QtGui import QRegularExpressionValidator, QPainter, QPen, QColor, QPainterPath
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel,
-                             QPlainTextEdit, QSizePolicy)
+from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel,
+                             QSizePolicy)
 
 import engine as E
 import secfs as SF
 import mousetools as MT
 import mice as MC
-import mouse_sino as SW
 from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, card,
                     section_card, Segmented, page_header, scroller, Worker, LOG)
@@ -142,23 +141,9 @@ class PollDialog(QDialog):
         super().done(r)
 
 
-def _moved(page, vid, pid) -> None:
-    """7.9: рухом миші керував пристрій, який OptimaX вважала клавіатурою, — отже, це й миша. Запам'ятовуємо;
-    виправлення людини не чіпаємо."""
-    ms = page.ms
-    if vid is None or any((d.get("vid"), d.get("pid")) == (vid, pid) for d in ms.get("devices") or []):
-        return
-    k = next((d for d in ms.get("keyboards") or [] if (d.get("vid"), d.get("pid")) == (vid, pid)), None)
-    if k is None or MC.fix_key(k) in MC.fixes():
-        return
-    MC.set_fix(k, "both")
-    QTimer.singleShot(0, lambda: refresh_devices(page))
-
-
 def _pad_rate(page, vid, pid, hz) -> None:
     """7.6: частота з поля «Рухайте мишею тут» — у картку тієї миші (якщо вона сама частоту не повідомляє)."""
     ms = page.ms
-    _moved(page, vid, pid)
     known = ms.setdefault("hz_by_dev", {})
     if known.get((vid, pid)) == hz:
         return
@@ -176,7 +161,6 @@ def run_poll(page) -> None:
 def show_poll(page, res: dict) -> None:
     ms = page.ms
     ms["poll"] = res
-    _moved(page, res.get("vid"), res.get("pid"))
     if ms.get("devices"):
         show_devices(page)  # 7.4: виміряна частота — і в картці миші, якщо пристрій її не повідомляє
     clear_layout(ms["poll_notes"])
@@ -364,8 +348,7 @@ def device_lines(m: dict, measured=None) -> tuple:
         hz = tr("mouse.dev.measured", hz=fmt_hz(measured))
     else:
         hz = tr("mouse.dev.hz_na")
-    own = m.get("source") in MC.PROTOCOLS and m.get("dpi")
-    tip = tr("mouse.dev.from_device") if own else tr("mouse.dev.no_protocol")
+    tip = tr("mouse.dev.from_device") if m.get("source") in MC.PROTOCOLS else tr("mouse.dev.no_protocol")
     return dpi, hz, tip
 
 
@@ -649,7 +632,7 @@ class KeyboardGlyph(QWidget):
         p.end()
 
 
-PROTO_NAME = {"hidpp": "HID++", "atk": "ATK", "razer": "Razer", "asus": "ASUS", "rapoo": "Rapoo", "sino": "SinoWealth"}
+PROTO_NAME = {"hidpp": "HID++", "atk": "ATK", "razer": "Razer", "asus": "ASUS"}
 
 
 class DeviceRow(QFrame):
@@ -758,9 +741,7 @@ def show_keyboards(page) -> None:
     if not kbs:
         ms["kbd_box"].addWidget(label(tr("kbd.none"), "desc", wrap=True))
     for k in kbs:
-        line = tr({"ps2": "kbd.bus.ps2", "bt": "v79m.bt"}.get(k.get("bus"), "kbd.bus.usb"))
-        if k.get("unsure"):
-            line = tr("v79m.unsure")
+        line = tr("kbd.bus.ps2") if k.get("bus") == "ps2" else tr("kbd.bus.usb")
         if k.get("hz"):
             line += " · " + fmt_hz(k["hz"])
         row = DeviceRow(k["name"], line, KeyboardGlyph(40), False, lambda: _key_test(page))
@@ -771,8 +752,6 @@ def show_keyboards(page) -> None:
 def _measured(page, m: dict = None):
     ms = page.ms
     mice = ms.get("devices") or []
-    if m is not None and m.get("twin"):  # 7.9: дві однакові миші — за кодом не видно, котрою рухали
-        return None
     # 7.6: заміри за VID/PID миші (Raw Input знає, якою рухали) — і на ПК з кількома мишами (G703 + Rapoo);
     # частоту рахує й поле «Рухайте мишею тут» саме, без окремого тесту
     if m is not None and m.get("vid") is not None:
@@ -825,8 +804,7 @@ def show_devices(page) -> None:
         ms["dev_box"].addWidget(label(tr("mouse.dev.none"), "desc", wrap=True))
     for m in mice:
         dpi, hz, tip = device_lines(m, None if m.get("hz") else _measured(page, m))
-        line = tr("v79m.unsure") if m.get("unsure") else f"{hz} · {dpi}"
-        row = DeviceRow(m["name"], line, MouseGlyph(28), m is cur, lambda d=m: open_device(page, d))
+        row = DeviceRow(m["name"], f"{hz} · {dpi}", MouseGlyph(28), m is cur, lambda d=m: open_device(page, d))
         row.setToolTip(tip)
         ms["dev_box"].addWidget(row)
     if cur:
@@ -893,7 +871,7 @@ def _hero(page, m: dict) -> QFrame:
     st = hbox(spacing=8)
     st.addWidget(dot(T["ok"], 8), 0, Qt.AlignmentFlag.AlignVCenter)
     proto = PROTO_NAME.get(m.get("source"))
-    via = tr("mouse.ui.via", p=proto) if proto else tr("v79m.via_bt" if m.get("bus") == "bt" else "mouse.ui.via_hid")
+    via = tr("mouse.ui.via", p=proto) if proto else tr("mouse.ui.via_hid")
     st.addWidget(label(" · ".join((tr("mouse.ui.connected"), m["vendor"], via)), "sub"))
     st.addStretch()
     col.addLayout(st)
@@ -985,8 +963,6 @@ def _rate_card(page, m: dict, can: dict) -> QFrame:
     unit = tr("mouse.dev.hz_unit") + ("" if m.get("hz") or not hz else " · " + tr("mouse.dev.meas"))
     c, v = _card_head(tr("mouse.ui.rate"), big, unit)
     rates = (m.get("rates") if can["hz"] else None) or (125, 250, 500, 1000)
-    if hz and hz not in rates:  # 7.9: Rapoo на 4000 Гц — без цього жоден стовпчик не світився
-        rates = sorted({*rates, hz})
     # 7.4: стовпчики — частоти, які миша сама назвала; клік змінює (через журнал), поточна — акцентна
     v.addWidget(RateBars(rates, m.get("hz") or hz, (lambda r: change(page, m, hz=r)) if can["hz"] else None))
     v.addWidget(label(tr("mouse.ui.rate_d") if can["hz"] else tr("mouse.ui.rate_ro"), "desc", wrap=True))
@@ -1000,13 +976,7 @@ def _control_card(page, m: dict, can: dict) -> QFrame:
     page.ms["set_status"] = label(page.ms.pop("set_msg", ""), "desc", wrap=True)  # підсумок останньої зміни —
     # і після перечитування миші (картку перебудовано)
     v.addWidget(page.ms["set_status"])
-    if m.get("twin"):
-        v.addWidget(label(tr("v79m.twin"), "muted", wrap=True))
-    elif m.get("source") in ("rapoo", "sino"):
-        fw = m.get("raw", "").split(":")[0]
-        key = "asleep" if not m.get("hz") else "read_part" if fw and fw not in SW.FIRMWARE else "read_ok"
-        v.addWidget(label(tr(f"v79m.{key}"), "muted", wrap=True))
-    elif m.get("source") not in MC.PROTOCOLS:
+    if m.get("source") not in MC.PROTOCOLS:
         v.addWidget(label(tr("mouse.dev.no_protocol"), "muted", wrap=True))
         # інші бренди — відкритий браузерний центр OpenMouse (OptimaX лише відкриває сторінку)
         v.addWidget(button(tr("mouse.om.open"), None, lambda: open_openmouse()), 0, Qt.AlignmentFlag.AlignLeft)
@@ -1024,7 +994,7 @@ def _control_card(page, m: dict, can: dict) -> QFrame:
     else:
         v.addWidget(label(tr("mouse.set.mode_host") if m.get("mode") == MC.HOST else
                           tr("mouse.set.mode_onboard"), "muted", wrap=True))
-    if E.JOURNAL.has(MC.tweak_id(m)) and not m.get("twin"):
+    if E.JOURNAL.has(MC.tweak_id(m)):
         v.addWidget(button(tr("mouse.set.revert"), "ghost", lambda: revert(page, m)), 0, Qt.AlignmentFlag.AlignLeft)
     return c
 
@@ -1041,7 +1011,7 @@ def open_openmouse() -> None:
 def can_write(m: dict) -> dict:
     """Що можна змінювати: миша з HID++, ATK чи Razer (7.4), яка назвала підтримувані значення (ATK — коли відомий
     сенсор)."""
-    ok = m.get("source") in MC.PROTOCOLS and not m.get("twin")
+    ok = m.get("source") in MC.PROTOCOLS
     return {"dpi": bool(ok and m.get("dpi") and m.get("dpis")), "hz": bool(ok and m.get("hz") and m.get("rates"))}
 
 
@@ -1084,114 +1054,6 @@ def revert(page, m: dict) -> None:
     page.run_bg(lambda log, p: E.undo_ids([MC.tweak_id(m)], log), lambda res: _after_change(page, res))
 
 
-class FixDialog(QDialog):
-    """7.9: «Неправильно визначило?» — що це за пристрій насправді; за галочкою — анонімний звіт автору."""
-
-    def __init__(self, page, devices: list):
-        super().__init__(page)
-        self.setWindowTitle(E.APP_TITLE)
-        self.setMinimumWidth(520)
-        self.devices = devices
-        v = vbox(self, (26, 24, 26, 20), 10)
-        v.addWidget(label(tr("v79m.wrong"), "h2"))
-        v.addWidget(label(tr("v79m.fix_d"), "sub", wrap=True))
-        self.dev = QComboBox()
-        for d in devices:
-            self.dev.addItem(f"{d['name']} · {MC.fix_key(d)}")
-        v.addWidget(self.dev)
-        self.kind = Segmented([tr(f"v79m.k_{k}") for k in MC.FIX_KINDS])
-        v.addWidget(self.kind, 0, Qt.AlignmentFlag.AlignLeft)
-        self.brand = QComboBox()
-        self.brand.setEditable(True)
-        self.brand.addItems(sorted(MC.BRANDS, key=str.lower))
-        self.name = QLineEdit()
-        for w, hint in ((self.brand.lineEdit(), "v79m.brand"), (self.name, "v79m.model")):
-            w.setMaxLength(MC.MAX_LABEL)
-            w.setPlaceholderText(tr(hint))
-        v.addWidget(self.brand)
-        v.addWidget(self.name)
-        self.share = QCheckBox(tr("v79m.share"))
-        self.what = QPlainTextEdit()  # з прокруткою: у миші буває й 16 інтерфейсів
-        self.what.setObjectName("log")
-        self.what.setReadOnly(True)
-        self.what.setFixedHeight(190)
-        self.what.hide()
-        v.addWidget(self.share)
-        v.addWidget(self.what)
-        h = hbox(spacing=8)
-        self.auto = button(tr("v79m.auto"), "ghost", self._auto)
-        h.addWidget(self.auto)
-        h.addStretch()
-        h.addWidget(button(tr("btn.cancel"), None, self.reject))
-        ok = button(tr("v79m.save"), "primary", self._save)
-        ok.setDefault(True)
-        h.addWidget(ok)
-        v.addLayout(h)
-        self.dev.currentIndexChanged.connect(lambda _i: self._load())
-        for sig in (self.kind.changed, self.brand.editTextChanged, self.name.textChanged, self.share.toggled):
-            sig.connect(lambda *_: self._sync())
-        self._load()
-
-    def _load(self) -> None:
-        d = self.devices[self.dev.currentIndex()]
-        f = MC.fixes().get(MC.fix_key(d))
-        self.kind.select(MC.FIX_KINDS.index(f["kind"] if f else "both" if d.get("unsure") else d["kind"]))
-        self.brand.setEditText(d["vendor"] if d["vendor"] in MC.BRANDS or f and f["vendor"] else "")
-        # назву Bluetooth-пристрою дає людина («Миша Олени») — сама собою в звіт автору вона не потрапляє
-        self.name.setText("" if d.get("bus") == "bt" and not (f and f["name"]) else d["name"])
-        self.shown = self.brand.currentText(), self.name.text(), f or {}
-        self.auto.setVisible(f is not None)
-        self._sync()
-
-    def _answer(self) -> tuple:
-        kind = next(k for k, b in zip(MC.FIX_KINDS, self.kind.btns) if b.isChecked())
-        return self.devices[self.dev.currentIndex()], kind, self.brand.currentText(), self.name.text()
-
-    def _payload(self) -> dict:
-        import telemetry as TM
-        return TM.device_payload(*self._answer())
-
-    def _sync(self) -> None:
-        import telemetry as TM
-        self.share.setVisible(TM.enabled())
-        self.what.setVisible(self.share.isChecked())
-        if self.share.isChecked():
-            self.what.setPlainText(TM.preview(self._payload()))
-        QTimer.singleShot(0, self._fit)
-
-    def _fit(self) -> None:
-        self.layout().activate()
-        self.resize(self.width(), self.layout().totalHeightForWidth(self.width()))
-
-    def _save(self) -> None:
-        if self.share.isChecked():
-            import telemetry as TM
-            TM.send(self._payload(), LOG.write, asked=True)
-        d, kind, brand, name = self._answer()
-        brand0, name0, f = self.shown
-        # незмінене поле — не виправлення: інакше «2.4G Receiver» лишився б і тоді, коли миша прокинеться й назветься
-        MC.set_fix(d, kind, f.get("vendor", "") if brand == brand0 else brand,
-                   f.get("name", "") if name == name0 else name)
-        self.accept()
-
-    def _auto(self) -> None:
-        MC.set_fix(self.devices[self.dev.currentIndex()])
-        self.accept()
-
-
-def fix_device(page) -> None:
-    ms, seen, devices = page.ms, set(), []
-    for d in (ms.get("devices") or []) + (ms.get("keyboards") or []):
-        if (d["vid"] or d["pid"]) and MC.fix_key(d) not in seen:  # PS/2 коду не має — виправляти нічого
-            seen.add(MC.fix_key(d))
-            devices.append(d)
-    if not devices:
-        page.main.toast(tr("mouse.dev.none"), "warn")
-        return
-    if FixDialog(page, devices).exec() == QDialog.DialogCode.Accepted:
-        refresh_devices(page)
-
-
 def _tab(page, i: int) -> None:
     ms = page.ms
     ms["tab"] = i
@@ -1219,8 +1081,6 @@ def build(page, v) -> None:
     rv.addSpacing(10)
     ms["dev_btn"] = button(tr("mouse.dev.refresh"), "ghost", lambda: refresh_devices(page))
     rv.addWidget(ms["dev_btn"], 0, Qt.AlignmentFlag.AlignLeft)
-    ms["fix_btn"] = button(tr("v79m.wrong"), "ghost", lambda: fix_device(page))
-    rv.addWidget(ms["fix_btn"], 0, Qt.AlignmentFlag.AlignLeft)
     rv.addWidget(label(tr("mouse.dev.note"), "desc", wrap=True))
     row.addWidget(rail, 0, Qt.AlignmentFlag.AlignTop)
     right = vbox(spacing=16)
