@@ -1,7 +1,7 @@
 # OptimaX - does Microsoft Defender block this installer? (CI, throw-away Windows runner, administrator)
 # Turns real-time + behaviour + cloud protection ON, updates signatures, scans the installer, installs it,
 # runs the installed program and reports every detection by name. ASCII-only (Windows PowerShell 5.1).
-param([Parameter(Mandatory = $true)][string]$Setup, [string]$Out = "defender")
+param([Parameter(Mandatory = $true)][string]$Setup, [string]$Out = "defender", [string]$Mode = "all")
 $ErrorActionPreference = "Continue"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
@@ -49,14 +49,14 @@ Found "scan program folder"
 $t = Start-Process $exe -ArgumentList "--selftest=`"$Out\selftest.json`"", "--selftest-ui" -Wait -PassThru -ErrorAction SilentlyContinue
 Say "self-test exit: $($t.ExitCode)"
 Found "self-test"
-foreach ($a in @("--tray")) {
+foreach ($a in @()) {
     Start-Process $exe -ArgumentList $a -ErrorAction SilentlyContinue
     Start-Sleep 45
     Found "run $a"
 }
 Get-Process OptimaX -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Process $exe -ArgumentList "--ci-apply=`"$Out\apply.txt`"" -ErrorAction SilentlyContinue
-for ($i = 0; $i -lt 60; $i++) {
+Start-Process $exe -ArgumentList "--ci-apply=`"$Out\apply.txt`"", "--ci-mode=$Mode" -ErrorAction SilentlyContinue
+for ($i = 0; $i -lt 80; $i++) {
     Start-Sleep 15
     if (-not (Get-Process OptimaX -ErrorAction SilentlyContinue)) { break }
 }

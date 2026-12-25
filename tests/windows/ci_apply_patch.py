@@ -1,4 +1,4 @@
-"""Лише для гілки defender-check: технічна команда --ci-apply=<файл журналу> у пробній збірці (у програму не потрапляє)."""
+"""Лише для гілки defender-check: технічна команда --ci-apply=<журнал> --ci-mode=<режим> у пробній збірці."""
 import sys
 p = sys.argv[1]
 s = open(p, encoding="utf-8").read()
@@ -10,31 +10,33 @@ s = s.replace(mark, '''    for _a in sys.argv:
 ''' + mark)
 s = s.replace("def maintenance_main() -> int:", '''def ci_apply(out: str) -> int:
     import time as _t
-    import soundengine as SE
+    mode = next((a.split("=", 1)[1] for a in sys.argv if a.startswith("--ci-mode=")), "all")
     def log(*a):
         with open(out, "a", encoding="utf-8") as f:
             f.write(_t.strftime("%H:%M:%S ") + " ".join(map(str, a)) + "\\n")
     skip = {"nic_power", "wifi_gaming", "ethernet_latency", "remove_onedrive", "compact_os", "defender_limit"}
     plan = F.build_plan({"device": "gaming", "usage": "games", "goal": "fps", "av": "defender", "ms": []}, {})
-    has_def = "defender_limit" in plan
-    log("STAGE plan", len(plan), "defender_limit in plan:", has_def)
+    order = [t.id for t in E.TWEAKS if t.id in plan and t.id not in skip]
+    log("STAGE mode", mode, len(order))
     _t.sleep(20)
-    r = E.apply_tweaks([E.BY_ID[i] for i in plan if i not in skip], lambda *a: None, None)
-    log("STAGE plan applied ok", r.get("ok"), "fail", r.get("fail"))
-    _t.sleep(80)
-    if has_def:
-        log("STAGE defender_limit")
-        r = E.apply_tweaks([E.BY_ID["defender_limit"]], log, None)
-        log("STAGE defender_limit applied ok", r.get("ok"), "fail", r.get("fail"))
-        _t.sleep(100)
-    log("STAGE sound engine")
-    try:
+    if mode == "idle":
+        _t.sleep(240)
+    elif mode == "all":
+        r = E.apply_tweaks([E.BY_ID[i] for i in order], lambda *a: None, None)
+        log("STAGE all applied ok", r.get("ok"), "fail", r.get("fail"))
+        _t.sleep(90)
+    elif mode in ("one", "rev"):
+        for i in (order if mode == "one" else order[::-1]):
+            log("STAGE", i)
+            E.apply_tweaks([E.BY_ID[i]], lambda *a: None, None)
+            _t.sleep(9)
+        _t.sleep(60)
+    elif mode == "sound":
+        import soundengine as SE
         SE._put_engine()
         r = E.apply_tweaks([SE.tweak()], log, None)
-        log("STAGE sound engine applied ok", r.get("ok"), "fail", r.get("fail"))
-    except Exception as e:
-        log("sound failed", repr(e))
-    _t.sleep(100)
+        log("STAGE sound applied ok", r.get("ok"), "fail", r.get("fail"))
+        _t.sleep(90)
     log("STAGE end")
     return 0
 

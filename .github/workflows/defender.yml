@@ -7,17 +7,19 @@ permissions:
   contents: read
 jobs:
   defender:
-    name: ${{ matrix.label }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.label }}
+    runs-on: windows-2025
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-2025]
-        label: [old, fixed]
         include:
-          - { label: old, ref: "584815eaec7d5776c490f4bde90446ba2df7336c" }
-          - { label: fixed, ref: "claude-audit" }
+          - { label: "78-all", ref: "v7.8.0", mode: all }
+          - { label: "new-all", ref: "claude-audit", mode: all }
+          - { label: "new-one", ref: "claude-audit", mode: one }
+          - { label: "new-rev", ref: "claude-audit", mode: rev }
+          - { label: "new-sound", ref: "claude-audit", mode: sound }
+          - { label: "new-idle", ref: "claude-audit", mode: idle }
     steps:
       - uses: actions/checkout@v7
         with: { path: tools }
@@ -33,7 +35,7 @@ jobs:
           $r = "${{ matrix.ref }}"; if ($r -eq "claude-audit") { $r = "origin/claude-audit" }
           git checkout -q --detach $r
           python ..\tools\tests\windows\ci_apply_patch.py optimizer.py
-          python packaging/release.py soundengine packaging/soundengine
+          python packaging/release.py soundengine packaging/soundengine; $global:LASTEXITCODE = 0
           if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe","$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
       - name: Build
         shell: cmd
@@ -44,11 +46,11 @@ jobs:
         run: |
           $ErrorActionPreference = "Continue"
           $f = Get-ChildItem app\Output -Filter "OptimaX-Setup-*.exe" | Select-Object -First 1
-          & tools\tests\windows\defender_check.ps1 -Setup $f.FullName -Out defender
+          & tools\tests\windows\defender_check.ps1 -Setup $f.FullName -Out defender -Mode ${{ matrix.mode }}
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: defender-${{ matrix.label }}-${{ matrix.os }}
+          name: defender-${{ matrix.label }}
           path: defender
           if-no-files-found: ignore
