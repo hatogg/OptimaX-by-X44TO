@@ -604,6 +604,7 @@ E.run = fake_run
 import power  # noqa: E402
 power.status = lambda: {"ac": PW.get("ac", True), "battery": True, "pct": 80}  # 7.7: ноутбук від розетки
 E.restart_explorer = lambda log=None: None
+E.shellrestart.refresh = lambda: None
 E.explorer_start = lambda log=None: None
 E.create_restore_point = lambda log=None: None
 _hw = H._from_demo(os.environ.get("FAKE_HW", "gaming"))

@@ -26,6 +26,7 @@ except ImportError:  # не Windows: інтерфейс можна перегл�
     winreg = None
 
 import secfs as SF
+import shellrestart
 from i18n import tr, tweak_text
 
 APP_NAME = "OptimaX"
@@ -2016,9 +2017,26 @@ def explorer_start(log=None) -> None:
         log(tr("v78a.explorer_manual"))
 
 
-def restart_explorer(log=None) -> None:
-    run("taskkill /f /im explorer.exe", 10, log)
+def _explorer_paused() -> shellrestart.Paused:
+    return shellrestart.Paused([p for p, n in processes() if (n or "").lower() == "explorer.exe"])
+
+
+def _explorer_back(p: shellrestart.Paused, log=None) -> None:
+    """Після shellrestart.Paused: Провідник працює — або його запускаємо, або кажемо, що він не закрився."""
+    if not p.ok and log:
+        log(tr("e.explorer_busy"))
     explorer_start(log)
+
+
+def restart_explorer(log=None) -> None:
+    """Лише на прохання людини («Перезапустити Провідник»). Після оптимізації Провідник не чіпаємо — live_refresh."""
+    if DRY_RUN or not IS_WIN:
+        if log:
+            log("  [dry-run] explorer ↻")
+        return
+    with _explorer_paused() as p:
+        pass
+    _explorer_back(p, log)
 
 
 USER_TASK = "OptimaX Launch"
@@ -2104,7 +2122,11 @@ def live_refresh(kind: str, log=None) -> None:
     try:
         u = ctypes.windll.user32
         if kind == "explorer":
-            restart_explorer(log)
+            # 7.9: Провідник сам не перезапускаємо. Десятки змін і одразу по них перезапуск оболонки Microsoft Defender
+            # вважає атакою (Behavior:Win32/DefenseEvasion.A!ml) і блокує OptimaX; план однаково просить перезавантаження
+            shellrestart.refresh()
+            if log:
+                log(tr("e.explorer_later"))
         elif kind == "broadcast":
             res = ctypes.c_ulong(0)
             u.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "ImmersiveColorSet", 2, 3000, ctypes.byref(res))
@@ -3611,7 +3633,7 @@ class Tweak:
             b.append((tr("b.retired"), "bad"))
         if self.reboot:
             b.append((tr("b.reboot"), "muted"))
-        if self.relogin:
+        if self.relogin or (not self.reboot and any(op[:2] == ("live", "explorer") for op in self.ops)):
             b.append((tr("b.relogin"), "muted"))
         if self.long:
             b.append((tr("b.long"), "muted"))
@@ -4450,9 +4472,10 @@ def a_reset_icons(ctx: Ctx) -> None:
     if DRY_RUN:
         ctx.log("  [dry-run] iconcache*.db, explorer")
         return
-    run("taskkill /f /im explorer.exe", 10, ctx.log)
-    n = _explorer_files([r"%LOCALAPPDATA%\IconCache.db", r"%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache_*.db"])
-    explorer_start(ctx.log)
+    with _explorer_paused() as p:
+        n = _explorer_files([r"%LOCALAPPDATA%\IconCache.db",
+                             r"%LOCALAPPDATA%\Microsoft\Windows\Explorer\iconcache_*.db"])
+    _explorer_back(p, ctx.log)
     ctx.log(tr("e.cache_files", n=n))
 
 
@@ -4460,9 +4483,9 @@ def a_clear_thumbs(ctx: Ctx) -> None:
     if DRY_RUN:
         ctx.log("  [dry-run] thumbcache_*.db")
         return
-    run("taskkill /f /im explorer.exe", 10, ctx.log)
-    n = _explorer_files([r"%LOCALAPPDATA%\Microsoft\Windows\Explorer\thumbcache_*.db"])
-    explorer_start(ctx.log)
+    with _explorer_paused() as p:
+        n = _explorer_files([r"%LOCALAPPDATA%\Microsoft\Windows\Explorer\thumbcache_*.db"])
+    _explorer_back(p, ctx.log)
     ctx.log(tr("e.cache_files", n=n))
 
 

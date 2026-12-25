@@ -51,6 +51,11 @@ STRINGS = {
     "e.win11_only": ("  · пропущено: параметр лише для Windows 11",
                      "  · skipped: Windows 11 only"),
     "e.blocked": ("  · пропущено: {reason}", "  · skipped: {reason}"),
+    "e.explorer_later": ("  · Зміни в Провіднику й панелі завдань видно після перезавантаження або «Очищення» → "
+                         "«Перезапустити Провідник».",
+                         "  · Explorer and taskbar changes show after a restart, or Cleanup → Restart Explorer."),
+    "e.explorer_busy": ("  ⚠ Провідник не закрився сам: закрийте його вікна й спробуйте ще раз.",
+                        "  ⚠ Explorer didn't close by itself: close its windows and try again."),
     "e.done": ("  ✓ готово", "  ✓ done"),
     "e.done_reboot": ("  ✓ готово (потрібне перезавантаження)", "  ✓ done (restart required)"),
     "e.err": ("  ✗ {err}", "  ✗ {err}"),

@@ -77,6 +77,10 @@
 
 ### Виправлено
 
+- **Microsoft Defender блокував OptimaX після застосування плану** (`Behavior:Win32/DefenseEvasion.A!ml`; те саме з
+  7.8.0). Він вважав атакою десятки змін і одразу по них примусовий перезапуск Провідника. Тепер OptimaX Провідник сама
+  не перезапускає: зміни в ньому й на панелі завдань видно після перезавантаження або кнопкою «Перезапустити Провідник»,
+  яка закриває його штатно, як інсталятори, а не примусово.
 - **OptimaX більше не змінює налаштувань антивіруса.** План сам ставив Defender ліміт 20 % процесора, а Defender вважає
   підозрілою програму, що міняє його налаштування (`Behavior:Win32/DefenseEvasion.A!ml`). «Обмежити Defender» прибрано з
   плану, профілів, майстра й «Здоров'я ПК»; застосовану раніше можна відкотити в «Резервних копіях».
@@ -224,6 +228,9 @@
 <details>
 <summary>English</summary>
 
+- Microsoft Defender blocked OptimaX after a plan was applied (7.8.0 too): dozens of changes followed by a forced Explorer
+  restart looked like an attack. OptimaX no longer restarts Explorer by itself — Explorer and taskbar changes show after a
+  restart or with Restart Explorer, which now closes it gracefully, the way installers do.
 - OptimaX no longer changes antivirus settings: “Limit Defender to 20% CPU” is gone from every plan, because Defender
   treats a program that edits its settings as suspicious. If applied earlier, it can be rolled back in Backups.
 - Mice and keyboards are detected properly: Hator and other brands on shared chips are no longer called “SinoWealth”,

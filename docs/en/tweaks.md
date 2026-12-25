@@ -103,10 +103,10 @@ For weak and old PCs: animations, background apps, widgets, NTFS, Windows 10 clu
 | 🔵 | Remove startup delay | Startup apps launch right away, without Windows' artificial pause. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Don't record last access time (NTFS) <sub>(restart)</sub> | Opening a file no longer triggers a disk write — noticeable on HDDs. | Old PC | yes |
 | 🔵 | No 8.3 short names (NTFS) <sub>(restart)</sub> | Windows stops creating an extra DOS-style name for every new file — faster in folders with thousands of files. | Old PC | yes |
-| 🔵 | Remove News and interests <sub>(Windows 10)</sub> | Weather and news leave the taskbar and stop loading in the background. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
-| 🔵 | Turn off Cortana <sub>(Windows 10)</sub> | The Cortana button disappears and the assistant stops running in the background. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
+| 🔵 | Remove News and interests <sub>(sign out and in, Windows 10)</sub> | Weather and news leave the taskbar and stop loading in the background. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
+| 🔵 | Turn off Cortana <sub>(sign out and in, Windows 10)</sub> | The Cortana button disappears and the assistant stops running in the background. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 | 🔵 | Turn off Windows Ink Workspace <sub>(Windows 10)</sub> | The pen workspace no longer starts. Skip this if you draw with a pen. | Full, Medium, Old PC, Xeon / X99 | yes |
-| 🔵 | Remove Meet Now <sub>(Windows 10)</sub> | The Skype Meet Now button leaves the taskbar. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
+| 🔵 | Remove Meet Now <sub>(sign out and in, Windows 10)</sub> | The Skype Meet Now button leaves the taskbar. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
 
 ### Services
 
@@ -156,13 +156,13 @@ Classic context menu, fast folders, End task, less clutter in menus.
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
-| 🟡 | Classic context menu <sub>(Windows 11)</sub> | The full right-click menu like Windows 10 — no "Show more options" step. | — | yes |
+| 🟡 | Classic context menu <sub>(sign out and in, Windows 11)</sub> | The full right-click menu like Windows 10 — no "Show more options" step. | — | yes |
 | 🔵 | End task on the taskbar <sub>(Windows 11)</sub> | Right-click a frozen app on the taskbar to close it without Task Manager. | — | yes |
 | 🟡 | File Explorer opens to This PC | You see your drives right away instead of recent files and Home. | — | yes |
-| 🔵 | Fast folders in File Explorer | Explorer stops guessing each folder's type (Music, Pictures) — huge folders open without the green loading bar. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
-| 🔵 | Remove Gallery from File Explorer <sub>(Windows 11)</sub> | Gallery leaves the navigation pane — less background photo scanning. | — | yes |
-| 🟡 | No recent files or frequent folders | Quick access stops listing what you opened recently — more private and a little faster. | — | yes |
-| 🟡 | Less context-menu clutter | Removes Share, Give access to, Restore previous versions, Cast to Device and Ask Copilot. | — | yes |
+| 🔵 | Fast folders in File Explorer <sub>(sign out and in)</sub> | Explorer stops guessing each folder's type (Music, Pictures) — huge folders open without the green loading bar. | Full, Medium, Light, Laptop, Old PC, Xeon / X99 | yes |
+| 🔵 | Remove Gallery from File Explorer <sub>(sign out and in, Windows 11)</sub> | Gallery leaves the navigation pane — less background photo scanning. | — | yes |
+| 🟡 | No recent files or frequent folders <sub>(sign out and in)</sub> | Quick access stops listing what you opened recently — more private and a little faster. | — | yes |
+| 🟡 | Less context-menu clutter <sub>(sign out and in)</sub> | Removes Share, Give access to, Restore previous versions, Cast to Device and Ask Copilot. | — | yes |
 
 ### Appearance
 
@@ -170,9 +170,9 @@ Icons and file extensions, the Windows theme, Alt+Tab, Aero Shake and Sticky Key
 
 | | Optimization | What it does | Profiles | Rollback |
 | --- | --- | --- | --- | --- |
-| 🔵 | Remove shortcut arrows | Clean icons without the arrow. | — | yes |
-| 🔵 | Show file extensions | .exe, .mp4 and other extensions are always visible. | — | yes |
-| 🔵 | Show hidden files | Folders and files with the Hidden attribute. | — | yes |
+| 🔵 | Remove shortcut arrows <sub>(sign out and in)</sub> | Clean icons without the arrow. | — | yes |
+| 🔵 | Show file extensions <sub>(sign out and in)</sub> | .exe, .mp4 and other extensions are always visible. | — | yes |
+| 🔵 | Show hidden files <sub>(sign out and in)</sub> | Folders and files with the Hidden attribute. | — | yes |
 | 🔵 | Windows dark mode | Dark theme for the system and apps. | — | yes |
 | 🔵 | Turn off Aero Shake | Shaking a window no longer minimizes the others. | — | yes |
 | 🔵 | Fast Alt+Tab and menus | Menus and previews open without delay. | — | yes |
