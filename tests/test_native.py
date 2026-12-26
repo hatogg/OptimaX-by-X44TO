@@ -95,7 +95,7 @@ def test_stall_state_format_matches_python(exe):
     assert set(py) <= set(d), set(py) - set(d)
     assert d["state"] == "done" and d["kind"] == "latency_stall" and d["engine"] == "rust"
     assert len(d["hist"]) == len(py["hist"]) and len(d["series"]) == 2 and len(d["core_max"]) == d["cores"]
-    assert sum(d["hist"]) == d["stalls"] and d["max_us"] >= max(d["series"])
+    assert sum(d["hist"]) == d["stalls"] and d["max_us"] >= max(d["series"]) - 0.11  # обидва округлено окремо
     assert isinstance(d["lost_pct"], float) and 0 <= d["lost_pct"] < 100
     # підсумок рахується тим самим кодом, що й для Python-версії
     assert LT.latency_result({"stall": d, "etw": None}, admin=False)
