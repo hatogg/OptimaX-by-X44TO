@@ -19,11 +19,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
           python -m pip install "nuitka==2.5.*" ordered-set zstandard
+      - name: Generate buildinfo.py
+        shell: pwsh
+        run: python packaging/release.py buildinfo
       - name: Compile with Nuitka
         shell: pwsh
         run: |
           $dirs = 'core','ui','pages','lang','hw','gpu','games','mouse','net','programs','sound'
-          $env:PYTHONPATH = ($dirs | ForEach-Object { Join-Path (Join-Path $PWD 'src') $_ }) -join ';'
+          $env:PYTHONPATH = ((($dirs | ForEach-Object { Join-Path (Join-Path $PWD 'src') $_ }) + @("$PWD")) -join ';')
           $inc = @()
           Get-Content packaging/nuitka_modules.txt | Where-Object { $_ -match '\S' } | ForEach-Object { $inc += "--include-module=$($_.Trim())" }
           $inc += "--include-module=PyQt6.QtNetwork","--include-module=PyQt6.QtOpenGL"
