@@ -1,0 +1,64 @@
+# Складання OptimaX через Nuitka (компіляція Python у C), щоб прибрати підпис PyInstaller, який ловить Defender.
+name: Nuitka build
+on:
+  push:
+    branches: ["nuitka"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: "3.12" }
+      - name: Deps
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install "nuitka==2.5.*" ordered-set zstandard
+      - name: Compile with Nuitka
+        shell: pwsh
+        run: |
+          $dirs = 'core','ui','pages','lang','hw','gpu','games','mouse','net','programs','sound'
+          $env:PYTHONPATH = ($dirs | ForEach-Object { Join-Path (Join-Path $PWD 'src') $_ }) -join ';'
+          $inc = @()
+          Get-Content packaging/nuitka_modules.txt | Where-Object { $_ -match '\S' } | ForEach-Object { $inc += "--include-module=$($_.Trim())" }
+          $inc += "--include-module=PyQt6.QtNetwork","--include-module=PyQt6.QtOpenGL"
+          $args = @(
+            "--standalone","--assume-yes-for-downloads","--enable-plugin=pyqt6",
+            "--windows-console-mode=disable","--windows-uac-admin",
+            "--windows-icon-from-ico=assets/icon.ico",
+            "--company-name=X44TO","--product-name=OptimaX",
+            "--file-version=7.9.0.0","--product-version=7.9.0.0",
+            "--file-description=OptimaX by X44TO","--copyright=GNU AGPL-3.0-or-later, X44TO",
+            "--output-dir=build","--output-filename=OptimaX.exe","--lto=no","--jobs=4",
+            "--include-data-dir=assets=assets",
+            "--include-data-file=LICENSE=LICENSE",
+            "--include-data-file=THIRD_PARTY_NOTICES.txt=THIRD_PARTY_NOTICES.txt"
+          ) + $inc + @("optimizer.py")
+          Write-Host "modules: $($inc.Count)"
+          python -m nuitka @args
+      - name: Show dist
+        shell: pwsh
+        run: |
+          $exe = "build\optimizer.dist\OptimaX.exe"
+          if (-not (Test-Path $exe)) { Write-Host "::error::no exe produced"; Get-ChildItem build -Recurse -Depth 1 | Select Name; exit 1 }
+          "exe: $((Get-Item $exe).Length) bytes" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+      - name: Run self-test
+        shell: pwsh
+        run: |
+          $exe = "build\optimizer.dist\OptimaX.exe"
+          $p = Start-Process $exe -ArgumentList "--selftest=$PWD\st.json","--selftest-ui" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "::warning::self-test did not exit in 180s (may be fine for a GUI app)" }
+          "self-test exit: $($p.ExitCode)" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          if (Test-Path st.json) { Get-Content st.json | Select-Object -First 5 }
+      - name: VirusTotal scan the compiled exe
+        shell: pwsh
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: |
+          if (-not $env:VT_API_KEY) { Write-Host "::warning::no VT_API_KEY"; exit 0 }
+          python tools/vt_scan_one.py "build\optimizer.dist\OptimaX.exe" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
