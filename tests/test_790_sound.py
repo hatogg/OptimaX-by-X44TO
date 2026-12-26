@@ -350,7 +350,8 @@ def test_real_equalizer_apo():
     out, log = go(s, G1, sig)
     for ear, x in (("left", out[0]), ("right", out[1])):
         want = SC.response(SC.ear_bands(s, ear), freqs)
-        got = [_level(x, f) - 20 * math.log10(0.05) - SC.preamp(s) for f in freqs]
+        # запас Preamp знято двигуном, гучність (makeup) повернув наш модуль на виході
+        got = [_level(x, f) - 20 * math.log10(0.05) - SC.preamp(s) - SC.makeup(s) for f in freqs]
         assert all(abs(a - b) < 0.4 for a, b in zip(want, got)), (ear, want, got, log[-1500:])
     # Bluetooth-гарнітура з мікрофоном — 16 кГц: фільтри вище половини частоти не мають розгойдувати звук
     x = [0.05 * math.sin(2 * math.pi * 1000 * i / 16000) for i in range(32000)]
@@ -362,7 +363,7 @@ def test_real_equalizer_apo():
     assert abs(_level(out[0], 1000) - 20 * math.log10(0.1) - 6) < 0.3, log[-1500:]
     s = SC.choose_preset(s, "night")
     out, log = go(s, G1, [0.7 * math.sin(2 * math.pi * 1000 * i / 48000) for i in range(96000)])
-    eq = SC.response(SC.ear_bands(s, "both"), [1000])[0] + SC.preamp(s)
+    eq = SC.response(SC.ear_bands(s, "both"), [1000])[0] + SC.preamp(s) + SC.makeup(s)
     assert _level(out[0], 1000) - 20 * math.log10(0.7) - eq < -2, "«Ніч» стискає гучне: " + log[-1500:]
 
 
