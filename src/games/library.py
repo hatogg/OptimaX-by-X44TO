@@ -30,6 +30,7 @@ FPS_AFTER = 120         # перший запис FPS — після 2 хвил�
 FPS_EVERY = 15 * 60
 FPS_SECONDS = 60
 LIBRARY_EVERY = 24 * 3600
+LIBRARY_V = 2  # змінився спосіб пошуку — після оновлення OptimaX список перечитується одразу, а не за добу
 
 
 def _base(p: str) -> str:
@@ -42,7 +43,9 @@ def entry(g: dict) -> dict:
     import mining as MG
     import gamedb as DB
     known = str(DB.builtin(g).get("exe") or "").lower()  # 7.9 (аудит): exe відомої гри, а не лаунчер поруч
-    exes = [x for x in g.get("exes") or [] if x.get("api") != "other" or _base(x["path"]).lower() == known] \
+    own = g.get("own") or []  # exe, який користувач сам додав у «Мої ігри» (mining._join_mine)
+    exes = [x for x in g.get("exes") or [] if x.get("api") != "other" or _base(x["path"]).lower() == known
+            or x["path"].lower() in own] \
         or list(g.get("exes") or [])
     main = g.get("main") or ""
     if not main or not any(x["path"].lower() == main.lower() for x in g.get("exes") or []):
@@ -57,7 +60,7 @@ def refresh(games: list = None) -> list:
     import mining as MG
     games = MG.discover() if games is None else games
     items = [entry(g) for g in games]
-    F.CFG.merge("library", {"ts": int(time.time()), "games": items})
+    F.CFG.merge("library", {"ts": int(time.time()), "v": LIBRARY_V, "games": items})
     F.remember_game_exes(games)
     import anticheat as AC
     AC.refresh_all(items)  # 7.8: античит кожної гри — ще до запуску (лише папки, які давно не перевіряли)
@@ -84,7 +87,8 @@ def _sane(g: dict) -> dict:
 
 
 def due() -> bool:
-    return time.time() - float((F.CFG["library"] or {}).get("ts") or 0) >= LIBRARY_EVERY
+    lib = F.CFG["library"] or {}
+    return lib.get("v") != LIBRARY_V or time.time() - float(lib.get("ts") or 0) >= LIBRARY_EVERY
 
 
 def known_exes() -> dict:

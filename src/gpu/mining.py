@@ -537,6 +537,36 @@ def _holds_exe(d: str, exes) -> bool:
     return any(e.startswith(d + "\\") or e.startswith(d + "/") for e in exes)
 
 
+def _move_profile(old: str, new: str) -> None:
+    """Профілі гри (режим карти й «Профіль гри») — зі старого ключа-папки на новий; уже наявні на новому не чіпаємо."""
+    import features as F
+    if old == new:
+        return
+    with F.CFG.lock:
+        m = dict(F.CFG["mining"] or {})
+        for data, save in ((m.get("profiles"), lambda v: F.CFG.__setitem__("mining", dict(m, profiles=v))),
+                           (F.CFG["game_profiles"], lambda v: F.CFG.__setitem__("game_profiles", v))):
+            if isinstance(data, dict) and old in data and new not in data:
+                save({new if k == old else k: v for k, v in data.items()})
+
+
+def _join_mine(g: dict, games: list) -> bool:
+    """7.9: exe з «Моїх ігор» лежить у грі, яку знайшов лаунчер, — та сама гра: назва, обкладинка й запуск — лаунчера
+    («ARC Raiders», а не «PioneerGame»), а вибраний користувачем exe додаємо до неї. -> чи приєднали."""
+    p = g["exes"][0]
+    host = next((h for h in games if h.get("store") != "mine" and _holds_exe(game_key(h), (p.lower(),))), None)
+    if not host:
+        return False
+    if not any(x["path"].lower() == p.lower() for x in host["exes"]):
+        d = os.path.dirname(p)
+        host["exes"].append(classify(p, engine_dlls(d), engine_imports(d)))
+    host["own"] = host.get("own", []) + [p.lower()]
+    if not host.get("main") and not LAUNCHER_RE.search(_base(p)):
+        host["main"] = p
+    _move_profile(game_key(g), game_key(host))
+    return True
+
+
 def _game_root(d: str) -> str:
     """7.8 (аудит): корінь гри для exe з глибини (…\\Game\\Binaries\\Win64): найближча з 4 батьківських папок,
     що схожа на гру (не вище — там уже «D:\\Games» з іншими іграми); немає такої — сама папка exe."""
@@ -655,13 +685,16 @@ def discover() -> list:
     # двійник без профілю обходив би «Оригінал» і захист від вильотів)
     import overlay as OV
     never = OV.NEVER
-    for src in (my_games, steam_games, epic_games, gog_games, ubisoft_games, xbox_games, uninstall_games, folder_games,
+    # 7.9: «Мої ігри» — після лаунчерів (_join_mine), але до пошуку по папках
+    for src in (steam_games, epic_games, gog_games, ubisoft_games, xbox_games, my_games, uninstall_games, folder_games,
                 seen_games):
         try:
             items = src()
         except Exception:
             items = []
         for g in items:
+            if src is my_games and _join_mine(g, games):
+                continue
             key = g["dir"].lower().rstrip("\\/")
             # 7.9 (аудит): folder_games / uninstall_games дають корінь гри; якщо він містить уже доданий exe («Мої
             # ігри» чи побачена гра з exe в підпапці) — та сама гра, не дублюємо (беремо перший, точніший запис)

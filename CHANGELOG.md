@@ -77,6 +77,9 @@
 
 ### Виправлено
 
+- **Гра з «Моїх ігор» більше не двоїться й зветься так, як у Steam** («ARC Raiders», а не «PioneerGame»): один запис з
+  обкладинкою й запуском лаунчера (Steam, Epic, GOG, Ubisoft, Xbox); час гри, FPS і профіль лишаються.
+- **«Звук»: пресети більше не тихіші.** Гучність, яку з'їдав запас від хрипіння, повертається, а піки тримає лімітер.
 - **Microsoft Defender блокував OptimaX після застосування плану** (`Behavior:Win32/DefenseEvasion.A!ml`; те саме з
   7.8.0). Він вважав атакою десятки змін і одразу по них примусовий перезапуск Провідника. Тепер OptimaX Провідник сама
   не перезапускає: зміни в ньому й на панелі завдань видно після перезавантаження або кнопкою «Перезапустити Провідник»,
@@ -344,6 +347,8 @@
   two sessions of that game, and those started mid-game. Windows, protection, anti-cheat, voice and recording are never touched.
 - Game mode: a game started from a quieted launcher no longer inherits its lower priority; only search, update and telemetry
   services are paused.
+- **A game from "My games" no longer appears twice and uses its Steam name** ("ARC Raiders", not "PioneerGame").
+- **Sound presets are no longer quieter:** the level lost to headroom is restored, and a limiter holds the peaks.
 
 </details>
 

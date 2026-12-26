@@ -1218,6 +1218,14 @@ GAME_OPTS = ("prio", "dgpu", "fso")
 
 
 def game_name(path: str) -> str:
+    """Назва гри: з бібліотеки лаунчера, якщо exe лежить у її папці (7.9), інакше — з імені exe."""
+    low = path.lower()
+    items = (CFG["library"] or {}).get("games")
+    for g in items if isinstance(items, list) else []:
+        if (isinstance(g, dict) and g.get("store") not in ("mine", "auto") and isinstance(g.get("dir"), str)
+                and g["dir"] and isinstance(g.get("name"), str) and g["name"]
+                and low.startswith(tuple(g["dir"].lower().rstrip("\\/") + s for s in "\\/"))):
+            return g["name"]
     base = ntpath.splitext(ntpath.basename(path))[0]
     if base.islower() and len(base) <= 4:
         return base.upper()
