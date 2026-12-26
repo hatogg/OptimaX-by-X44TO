@@ -581,16 +581,20 @@ def _move_profile(old: str, new: str) -> None:
             F.CFG[GP.HIST_KEY] = hist
 
 
-def _shelf(d: str, exe: str) -> bool:
-    """Тека d — не гра, а полиця з кількома іграми (D:\\Stuff\\<гра>): поруч немає жодного exe, а підтека з exe
-    сама схожа на гру."""
+def _shelf(d: str, exes: list) -> bool:
+    """Тека d — не гра, а полиця з кількома іграми (D:\\Stuff\\<гра>). exes — додані вручну exe, що лежать у ній. Ознаки:
+    вони в різних підтеках (навіть якщо поруч валяються інсталятори, як у «Завантаженнях») або поруч немає жодного exe,
+    а підтека сама схожа на гру. Рушій просто в теці — це таки гра."""
     try:
-        if any(n.lower().endswith(".exe") for n in os.listdir(d)):
-            return False
+        names = {n.lower() for n in os.listdir(d)}
     except OSError:
         return False
-    sub = re.split(r"[\\/]", exe[len(d.rstrip("\\/")) + 1:])
-    return len(sub) > 1 and looks_like_game(os.path.join(d, sub[0]))
+    loose = any(n.endswith(".exe") for n in names)
+    if names & GAME_DLLS or ("engine" in names and loose):
+        return False
+    parts = [re.split(r"[\\/]", p[len(d.rstrip("\\/")) + 1:]) for p in exes]
+    subs = {x[0].lower() for x in parts if len(x) > 1}
+    return len(subs) > 1 or not loose and any(looks_like_game(os.path.join(d, s)) for s in subs)
 
 
 def _join_mine(g: dict, games: list) -> bool:
@@ -738,8 +742,9 @@ def discover() -> list:
             items = []
         if src is my_games:
             # полиця з іграми, а не гра: точніший запис — вибраний людиною (двійник обходив би його режим)
-            for h in [h for h in games if h.get("store") == "other" and any(
-                    _holds_exe(game_key(h), (p.lower(),)) and _shelf(h["dir"], p) for g in items for p in g["exes"])]:
+            own = [p for g in items for p in g["exes"]]
+            for h in [h for h in games if h.get("store") == "other" and _shelf(
+                    h["dir"], [p for p in own if _holds_exe(game_key(h), (p.lower(),))])]:
                 games.remove(h)
                 seen.discard(game_key(h))
             seen_exes = {x["path"].lower() for h in games for x in h["exes"]}

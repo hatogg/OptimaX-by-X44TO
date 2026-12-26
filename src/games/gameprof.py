@@ -1069,11 +1069,11 @@ def real_effect(g: dict, s: dict = None) -> dict:
 
 def real_all() -> list:
     """«Що реально дало» по всіх іграх бібліотеки з профілем: [(гра, результат)], лише ті, де даних досить.
-    7.9 (аудит): без тих, де FPS зріс, а 1% low провалився: картка результату показує лише середній FPS."""
+    7.9 (аудит): без тих, де 1% low провалився, а середній FPS — ні: картка результату показує лише середній."""
     out = []
     for g, _p in watched().values():
         r = real_effect(g)
-        if r and not (r.get("low_drop") and r["d_avg"] >= 0):
+        if r and not (r.get("low_drop") and r["d_avg"] > -(r.get("noise") or 0)):
             out.append((g, r))
     return out
 

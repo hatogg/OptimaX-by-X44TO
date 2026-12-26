@@ -160,14 +160,14 @@ def test_whats_new_strings_exist():
 
 
 def test_language_card_paints_only_the_name_and_fits():
-    """1100×720: шість карток по ~142 px, під назвою нічого — друге речення обрізалося."""
+    """1100×720: по три картки в ряд (~290 px), під назвою нічого — друге речення обрізалося."""
     from PyQt6.QtGui import QFontMetrics
     from PyQt6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     import ui_kit as UK
     assert 'OptionCard(name, "")' in read("src", "pages", "pages_tools.py")
     fm = QFontMetrics(UK.make_font(14, UK.QFont.Weight.Medium))
-    assert max(fm.horizontalAdvance(n) for _, n in i18n.LANGS) <= 142 - 64
+    assert max(fm.horizontalAdvance(n) for _, n in i18n.LANGS) <= 290 - 64
     c = UK.OptionCard("Українська", "")
     c.setMinimumHeight(48)
     c.resize(142, 48)

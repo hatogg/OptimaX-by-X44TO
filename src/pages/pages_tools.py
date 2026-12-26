@@ -11,7 +11,7 @@ from datetime import datetime
 from PyQt6.QtCore import Qt, QFileInfo, QRectF, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PyQt6.QtWidgets import (QWidget, QFrame, QFileDialog, QFileIconProvider, QLabel, QMenu, QScrollArea,
-                             QSpinBox, QStackedWidget, QComboBox)
+                             QSpinBox, QStackedWidget, QComboBox, QGridLayout)
 
 import engine as E
 import features as F
@@ -1681,14 +1681,15 @@ class SettingsPage(QWidget):
         v.addWidget(GU.GroupHead(tr("v79g.g_look")))
         lc, lv = section_card(tr("set.lang"), tr("set.lang_d"), "globe")
         self.lang_cards = []
-        box = hbox(margins=(14, 4, 14, 8), spacing=10)
-        for code, name in i18n.LANGS:
-            # 7.9 (аудит): без пояснення «Інтерфейс …»: шість карток у ряд — другий рядок обрізався; мову видно з назви
+        box = QGridLayout()  # 7.9 (аудит): по три в ряд і без «Інтерфейс …» — у шести в ряд обрізався навіть напис
+        box.setContentsMargins(14, 4, 14, 8)
+        box.setSpacing(10)
+        for i, (code, name) in enumerate(i18n.LANGS):
             c = OptionCard(name, "")
             c.setMinimumHeight(48)
             c.setChecked(code == i18n.LANG)
             c.clicked.connect(lambda _=False, cd=code: self.pick_lang(cd))
-            box.addWidget(c)
+            box.addWidget(c, i // 3, i % 3)
             self.lang_cards.append((code, c))
         lv.addLayout(box)
         self.lang_note = label("", "warnNote", wrap=True)

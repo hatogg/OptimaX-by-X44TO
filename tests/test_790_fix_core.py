@@ -148,6 +148,25 @@ def test_own_games_do_not_depend_on_the_order(pc):  # noqa: F811
     assert [g["name"] for g in MG.discover()] == ["ARC Raiders", "Other", "Solo"]
 
 
+@pytest.mark.parametrize("loose", [True, False])
+def test_own_games_on_a_shelf_stay_separate(pc, monkeypatch, loose):  # noqa: F811
+    """«Завантаження» з двома доданими іграми — дві гри зі своїми режимами, хоч поруч і лежать інсталятори."""
+    tmp, _, _ = pc
+    root = os.path.join(tmp, "Shelf")
+    a, b = mk(tmp, "Shelf/GameA/a.exe"), mk(tmp, "Shelf/GameB/x/b.exe")
+    if loose:
+        mk(tmp, "Shelf/7z.exe")
+    monkeypatch.setattr(MG, "folder_games", lambda: [dict(name="Shelf", store="other", dir=root)])
+    F.add_game(a)
+    F.add_game(b)
+    keys = [os.path.dirname(p).lower() for p in (a, b)]
+    F.CFG["mining"] = {"profiles": {keys[0]: {"mode": "original", "by": "user"}, keys[1]: {"mode": "dxvk", "by": "user"}}}
+    for _ in range(2):
+        names = [g["name"] for g in MG.discover()]
+        assert "Shelf" not in names and len(names) == 3, names  # + ARC Raiders
+        assert [F.CFG["mining"]["profiles"][k]["mode"] for k in keys] == ["original", "dxvk"]
+
+
 def test_own_game_in_a_folder_without_found_exe(pc, monkeypatch):  # noqa: F811
     tmp, _, _ = pc
     p = mk(tmp, "Bar/setup_bar.exe")  # пошук такі імена оминає (SKIP_EXE), а людина додала саме його

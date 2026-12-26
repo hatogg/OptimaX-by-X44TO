@@ -263,7 +263,10 @@ MAX_FRAME_MS = 10_000.0  # 7.1.1: довший «кадр» — не фриз, �
 # 5–9 с давало «1% low 5» усій хвилині. Там ніхто не тримає сцену, як у тесті «до/після», тому кадр довший за секунду —
 # завантаження чи пауза: не рахується ні в час, ні в 1% low. Справжні ривки коротші — вони лишаються
 BG_FRAME_MS = 1000.0
-MIN_COVER = 0.8  # 7.9 (аудит): кадри мають покривати щонайменше 80% замовленого часу, інакше це уривок, а не замір
+MIN_COVER = 0.8  # 7.9 (аудит): фоновий запис: кадри покривають щонайменше 80% замовленого часу, інакше це уривок
+# Ручний тест починається натисканням у OptimaX: перші 5–10 с ідуть на повернення в гру, а згорнута гра кадрів не дає.
+# Тож тут уривок — менше половини (гру закрили чи запис обірвався), а не кожен повільний Alt+Tab
+MIN_COVER_MANUAL = 0.5
 
 
 class CaptureDiscarded(RuntimeError):
@@ -880,7 +883,7 @@ def _capture(exe: str, seconds: int, log, progress, background: bool = False) ->
     # 7.9 (аудит): гру закрили чи сесію PresentMon зупинили посеред запису — кілька секунд кадрів видавалися за повний
     # замір. У ручному тесті паузи рахуються (їх видно як gaps), фоновому запису потрібен сам час гри
     got = res["seconds"] if background else sum(x for x in frames if x > 0) / 1000
-    if got < MIN_COVER * seconds:
+    if got < (MIN_COVER if background else MIN_COVER_MANUAL) * seconds:
         raise (CaptureDiscarded if background else RuntimeError)(tr("v79.fps_short", exe=exe, got=int(got), s=seconds))
     res.update(exe=exe, ts=int(time.time()))
     log(tr("fps.result_log", avg=res["avg"], low=res["low1"]))
