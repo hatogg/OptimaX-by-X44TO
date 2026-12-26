@@ -122,14 +122,16 @@ def test_extra_languages_placeholders_and_fallback():
         i18n.set_language(old)
 
 
-def test_system_language_detects_overlay_langs():
+def test_system_language_detects_overlay_langs(monkeypatch):
+    """Мапінг коду мови ОС. На Windows system_language читає GetUserDefaultUILanguage, тож форсуємо запасну гілку
+    (змінна LANG), щоб перевірити мапінг на будь-якій платформі."""
     import i18n as I
-    old = (os.environ.get("LANG"), I.LANG)
-    try:
-        for env, want in (("fr_FR.UTF-8", "fr"), ("zh_CN.UTF-8", "zh"), ("hi_IN", "hi"),
-                          ("pl_PL.UTF-8", "pl"), ("en_US", "en"), ("uk_UA", "uk"), ("ru_RU", "uk")):
-            os.environ["LANG"] = env
-            assert I.system_language() == want, (env, I.system_language())
-    finally:
-        if old[0] is not None:
-            os.environ["LANG"] = old[0]
+
+    class _NoWinDLL:
+        def __getattr__(self, _n):
+            raise OSError("no windll")
+    monkeypatch.setattr(I.ctypes, "windll", _NoWinDLL(), raising=False)
+    for env, want in (("fr_FR.UTF-8", "fr"), ("zh_CN.UTF-8", "zh"), ("hi_IN", "hi"),
+                      ("pl_PL.UTF-8", "pl"), ("en_US", "en"), ("uk_UA", "uk"), ("ru_RU", "uk")):
+        monkeypatch.setenv("LANG", env)
+        assert I.system_language() == want, (env, I.system_language())
