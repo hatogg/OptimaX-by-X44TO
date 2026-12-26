@@ -532,6 +532,11 @@ def folder_games(roots: list = None) -> list:
     return out
 
 
+def _holds_exe(d: str, exes) -> bool:
+    """Тека d (нижній регістр) містить один із уже побачених exe — отже це корінь гри, яку вже додало раніше джерело."""
+    return any(e.startswith(d + "\\") or e.startswith(d + "/") for e in exes)
+
+
 def _game_root(d: str) -> str:
     """7.8 (аудит): корінь гри для exe з глибини (…\\Game\\Binaries\\Win64): найближча з 4 батьківських папок,
     що схожа на гру (не вище — там уже «D:\\Games» з іншими іграми); немає такої — сама папка exe."""
@@ -639,7 +644,7 @@ def discover() -> list:
     """Встановлені ігри з exe й тим, що вони використовують. -> [{name, store, dir, exes: [{path, api, arch}], risk}]"""
     if not E.IS_WIN:
         return demo_games()
-    games, seen = [], set()
+    games, seen, seen_exes = [], set(), set()
     try:
         services = system_services()  # 6.17: системні драйвери античитів — один раз на весь пошук
     except Exception:  # noqa: BLE001 — без реєстру лишається пошук по папці гри
@@ -658,7 +663,9 @@ def discover() -> list:
             items = []
         for g in items:
             key = g["dir"].lower().rstrip("\\/")
-            if key in seen:
+            # 7.9 (аудит): folder_games / uninstall_games дають корінь гри; якщо він містить уже доданий exe («Мої
+            # ігри» чи побачена гра з exe в підпапці) — та сама гра, не дублюємо (беремо перший, точніший запис)
+            if key in seen or _holds_exe(key, seen_exes):
                 continue
             if src is seen_games:
                 exe = (g.get("exes") or [""])[0].lower()
@@ -685,6 +692,7 @@ def discover() -> list:
             if g["exes"]:
                 refine(g)
                 games.append(g)
+                seen_exes.update(x["path"].lower() for x in g["exes"])  # щоб корінь тієї ж гри далі не став дублем
     vac = steam_vac({str(g["appid"]) for g in games if g.get("appid")})
     for g in games:
         g["vac"] = str(g.get("appid") or "") in vac

@@ -35,6 +35,14 @@ R["again"] = MG.remember_seen(exe)
 R["seen"] = [g["exes"] for g in MG.seen_games()]
 R["known"] = "standoff2.exe" in OV.known_games()
 R["scan_due"] = (F.CFG["mining"] or {}).get("last_scan") == 0
+# 7.9 (аудит): «Мої ігри» з exe у підпапці → folder_games/uninstall дають корінь гри, що містить той exe → це дубль
+deep = os.path.join(root, "Games", "Unreal", "Game", "Binaries", "Win64", "Game-Win64-Shipping.exe")
+os.makedirs(os.path.dirname(deep), exist_ok=True)
+open(deep, "wb").close()
+F.CFG["games"] = [dict(path=deep)]
+R["mygame_dir"] = os.path.relpath(MG.my_games()[0]["dir"], root).replace(os.sep, "/")
+R["root_holds_exe"] = MG._holds_exe(os.path.join(root, "Games", "Unreal").lower(), {deep.lower()})
+R["sibling_safe"] = MG._holds_exe(os.path.join(root, "Standoff 2").lower(), {deep.lower()})
 print("RESULT " + json.dumps(R))
 """
 
@@ -89,6 +97,10 @@ def test_auto_detected_games_and_60fps_unlock():
     # побачена гра запам'ятовується один раз, потрапляє в джерело пошуку, у відомі ігри й запускає пошук ігор
     assert r["new"] is True and r["again"] is False and r["known"] and r["scan_due"]
     assert r["seen"] == [[os.path.join(root, "Standoff 2", "Standoff2.exe")]]
+    # «Моя гра» лишає сиру теку exe; корінь гри (що дасть folder_games) містить той exe → discover() відсіє дубль,
+    # а сусідня гра (не містить exe) лишається — без хибного злиття
+    assert r["mygame_dir"] == "Games/Unreal/Game/Binaries/Win64", r["mygame_dir"]
+    assert r["root_holds_exe"] is True and r["sibling_safe"] is False
 
 
 def test_discover_uses_new_sources_and_flip_tick_learns():
