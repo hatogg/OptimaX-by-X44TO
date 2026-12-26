@@ -75,7 +75,7 @@ class _Spin(QSpinBox):
 class ProfilePanel(QFrame):
     """7.9: профіль гри просто на її картці (раніше — окреме вікно). Зміни зберігаються одразу, по одній за раз:
     save(g, профіль або None — видалити, готово)."""
-    WIDTH = 420
+    WIDTH = 430
     PAUSE = 400  # мс: кілька змін поспіль (затримка стрілками) — один запис
 
     def __init__(self, save=None, on_fps=None):
@@ -169,7 +169,7 @@ class ProfilePanel(QFrame):
         lb = label(title, "rowTitle", wrap=True)
         switch = isinstance(w, Switch)
         h.addWidget(lb, 1 if switch else 3)
-        h.addWidget(w, 0 if switch else 4, Qt.AlignmentFlag.AlignVCenter)
+        h.addWidget(w, 0 if switch else 5, Qt.AlignmentFlag.AlignVCenter)
         w.setAccessibleName(title)
         v.addWidget(box)
         self.titles[key], self.rows[key] = lb, box

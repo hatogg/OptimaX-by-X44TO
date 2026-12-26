@@ -383,9 +383,11 @@ class BandPanel(QWidget):
 class SoundTile(QAbstractButton):
     """Звук саундпада: назва, тривалість, клавіша; поки грає — заповнюється."""
     W, H = 190, 74
+    assign = pyqtSignal()
 
     def __init__(self, x: dict):
         super().__init__()
+        self.chip = QRectF()
         self.x, self.t0 = x, 0.0
         self.setFixedSize(self.W, self.H)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -415,16 +417,21 @@ class SoundTile(QAbstractButton):
         p.setPen(QColor(T["mute"]))
         s = int(round(self.x["sec"]))
         p.drawText(QRectF(14, 42, 60, 18), Qt.AlignmentFlag.AlignVCenter, f"{s // 60}:{s % 60:02d}")
-        key = SB.key_text(self.x["key"])
-        if key:
-            w = p.fontMetrics().horizontalAdvance(key) + 14
-            k = QRectF(r.right() - w - 12, 42, w, 20)
-            p.setPen(QPen(QColor(T["line3"]), 1))
-            p.setBrush(QColor(T["surf"]))
-            p.drawRoundedRect(k, 5, 5)
-            p.setPen(QColor(T["sub"]))
-            p.drawText(k, Qt.AlignmentFlag.AlignCenter, key)
+        key = SB.key_text(self.x["key"]) or tr("snd.sb.key_none")
+        w = p.fontMetrics().horizontalAdvance(key) + 14
+        self.chip = k = QRectF(r.right() - w - 12, 42, w, 20)
+        p.setPen(QPen(QColor(T["line3" if self.x["key"] else "line2"]), 1))
+        p.setBrush(QColor(T["surf"]))
+        p.drawRoundedRect(k, 5, 5)
+        p.setPen(QColor(T["sub" if self.x["key"] else "mute"]))
+        p.drawText(k, Qt.AlignmentFlag.AlignCenter, key)
         p.end()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton and self.chip.contains(e.position()):
+            self.assign.emit()  # 7.9: клавіша — натисканням на неї, а не лише з меню правої кнопки
+            return
+        super().mousePressEvent(e)
 
 
 class KeyDialog(QDialog):
@@ -1111,6 +1118,7 @@ class SoundPage(QWidget):
             p = SoundTile(x)
             p.t0 = t0.get(x["id"], 0.0)
             p.clicked.connect(lambda _=False, i=x["id"]: self.play(i, self._shift()))
+            p.assign.connect(lambda x=x: self._assign(x["id"], x["name"]))
             p.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             p.customContextMenuRequested.connect(lambda pos, p=p: self._menu(p, pos))
             self.pads[x["id"]] = p
@@ -1254,14 +1262,24 @@ class SoundPage(QWidget):
             self.keys = None
         t = SB.table(self.s)
         if t:
-            self.keys = HK.Listener(self.hot.emit, t)
-            busy = self.keys.start()
-            if busy:
-                names = ", ".join(x[3] for x in t.values() if x[0] in busy)
-                self.main.toast(tr("snd.sb.key_busy", keys=names), "warn")
+            self.keys = HK.Watcher(self.hot.emit, t)
+            self.keys.start()
 
     def _on_key(self, cid: str) -> None:
+        x = self._sound(cid)
+        if SC.is_typing(self.s["stop_key"] if cid == "stop" else x and x["key"]) and not self._not_typing():
+            return
         self.player.stop() if cid == "stop" else self.play(cid)
+
+    @staticmethod
+    def _not_typing() -> bool:
+        """Літери й цифри — лише в грі та в самій OptimaX: у браузері чи чаті ними пишуть."""
+        from PyQt6.QtWidgets import QApplication
+        import winkey as WK
+        if QApplication.activeWindow() is not None:
+            w = QApplication.focusWidget()
+            return w is None or not w.testAttribute(Qt.WidgetAttribute.WA_InputMethodEnabled)  # не поле вводу
+        return WK.game_in_front()
 
     def dragEnterEvent(self, e):
         if self.tab == "board" and e.mimeData().hasUrls():

@@ -98,5 +98,61 @@ class Listener:
         self._thread = None
 
 
+class Watcher:
+    """7.9: клавіші саундпада. RegisterHotKey забирав клавішу в гри й мовчав, коли затиснуто Shift чи Ctrl (біг,
+    присід), тож окрема літера не годилась. Тут клавіша доходить і до гри. Питаємо Windows лише про призначені
+    клавіші, без гачка: введення не сповільнюється. table: {номер: (дія, модифікатори, код, підпис)}."""
+    PAUSE = 0.012
+
+    def __init__(self, on_action, table: dict):
+        self.on_action = on_action
+        self.keys: dict = {}  # код -> [(модифікатори, дія)], спершу точніші сполучення
+        for action, mods, vk, _t in table.values():
+            self.keys.setdefault(vk, []).append((mods, action))
+        for v in self.keys.values():
+            v.sort(key=lambda x: -bin(x[0]).count("1"))
+        self.own = {(m, vk) for _a, m, vk, _t in HOTKEYS.values()}
+        self.down: set = set()
+        self._stop = threading.Event()
+        self._thread = None
+
+    def step(self, state) -> list:
+        """state(код) -> чи натиснуто. -> дії клавіш, які щойно натиснули (утримування — не повтор)."""
+        now = {vk for vk in self.keys if state(vk)}
+        new, self.down = now - self.down, now
+        if not new:
+            return []
+        held = sum(bit for bit, vk in ((MOD_CONTROL, 0x11), (MOD_ALT, 0x12), (MOD_SHIFT, 0x10)) if state(vk))
+        if state(0x5B) or state(0x5C):  # Win+клавіша — команда Windows
+            return []
+        out = []
+        for vk in sorted(new):
+            if (held, vk) not in self.own:  # Ctrl+Alt+G — режим гри, а не звук на G
+                out += [a for m, a in self.keys[vk] if held & m == m][:1]
+        return out
+
+    def start(self) -> None:
+        if E.IS_WIN and self.keys:
+            self._thread = threading.Thread(target=self._run, name="OptimaX sound keys", daemon=True)
+            self._thread.start()
+
+    def _run(self) -> None:
+        u = ctypes.WinDLL("user32")
+        u.GetAsyncKeyState.argtypes, u.GetAsyncKeyState.restype = [ctypes.c_int], ctypes.c_short
+
+        def state(vk):
+            return bool(u.GetAsyncKeyState(vk) & 0x8000)
+        self.step(state)  # уже натиснуте на старті — не команда
+        while not self._stop.wait(self.PAUSE):
+            for action in self.step(state):
+                self.on_action(action)
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread:
+            self._thread.join(2)
+            self._thread = None
+
+
 def label(action: str) -> str:
     return next(t for a, _m, _v, t in HOTKEYS.values() if a == action)

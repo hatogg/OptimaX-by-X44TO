@@ -25,13 +25,13 @@ def test_state_survives_garbage():
         ["PK", float("nan"), 999, 0], ["XX", 1, 1, 1], "a", ["LS", 50, 3, 1], [1, 2]] + [["PK", 100, 1, 1]] * 50},
         "tone": {"bass": 99}, "own": [{"id": "zz", "name": "x"}, {"id": "a" * 12, "name": "A\nB\0"}],
         "mic": {"ns": "1", "gate": -5000}, "effect": [], "voice": None, "mine": 5,
-        "board": [{"id": "../../../etc", "name": "x"}, {"id": "b" * 12, "name": "ok", "gain": 1e9, "key": [0, 65]}, 7]}
+        "board": [{"id": "../../../etc", "name": "x"}, {"id": "b" * 12, "name": "ok", "gain": 1e9, "key": [0, 13]}, 7]}
     s = SC.clean(evil)
     assert s["out_dev"] == "" and s["preset"] == "game" and len(s["bands"]["both"]) == SC.BANDS_MAX
     assert s["tone"]["bass"] == 1 and s["mic"]["ns"] == 0 and s["mic"]["gate"] == -100
     assert s["own"] == [{"id": "a" * 12, "name": "AB", "bands": [], "tone": SC.DEFAULT["tone"]}]
     assert len(s["board"]) == 1 and s["board"][0]["gain"] == 2
-    assert s["board"][0]["key"] is None, "голу літеру — не можна"
+    assert s["board"][0]["key"] is None, "Enter — не можна"
     json.dumps(s)
     for bad in (None, [], "x", 5):
         assert SC.clean(bad) == d
@@ -103,7 +103,12 @@ def test_my_voice_rules():
 def test_hotkeys():
     import soundboard as SB
     assert SC.clean_key([0, 0x70]) and SC.clean_key([2, ord("Q")]) and SC.clean_key([0, 0x61])
-    for bad in ([1, 0x73], [2, ord("C")], [2, ord("V")], [0, 65], [4, 65], [2, 0x1B], [8, 65], [True, 65], ["2", 65], [2]):
+    # 7.9: вистачає однієї клавіші — літера, цифра, знак, Insert…
+    for one in ([0, 65], [4, 65], [0, ord("1")], [0, 0xC0], [0, 0x2D]):
+        assert SC.clean_key(one) == one, one
+    assert SB.key_text([0, 0xC0]) == "`" and SB.key_text([0, 0x2D]) == "Insert" and SB.key_text([0, 65]) == "A"
+    assert SC.is_typing([0, 65]) and SC.is_typing([4, 0xC0]) and not SC.is_typing([0, 0x70]) and not SC.is_typing([1, 65])
+    for bad in ([1, 0x73], [2, ord("C")], [2, ord("V")], [0, 0x20], [0, 0x0D], [0, 0x3A], [2, 0x1B], [8, 65], [True, 65], ["2", 65], [2]):
         assert SC.clean_key(bad) is None, bad
     s = SC.clean({"stop_key": [0, 0x71], "board": [
         dict(id="a" * 12, name="A", key=[0, 0x70]), dict(id="b" * 12, name="B", key=[0, 0x70]),
@@ -111,6 +116,75 @@ def test_hotkeys():
     t = SB.table(s)
     assert [x[0] for x in t.values()] == ["stop", "a" * 12], "повтор і Ctrl+Alt+G (режим гри) — не беремо"
     assert SB.key_text([3, ord("1")]) == "Ctrl+Alt+1" and SB.taken(s, [0, 0x71]) and not SB.taken(s, [0, 0x71], "stop")
+
+
+def test_one_key_works_with_shift_held_and_does_not_repeat():
+    """Клавіша спрацьовує раз на натискання, і коли затиснуто Shift / Ctrl (біг, присід); точніше сполучення — перше."""
+    import hotkeys as HK
+    w = HK.Watcher(None, {1: ("k", 0, ord("K"), ""), 2: ("ck", 2, ord("K"), ""), 3: ("g", 0, ord("G"), "")})
+
+    def press(*vks):
+        w.step(lambda vk: False)
+        return w.step(lambda vk: vk in vks)
+    K, G, CTRL, ALT, SHIFT, WIN = ord("K"), ord("G"), 0x11, 0x12, 0x10, 0x5B
+    assert press(K) == ["k"] and w.step(lambda vk: vk == K) == [], "утримування — не повтор"
+    assert press(K, SHIFT) == ["k"] and press(K, CTRL) == ["ck"] and press(K, CTRL, SHIFT) == ["ck"]
+    assert press(G, CTRL) == ["g"] and press(G, CTRL, ALT) == [], "Ctrl+Alt+G — режим гри"
+    assert press(G, WIN) == [] and sorted(press(K, G)) == ["g", "k"]
+
+
+def test_key_is_assigned_from_the_tile_and_typing_does_not_play():
+    if not has_qt():
+        skip("PyQt6 is not installed")
+    r = _run("""
+import json, optimax_path
+import engine as E
+from PyQt6.QtCore import Qt
+from PyQt6.QtTest import QTest
+from PyQt6.QtWidgets import QApplication
+app = QApplication([])
+import pages_sound as PS, winkey as WK
+class Main:
+    hw, pages = {}, {}
+    def __getattr__(self, n): return lambda *a, **k: None
+pg = PS.SoundPage(Main())
+pg.s["board"] = [dict(id=c * 12, name=c, gain=1.0, sec=2, key=k) for c, k in (("a", [0, 75]), ("b", [0, 0x70]))]
+pg.sync()
+played, asked, game = [], [], [False]
+pg.play = lambda c, *a: played.append(c[0])
+pg._assign = lambda c, n: asked.append(c[0])
+t = pg.pads["a" * 12]
+t.grab()
+QTest.mouseClick(t, Qt.MouseButton.LeftButton, pos=t.chip.center().toPoint())
+first = [list(asked), list(played)]
+WK.game_in_front = lambda: game[0]
+for game[0] in (False, True):  # браузер, потім гра
+    pg._on_key("a" * 12); pg._on_key("b" * 12)
+print("RESULT " + json.dumps([first, played]))
+""")
+    assert r == [[["a"], []], ["b", "a", "b"]], r
+
+
+def test_one_key_on_real_windows():
+    import ctypes
+    import time
+    import engine as E
+    import hotkeys as HK
+    if not E.IS_WIN:
+        skip("Windows only")
+    got, u = [], ctypes.windll.user32
+    w = HK.Watcher(got.append, {1: ("x", 0, 0x86, "F23")})
+    w.start()
+    try:
+        time.sleep(0.2)
+        for vk, up in ((0x10, 0), (0x86, 0), (0x86, 2), (0x10, 2)):  # Shift утримується
+            u.keybd_event(vk, 0, up, 0)
+            time.sleep(0.08)
+        if not got:
+            skip("no interactive desktop")
+        assert got == ["x"]
+    finally:
+        w.stop()
 
 
 def _run(code: str, *args) -> dict:

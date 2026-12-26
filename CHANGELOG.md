@@ -11,7 +11,8 @@
     пресети; «Пресет під гру» вмикає потрібний сам і повертає ваш після гри.
   - *Мікрофон:* шумодав RNNoise, тиша в паузах, автогучність, м'які «с», компресор; готові голоси, ефекти (робот, рація,
     велетень…), «Мій голос» за записом 15 секунд і «Перевірити голос».
-  - *Саундпад:* mp3, wav, ogg, flac, m4a — у мікрофон чи лише собі, з клавішами; гучність вирівнюється сама.
+  - *Саундпад:* mp3, wav, ogg, flac, m4a — у мікрофон чи лише собі; на звук вистачає однієї будь-якої клавіші, і вона
+    працює й тоді, коли затиснуто Shift чи Ctrl; гучність вирівнюється сама.
   - *Плагіни:* свої VST 2.
   - *Радіо- й Bluetooth-навушники:* видно, як під'єднано кожен пристрій; щойно ввімкнені підхоплюються самі. «Не бачить?»
     шукає пристрої ще раз і ставить універсальний драйвер Windows туди, де драйвер не працює.
@@ -343,7 +344,7 @@
   plain text. Updates install while game mode is on; quitting from the tray no longer cuts off a running change.
 - **New Sound section** for every app and game at once: a headphone equalizer with game presets, per-ear tuning and night
   mode; a microphone with RNNoise noise reduction, ready voices, effects and a 15-second "My voice" setup; a soundboard with
-  hotkeys; VST 2 plugins. Everything is in the installer: one button turns it on, one puts it all back.
+  single-key hotkeys; VST 2 plugins. Everything is in the installer: one button turns it on, one puts it all back.
 - **After-game report** (Games → Last game): FPS, 1% low, stutters, who loaded the CPU and what game mode did, with a
   "Quiet it" / "Leave it" choice for every app in that game.
 - **Quieter background goes by facts:** besides browsers and launchers, game mode quiets apps that loaded the CPU in at least

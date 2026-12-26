@@ -228,8 +228,8 @@ STRINGS = {
                        "Drop files or a folder here: mp3, wav, ogg, flac, m4a. Volume is evened out and leading "
                        "silence "
                        "is cut."),
-    "snd.sb.how": ("Натискання — у мікрофон, Shift + натискання — лише собі. Права кнопка — клавіша, гучність, назва.",
-                   "Click plays into the microphone, Shift + click only to you. Right-click for key, volume and name."),
+    "snd.sb.how": ("Натискання — у мікрофон, Shift + натискання — лише собі. Права кнопка — гучність, назва, видалення.",
+                   "Click plays into the microphone, Shift + click only to you. Right-click for volume, name and delete."),
     "snd.sb.keys": ("Клавіші працюють у грі, поки OptimaX запущена, хоч і в треї.",
                     "Keys work in games while OptimaX is running, even in the tray."),
     "snd.sb.hear": ("Чути й мені", "I hear it too"),
@@ -253,12 +253,13 @@ STRINGS = {
     "snd.sb.louder": ("Гучніше", "Louder"), "snd.sb.quieter": ("Тихіше", "Quieter"),
     "snd.sb.self": ("Послухати самому", "Play only to me"),
     "snd.sb.key_t": ("Клавіша для «{name}»", "Key for “{name}”"),
-    "snd.sb.key_d": ("Натисніть F-клавішу, цифровий блок або Ctrl / Alt з літерою чи цифрою.",
-                     "Press an F-key, a numpad key, or Ctrl / Alt with a letter or digit."),
-    "snd.sb.key_bad": ("Таку клавішу не можна: вона потрібна для звичайного набору.",
-                       "That key is needed for normal typing."),
+    "snd.sb.key_d": ("Натисніть будь-яку клавішу — вистачить однієї. Гра теж її отримає, тож беріть ту, що в ній "
+                     "вільна. Літери, цифри й знаки діють лише в грі та в OptimaX, щоб не заважати писати.",
+                     "Press any key, one is enough. The game receives it too, so pick one it doesn't use. Letters, "
+                     "digits and symbols work only in games and in OptimaX, so typing isn't disturbed."),
+    "snd.sb.key_bad": ("Ця клавіша не підходить: вона керує Windows або програмами.",
+                       "That key won't do: it controls Windows or apps."),
     "snd.sb.key_taken": ("Ця клавіша вже зайнята.", "That key is already taken."),
-    "snd.sb.key_busy": ("Клавішу зайняла інша програма: {keys}", "Another app holds the key: {keys}"),
     "snd.sb.no_mic": ("Щоб звук чули інші, увімкніть «Звук»: кнопка вгорі сторінки",
                       "For others to hear it, turn Sound on with the button at the top of the page"),
     # ── плагіни ──

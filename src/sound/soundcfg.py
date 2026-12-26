@@ -129,16 +129,29 @@ def _one(v, options, default: str) -> str:
     return v if isinstance(v, str) and v in options else default
 
 
+SIGNS = {0xBA: ";", 0xBB: "=", 0xBC: ",", 0xBD: "-", 0xBE: ".", 0xBF: "/", 0xC0: "`", 0xDB: "[", 0xDC: "\\",
+         0xDD: "]", 0xDE: "'", 0xE2: "\\"}  # клавіші знаків — за написом на клавіатурі
+EXTRA_KEYS = {0x13: "Pause", 0x21: "Page Up", 0x22: "Page Down", 0x23: "End", 0x24: "Home", 0x2D: "Insert",
+              0x2E: "Delete", 0x91: "Scroll Lock"}
+
+
+def is_typing(key) -> bool:
+    """Клавіша, якою набирають текст (літера, цифра, знак — сама чи із Shift)."""
+    return bool(key) and not key[0] & 3 and (0x30 <= key[1] <= 0x5A or key[1] in SIGNS)
+
+
 def clean_key(v):
-    """Гаряча клавіша звуку: [модифікатори, код] — лише з Ctrl/Alt/Shift або F-клавіші й цифровий блок."""
+    """Гаряча клавіша звуку: [модифікатори, код] — будь-яка одна клавіша, крім керівних (Enter, пробіл, Tab…), і
+    сполучення з Ctrl / Alt / Shift."""
     if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(type(x) is int for x in v)):
         return None
     mods, vk = v
-    solo = 0x60 <= vk <= 0x6F or 0x70 <= vk <= 0x87
-    if not (0 <= mods <= 7 and (solo or 0x30 <= vk <= 0x5A) and (solo or mods & 3)):
+    known = (0x60 <= vk <= 0x87 and vk != 0x6C or 0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A or vk in SIGNS or
+             vk in EXTRA_KEYS)
+    if not (0 <= mods <= 7 and known):
         return None
-    if (mods == 1 and vk == 0x73) or (mods == 2 and chr(vk) in "ACFNOPSTVWXYZ" and not solo):
-        return None  # Alt+F4, Ctrl+C / V / Z…: глобальна клавіша відібрала б їх в усіх програм
+    if (mods == 1 and vk == 0x73) or (mods == 2 and 0x41 <= vk <= 0x5A and chr(vk) in "ACFNOPSTVWXYZ"):
+        return None  # Alt+F4, Ctrl+C / V / Z… — звичайні команди, звук грав би за кожної
     return [mods, vk]
 
 

@@ -150,12 +150,13 @@ def key_text(key) -> str:
         return ""
     mods, vk = key
     name = (f"Num {vk - 0x60}" if 0x60 <= vk <= 0x69 else f"F{vk - 0x6F}" if 0x70 <= vk <= 0x87 else
-            {0x6A: "Num *", 0x6B: "Num +", 0x6D: "Num -", 0x6E: "Num .", 0x6F: "Num /"}.get(vk, chr(vk)))
+            {0x6A: "Num *", 0x6B: "Num +", 0x6D: "Num -", 0x6E: "Num .", 0x6F: "Num /", **SC.SIGNS,
+             **SC.EXTRA_KEYS}.get(vk, chr(vk)))
     return "+".join([t for bit, t in MODS if mods & bit] + [name])
 
 
 def table(s: dict) -> dict:
-    """Набір клавіш для hotkeys.Listener: зайняті програмою (Ctrl+Alt+G…) і повтори пропускаємо."""
+    """Набір клавіш для hotkeys.Watcher: зайняті програмою (Ctrl+Alt+G…) і повтори пропускаємо."""
     used = {(m, v) for _a, m, v, _t in HK.HOTKEYS.values()}
     out, hid = {}, 500
     items = [("stop", s["stop_key"])] + [(x["id"], x["key"]) for x in s["board"]]
