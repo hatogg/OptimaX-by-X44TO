@@ -1072,7 +1072,11 @@ class GameBooster:
                  if r.get("t") == "cmd" and str(r.get("c")).startswith("powercfg -setactive ")]
         state = self.cfg["booster_state"]
         if isinstance(state, dict):
-            plans += [state["plan"]] if isinstance(state.get("plan"), str) else []
+            plan, ours = state.get("plan"), state.get("plan_set")
+            # 7.9 (аудит): посеред гри обрали іншу схему — це ваш вибір, як і під час звичайного вимкнення (_plan_back)
+            if isinstance(plan, str) and not (isinstance(ours, str)
+                                              and E.active_scheme_now() not in ("", ours.lower(), plan.lower())):
+                plans.append(plan)
             dnd = state.get("dnd")
             if isinstance(dnd, int) and not isinstance(dnd, bool):
                 _set_toasts(None if dnd == -1 else dnd)

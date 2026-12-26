@@ -26,6 +26,7 @@ from i18n import tr
 
 RESCUE_NAME = "OptimaX-Rescue.cmd"
 SAFETY_TASK = "OptimaX Safety"
+SOUND_ENGINE = "sound:engine"  # soundengine.TWEAK
 WATCH_DAYS = 3
 BATCH_GAP = 120  # записи журналу, зроблені з проміжком до 2 хв, — один пакет
 EVENT_IDS = {1001: "bsod", 41: "power", 6008: "shutdown", 4101: "gpu"}
@@ -260,18 +261,53 @@ def _ps_text(s) -> str:
     return f"[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{b64}'))"
 
 
+def _is_audio(rec: dict) -> bool:
+    return rec.get("t") == "reg" and not rec.get("kv") and str(rec.get("p", "")).lower().startswith(E._AUDIO_KEYS)
+
+
+def _audio_lines(rec: dict) -> list:
+    """Крок для розділу звукового пристрою. Програма пише туди з правом відновлення (engine._reg_restore), бо Windows
+    часто закриває ці розділи навіть адміністраторам. Тут — лише звичайна спроба: код, що піднімає права, у .cmd —
+    вірна ознака вірусу для антивірусів, і разом із файлом зник би весь аварійний відкат. Відмова — у failed.txt і
+    підказка наприкінці. Пристрою вже немає — нічого не робимо: його розділ не створюємо наново."""
+    set_, act = _reg_act(rec)
+    if not act:
+        return [f"rem {_echo(rec['p'])}\\{_echo(rec['n'])}: type {rec['old'][0]} is not supported"]
+    dev = "\\".join(rec["p"].split("\\")[1:9])
+    # .NET не каже, що DeleteValue дістав відмову, — перевіряємо самі
+    check = "" if set_ else "$k=$h.OpenSubKey($s);if ($k -and $null -ne $k.GetValue($n)) { exit 1 };"
+    return [_ps_line(_reg_head(rec) + f"if (-not $h.OpenSubKey({_ps_text(dev)})) {{ exit 0 }};"
+                     + ("" if set_ else "$k=$h.OpenSubKey($s);if (-not $k -or $null -eq $k.GetValue($n)) { exit 0 };")
+                     + f"$k=$h.{'CreateSubKey($s)' if set_ else 'OpenSubKey($s,$true)'};{act};$k.Close();{check}"
+                     "} catch { exit 1 };exit 0")]
+
+
+def _reg_head(rec: dict) -> str:
+    hive, _, sub = rec["p"].partition("\\")
+    return ("$ErrorActionPreference='Stop';try {"
+            "$h=[Microsoft.Win32.RegistryKey]::OpenBaseKey("
+            f"[Microsoft.Win32.RegistryHive]::{_REG_HIVE_NET[hive.upper()]},"
+            "[Microsoft.Win32.RegistryView]::Registry64);"
+            f"$s={_ps_text(sub)};$n={_ps_text(rec['n'])};")
+
+
 def _reg_ps(rec: dict) -> str:
     """Те саме, що engine.reg_set / reg_del_value (64-розрядне подання реєстру), але через .NET у PowerShell: так
     повертаються рядкові значення (і шляхи з лапками чи не-ASCII), які в рядку reg add стали б командою cmd.exe.
     '' — тип, якого не підтримуємо."""
-    hive, _, sub = rec["p"].partition("\\")
+    set_, act = _reg_act(rec)
+    if not act:
+        return ""
+    if not set_:  # як reg delete: значення вже немає — мети досягнуто
+        return _reg_head(rec) + f"$k=$h.OpenSubKey($s,$true);if ($k) {{ {act};$k.Close() }}}} catch {{ exit 1 }};exit 0"
+    return _reg_head(rec) + f"$k=$h.CreateSubKey($s);{act};$k.Close()}} catch {{ exit 1 }};exit 0"
+
+
+def _reg_act(rec: dict) -> tuple:
+    """-> (чи запис, а не видалення; дія над відкритим розділом $k — "" для типу, якого не підтримуємо)."""
     old = rec.get("old")
-    head = ("$ErrorActionPreference='Stop';try {"
-            "$h=[Microsoft.Win32.RegistryKey]::OpenBaseKey("
-            f"[Microsoft.Win32.RegistryHive]::{_REG_HIVE_NET[hive.upper()]},[Microsoft.Win32.RegistryView]::Registry64);"
-            f"$s={_ps_text(sub)};$n={_ps_text(rec['n'])};")
-    if old is None:  # як reg delete: значення вже немає — мети досягнуто
-        return head + "$k=$h.OpenSubKey($s,$true);if ($k) { $k.DeleteValue($n,$false);$k.Close() }} catch { exit 1 };exit 0"
+    if old is None:
+        return False, "$k.DeleteValue($n,$false)"
     rtype, val = old[0], E._dec(old[1])
     if rtype in (0, 3) and val is None:  # 7.9 (аудит): порожні REG_NONE / REG_BINARY winreg читає як None
         val = b""
@@ -288,10 +324,9 @@ def _reg_ps(rec: dict) -> str:
     elif rtype in (0, 3) and isinstance(val, (bytes, bytearray)):
         v = f"[byte[]][Convert]::FromBase64String('{base64.b64encode(bytes(val)).decode('ascii')}')"
     else:
-        return ""
+        return True, ""
     kind = _REG_KIND_NET.get(rtype) or _REG_NUM_NET[rtype]
-    return head + (f"$k=$h.CreateSubKey($s);$k.SetValue($n,{v},[Microsoft.Win32.RegistryValueKind]::{kind});"
-                   "$k.Close()} catch { exit 1 };exit 0")
+    return True, f"$k.SetValue($n,{v},[Microsoft.Win32.RegistryValueKind]::{kind})"
 
 
 def _reg_exe_ok(rtype, val) -> bool:
@@ -438,6 +473,8 @@ def undo_lines(rec: dict) -> list:
     t = rec.get("t")
     if t == "reg" and rec.get("kv"):
         return [_ps_line(_kv_undo_ps(rec))]
+    if _is_audio(rec):
+        return _audio_lines(rec)
     if t == "reg":
         return _reg_lines(rec)
     if t == "svc":  # 7.8 (аудит): служби вже немає (оновлення драйвера прибрало) — нічого повертати, як і в програмі
@@ -576,7 +613,7 @@ def build_script(journal: E.Journal = None) -> str:
          "powershell -NoProfile -Command \"Start-Process -FilePath '%~f0' -ArgumentList '%~1' -Verb RunAs\" >nul 2>&1",
          "exit /b 1", ":elevate",
          "powershell -NoProfile -Command \"Start-Process -FilePath '%~f0' -Verb RunAs\" >nul 2>&1",
-         "exit /b 1", ":admin", "set FAIL=0", "set QUIET=",
+         "exit /b 1", ":admin", "set FAIL=0", "set QUIET=", "set SNDBAD=", "set AUDBAD=",
          'if /i "%~1"=="/all" set QUIET=1', 'if /i "%~1"=="/last" set QUIET=1',
          "if not defined QUIET cls", "echo.",
          f"echo   {_echo(E.APP_TITLE + ' - ' + tr('rs.cmd_title'))}", "echo.",
@@ -604,7 +641,12 @@ def build_script(journal: E.Journal = None) -> str:
     index = {tid: n for n, tid in enumerate(newest)}
     explorer = any(r.get("t") == "live" and r.get("k") == "explorer"
                    for tid in newest for r in (j.get(tid) or {}).get("undo", []))
+    devs = [i for i in newest if i.startswith("sound:dev:")]
     for label_, ids in (("last", last), ("all", newest)):
+        if SOUND_ENGINE in ids:
+            # 7.9 (аудит): модуль звуку знімаємо з реєстрації лише після всіх його пристроїв (як soundengine.disable):
+            # пристрій, який і далі посилається на незареєстрований модуль, лишився б без звуку
+            ids = [i for i in ids if i != SOUND_ENGINE] + [i for i in devs if i not in ids] + [SOUND_ENGINE]
         L += ["", f":{label_}", "echo."]
         L += [f"call :x{index[tid]}" for tid in ids]
         if label_ == "all" and dns:
@@ -617,6 +659,7 @@ def build_script(journal: E.Journal = None) -> str:
               f'start "" "{_literal_exe(SF.explorer_exe(), EXPLORER_FALLBACK)}"']
     L += ["echo.", f"echo   {_echo(tr('rs.cmd_done'))}",
           f"if not %FAIL%==0 echo   {_echo(tr('rs.cmd_fail'))}",
+          f"if defined AUDBAD echo   {_echo(tr('rs.cmd_audio'))}",
           f"echo   {_echo(tr('rs.cmd_reboot'))}", "echo.", "if not defined QUIET pause", "exit /b %FAIL%"]
     for tid in newest:
         e = j.get(tid) or {}
@@ -624,6 +667,9 @@ def build_script(journal: E.Journal = None) -> str:
         # прибрав би з журналу й ті кроки, що не відкотилися, — і повернути їх уже не було б як.
         L += ["", f":x{index[tid]}", "set XF=%FAIL%", f"echo   - {_echo(E.entry_title(tid))}"]
         note = _echo_block(tid).replace("%", "%%")  # id — не команда: відсоток у ньому буквальний
+        if tid == SOUND_ENGINE and devs:
+            L.append(f'if defined SNDBAD (set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: skipped, a sound device was '
+                     'not restored & exit /b 0)')
         for rec in reversed(e.get("undo", [])):
             for cmd in undo_lines(rec):
                 if cmd.startswith("rem "):  # крок, який виконати не можна, — теж не повернувся
@@ -645,6 +691,10 @@ def build_script(journal: E.Journal = None) -> str:
                         bad = f"(if errorlevel 3011 {bad} else if not errorlevel 3010 {bad})"
                     step = f"{cmd} >nul 2>&1 || {bad}"
                     L.append(f"{cmd.cond} && ({step})" if isinstance(cmd, _When) else step)
+        if tid in devs:
+            L.append("if not %FAIL%==%XF% set SNDBAD=1")
+        if any(_is_audio(r) for r in e.get("undo", [])):
+            L.append("if not %FAIL%==%XF% set AUDBAD=1")
         L += ["if not %FAIL%==%XF% exit /b 0", f'>>"%~dp0done.txt" echo {_echo_id(tid)}', "exit /b 0"]
     L += dns_sub
     return "\r\n".join(L) + "\r\n"
@@ -706,6 +756,8 @@ def _sync_before_apply(_log=None) -> None:
 
 if _sync_before_apply not in E.BEFORE_APPLY:
     E.BEFORE_APPLY.append(_sync_before_apply)
+if _sync_before_apply not in E.BEFORE_UNDO:
+    E.BEFORE_UNDO.append(_sync_before_apply)
 
 
 def _on_journal_change(journal) -> None:

@@ -259,6 +259,15 @@ def _percentile(sorted_vals, p):
 
 
 MAX_FRAME_MS = 10_000.0  # 7.1.1: довший «кадр» — не фриз, а пауза (гру згорнули, alt-tab)
+# 7.9 (аудит): у фоновому записі за хвилину 1% найгірших — це кілька десятків кадрів, тож одне завантаження рівня на
+# 5–9 с давало «1% low 5» усій хвилині. Там ніхто не тримає сцену, як у тесті «до/після», тому кадр довший за секунду —
+# завантаження чи пауза: не рахується ні в час, ні в 1% low. Справжні ривки коротші — вони лишаються
+BG_FRAME_MS = 1000.0
+MIN_COVER = 0.8  # 7.9 (аудит): кадри мають покривати щонайменше 80% замовленого часу, інакше це уривок, а не замір
+
+
+class CaptureDiscarded(RuntimeError):
+    """Фоновий запис не зараховано (гру згорнули чи закрили) — звичайна річ, а не помилка."""
 
 
 # ───────────────────────── 7.8: чесні фризи ─────────────────────────
@@ -504,7 +513,7 @@ def _frames_of(rows: list) -> Frames:
     return build_frames([(p, d, frame_kind(ft, sm, seen)) for p, d, ft, sm in rows])
 
 
-def stats(frametimes: list, fg=None, game_frames=None) -> dict:
+def stats(frametimes: list, fg=None, game_frames=None, max_ms: float = MAX_FRAME_MS) -> dict:
     """Середній FPS, 1% і 0.1% low, кількість фризів (stutter_index) і плавність:
     100 × медіанний час кадру / 99-й перцентиль — 100 означає ідеально рівні кадри, 50 — кожен сотий кадр
     удвічі довший за звичайний.
@@ -513,8 +522,8 @@ def stats(frametimes: list, fg=None, game_frames=None) -> dict:
     # 7.1.1: раніше відкидалися всі кадри ≥ 1 с — і саме фризи (1.5 с, 2.5 с) зникали з середнього, 1%/0.1% low і
     # лічильника фризів. Тепер лишаємо кадри до MAX_FRAME_MS; довші — це пауза, згорнута гра чи alt-tab, а не
     # гра; їх відкидаємо, але рахуємо (gaps), щоб було видно, що замір переривався.
-    ft = [x for x in frametimes if 0.05 < x <= MAX_FRAME_MS]
-    gaps = sum(1 for x in frametimes if isinstance(x, (int, float)) and x > MAX_FRAME_MS)
+    ft = [x for x in frametimes if 0.05 < x <= max_ms]
+    gaps = sum(1 for x in frametimes if isinstance(x, (int, float)) and x > max_ms)
     if len(ft) < 30:
         return {}
     fg = getattr(frametimes, "fg", None) if fg is None else fg
@@ -707,6 +716,7 @@ def parse_csv_by_app(path: str) -> dict:
 
 DIAG_SESSION = "OptimaXDiag"
 CAPTURE_SESSION = "OptimaX"
+BG_SESSION = "OptimaXBg"  # 7.9 (аудит): своя — інакше --stop_existing_session фонового запису обривав тест FPS
 
 
 def _end_session(pm: str, name: str) -> None:
@@ -778,9 +788,10 @@ def _demo_frametimes(seconds: int) -> list:
 
 def capture(exe: str, seconds: int, log, progress, pause_overlay: bool = True) -> dict:
     """Записує кадри гри exe протягом seconds секунд. Гра має бути запущена. FPS-оверлей на час заміру ховається;
-    pause_overlay=False — для фонового запису під час звичайної гри: оверлей там частина гри."""
+    pause_overlay=False — для фонового запису під час звичайної гри: оверлей там частина гри. 7.9 (аудит): такий запис
+    ще й відкидається (CaptureDiscarded), щойно гра втратила передній план або запис вийшов неповний."""
     if not pause_overlay:
-        return _capture(exe, seconds, log, progress)
+        return _capture(exe, seconds, log, progress, True)
     import overlay as OV
     OV.PAUSED.set()
     try:
@@ -789,7 +800,15 @@ def capture(exe: str, seconds: int, log, progress, pause_overlay: bool = True) -
         OV.PAUSED.clear()
 
 
-def _capture(exe: str, seconds: int, log, progress) -> dict:
+def _front_pid(exe: str) -> int:
+    """PID гри на передньому плані або 0 — попереду вже інше. Ім'я захищеної гри може не читатися — тоді віримо PID."""
+    import monitor as M
+    pid = M.foreground_pid()
+    name = os.path.basename((E.process_path(pid) or "").replace("\\", "/")).lower() if pid else ""
+    return 0 if name and name != exe.lower() else pid
+
+
+def _capture(exe: str, seconds: int, log, progress, background: bool = False) -> dict:
     pm = find_presentmon()
     if not pm:
         raise RuntimeError(tr("fps.no_pm"))
@@ -807,21 +826,31 @@ def _capture(exe: str, seconds: int, log, progress) -> dict:
     import verify as V
     if V.signature(pm)["status"] == "invalid":  # файл підмінили після завантаження
         raise RuntimeError(tr("vf.sig_invalid", name=os.path.basename(pm), code="WinVerifyTrust"))
-    out = os.path.join(tools_dir(), f"capture_{int(time.time())}.csv")
+    front = _front_pid(exe) if background else 0
+    if background and not front:
+        raise CaptureDiscarded(tr("v79.fps_lost", exe=exe))
+    session = BG_SESSION if background else CAPTURE_SESSION
+    out = os.path.join(tools_dir(), f"{'bg' if background else 'capture'}_{int(time.time())}.csv")
     cmd = [pm, "--process_name", exe, "--output_file", out, "--timed", str(seconds), "--terminate_after_timed",
-           "--no_console_stats", "--stop_existing_session", TRACK_FG, "--session_name", CAPTURE_SESSION]
+           "--no_console_stats", "--stop_existing_session", TRACK_FG, "--session_name", session]
     log(f"  {' '.join(os.path.basename(c) if i == 0 else c for i, c in enumerate(cmd))}")
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=E.CREATE_NO_WINDOW)
     t0 = time.time()
-    broken = ""
+    broken, away = "", 0
     while p.poll() is None:
         el = int(time.time() - t0)
         if progress:
             progress(min(el, seconds), seconds, tr("fps.recording", s=max(0, seconds - el)))
-        if E.CANCEL.is_set() or el > seconds + 25:
-            broken = "stop" if E.CANCEL.is_set() else "timeout"
+        if background:
+            # 7.9 (аудит): alt-tab посеред запису — меню й гра у вікні позаду потрапляли в середній FPS. PID 0 (мить
+            # перемикання вікон) — ще не втрата, якщо не двічі поспіль
+            import monitor as M
+            now = M.foreground_pid()
+            away = 0 if now == front else away + (1 if not now else 2)
+        if E.CANCEL.is_set() or el > seconds + 25 or away >= 2:
+            broken = "stop" if E.CANCEL.is_set() else "away" if away >= 2 else "timeout"
             p.kill()
-            _end_session(pm, CAPTURE_SESSION)
+            _end_session(pm, session)
             break
         time.sleep(0.5)
     if broken:
@@ -831,6 +860,8 @@ def _capture(exe: str, seconds: int, log, progress) -> dict:
             os.remove(out)
         except OSError:
             pass
+        if broken == "away":
+            raise CaptureDiscarded(tr("v79.fps_lost", exe=exe))
         raise RuntimeError(tr("e.stopped").strip() if broken == "stop" else tr("fps.pm_timeout", s=seconds + 25))
     try:
         tail = (p.stdout.read() or b"").decode("utf-8", "replace").strip()
@@ -843,9 +874,14 @@ def _capture(exe: str, seconds: int, log, progress) -> dict:
         os.remove(out)
     except OSError:
         pass
-    res = stats(frames)
+    res = stats(frames, max_ms=BG_FRAME_MS if background else MAX_FRAME_MS)
     if not res:
         raise RuntimeError(tr("fps.no_frames", exe=exe))
+    # 7.9 (аудит): гру закрили чи сесію PresentMon зупинили посеред запису — кілька секунд кадрів видавалися за повний
+    # замір. У ручному тесті паузи рахуються (їх видно як gaps), фоновому запису потрібен сам час гри
+    got = res["seconds"] if background else sum(x for x in frames if x > 0) / 1000
+    if got < MIN_COVER * seconds:
+        raise (CaptureDiscarded if background else RuntimeError)(tr("v79.fps_short", exe=exe, got=int(got), s=seconds))
     res.update(exe=exe, ts=int(time.time()))
     log(tr("fps.result_log", avg=res["avg"], low=res["low1"]))
     if res.get("game_avg"):  # 7.8: генерація кадрів — видно одразу, що FPS на екрані не дорівнює FPS гри

@@ -17,6 +17,8 @@
   - *Радіо- й Bluetooth-навушники:* видно, як під'єднано кожен пристрій; щойно ввімкнені підхоплюються самі. «Не бачить?»
     шукає пристрої ще раз і ставить універсальний драйвер Windows туди, де драйвер не працює.
   - Усе потрібне вже в інсталяторі: одна кнопка вмикає «Звук» на всіх пристроях, «Вимкнути» повертає все, як було.
+  - Поки «Звук» увімкнено, Windows приймає звукові модулі без підпису Microsoft, а деяке відео із захистом DRM може не
+    грати. OptimaX попереджає про це до ввімкнення.
 - **Чи пустить античит — прямо на картці гри.** «Бібліотека» показує, чи готовий ПК до Vanguard, FACEIT, RICOCHET (Black
   Ops 7), Javelin (Battlefield 6), EAC і BattlEye: чого бракує (TPM 2.0, Secure Boot…) і кнопка «Що зробити».
 - **Миші й клавіатури розпізнаються правильно.** Hator та інші марки на спільних чипах більше не звуться «SinoWealth»;
@@ -37,7 +39,7 @@
   у двох сесіях цієї гри, і тих, хто запустився вже посеред гри. Windows, захист, античит, голос, запис і стрім не
   чіпає ніколи.
 - **PhysX у старих іграх на всіх ядрах (UnhobbleX).** У «Бібліотеці» для Borderlands 2, Metro 2033 і Last Light,
-  Batman: Arkham Asylum і City, Mafia II, Mirror's Edge і Cryostasis — блок «PhysX на всіх ядрах»: чи UnhobbleX уже
+  Batman: Arkham Asylum і City, Mafia II, Mirror's Edge і Cryostasis Tech Demo — блок «PhysX на всіх ядрах»: чи UnhobbleX уже
   налаштовано і кнопка, що завантажує й відкриває її панель. UnhobbleX (villevu/UnhobbleX, ліцензія MIT) розкладає
   фізику PhysX, яку ці ігри рахують на одному ядрі, на всі ядра. OptimaX бере лише незмінний офіційний архів
   (сума вписана в програму): з релізу OptimaX або файлом, завантаженим зі сторінки автора; розпаковує в захищену
@@ -53,7 +55,7 @@
 - **Анонімні результати тестів — повніші й надійніші.** Хто дозволив, у того результат іде автору сам після кожного
   тесту з відсотком: «Розумна оптимізація», пара замірів FPS, GPU-тест. Тепер у ньому ще вердикт, скільки змін
   OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі. Немає мережі — ще дві спроби, а не втрата запису.
-  Без згоди, як і раніше, нічого не надсилається.
+  Без згоди, як і раніше, нічого не надсилається; хто погодився раніше, того OptimaX спитає ще раз, бо даних побільшало.
 - **Насиченість кольорів NVIDIA на час гри** (профіль гри): 70–100 % як «Цифрова яскравість» у NVIDIA App; після
   виходу з гри — та, що була до неї (якщо за гру її не змінили вручну), і після збою OptimaX — під час наступного
   запуску.
@@ -78,6 +80,14 @@
 
 ### Виправлено
 
+- **Чесніший FPS.** Фоновий запис відкидається, якщо гру згорнули чи закрили, і не рахує завантажень і пауз понад
+  секунду: одна така пауза давала «1% low 5» на всю хвилину. «Що реально дало» більше не хвалить профіль, з яким 1% low
+  провалився, і рахує ігрові сесії, а не окремі записи. Фоновий запис більше не обриває ручний тест.
+- **Саундпад:** клавіші цифрового блока працюють і з затиснутим Shift, а поза грою мовчать, поки ви вводите числа;
+  мікрофон, увімкнений пізніше, чути й тоді, коли OptimaX у треї.
+- **«Звук»:** якщо якийсь пристрій не вдалося повернути, OptimaX так і каже, і вимкнути можна ще раз.
+- **Відкат.** Відкат у програмі після OptimaX-Rescue.cmd не губить початкове значення; вимкнення Windows посеред гри не
+  міняє схему живлення, яку ви обрали під час гри; видалення OptimaX ще раз пробує повернути те, що не зміг режим гри.
 - **Гра з «Моїх ігор» більше не двоїться й зветься так, як у Steam** («ARC Raiders», а не «PioneerGame»): один запис з
   обкладинкою й запуском лаунчера (Steam, Epic, GOG, Ubisoft, Xbox); час гри, FPS і профіль лишаються.
 - **«Звук»: пресети більше не тихіші.** Гучність, яку з'їдав запас від хрипіння, повертається, а піки тримає лімітер.
@@ -210,7 +220,7 @@
 - **Повний аудит 7.9** — ще раз увесь код, дев'ятьма незалежними перевірками. Що помітно людині:
   - **FPS.** «Розумна оптимізація» не лишає мінуса й тоді, коли винну зміну знайшла, а решта досі тягне вниз; план для
     ноутбука не будується, доки OptimaX не розпізнала залізо (раніше в ці секунди ноутбук вважався настільним ПК);
-    на ПК із 8 ГБ SysMain лишається, бо без неї Windows не стискає пам'ять; GPU-тест більше не гальмує сам себе раз на
+    на ПК до 12 ГБ SysMain лишається, бо без неї Windows не стискає пам'ять; GPU-тест більше не гальмує сам себе раз на
     секунду (1% low був хибно низький — старі бали з новими не порівнюються); на процесорах до 4 потоків фонових замірів
     під час гри немає; бібліотека не сканує диски, коли гра саме завантажується.
   - **Відкат.** Якщо дві зміни писали те саме значення, порядок відкату вже не важливий: повертається саме те, що було до
@@ -258,7 +268,7 @@
   revert an interrupted batch survives a game launch; winter snow costs half as much CPU.
 - New start animation: a rough frame-time graph evens out and folds into the "X" logo.
 - Library: older PhysX games (Borderlands 2, Metro 2033 / Last Light, Batman: Arkham Asylum / City, Mafia II, Mirror's
-  Edge, Cryostasis) get a "PhysX on all cores" block that downloads and opens UnhobbleX (villevu/UnhobbleX, MIT). Only
+  Edge, Cryostasis Tech Demo) get a "PhysX on all cores" block that downloads and opens UnhobbleX (villevu/UnhobbleX, MIT). Only
   the unchanged official archive is accepted (checksum pinned in OptimaX), from the OptimaX release or a file
   downloaded from the author's page; files are checked before every launch; the UnhobbleX panel itself changes and
   restores game files.
@@ -266,7 +276,8 @@
   if there is no other browser), Microsoft 365 Copilot, Widgets, Phone Link, Candy Crush and LinkedIn; "Select junk"
   ticks everything Windows installs by itself, including Copilot, Teams, News and Clipchamp.
 - Anonymous test results (still opt-in) are sent after every test that shows a percentage and now include the verdict,
-  how many changes OptimaX rolled back itself, and whether it is a laptop on mains or battery. Two retries when offline.
+  how many changes OptimaX rolled back itself, and whether it is a laptop on mains or battery. Two retries when offline. If you agreed
+  earlier, OptimaX asks again, because more is sent now.
 - Game profile: NVIDIA color vibrance 70–100% while the game runs, restored afterwards (and after an OptimaX crash).
 - "N more changes" on the home page opens exactly those changes; the plan review marks what is already applied;
   Expert profiles skip applied changes and those unsuited to this hardware (Ultimate Performance and core parking on
@@ -291,6 +302,10 @@
 - New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
   the header) and Tools (four groups in even rows). Disks use a five-step color scale for life left and temperature.
 - Library: the game profile now sits right on the game's card instead of a separate window; changes are saved at once.
+- Fairer FPS: a background sample is dropped if the game was minimized or closed, and loading or pauses over a second no
+  longer count; a profile is never "better" when its 1% low collapsed.
+- Soundboard numpad keys work with Shift held and stay silent while you type numbers outside a game. Undoing in the app
+  after OptimaX-Rescue.cmd keeps the original value.
 - DirectX 9–11 now installs from the full Microsoft package (June 2010) instead of the winget web installer, and shows
   the reason if it fails.
 - Interrupts for shooters and MSI mode, now in Games: the graphics card and mouse controller each get their own core with
@@ -345,6 +360,7 @@
 - **New Sound section** for every app and game at once: a headphone equalizer with game presets, per-ear tuning and night
   mode; a microphone with RNNoise noise reduction, ready voices, effects and a 15-second "My voice" setup; a soundboard with
   single-key hotkeys; VST 2 plugins. Everything is in the installer: one button turns it on, one puts it all back.
+  While Sound is on, Windows accepts audio modules without a Microsoft signature and some DRM-protected video may not play.
 - **After-game report** (Games → Last game): FPS, 1% low, stutters, who loaded the CPU and what game mode did, with a
   "Quiet it" / "Leave it" choice for every app in that game.
 - **Quieter background goes by facts:** besides browsers and launchers, game mode quiets apps that loaded the CPU in at least

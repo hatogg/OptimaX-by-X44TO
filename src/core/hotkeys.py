@@ -98,10 +98,39 @@ class Listener:
         self._thread = None
 
 
+def reserved() -> set:
+    """{(модифікатори, код)} — сполучення самої OptimaX. 7.9 (аудит): і ті, що зараз слухає ввімкнений FPS-оверлей: звук
+    на F10 грав і від його Ctrl+Shift+F10. Лише з налаштувань: оверлея для цього не створюємо."""
+    out = {(m, vk) for _a, m, vk, _t in HOTKEYS.values()}
+    try:
+        import features as F
+        import overlay as OV
+        c = F.CFG["overlay"] or {}
+        if c.get("enabled"):
+            _t1, m1, v1, _t2, m2, v2 = OV.HOTKEY_PRESETS[int(c.get("hotkey") or 0) % len(OV.HOTKEY_PRESETS)]
+            out |= {(m1, v1), (m2, v2)}
+    except (ImportError, AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        pass  # settings.json — дані: зіпсоване поле не має зупинити клавіші
+    return out
+
+
+# Цифровий блок без Num Lock або з Shift: Windows називає ті самі клавіші End, ↓, Page Down…
+NAV = {0x60: 0x2D, 0x61: 0x23, 0x62: 0x28, 0x63: 0x22, 0x64: 0x25, 0x65: 0x0C, 0x66: 0x27, 0x67: 0x24, 0x68: 0x26,
+       0x69: 0x21, 0x6E: 0x2E}
+ARROWS = (0x25, 0x26, 0x27, 0x28)
+VK_SHIFT, VK_F4 = 0x10, 0x73
+
+
 class Watcher:
     """7.9: клавіші саундпада. RegisterHotKey забирав клавішу в гри й мовчав, коли затиснуто Shift чи Ctrl (біг,
     присід), тож окрема літера не годилась. Тут клавіша доходить і до гри. Питаємо Windows лише про призначені
-    клавіші, без гачка: введення не сповільнюється. table: {номер: (дія, модифікатори, код, підпис)}."""
+    клавіші, без гачка: введення не сповільнюється. table: {номер: (дія, модифікатори, код, підпис)}.
+
+    7.9 (аудит): Num 1 із затиснутим Shift (біг) Windows віддає як End, тож звук мовчав. Опитування не каже, з якого
+    боку клавіатури натиснуто, але є ознака: з увімкненим Num Lock Windows на час такого натискання сама «відпускає»
+    Shift, а від справжньої End він лишається затиснутим. Межі: з вимкненим Num Lock Num 1 і End не розрізнити —
+    спрацюють обидві (у грі), а Num 2/4/6/8 тоді мовчать, бо інакше звук грав би від кожної стрілки; якщо End сама має
+    звук, Shift+Num 1 грає його; End, натиснута за мить після відпускання Shift, зійде за Num 1."""
     PAUSE = 0.012
 
     def __init__(self, on_action, table: dict):
@@ -111,24 +140,47 @@ class Watcher:
             self.keys.setdefault(vk, []).append((mods, action))
         for v in self.keys.values():
             v.sort(key=lambda x: -bin(x[0]).count("1"))
-        self.own = {(m, vk) for _a, m, vk, _t in HOTKEYS.values()}
+        self.twins = {vk: NAV[vk] for vk in self.keys if vk in NAV and NAV[vk] not in self.keys}
         self.down: set = set()
+        self.raw: set = set()    # коди, натиснуті минулого разу (з двійниками цифрового блока)
+        self.via: set = set()    # клавіші цифрового блока, які зараз натиснуто під іменем двійника
+        self.shift = 0           # скільки ще опитувань Shift вважається щойно затиснутим
         self._stop = threading.Event()
         self._thread = None
 
-    def step(self, state) -> list:
+    def _numpad(self, state, numlock) -> bool:
+        """Оновлює self.via. -> чи Windows саме «відпустила» Shift заради клавіші цифрового блока."""
+        raw = {vk for vk in (*self.twins, *self.twins.values()) if state(vk)}  # спершу клавіші, потім Shift
+        shift = state(VK_SHIFT)
+        lifted = not shift and self.shift > 0
+        fresh, self.raw = raw - self.raw, raw
+        faked = False
+        for vk, twin in self.twins.items():
+            if vk in raw or twin not in raw:
+                self.via.discard(vk)
+            elif twin in fresh and (lifted or twin not in ARROWS and not numlock()):
+                self.via.add(vk)
+                faked = faked or lifted
+        self.shift = 2 if shift else max(0, self.shift - 1)
+        return faked
+
+    def step(self, state, numlock=lambda: True) -> list:
         """state(код) -> чи натиснуто. -> дії клавіш, які щойно натиснули (утримування — не повтор)."""
-        now = {vk for vk in self.keys if state(vk)}
+        faked = bool(self.twins) and self._numpad(state, numlock)
+        now = {vk for vk in self.keys if state(vk)} | self.via
         new, self.down = now - self.down, now
         if not new:
             return []
-        held = sum(bit for bit, vk in ((MOD_CONTROL, 0x11), (MOD_ALT, 0x12), (MOD_SHIFT, 0x10)) if state(vk))
+        held = sum(bit for bit, vk in ((MOD_CONTROL, 0x11), (MOD_ALT, 0x12), (MOD_SHIFT, VK_SHIFT)) if state(vk))
+        if faked:
+            held |= MOD_SHIFT
         if state(0x5B) or state(0x5C):  # Win+клавіша — команда Windows
             return []
-        out = []
+        out, own = [], reserved()  # щоразу наново: оверлей могли ввімкнути вже після призначення клавіші
         for vk in sorted(new):
-            if (held, vk) not in self.own:  # Ctrl+Alt+G — режим гри, а не звук на G
-                out += [a for m, a in self.keys[vk] if held & m == m][:1]
+            if (held, vk) not in own:  # Ctrl+Alt+G — режим гри, а не звук на G
+                out += [a for m, a in self.keys[vk] if held & m == m and
+                        not (vk == VK_F4 and held & MOD_ALT and not m & MOD_ALT)][:1]  # Alt+F4 — закрити вікно
         return out
 
     def start(self) -> None:
@@ -140,11 +192,16 @@ class Watcher:
         u = ctypes.WinDLL("user32")
         u.GetAsyncKeyState.argtypes, u.GetAsyncKeyState.restype = [ctypes.c_int], ctypes.c_short
 
+        u.GetKeyState.argtypes, u.GetKeyState.restype = [ctypes.c_int], ctypes.c_short
+
         def state(vk):
             return bool(u.GetAsyncKeyState(vk) & 0x8000)
-        self.step(state)  # уже натиснуте на старті — не команда
+
+        def numlock():
+            return bool(u.GetKeyState(0x90) & 1)
+        self.step(state, numlock)  # уже натиснуте на старті — не команда
         while not self._stop.wait(self.PAUSE):
-            for action in self.step(state):
+            for action in self.step(state, numlock):
                 self.on_action(action)
 
     def stop(self) -> None:

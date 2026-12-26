@@ -4,6 +4,16 @@
 STRINGS = {
     # ── головна: «Ще змін: N» ──
     "v79.left_tip": ("Показати, які саме зміни ще не застосовано", "Show which changes are not applied yet"),
+    # ── FPS у бібліотеці: уривки записів і 1% low (аудит) ──
+    "v79.fps_lost": ("Фоновий запис FPS відкинуто: {exe} уже не на передньому плані",
+                     "Background FPS sample dropped: {exe} is no longer in front"),
+    "v79.fps_short": ("Кадри {exe} є лише за {got} с із {s} — гру закрили чи запис обірвався, замір не зараховано",
+                      "Only {got} s of {s} s have frames from {exe}: the game closed or recording was cut short, so "
+                      "this doesn't count"),
+    "v79.real_low": ("Середній FPS {d}%, 1% low {low}% (розкид {m}%): із профілем гра смикається сильніше, ніж без "
+                     "нього.",
+                     "Average FPS {d}%, 1% low {low}% (spread {m}%): the game stutters more with the profile than "
+                     "without it."),
     # ── переривання для шутерів ──
     "v79.sh_t": ("Переривання для шутерів", "Interrupts for shooters"),
     "v79.sh_d": ("Відеокарта й миша — кожна на своєму ядрі, окремо від ядра 0 і найшвидших ядер, де працює гра. Мета — "

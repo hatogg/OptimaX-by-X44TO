@@ -10,7 +10,7 @@ How to run OptimaX from source, build the installer, run the tests and publish a
 pip install -r requirements.txt
 python optimizer.py              # normal start
 python optimizer.py --dry-run    # preview: shows every command, changes nothing
-python optimizer.py --lang=en    # language: uk or en
+python optimizer.py --lang=en    # language: uk, en, fr, zh, hi or pl
 python optimizer.py --tray       # start minimized to the tray
 python optimizer.py --selftest=report.json --selftest-ui   # self-test (changes nothing)
 ```
@@ -67,7 +67,7 @@ To make the program installable with `winget install X44TO.OptimaX`, submit the 
 | --- | --- | --- |
 | **linux** | Ubuntu 24.04 | Translations, every tweak on five demo configurations (apply → journal → roll back), the Rescue file and rollback order, smart optimization logic, the live DNS filter (sockets, cache, TCP, API, DoH), the GPU test scene on Mesa OpenGL, the main window on real PyQt6 (offscreen) with all scenarios, a fake Windows that checks the checker itself, documentation links |
 | **windows-tests** | Windows Server 2022 and 2025 | The same tests, plus the self-test from source on real hardware and Qt, in preview mode only |
-| **windows-tweaks** | Windows Server 2022 and 2025 | **The real system.** Every tweak: apply → the values really changed → roll back → *every* journal record restored the original state (registry, services, tasks, power) + side effects (power scheme, BCD, TCP, services). Then as a batch, like in the program: rollback through `OptimaX-Rescue.cmd /all` and separately through the journal |
+| **windows-tweaks** | Windows Server 2022 and 2025 | **The real system.** Every reversible tweak that suits the machine: apply → the values really changed → roll back → *every* journal record restored the original state (registry, services, tasks, power) + side effects (power scheme, BCD, TCP, services). Then as a batch, like in the program: rollback through `OptimaX-Rescue.cmd /all` and separately through the journal |
 | **windows-build** | Windows Server 2022 | The installer, `--selftest-ui` of the program, silent install → files, shortcuts, the Apps entry → the Rescue launcher → silent uninstall → nothing left behind |
 
 Each job's summary is on the run page; reports and window screenshots are in the artifacts.
@@ -91,25 +91,28 @@ OptimaX/
 ├── optimax_path.py    ← puts the module folders on sys.path (imports stay flat: import engine as E)
 ├── src/               ← program code (folders below)
 │   ├── core/          ← engine: tweak catalog and journal (engine.py), settings, languages, path safety, updates, rollback, smart optimization
-│   │     abtest baseline bugreport engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest transfer updater verify whatsnew
+│   │     abtest baseline bugreport ecomode engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest shellrestart telemetry transfer updater verify whatsnew whyzero wuhold
 │   ├── ui/            ← widgets and theme, motion, smart optimization window, FPS overlay, result card, QR
-│   │     overlay_ui qr sharecard smart_ui ui_kit ui_motion
+│   │     game_ui netpath_ui onboarding overlay_ui qr sharecard smart_ui ui_kit ui_motion
 │   ├── pages/         ← app pages (pages_*.py)
-│   ├── lang/          ← uk / en strings (lang_*.py), registered in core/i18n.py
+│   ├── lang/          ← uk / en strings (lang_*.py) and the fr / zh / hi / pl layer (lang_more.py), registered in core/i18n.py
 │   ├── hw/            ← hardware and diagnostics: detection, sensors, CPU-Z, Hardware Center tests, drives, BSOD, PC Health
-│   │     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
+│   │     acready boottime bottleneck cpusensors cpuz crashlog display dumpanalyzer gameready hardware healthcheck hwinfo hwnative hwreport hwtests memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
 │   ├── gpu/           ← graphics cards: GPU test, card selection, GPU-Z, fans and undervolt, NVIDIA profile, mining cards
-│   │     gamedb gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vramtest
+│   │     gamedb gameengine gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vibrance vramtest
 │   ├── games/         ← games: library, game profiles, FPS test, latency test, freeze catcher
-│   │     fpstest freezecatch gameprof latencytest library
-│   ├── mouse/         ← mice: detection, ASUS / ATK / Razer protocols, settings
-│   │     mice mouse_asus mouse_atk mouse_razer mousetools
+│   │     anticheat bgrules fpstest freezecatch gamepresets gameprof gamereport gamescene latencytest library steamopt unhobblex winkey
+│   ├── mouse/         ← mice: detection, ASUS / ATK / Razer / Rapoo / SinoWealth protocols, settings
+│   │     mice mouse_asus mouse_atk mouse_rapoo mouse_razer mouse_sino mousetools
 │   ├── net/           ← network: DNS and ping, ad blocking (DNS filter), phone monitor
-│   │     adblock netlab phonemon
+│   │     adblock gameserver netlab netpath phonemon
 │   ├── programs/      ← programs: winget, Repair winget, third-party benchmarks
-│   │     apps benchtools wingetfix
+│   │     apps benchtools dxruntime wingetfix
+│   ├── sound/         ← Sound: settings, engine and devices, soundboard
+│   │     soundboard soundcfg sounddev soundengine
 ├── assets/            ← icon.ico, icon.png, bench.png (GPU test scene preview)
-├── native/            ← optimax-native Rust helper (Cargo)
+├── native/            ← optimax-native Rust helper (Cargo), built by build_installer.bat
+│   └── sound/         ← optimax_sound.dll (microphone processing) and optimax-sound.exe (soundboard)
 ├── pawnio/            ← PawnIO modules (put there by CI)
 ├── packaging/         ← build_installer.bat (installer), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
 ├── tests/             ← tests (pytest), tests/windows/ — real-Windows checks for CI

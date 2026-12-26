@@ -54,8 +54,13 @@ def fps_lines(info: dict) -> list:
             out.append((tr("gprof.real_side", what=tr(what), avg=_f(real.get(f"avg_{side}")),
                            low=_f(real.get(f"low_{side}")), n=real.get(f"n_{side}", 0)), "rowTitle", None))
         col = {"better": T["ok"], "same": T["sub"], "worse": T["bad"]}[real["verdict"]]
-        out.append((tr(f"gprof.real_v.{real['verdict']}", d=f"{real.get('d_avg') or 0:+.1f}",
-                       m=f"{real.get('noise') or 0:.1f}"), "desc", col))
+        if real.get("low_drop"):  # 7.9 (аудит): кажемо, що саме гірше, — середній FPS міг і зрости
+            text = tr("v79.real_low", d=f"{real.get('d_avg') or 0:+.1f}", low=f"{real.get('d_low') or 0:+.1f}",
+                      m=f"{real.get('noise_low') or 0:.1f}")
+        else:
+            text = tr(f"gprof.real_v.{real['verdict']}", d=f"{real.get('d_avg') or 0:+.1f}",
+                      m=f"{real.get('noise') or 0:.1f}")
+        out.append((text, "desc", col))
         out.append((tr("gprof.real_note"), "muted", None))
     return out
 
@@ -81,9 +86,7 @@ class ProfilePanel(QFrame):
     def __init__(self, save=None, on_fps=None):
         super().__init__()
         self.setObjectName("profPanel")
-        c = qc("surf", 150)
-        self.setStyleSheet(f"QFrame#profPanel {{ background: rgba({c.red()},{c.green()},{c.blue()},{c.alpha()}); "
-                           f"border: 1px solid {T['line2']}; border-radius: 14px; }}")
+        self.retheme()
         self.save = save
         self.g, self.ac = {}, {}
         self._todo = {}  # ключ -> (гра, профіль): змінено, але ще не записано
@@ -161,6 +164,12 @@ class ProfilePanel(QFrame):
             h.addWidget(button(tr("gprof.fps_open"), "ghost", lambda: on_fps(self.g)))
         v.addLayout(h)
         v.addStretch()
+
+    def retheme(self) -> None:
+        """7.9 (аудит): rgba() ui_kit.remap_widget не перефарбовує — після зміни теми наживо тло лишалося старим."""
+        c = qc("surf", 150)
+        self.setStyleSheet(f"QFrame#profPanel {{ background: rgba({c.red()},{c.green()},{c.blue()},{c.alpha()}); "
+                           f"border: 1px solid {T['line2']}; border-radius: 14px; }}")
 
     # ── будова ──
     def _row(self, v, key: str, title: str, w) -> None:
@@ -283,6 +292,14 @@ class ProfilePanel(QFrame):
             self._now = {}
             self._pump()
         self.save(*self._now[key], done)
+
+    def take(self) -> list:
+        """7.9 (аудит): закриття OptimaX — забрати незаписані зміни [(гра, профіль)], щоб записати їх одразу. Із тим, що
+        записується зараз: повтор нічого не змінює, зате закриття дочекається й його."""
+        self._timer.stop()
+        out = [*self._now.values(), *self._todo.values()]
+        self._todo = {}
+        return out
 
     def hideEvent(self, e):
         self._pump()  # пішли зі сторінки одразу після зміни — не чекаємо паузи

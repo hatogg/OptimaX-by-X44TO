@@ -75,6 +75,8 @@ MAX_STATE = 64
 REAL_N = 3  # 7.3: «що реально дало» — щонайменше стільки ігрових сесій із записом FPS з кожного боку
 REAL_MIN = 0.05  # різниця, меншу за 5 %, між різними ігровими сесіями не відрізнити від зміни сцени
 REAL_K = 2.0  # і вона має бути вдвічі більшою за розкид самих сесій
+REAL_LOW_MAX = 0.5  # 7.9 (аудит): 1% low, що впав удвічі, — провал, хоч би як він сам стрибав між сесіями
+PLAY_GAP = 30 * 60  # записи з меншою паузою — одна гра (фоновий запис — раз на 15 хв)
 
 
 # ───────────────────────── профілі (дані з settings.json) ─────────────────────────
@@ -319,6 +321,8 @@ def _sync_gpu(g: dict, p: dict, log) -> dict:
         res["fail"] += int(r.get("fail") or 0) + int(r.get("partial") or 0)
         if r.get("error"):
             res["error"] = r["error"]
+        elif r.get("cancelled"):  # 7.9 (аудит): дію зупинили (закриття OptimaX) до зміни — 0 з N не «збережено»
+            res["fail"] += max(0, len(todo) - sum(int(r.get(k) or 0) for k in ("ok", "already", "fail", "partial")))
     return res
 
 
@@ -1005,6 +1009,26 @@ def _spread(xs: list) -> float:
     return _median([abs(x - m) for x in xs]) / m if m else 1.0
 
 
+def _plays(rows: list, exes) -> list:
+    """7.9 (аудит): записи -> по одному на гру (медіани): три заміри одного вечора — та сама карта й сервер, а не три
+    ігрові сесії. Одна гра — пауза до PLAY_GAP або та сама сесія бібліотеки (частину записів посеред неї відкинуто)."""
+    import library as LB
+    spans = LB._union((x["start"], x.get("end") or x.get("last") or x["start"])
+                      for x in LB.sessions() if x["exe"] in exes)
+    groups = []
+    for r in rows:
+        last = groups[-1][-1]["ts"] if groups else None
+        if last is not None and (r["ts"] - last <= PLAY_GAP or any(a <= last and r["ts"] <= b + 60 for a, b in spans)):
+            groups[-1].append(r)
+        else:
+            groups.append([r])
+    out = []
+    for x in groups:
+        low = [r["low1"] for r in x if r["low1"]]
+        out.append(dict(avg=_median([r["avg"] for r in x]), low1=_median(low) if low else None))
+    return out
+
+
 def real_effect(g: dict, s: dict = None) -> dict:
     """7.3: «що реально дало» — FPS у звичайних ігрових сесіях із профілем проти сесій без нього (фонові записи
     бібліотеки). Сцени й карти в сесіях різні, тож це не лабораторний тест: різниця вважається ефектом, лише якщо
@@ -1017,8 +1041,8 @@ def real_effect(g: dict, s: dict = None) -> dict:
         # 7.8: частину сесій зіграно з генерацією кадрів — FPS на екрані з нею й без неї не порівнюють; лишаємо ті,
         # що як остання сесія (записи до 7.8 — без генерації)
         rows = [r for r in rows if r["fg"] == rows[-1]["fg"]]
-    on = [r for r in rows if r["prof"]]
-    off = [r for r in rows if not r["prof"]]
+    on = _plays([r for r in rows if r["prof"]], s["exes"])
+    off = _plays([r for r in rows if not r["prof"]], s["exes"])
     if len(on) < REAL_N or len(off) < REAL_N:
         return {}
     res = dict(n_on=len(on), n_off=len(off), avg_on=_median([r["avg"] for r in on]),
@@ -1032,16 +1056,24 @@ def real_effect(g: dict, s: dict = None) -> dict:
     res.update(d_avg=round(d * 100, 1), noise=round(noise * 100, 1),
                verdict="same" if abs(d) <= noise else "better" if d > 0 else "worse")
     if "low_on" in res and res["low_off"]:
-        res["d_low"] = round((res["low_on"] - res["low_off"]) / res["low_off"] * 100, 1)
+        d = (res["low_on"] - res["low_off"]) / res["low_off"]
+        # 7.9 (аудит): середній FPS зріс, а 1% low провалився (гра смикається) — це не «краще». Розкид 1% low — у
+        # частках базового значення, як і сама зміна: відносно вже проваленого він завжди «більший» за будь-яке падіння
+        ns = REAL_K * max(_spread(lo_on) * res["low_on"], _spread(lo_off) * res["low_off"]) / res["low_off"]
+        ns = max(REAL_MIN, min(REAL_LOW_MAX, ns))
+        res.update(d_low=round(d * 100, 1), noise_low=round(ns * 100, 1))
+        if d < 0 and -d >= ns:
+            res.update(verdict="worse", low_drop=True)
     return res
 
 
 def real_all() -> list:
-    """«Що реально дало» по всіх іграх бібліотеки з профілем: [(гра, результат)], лише ті, де даних досить."""
+    """«Що реально дало» по всіх іграх бібліотеки з профілем: [(гра, результат)], лише ті, де даних досить.
+    7.9 (аудит): без тих, де FPS зріс, а 1% low провалився: картка результату показує лише середній FPS."""
     out = []
     for g, _p in watched().values():
         r = real_effect(g)
-        if r:
+        if r and not (r.get("low_drop") and r["d_avg"] >= 0):
             out.append((g, r))
     return out
 

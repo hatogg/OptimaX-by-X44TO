@@ -61,10 +61,11 @@ def _background(exes: set, start: int, end: int):
     return max(c, key=lambda s: (bool(s.get("fps")), _num(s.get("seconds")) or 0)) if c else None
 
 
-def _culprits(bg: dict) -> list:
+def _culprits(bg: dict, exes: set) -> list:
     out = []
     for p in bg["processes"]:
-        if isinstance(p, dict) and isinstance(p.get("name"), str) and BR._loads(p):
+        # 7.9 (аудит): другий exe самої гри — не «фон, що заважав грі»
+        if isinstance(p, dict) and isinstance(p.get("name"), str) and p["name"].lower() not in exes and BR._loads(p):
             out.append(dict(name=p["name"], cpu=_num(p.get("avg_cpu")) or 0, suspect=p.get("suspect") is True))
     return out[:CULPRITS]
 
@@ -92,7 +93,7 @@ def build(name: str, exes, start: int, end: int) -> dict:
     exes = {str(e).lower() for e in exes}
     bg = _background(exes, start, end)
     return dict(name=name, exes=sorted(exes), start=int(start), end=int(end), fps=_fps(exes, start, end),
-                bg=None if bg is None else _culprits(bg), light=bool(bg and bg.get("light")),
+                bg=None if bg is None else _culprits(bg, exes), light=bool(bg and bg.get("light")),
                 freezes=_freezes(start, end), boost=_boost(start, end))
 
 

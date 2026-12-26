@@ -245,8 +245,8 @@ begin
   end;
 end;
 
-{ Видалити вміст Dir, крім підпапок Keep1 і Keep2 }
-procedure DelTreeExcept(const Dir, Keep1, Keep2: String);
+{ Видалити вміст Dir, крім підпапок Keep1, Keep2 і Keep3 }
+procedure DelTreeExcept(const Dir, Keep1, Keep2, Keep3: String);
 var
   FindRec: TFindRec;
 begin
@@ -254,7 +254,8 @@ begin
   try
     repeat
       if (FindRec.Name <> '.') and (FindRec.Name <> '..') and
-         (CompareText(FindRec.Name, Keep1) <> 0) and (CompareText(FindRec.Name, Keep2) <> 0) then
+         (CompareText(FindRec.Name, Keep1) <> 0) and (CompareText(FindRec.Name, Keep2) <> 0) and
+         (CompareText(FindRec.Name, Keep3) <> 0) then
       begin
         if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
           DelTree(Dir + '\' + FindRec.Name, True, True, True)
@@ -300,9 +301,10 @@ begin
     if DeleteData then
     begin
       DelTree(ExpandConstant('{userappdata}\OptimaX'), True, True, True);
-      { списки й статистика фільтра реклами; журнал (state) і аварійний відкат (rescue) — лише якщо все відкочено }
+      { списки й статистика фільтра реклами; журнал (state) і аварійний відкат (rescue) — лише якщо все відкочено;
+        sound — модуль, на який ще посилаються неповернуті звукові пристрої }
       if PendingChanges then
-        DelTreeExcept(ExpandConstant('{commonappdata}\OptimaX'), 'state', 'rescue')
+        DelTreeExcept(ExpandConstant('{commonappdata}\OptimaX'), 'state', 'rescue', 'sound')
       else
         DelTree(ExpandConstant('{commonappdata}\OptimaX'), True, True, True);
     end;

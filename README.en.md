@@ -13,7 +13,7 @@
 
 <p align="center"><a href="README.md">Українська</a> &nbsp;|&nbsp; <b>English</b></p>
 
-**OptimaX** is a free Windows 10 and 11 app that first figures out what hardware your PC has and then suggests an optimization plan. You see every change before it's applied, the result is checked with FPS measurements, and anything can be rolled back to *your* original value. For gaming PCs, laptops, old computers and server Xeons on X99 boards.
+**OptimaX** is a free Windows 10 and 11 app that first figures out what hardware your PC has and then suggests an optimization plan. You see every change before it's applied, the result is checked with FPS measurements, and changes roll back to *your* original values (irreversible actions are marked). For gaming PCs, laptops, old computers and server Xeons on X99 boards.
 
 <p align="center">
   <a href="https://github.com/hatogg/OptimaX-by-X44TO/releases/latest"><img alt="Download the installer" src="https://img.shields.io/badge/Download-installer-5B8CFF?style=for-the-badge&logo=windows&logoColor=white"></a>
@@ -112,7 +112,7 @@ How much RAM is really in use and what holds it. “Free up memory” trims only
 </tr>
 </table>
 
-Also: **PC health** (one Windows check-up with a 0–100 score: drives, crashes, drivers, updates, antivirus, firewall, UAC, SMBv1, time and sound — explained, with safe fixes you can roll back), **Why did the PC crash?** (blue screens and sudden restarts from the Windows log in plain words), **Why does it freeze?** (a background freeze catcher: driver, drive, graphics card, AMD fTPM or firmware), a **game library** with covers, launch, play time and FPS history, a **phone monitor** via a QR code, a simple view with one Optimize button, settings transfer to another PC, Safe, Gaming, Low-end PC and Manual modes that build the plan for your PC, a wizard and an expert menu with 128 optimizations in 16 sections, 6 profiles (gaming PC, laptop, old PC, Xeon / X99…), game mode with “Lowest latency” and “Stable frametime” profiles, **games on a P106 / P104 / CMP mining card** (Universal GPU Renderer: a render mode per game — native, DXVK for DirectX 9–11, Mesa for OpenGL — and a check of which card really renders the game), per-game cores on Ryzen X3D and Intel with P/E cores, a settings guard after Windows updates, trial mode, the fastest DNS and ping to game servers, cleanup and a disk analyzer, app updates through winget. Full description in the [guide](docs/en/guide.md).
+Also: **PC health** (one Windows check-up with a 0–100 score: drives, crashes, drivers, updates, antivirus, firewall, UAC, SMBv1, time and sound — explained, with safe fixes you can roll back), **Why did the PC crash?** (blue screens and sudden restarts from the Windows log in plain words), **Why does it freeze?** (a background freeze catcher: driver, drive, graphics card, AMD fTPM or firmware), a **game library** with covers, launch, play time, FPS history, a profile on every game's card (including NVIDIA color vibrance) and PhysX on all cores for older games (UnhobbleX), **Sound** (an equalizer with game presets, a microphone with noise reduction, a soundboard, VST 2), an after-game report, removal of Edge and other built-in apps, a **phone monitor** via a QR code, a simple view with one Optimize button, settings transfer to another PC, Safe, Gaming, Low-end PC and Manual modes that build the plan for your PC, a wizard and an expert menu with 130 optimizations in 17 sections, 6 profiles (gaming PC, laptop, old PC, Xeon / X99…), game mode with “Lowest latency” and “Stable frametime” profiles, **games on a P106 / P104 / CMP mining card** (Universal GPU Renderer: a render mode per game — native, DXVK for DirectX 9–11, Mesa for OpenGL — and a check of which card really renders the game), per-game cores on Ryzen X3D and Intel with P/E cores, a settings guard after Windows updates, trial mode, the fastest DNS and ping to game servers, cleanup and a disk analyzer, app updates through winget. Full description in the [guide](docs/en/guide.md).
 
 <sub>Screenshots were taken in preview mode on a demo configuration; the numbers illustrate the interface, they don't promise a gain on your PC.</sub>
 
@@ -128,16 +128,16 @@ Also: **PC health** (one Windows check-up with a 0–100 score: drives, crashes,
 
 - Every change is written to a journal **before** it happens and restored to your original value, not to a “default”. If OptimaX crashes in the middle of a change, it reverts what had already changed on the next start.
 - The journal has a backup copy, and before its first change OptimaX records your original Windows settings — even if the journal is lost, it finds and reverts its changes.
-- Updates run only after a SHA-256 and digital signature check, repeated right before launch.
+- Updates run only after a check: the SHA-256 must match and the digital signature, if there is one, must not be broken; if OptimaX itself is signed, the update must be signed by the same publisher. The check is repeated right before launch.
 - `OptimaX-Rescue.cmd` duplicates the journal as Windows commands: it works without the program, from Safe Mode.
-- Before every release, GitHub Actions on clean Windows Server 2022 and 2025 applies **every** tweak, checks that it worked, rolls it back and checks that everything returned.
+- Before every release, GitHub Actions on clean Windows Server 2022 and 2025 applies the reversible tweaks that can be tested there, checks that they worked, rolls them back and checks that everything returned. Irreversible, network and inapplicable ones are skipped.
 - Preview mode `--dry-run` shows every command without changing anything.
 - All the code is open, under the GNU AGPL-3.0-or-later license (MIT up to and including 7.2.1).
 
 ## Installation
 
 1. Download `OptimaX-Setup-<version>.exe` from the [latest release](https://github.com/hatogg/OptimaX-by-X44TO/releases/latest) and run it.
-2. Pick a language (Українська or English); it also becomes the program's language.
+2. Pick a language (Українська, English, Français, 中文, हिन्दी or Polski); it also becomes the program's language. In the last four, optimization descriptions are still in English.
 3. On the main screen click Start the wizard or open the Expert menu.
 
 You need Windows 10 1809+ or Windows 11 (64-bit) and administrator rights; the program asks for them on its own.

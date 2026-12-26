@@ -784,8 +784,8 @@ EXTRA = {
         "upd.auto": "Rechercher automatiquement les mises à jour",
         "stats.set": "Partager anonymement les résultats de test",
         "stats.set_d": (
-            "Automatiquement après chaque test : chiffres avant/après, modèles du matériel, alimentation du "
-            "portable ; ni nom, ni chemins, ni identifiants."),
+            "Automatiquement après chaque test : chiffres avant/après, optimisations retirées, modèles du matériel, "
+            "alimentation du portable ; ni nom, ni chemins, ni identifiants."),
         "ch.stable_d": "Seulement les versions finies, conseillé à tous.",
         "set.more_d": "Vue simplifiée, nouveautés, signaler un problème.",
         "set.simple_d": (
@@ -968,7 +968,7 @@ EXTRA = {
         "msi.load": "Afficher les appareils",
         "dev.note_t": "Prend effet après un redémarrage. Chaque changement est réversible",
         "log.title": "Journal d'activité",
-        "hc.fix_all": "Corriger tous les problèmes sûrs ({n})",
+        "hc.fix_all": "Appliquer toutes les corrections sûres ({n})",
         "hc.show_ok": "Montrer ce qui va bien ({n})",
         "diag.result": "Résultat",
         "gb.result": "Résultat",
@@ -1052,8 +1052,8 @@ EXTRA = {
         "mouse.win.speed": "Vitesse du pointeur",
         "mouse.win.accel": "Améliorer la précision du pointeur (accélération)",
         "mouse.win.applied": "Modifié par OptimaX : vos valeurs d'avant peuvent être rétablies.",
-        "mouse.win.undo": "Annuler",
-        "trial.revert": "Annuler",
+        "mouse.win.undo": "Rétablir l'état d'avant",
+        "trial.revert": "Rétablir l'état d'avant",
         "mouse.win.apply": "Vitesse 10 + sans accélération",
         "mouse.win.speed_v": "{v} sur 20 · cran {n} sur 11 · ×{m}",
         "mouse.win.accel_on": "activé · MouseSpeed {s}, seuils {a}/{b}",
@@ -1249,8 +1249,6 @@ EXTRA = {
         "bl.restore": "Rétablir l'origine",
         "bk.journal": "Journal des changements",
         "guard.reapply_n": "Réappliquer ({n})",
-        "set.lang.uk": "Interface en ukrainien",
-        "set.lang.en": "Interface en anglais",
         "set.restart": "Redémarrer maintenant",
         "set.scale_restart": "L'échelle change après un redémarrage.",
         "v79g.g_work": "Comportement",
@@ -1527,6 +1525,13 @@ EXTRA = {
         "v79.prof_auto": "Les changements sont enregistrés aussitôt.",
         "v79.vivid_t": "Vivacité des couleurs en jeu (NVIDIA)",
         "v79.vivid.keep": "Ne pas changer",
+        "v79.fps_lost": "Mesure FPS en arrière-plan ignorée : {exe} n'est plus au premier plan",
+        "v79.fps_short": (
+            "Images de {exe} pour {got} s sur {s} s seulement : jeu fermé ou mesure "
+            "interrompue, elle ne compte pas"),
+        "v79.real_low": "FPS moyen {d}%, 1% low {low}% (écart {m}%) : le jeu saccade plus avec le profil que sans.",
+        "snd.audio_back": "  · Le service audio de Windows était arrêté : il a été relancé",
+        "snd.off_part": "Certains appareils n'ont pas pu être rétablis, Son y agit encore. Désactivez-le à nouveau.",
     },
     "zh": {
         "ba.before": "之前",
@@ -2143,7 +2148,7 @@ EXTRA = {
         "upd.sub": "OptimaX 在启动时及每隔几小时检查新版本，几秒内完成更新，设置、游戏和更改日志都会保留。",
         "upd.auto": "自动检查更新",
         "stats.set": "匿名分享测试结果",
-        "stats.set_d": "每次测试后自动发送：前后数据、硬件型号、笔记本供电状态，不含姓名、路径或标识符。",
+        "stats.set_d": "每次测试后自动发送：前后数据、被移除的优化项、硬件型号、笔记本供电状态，不含姓名、路径或标识符。",
         "ch.stable_d": "仅正式版本，推荐所有人使用。",
         "set.more_d": "简洁视图、更新内容、反馈问题。",
         "set.simple_d": "菜单只保留必要项；主页显示电脑评分、一个“优化”按钮以及带“修复”的问题。",
@@ -2319,7 +2324,7 @@ EXTRA = {
         "msi.load": "显示设备",
         "dev.note_t": "重启后生效。每项更改都可撤销",
         "log.title": "活动日志",
-        "hc.fix_all": "修复所有安全问题（{n}）",
+        "hc.fix_all": "修复所有可安全修复的问题（{n}）",
         "hc.show_ok": "显示正常项（{n}）",
         "diag.result": "结果",
         "gb.result": "结果",
@@ -2600,8 +2605,6 @@ EXTRA = {
         "bl.restore": "恢复原始设置",
         "bk.journal": "更改日志",
         "guard.reapply_n": "重新应用（{n}）",
-        "set.lang.uk": "乌克兰语界面",
-        "set.lang.en": "英语界面",
         "set.restart": "立即重启",
         "set.scale_restart": "缩放在重启后更改。",
         "v79g.g_work": "行为",
@@ -2866,6 +2869,11 @@ EXTRA = {
         "v79.prof_auto": "更改会立即保存。",
         "v79.vivid_t": "游戏中的色彩饱和度 (NVIDIA)",
         "v79.vivid.keep": "不更改",
+        "v79.fps_lost": "后台 FPS 采样已丢弃：{exe} 不再处于前台",
+        "v79.fps_short": "{exe} 只有 {got} 秒（共 {s} 秒）有画面：游戏已关闭或记录中断，此次不计入",
+        "v79.real_low": "平均 FPS {d}%，1% low {low}%（波动 {m}%）：使用配置时游戏卡顿更明显。",
+        "snd.audio_back": "  · Windows 音频服务曾停止，已重新启动",
+        "snd.off_part": "部分设备未能恢复，“声音”在这些设备上仍然有效。请再次关闭。",
     },
     "hi": {
         "ba.before": "पहले",
@@ -3598,7 +3606,7 @@ EXTRA = {
         "upd.auto": "अपडेट अपने आप जाँचें",
         "stats.set": "टेस्ट नतीजे गुमनाम रूप से साझा करें",
         "stats.set_d": (
-            "हर टेस्ट के बाद अपने आप: पहले/बाद के आँकड़े, हार्डवेयर मॉडल, लैपटॉप पावर स्थिति — न नाम, न पथ, न "
+            "हर टेस्ट के बाद अपने आप: पहले/बाद के आँकड़े, हटाए गए बदलाव, हार्डवेयर मॉडल, लैपटॉप पावर — न नाम, न पथ, न "
             "पहचान।"),
         "ch.stable_d": "केवल पूरी तरह तैयार रिलीज़ — सबके लिए सुझाया।",
         "set.more_d": "सरल व्यू, नया क्या है, समस्या बताएँ।",
@@ -4061,8 +4069,6 @@ EXTRA = {
         "bl.restore": "मूल लौटाएँ",
         "bk.journal": "बदलाव लॉग",
         "guard.reapply_n": "फिर लागू करें ({n})",
-        "set.lang.uk": "यूक्रेनी इंटरफ़ेस",
-        "set.lang.en": "अंग्रेज़ी इंटरफ़ेस",
         "set.restart": "अभी रीस्टार्ट करें",
         "set.scale_restart": "स्केल रीस्टार्ट के बाद बदलता है।",
         "v79g.g_work": "व्यवहार",
@@ -4335,6 +4341,13 @@ EXTRA = {
         "v79.prof_auto": "बदलाव तुरंत सहेजे जाते हैं।",
         "v79.vivid_t": "गेम में रंगों की गहराई (NVIDIA)",
         "v79.vivid.keep": "न बदलें",
+        "v79.fps_lost": "बैकग्राउंड FPS माप हटाया गया: {exe} अब सामने नहीं है",
+        "v79.fps_short": (
+            "{exe} के फ़्रेम {s} से॰ में से केवल {got} से॰ के हैं: गेम बंद हुआ या "
+            "रिकॉर्डिंग रुकी, यह माप नहीं गिना जाएगा"),
+        "v79.real_low": "औसत FPS {d}%, 1% low {low}% (अंतर {m}%): प्रोफ़ाइल के साथ गेम ज़्यादा अटकता है।",
+        "snd.audio_back": "  · Windows की ऑडियो सेवा रुकी हुई थी, उसे फिर से चालू किया गया",
+        "snd.off_part": "कुछ डिवाइस पहले जैसे नहीं हो सके, उन पर «साउंड» अब भी चालू है। इसे फिर से बंद करें।",
     },
     "pl": {
         "ba.before": "Przed",
@@ -5091,8 +5104,8 @@ EXTRA = {
         "upd.auto": "Sprawdzaj aktualizacje automatycznie",
         "stats.set": "Udostępniaj wyniki testów anonimowo",
         "stats.set_d": (
-            "Automatycznie po każdym teście: liczby przed/po, modele sprzętu, zasilanie laptopa — bez nazwiska, "
-            "ścieżek i identyfikatorów."),
+            "Automatycznie po każdym teście: liczby przed/po, usunięte optymalizacje, modele sprzętu, zasilanie "
+            "laptopa — bez nazwiska, ścieżek i identyfikatorów."),
         "ch.stable_d": "Tylko gotowe wydania — zalecane dla wszystkich.",
         "set.more_d": "Widok prosty, nowości, zgłoszenie problemu.",
         "set.simple_d": (
@@ -5555,8 +5568,6 @@ EXTRA = {
         "bl.restore": "Przywróć oryginalne",
         "bk.journal": "Dziennik zmian",
         "guard.reapply_n": "Zastosuj ponownie ({n})",
-        "set.lang.uk": "Interfejs ukraiński",
-        "set.lang.en": "Interfejs angielski",
         "set.restart": "Uruchom ponownie teraz",
         "set.scale_restart": "Skala zmieni się po restarcie.",
         "v79g.g_work": "Zachowanie",
@@ -5829,6 +5840,17 @@ EXTRA = {
         "v79.prof_auto": "Zmiany zapisują się od razu.",
         "v79.vivid_t": "Nasycenie kolorów w grze (NVIDIA)",
         "v79.vivid.keep": "Nie zmieniaj",
+        "v79.fps_lost": "Pomiar FPS w tle odrzucony: {exe} nie jest już na pierwszym planie",
+        "v79.fps_short": (
+            "Klatki {exe} są tylko dla {got} s z {s} s: gra została zamknięta lub zapis "
+            "przerwany, pomiar się nie liczy"),
+        "v79.real_low": (
+            "Średni FPS {d}%, 1% low {low}% (rozrzut {m}%): z profilem gra przycina "
+            "bardziej niż bez niego."),
+        "snd.audio_back": "  · Usługa dźwięku Windows była zatrzymana, uruchomiono ją ponownie",
+        "snd.off_part": (
+            "Nie wszystkie urządzenia udało się przywrócić, Dźwięk nadal na nich "
+            "działa. Wyłącz go jeszcze raz."),
     },
 }
 
@@ -6390,7 +6412,7 @@ EXTRA_TW = {
         "remove_todo": ("Usuń Microsoft To Do", ""),
         "remove_family": ("Usuń Microsoft Family", ""),
         "remove_copilot": ("Usuń aplikację Copilot", ""),
-        "remove_quickassist": ("Usuń Pomoc zdalną", ""),
+        "remove_quickassist": ("Usuń Szybką pomoc", ""),
         "remove_feedback": ("Usuń Centrum opinii", ""),
         "remove_tips": ("Usuń Porady i Uzyskaj pomoc", ""),
         "remove_powerautomate": ("Usuń Power Automate", ""),
@@ -6402,3 +6424,508 @@ EXTRA_TW = {
         "remove_cortana": ("Usuń aplikację Cortana", ""),
     },
 }
+
+# 7.9 (аудит): видимі рядки «Бібліотеки», «Звуку», «Очищення» й пробного режиму, що лишалися англійськими.
+# Ключ -> (fr, zh, hi, pl): набір ключів однаковий для всіх чотирьох мов сам собою.
+_MORE = {
+    # ── «Бібліотека» ──
+    "lib.never": (
+        "Pas encore joué avec OptimaX",
+        "尚未通过 OptimaX 玩过",
+        "OptimaX के साथ अभी नहीं खेला",
+        "Jeszcze nie uruchamiano z OptimaX"),
+    "lib.sessions": ("sessions : {n}", "次数：{n}", "सेशन: {n}", "sesje: {n}"),
+    "lib.anticheat": ("anti-triche {name}", "反作弊 {name}", "एंटी-चीट {name}", "anticheat {name}"),
+    "lib.mode": (
+        "Sur la carte de minage : mode « {mode} »",
+        "矿卡上：“{mode}”模式",
+        "माइनिंग कार्ड पर: “{mode}” मोड",
+        "Na karcie górniczej: tryb „{mode}”"),
+    "lib.fps_last": (
+        "Dernière mesure ({when}) : {avg} FPS, 1% low {low}, {st} saccades / min. Mesures : {n}.",
+        "最近一次测量（{when}）：{avg} FPS，1% low {low}，每分钟卡顿 {st} 次。测量次数：{n}。",
+        "पिछली माप ({when}): {avg} FPS, 1% low {low}, {st} अटकाव / मिनट। मापें: {n}।",
+        "Ostatni pomiar ({when}): {avg} FPS, 1% low {low}, przycięcia: {st} / min. Pomiary: {n}."),
+    "lib.fps_none": (
+        "Aucune mesure : les FPS s'enregistrent pendant que vous jouez.",
+        "尚无测量数据——游戏时会自动记录 FPS。",
+        "अभी कोई माप नहीं — FPS खेलते समय रिकॉर्ड होता है।",
+        "Brak pomiarów — FPS zapisują się podczas gry."),
+    "lib.fps_need_pm": (
+        "L'enregistrement des FPS a besoin de PresentMon : téléchargez-le avec le bouton ci-dessous.",
+        "记录 FPS 需要 PresentMon——请用下方按钮下载。",
+        "FPS रिकॉर्ड करने के लिए PresentMon चाहिए — नीचे के बटन से डाउनलोड करें।",
+        "Do zapisu FPS potrzebny jest PresentMon — pobierz go przyciskiem poniżej."),
+    "v78f.lib_fg": (
+        "génération d'images, FPS du jeu : {game}",
+        "帧生成，游戏本身 {game} FPS",
+        "फ़्रेम जेनरेशन, गेम के {game} FPS",
+        "generowanie klatek, gra: {game} FPS"),
+    "v79.fps_change": (
+        "Depuis la mesure précédente : {what}.",
+        "与上次测量相比：{what}。",
+        "पिछली माप से: {what}।",
+        "Od poprzedniego pomiaru: {what}."),
+    "v79.fps_same": ("inchangé", "无变化", "वही", "bez zmian"),
+    "v79.fps_scenes": (
+        "Les scènes diffèrent à chaque fois : un petit écart ne prouve encore rien.",
+        "每次游戏场景都不同，小差异还不能说明问题。",
+        "गेम के दृश्य हर बार अलग होते हैं, इसलिए छोटा अंतर अभी कुछ साबित नहीं करता।",
+        "Sceny w grze za każdym razem są inne, więc mała różnica niczego jeszcze nie dowodzi."),
+    "v79.fps_avg": ("FPS moyen", "平均 FPS", "औसत FPS", "średni FPS"),
+    "v79.fps_prof": ("profil actif", "配置已启用", "प्रोफ़ाइल चालू", "profil włączony"),
+    "v79.fps_noprof": ("sans profil", "无配置", "बिना प्रोफ़ाइल", "bez profilu"),
+    "v79.fps_other_fg": (
+        "Mesures avec génération d'images non affichées : {n}. Elles ne se comparent pas aux autres.",
+        "未显示带帧生成的测量：{n}。它们不能与普通测量比较。",
+        "फ़्रेम जेनरेशन वाली मापें नहीं दिखाई गईं: {n}। उनकी सामान्य मापों से तुलना नहीं हो सकती।",
+        "Nie pokazano pomiarów z generowaniem klatek: {n}. Nie da się ich porównać ze zwykłymi."),
+    "v79.fps_other_nofg": (
+        "Seules les mesures avec génération d'images sont affichées ; {n} sans elle ne sont pas comparables.",
+        "仅显示带帧生成的测量；另有 {n} 次不带帧生成，无法比较。",
+        "केवल फ़्रेम जेनरेशन वाली मापें दिखाई गई हैं; उसके बिना की {n} की तुलना नहीं हो सकती।",
+        "Pokazano tylko pomiary z generowaniem klatek; {n} bez niego nie da się porównać."),
+    # ── графіка гри ──
+    "gp.undo": ("Rétablir", "恢复原设置", "पहले जैसा करें", "Przywróć"),
+    "v78m.applied": (
+        "Un mode OptimaX est actif. Pour en choisir un autre, cliquez d'abord sur « Rétablir ».",
+        "OptimaX 模式已启用。要选择其他模式，请先点击“恢复原设置”。",
+        "OptimaX का एक मोड चालू है। दूसरा चुनने से पहले “पहले जैसा करें” दबाएँ।",
+        "Działa tryb OptimaX. Aby wybrać inny, najpierw kliknij „Przywróć”."),
+    "v78m.done": (
+        "Le fichier du jeu correspond déjà : rien à changer.",
+        "游戏文件已符合要求，无需更改。",
+        "गेम की फ़ाइल पहले से वैसी ही है — कुछ बदलना नहीं है।",
+        "Plik gry już się zgadza — nie ma czego zmieniać."),
+    "v78m.n": (
+        "Réglages à changer dans le fichier du jeu : {n}.",
+        "游戏文件中需更改的设置：{n} 项。",
+        "गेम की फ़ाइल में बदलने वाली सेटिंग्स: {n}।",
+        "Ustawienia do zmiany w pliku gry: {n}."),
+    "v78m.nofile": (
+        "Pas encore de fichier de réglages : lancez le jeu une fois puis fermez-le.",
+        "还没有设置文件——请启动一次游戏再关闭。",
+        "अभी सेटिंग्स फ़ाइल नहीं है — गेम एक बार चलाकर बंद करें।",
+        "Nie ma jeszcze pliku ustawień — uruchom grę raz i zamknij."),
+    "v78m.running": (
+        "Le jeu est lancé : fermez-le, sinon il écraserait ces réglages en quittant.",
+        "游戏正在运行，请先关闭：退出时它会用自己的设置覆盖更改。",
+        "गेम चल रहा है — उसे बंद करें: बंद होते समय वह बदलाव पर अपनी सेटिंग्स लिख देगा।",
+        "Gra działa — zamknij ją: przy wyjściu nadpisałaby zmianę swoimi ustawieniami."),
+    "v78p.ask.fps": (
+        "Ombres, détails, anticrénelage et effets au minimum dans le fichier de réglages du jeu.",
+        "在游戏设置文件中将阴影、细节、抗锯齿和特效调到最低。",
+        "गेम की सेटिंग्स फ़ाइल में शैडो, डिटेल, एंटी-एलियासिंग और इफ़ेक्ट न्यूनतम पर।",
+        "Cienie, szczegóły, wygładzanie i efekty na minimum w pliku ustawień gry."),
+    "v78p.ask.balance": (
+        "Seulement ombres, effets, post-traitement, éclairage et reflets : réduits à moyen ou désactivés selon le "
+        "jeu (les valeurs plus basses restent) ; textures seulement si la mémoire vidéo est faible.",
+        "只调整阴影、特效、后处理、光照和反射——视游戏降到中等或关闭（更低的值保持不变）；仅在显存较少时才调整纹理。",
+        "केवल शैडो, इफ़ेक्ट, पोस्ट-प्रोसेसिंग, लाइटिंग और रिफ़्लेक्शन — गेम के अनुसार मध्यम या बंद (पहले से कम मान "
+        "वैसे ही रहते हैं); टेक्सचर केवल तब, जब वीडियो मेमोरी कम हो।",
+        "Tylko cienie, efekty, postprocessing, oświetlenie i odbicia — do średnich lub wyłączone, zależnie od gry "
+        "(niższe wartości zostają); tekstury tylko przy małej pamięci wideo."),
+    "v78p.ask.comp": (
+        "Moins de latence et une image plus nette : VSync et post-effets (flou, profondeur de champ, grain, effets "
+        "d'objectif, bloom, vignettage, balancement) désactivés là où le fichier du jeu les contient ; NVIDIA Reflex "
+        "activé dans CS2, Call of Duty et Battlefield. Ombres, textures et distance d'affichage inchangées.",
+        "更低延迟、更干净的画面：游戏文件中有的垂直同步和后期特效（动态模糊、景深、胶片颗粒、镜头效果、泛光、暗角、视角晃动）全部关闭；在 CS2、Call of Duty 和 Battlefield 中开启 NVIDIA "
+        "Reflex。阴影、纹理和视距保持不变。",
+        "कम लेटेंसी और साफ़ तस्वीर: गेम की फ़ाइल में मौजूद VSync और पोस्ट-इफ़ेक्ट (मोशन ब्लर, डेप्थ ऑफ़ फ़ील्ड, "
+        "फ़िल्म ग्रेन, लेंस इफ़ेक्ट, ब्लूम, विनेट, कैमरा हिलना) बंद; CS2, Call of Duty और Battlefield में NVIDIA "
+        "Reflex चालू। शैडो, टेक्सचर और दृश्य दूरी वैसी ही।",
+        "Mniejsze opóźnienie i czystszy obraz: VSync i efekty (rozmycie ruchu, głębia ostrości, ziarno, efekty "
+        "obiektywu, bloom, winieta, kołysanie kamery) wyłączone tam, gdzie są w pliku gry; NVIDIA Reflex włączony w "
+        "CS2, Call of Duty i Battlefield. Cienie, tekstury i zasięg widzenia bez zmian."),
+    "v78p.ask.quality": (
+        "La qualité graphique reste telle quelle.",
+        "画质保持不变。",
+        "ग्राफ़िक्स क्वालिटी जैसी है वैसी रहती है।",
+        "Jakość grafiki zostaje bez zmian."),
+    "v78p.ask_cap": ("Limite de FPS : {fps}.", "FPS 上限：{fps}。", "FPS सीमा: {fps}।", "Limit FPS: {fps}."),
+    "v78p.ask_tail": (
+        "Fermez d'abord le jeu ; « Rétablir » annule (seulement les réglages modifiés).",
+        "请先关闭游戏；可用“恢复原设置”撤销（仅限更改过的设置）。",
+        "पहले गेम बंद करें; “पहले जैसा करें” से वापस करें (केवल बदली गई सेटिंग्स)।",
+        "Najpierw zamknij grę; „Przywróć” cofa (tylko zmienione ustawienia)."),
+    "v78p.cap": ("Limite de FPS : {fps}", "FPS 上限：{fps}", "FPS सीमा: {fps}", "Limit FPS: {fps}"),
+    "v78p.cap_off": ("Limite de FPS", "FPS 上限", "FPS सीमा", "Limit FPS"),
+    "v78p.cap_d": (
+        "3 de moins que les {hz} Hz de l'écran ({fps}). Avec G-SYNC / FreeSync, le jeu reste dans la plage variable "
+        ": moins de latence, sans déchirure. Sans eux, pas plus de FPS, seulement des images plus régulières.",
+        "比显示器的 {hz} Hz 低 3（{fps}）。使用 G-SYNC / FreeSync 时游戏保持在可变刷新范围内——延迟更低且无撕裂。没有它们时 FPS 不会提高，只是帧时间更稳定。",
+        "मॉनिटर के {hz} Hz से 3 कम ({fps})। G-SYNC / FreeSync के साथ गेम वेरिएबल रेंज में रहता है — टियरिंग के बिना "
+        "कम लेटेंसी। इनके बिना FPS नहीं बढ़ेगा, केवल फ़्रेम टाइम स्थिर होगा।",
+        "3 poniżej {hz} Hz monitora ({fps}). Z G-SYNC / FreeSync gra zostaje w zakresie zmiennego odświeżania — "
+        "mniejsze opóźnienie bez rozrywania obrazu. Bez nich FPS nie wzrośnie, tylko klatki będą równiejsze."),
+    "v78p.cap_nohz": (
+        "Fréquence de l'écran inconnue : la limite de FPS n'est pas disponible.",
+        "显示器刷新率未知，无法设置 FPS 上限。",
+        "मॉनिटर का रिफ़्रेश रेट पता नहीं — FPS सीमा उपलब्ध नहीं है।",
+        "Nieznane odświeżanie monitora — limit FPS jest niedostępny."),
+    "v78p.locked": (
+        "Pour changer le mode ou la limite de FPS, cliquez d'abord sur « Rétablir ».",
+        "要更改模式或 FPS 上限，请先点击“恢复原设置”。",
+        "मोड या FPS सीमा बदलने के लिए पहले “पहले जैसा करें” दबाएँ।",
+        "Aby zmienić tryb lub limit FPS, najpierw kliknij „Przywróć”."),
+    "v78p.state_quality": (
+        "OptimaX ne change rien",
+        "OptimaX 不做任何更改",
+        "OptimaX कुछ नहीं बदलता",
+        "OptimaX niczego nie zmienia"),
+    "v78p.tex_low": (
+        "Mémoire vidéo : {mb} Mo, moins de 4 Go : Équilibre baisse aussi les textures à moyen (seuil empirique, pas "
+        "une mesure).",
+        "显存为 {mb} MB，低于 4 GB，因此“平衡”也会将纹理降到中等（该阈值是经验值，并非测量结果）。",
+        "वीडियो मेमोरी {mb} MB है — 4 GB से कम, इसलिए संतुलन टेक्सचर भी मध्यम करता है (यह सीमा अनुमान है, माप "
+        "नहीं)।",
+        "Pamięć wideo to {mb} MB — poniżej 4 GB, więc Balans obniża też tekstury do średnich (próg umowny, nie z "
+        "pomiaru)."),
+    "v78p.tex_ok": (
+        "Assez de mémoire vidéo ({mb} Mo) : Équilibre ne touche ni aux textures ni à la distance.",
+        "显存充足（{mb} MB）——“平衡”不更改纹理和视距。",
+        "वीडियो मेमोरी काफ़ी है ({mb} MB) — संतुलन टेक्सचर और दृश्य दूरी नहीं बदलता।",
+        "Pamięci wideo wystarcza ({mb} MB) — Balans nie rusza tekstur ani zasięgu widzenia."),
+    "v78p.tex_unk": (
+        "Mémoire vidéo inconnue : Équilibre ne touche ni aux textures ni à la distance.",
+        "显存大小未知——“平衡”不更改纹理和视距。",
+        "वीडियो मेमोरी पता नहीं — संतुलन टेक्सचर और दृश्य दूरी नहीं बदलता।",
+        "Nieznany rozmiar pamięci wideo — Balans nie rusza tekstur ani zasięgu widzenia."),
+    # ── UnhobbleX на картці гри ──
+    "v79.ux_off": (
+        "Ce jeu calcule la physique PhysX sur un seul cœur, qui freine tout dans les scènes lourdes. UnhobbleX "
+        "(gratuit, open source) la répartit sur tous les cœurs.",
+        "该游戏只用一个核心计算 PhysX 物理，在复杂场景中会拖慢整个游戏。UnhobbleX（免费、开源）将同样的物理计算分配到所有核心。",
+        "यह गेम PhysX फ़िज़िक्स एक ही कोर पर चलाता है और भारी दृश्यों में वही कोर पूरे गेम को रोकता है। UnhobbleX "
+        "(मुफ़्त, ओपन सोर्स) उसे सभी कोर पर बाँटता है।",
+        "Ta gra liczy fizykę PhysX na jednym rdzeniu, który w ciężkich scenach hamuje całość. UnhobbleX (darmowy, "
+        "open source) rozkłada ją na wszystkie rdzenie."),
+    "v79.ux_on": (
+        "UnhobbleX est configuré dans ce jeu. Les modes et le retour à l'original sont dans son panneau.",
+        "该游戏已配置 UnhobbleX。模式和还原选项在 UnhobbleX 面板中。",
+        "इस गेम में UnhobbleX सेट है। मोड और मूल फ़ाइल लौटाना UnhobbleX पैनल में है।",
+        "UnhobbleX jest skonfigurowany w tej grze. Tryby i przywracanie oryginału są w jego panelu."),
+    "v79.ux_nvidia": (
+        "Avec une carte NVIDIA, choisissez le CPU comme processeur PhysX dans le Panneau de configuration NVIDIA.",
+        "使用 NVIDIA 显卡时，请在 NVIDIA 控制面板中将 PhysX 处理器设为 CPU。",
+        "NVIDIA कार्ड पर NVIDIA Control Panel में PhysX प्रोसेसर को CPU पर सेट करें।",
+        "Na karcie NVIDIA ustaw w Panelu sterowania NVIDIA procesor PhysX na CPU."),
+    "v79.ux_get": ("Télécharger UnhobbleX", "下载 UnhobbleX", "UnhobbleX डाउनलोड करें", "Pobierz UnhobbleX"),
+    # ── «Очищення» ──
+    "cl.hiberfil": (
+        "Le fichier de veille prolongée occupe {gb} Go en ce moment.",
+        "休眠文件目前占用 {gb} GB。",
+        "हाइबरनेशन फ़ाइल अभी {gb} GB लेती है।",
+        "Plik hibernacji zajmuje teraz {gb} GB."),
+    "cl.space_d": (
+        "Compression de Windows, veille prolongée, stockage réservé : pour les petits SSD et eMMC. Réversible.",
+        "Windows 压缩、休眠、保留存储——适合小容量 SSD 和 eMMC。可还原。",
+        "Windows कम्प्रेशन, हाइबरनेशन, आरक्षित स्टोरेज — छोटे SSD और eMMC के लिए। वापस किया जा सकता है।",
+        "Kompresja Windows, hibernacja, zarezerwowane miejsce — dla małych SSD i eMMC. Odwracalne."),
+    # ── пробний режим ──
+    "trial.active": (
+        "Changements à l'essai : {n}. Redémarrez, vérifiez que tout marche, puis décidez.",
+        "试用中的更改：{n}。请重启电脑，检查运行情况后再决定。",
+        "ट्रायल पर बदलाव: {n}। रीस्टार्ट करें, देखें सब कैसा चलता है, फिर तय करें।",
+        "Zmiany na próbę: {n}. Uruchom ponownie, sprawdź, jak wszystko działa, i zdecyduj."),
+    "trial.decide": (
+        "Le PC a redémarré. Garder les changements à l'essai ({n}) ou tout remettre comme avant ?",
+        "电脑已重启。保留试用更改（{n}）还是全部恢复原状？",
+        "PC रीस्टार्ट हो गया। ट्रायल बदलाव ({n}) रखें या सब पहले जैसा करें?",
+        "Komputer uruchomił się ponownie. Zostawić zmiany próbne ({n}) czy przywrócić stan sprzed?"),
+    "trial.ask_t": (
+        "Mode d'essai : garder les changements ?",
+        "试用模式：保留更改吗？",
+        "ट्रायल मोड: बदलाव रखें?",
+        "Tryb próbny: zachować zmiany?"),
+    "trial.ask_d": (
+        "Vous avez redémarré après les changements à l'essai ({n}). Si tout marche bien, gardez-les. Si quelque "
+        "chose ne va plus, rétablissez l'état d'avant. Sans réponse sous 2 minutes, ils seront annulés.",
+        "试用更改（{n}）后你已重启电脑。如果一切正常，请保留；如果出现问题或变差，请恢复。2 分钟内没有回应将自动恢复。",
+        "ट्रायल बदलावों ({n}) के बाद आपने PC रीस्टार्ट किया। सब ठीक चले तो इन्हें रखें। कुछ बिगड़ा हो तो वापस करें। "
+        "2 मिनट में जवाब न मिलने पर बदलाव अपने आप वापस हो जाएँगे।",
+        "Komputer uruchomił się ponownie po zmianach próbnych ({n}). Jeśli wszystko działa dobrze, zostaw je. Jeśli "
+        "coś się zepsuło, cofnij. Bez odpowiedzi przez 2 minuty zmiany zostaną cofnięte."),
+    "trial.kept": ("Changements gardés", "已保留更改", "बदलाव रखे गए", "Zmiany zachowane"),
+    "trial.reverted": (
+        "Changements à l'essai annulés",
+        "试用更改已恢复",
+        "ट्रायल बदलाव वापस किए गए",
+        "Zmiany próbne cofnięte"),
+    # ── «Звук»: шапка й пристрої ──
+    "snd.b.off": ("Désactiver", "关闭", "बंद करें", "Wyłącz"),
+    "snd.h.on": (
+        "Le traitement du son est activé",
+        "声音处理已开启",
+        "साउंड प्रोसेसिंग चालू है",
+        "Przetwarzanie dźwięku włączone"),
+    "snd.h.on_d": (
+        "Les changements s'entendent aussitôt et restent même quand OptimaX est fermé.",
+        "更改立即生效，关闭 OptimaX 后仍然有效。",
+        "बदलाव तुरंत सुनाई देते हैं और OptimaX बंद होने पर भी रहते हैं।",
+        "Zmiany słychać od razu i działają nawet po zamknięciu OptimaX."),
+    "snd.v.on": ("activé", "开", "चालू", "wł."),
+    "snd.toast_on": ("Son activé", "声音已开启", "साउंड चालू है", "Dźwięk włączony"),
+    "snd.toast_off": (
+        "Le son est redevenu comme avant",
+        "声音已恢复原状",
+        "साउंड पहले जैसा हो गया",
+        "Dźwięk wrócił do poprzedniego stanu"),
+    "snd.toast_devs": ("Appareils ajoutés", "已添加设备", "डिवाइस जोड़े गए", "Dodano urządzenia"),
+    "snd.fail": ("Impossible de changer le son", "无法更改声音", "साउंड बदला नहीं जा सका", "Nie udało się zmienić dźwięku"),
+    "snd.no_engine": (
+        "Fichiers audio absents de cette version. Réinstallez OptimaX.",
+        "此版本缺少声音文件。请重新安装 OptimaX。",
+        "इस बिल्ड में साउंड फ़ाइलें नहीं हैं। OptimaX फिर से इंस्टॉल करें।",
+        "W tej wersji brakuje plików dźwięku. Zainstaluj OptimaX ponownie."),
+    "snd.no_tool": (
+        "Module audio OptimaX absent de cette version : micro et soundboard indisponibles.",
+        "此版本缺少 OptimaX 声音模块：麦克风和音效板不可用。",
+        "इस बिल्ड में OptimaX साउंड मॉड्यूल नहीं है: माइक्रोफ़ोन और साउंडबोर्ड उपलब्ध नहीं।",
+        "W tej wersji brakuje modułu dźwięku OptimaX: mikrofon i soundboard są niedostępne."),
+    "snd.dev_off": (
+        "{name} : pas encore ajouté",
+        "{name}——尚未添加",
+        "{name} — अभी जोड़ा नहीं",
+        "{name} — jeszcze nie dodano"),
+    "snd.dev_away": ("{name} : non connecté", "{name}——未连接", "{name} — कनेक्ट नहीं", "{name} — niepodłączone"),
+    "snd.dev_away_d": (
+        "Le traitement n'attend que cet appareil. Connectez-le ou choisissez-en un autre.",
+        "处理仅针对此设备。请连接它或选择其他设备。",
+        "प्रोसेसिंग केवल इसी डिवाइस का इंतज़ार कर रही है। इसे कनेक्ट करें या दूसरा चुनें।",
+        "Przetwarzanie czeka tylko na to urządzenie. Podłącz je lub wybierz inne."),
+    "snd.dev_warn": (
+        "Cet appareil a été connecté plus tard : aucun changement ne s'y entendra. Cliquez sur « Ajouter les "
+        "nouveaux appareils ».",
+        "该设备是后来连接的，因此听不到变化。请点击“添加新设备”。",
+        "यह डिवाइस बाद में जुड़ा, इसलिए इस पर बदलाव सुनाई नहीं देंगे। “नए डिवाइस जोड़ें” दबाएँ।",
+        "To urządzenie podłączono później, więc nie usłyszysz na nim zmian. Kliknij „Dodaj nowe urządzenia”."),
+    "snd.bt_mic": (
+        "Quand un jeu ou Discord ouvre un micro Bluetooth, le casque passe en mode appel et sonne moins bien. C'est "
+        "le fonctionnement du Bluetooth ; un micro séparé aide.",
+        "当游戏或 Discord 使用蓝牙麦克风时，耳机会切换到通话模式，音质变差。这是蓝牙本身的机制，使用独立麦克风可以解决。",
+        "जब गेम या Discord Bluetooth माइक्रोफ़ोन खोलता है, हेडफ़ोन कॉल मोड में जाकर ख़राब सुनाई देते हैं। Bluetooth "
+        "ऐसे ही काम करता है; अलग माइक्रोफ़ोन से मदद मिलती है।",
+        "Gdy gra lub Discord otwiera mikrofon Bluetooth, słuchawki przechodzą w tryb rozmowy i brzmią gorzej. Tak "
+        "działa Bluetooth; pomaga osobny mikrofon."),
+    "snd.bt_out": (
+        "Le casque Bluetooth est en mode appel : son mono et étouffé. Dans Windows, choisissez le même casque marqué "
+        "« Stéréo » et utilisez un autre micro.",
+        "蓝牙耳机处于通话模式：单声道且声音沉闷。请在 Windows 中选择同一耳机的“立体声”项，并使用其他麦克风。",
+        "Bluetooth हेडफ़ोन कॉल मोड में हैं: मोनो और दबी आवाज़। Windows में वही हेडफ़ोन “Stereo” वाला चुनें और दूसरा "
+        "माइक्रोफ़ोन इस्तेमाल करें।",
+        "Słuchawki Bluetooth są w trybie rozmowy: mono i stłumione. W Windows wybierz te same słuchawki z dopiskiem "
+        "„Stereo” i użyj innego mikrofonu."),
+    # ── «Звук»: пресети ──
+    "snd.game_now": (
+        "Le préréglage « {name} » joue car le jeu est lancé. Le vôtre reviendra ensuite.",
+        "游戏正在运行，当前使用“{name}”预设。结束后恢复你的预设。",
+        "गेम चल रहा है, इसलिए अभी “{name}” प्रीसेट चालू है। बाद में आपका लौट आएगा।",
+        "Działa preset „{name}”, bo gra jest uruchomiona. Potem wróci Twój."),
+    "snd.khz": ("{v} kHz", "{v} kHz", "{v} kHz", "{v} kHz"),
+    "snd.p.custom": ("Vos réglages", "你的设置", "आपकी सेटिंग्स", "Twoje ustawienia"),
+    "snd.vc.custom": ("Vos réglages", "你的设置", "आपकी सेटिंग्स", "Twoje ustawienia"),
+    "snd.d.custom": (
+        "Vous avez modifié le préréglage. Vous pouvez l'enregistrer.",
+        "你修改了预设，可以保存。",
+        "आपने प्रीसेट बदला है। इसे सहेज सकते हैं।",
+        "Preset został zmieniony. Możesz go zapisać."),
+    "snd.d.own": ("Votre préréglage.", "你的预设。", "आपका प्रीसेट।", "Twój preset."),
+    "snd.d.flat": (
+        "Aucun changement : le son tel qu'enregistré.",
+        "不做改变：原始录音效果。",
+        "कोई बदलाव नहीं: आवाज़ जैसी रिकॉर्ड हुई।",
+        "Bez zmian: dźwięk jak w nagraniu."),
+    "snd.d.cs2": (
+        "Pas et rechargements en avant, grondement des grenades réduit.",
+        "突出脚步和换弹声，减弱手雷轰鸣。",
+        "कदम और रीलोड साफ़, ग्रेनेड की गड़गड़ाहट कम।",
+        "Kroki i przeładowania z przodu, mniej huku granatów."),
+    "snd.d.valorant": (
+        "Pas nets, les capacités ne les couvrent pas.",
+        "脚步清晰，不会被技能声盖过。",
+        "साफ़ कदम, एबिलिटी उन्हें नहीं दबातीं।",
+        "Wyraźne kroki, umiejętności ich nie zagłuszają."),
+    "snd.d.tarkov": (
+        "Bruissements, pas selon les surfaces et portes.",
+        "突出窸窣声、不同地面的脚步声和开门声。",
+        "सरसराहट, अलग-अलग सतह पर कदम और दरवाज़े।",
+        "Szelesty, kroki na różnych podłożach i drzwi."),
+    "snd.d.pubg": (
+        "Moins de voitures et d'avion, pas et tirs lointains plus proches.",
+        "减弱车辆和飞机声，突出脚步和远处枪声。",
+        "गाड़ियाँ और प्लेन धीमे, कदम और दूर की गोलियाँ क़रीब।",
+        "Auta i samolot ciszej, kroki i dalekie strzały bliżej."),
+    "snd.d.apex": (
+        "Moins de grondement des capacités, plus de pas.",
+        "减少技能轰鸣，突出脚步声。",
+        "एबिलिटी की गड़गड़ाहट कम, कदम ज़्यादा।",
+        "Mniej huku umiejętności, więcej kroków."),
+    "snd.d.warzone": (
+        "Véhicules et explosions réduits, pas et voix renforcés.",
+        "减弱载具和爆炸声，突出脚步和人声。",
+        "गाड़ियाँ और धमाके धीमे, कदम और आवाज़ें तेज़।",
+        "Pojazdy i wybuchy ciszej, kroki i głosy głośniej."),
+    "snd.d.fortnite": (
+        "Pas, coffres et construction.",
+        "突出脚步、宝箱和建造声。",
+        "कदम, चेस्ट और बिल्डिंग।",
+        "Kroki, skrzynie i budowanie."),
+    "snd.d.rust": (
+        "Pas, arcs et portes, avec moins de vent.",
+        "突出脚步、弓箭和开门声，减少风声。",
+        "कदम, धनुष और दरवाज़े, हवा कम।",
+        "Kroki, łuki i drzwi, mniej wiatru."),
+    "snd.d.r6": (
+        "Pas derrière les murs et gadgets.",
+        "突出墙后脚步声和装备声。",
+        "दीवार के पीछे कदम और गैजेट।",
+        "Kroki za ścianą i gadżety."),
+    "snd.d.gta": (
+        "Moteurs chaleureux et dialogues clairs.",
+        "引擎声温暖，对白清晰。",
+        "इंजन की गर्म आवाज़ और साफ़ संवाद।",
+        "Ciepłe silniki i wyraźne dialogi."),
+    "snd.d.bass": (
+        "Des basses fermes sans bourdonnement.",
+        "低音紧实，不轰鸣。",
+        "गूँज के बिना कसा हुआ बेस।",
+        "Zwarty dół bez dudnienia."),
+    "snd.d.vocal": (
+        "La voix passe au premier plan.",
+        "人声更靠前。",
+        "गायक की आवाज़ आगे आती है।",
+        "Głos wychodzi na pierwszy plan."),
+    "snd.d.air": (
+        "Plus d'air et de détails dans les aigus.",
+        "高频更通透、更多细节。",
+        "ऊपरी सुरों में ज़्यादा खुलापन और बारीकी।",
+        "Więcej powietrza i szczegółów w górze."),
+    "snd.d.cinema": (
+        "Graves amples, dialogues audibles.",
+        "低频宏大，对白清楚。",
+        "भारी बेस, साफ़ सुनाई देते संवाद।",
+        "Potężny dół, słyszalne dialogi."),
+    "snd.d.night": (
+        "Explosions plus douces, murmures plus forts, pour le soir.",
+        "爆炸声更轻、低语更清楚，适合深夜。",
+        "देर रात के लिए: धमाके धीमे, फुसफुसाहट तेज़।",
+        "Na późną porę: wybuchy ciszej, szepty głośniej."),
+    "snd.d.soft": (
+        "Pour les casques au son agressif.",
+        "适合声音刺耳的耳机。",
+        "तीखी आवाज़ वाले हेडफ़ोन के लिए।",
+        "Dla słuchawek, które brzmią ostro."),
+    "snd.d.speech": ("Podcasts, cours, appels.", "播客、讲座、通话。", "पॉडकास्ट, लेक्चर, कॉल।", "Podcasty, wykłady, rozmowy."),
+    # ── «Звук»: мікрофон ──
+    "snd.m.idle": (
+        "Personne n'utilise le micro : les niveaux apparaissent dans Discord, en jeu ou pendant un test.",
+        "目前没有程序使用麦克风：在 Discord、游戏或测试时会显示电平。",
+        "अभी माइक्रोफ़ोन कोई इस्तेमाल नहीं कर रहा: लेवल Discord, गेम या टेस्ट में दिखेंगे।",
+        "Nikt teraz nie używa mikrofonu: poziomy pojawią się w Discordzie, grze lub podczas testu."),
+    "snd.m.live": ("Le micro est actif", "麦克风正在使用", "माइक्रोफ़ोन चालू है", "Mikrofon działa"),
+    "snd.m.test_go": ("Parlez… {n}", "请说话… {n}", "बोलिए… {n}", "Mów… {n}"),
+    "snd.m.test_play": ("Écoutez-vous", "听听自己的声音", "अपनी आवाज़ सुनें", "Posłuchaj siebie"),
+    "snd.m.test_tip": (
+        "Enregistre 5 secondes de la voix traitée et la joue dans votre casque.",
+        "录制 5 秒处理后的声音并在耳机中播放。",
+        "प्रोसेस की हुई आवाज़ 5 सेकंड रिकॉर्ड करके हेडफ़ोन में सुनाता है।",
+        "Nagrywa 5 sekund przetworzonego głosu i odtwarza go w słuchawkach."),
+    "snd.my.t": ("Régler sur votre voix", "根据你的声音调整", "अपनी आवाज़ के हिसाब से सेट करें", "Dostrój do swojego głosu"),
+    "snd.my.d": (
+        "OptimaX enregistre 15 secondes sans traitement. Parlez comme sur Discord, avec des pauses, pour que le "
+        "bruit de la pièce s'entende aussi. L'enregistrement reste sur le PC et est supprimé aussitôt.",
+        "OptimaX 会录制 15 秒未处理的声音。像在 Discord 上那样说话并适当停顿，以便同时录到房间噪音。录音只保留在本机，并会立即删除。",
+        "OptimaX बिना प्रोसेसिंग के 15 सेकंड रिकॉर्ड करता है। Discord जैसे बोलें, रुक-रुककर, ताकि कमरे का शोर भी "
+        "सुनाई दे। रिकॉर्डिंग PC पर ही रहती है और तुरंत हटा दी जाती है।",
+        "OptimaX nagrywa 15 sekund bez obróbki. Mów jak na Discordzie, z pauzami, by było słychać też szum pokoju. "
+        "Nagranie zostaje na komputerze i od razu jest usuwane."),
+    "snd.my.go": ("Enregistrer", "录音", "रिकॉर्ड करें", "Nagraj"),
+    "snd.my.done": (
+        "C'est fait : le traitement est réglé sur votre voix",
+        "完成：已根据你的声音调整",
+        "हो गया: प्रोसेसिंग आपकी आवाज़ पर सेट है",
+        "Gotowe: obróbka dostrojona do Twojego głosu"),
+    "snd.my.fail": (
+        "Trop peu de parole dans l'enregistrement. Vérifiez le micro et réessayez.",
+        "录音中语音太少。请检查麦克风后重试。",
+        "रिकॉर्डिंग में बोली कम है। माइक्रोफ़ोन जाँचें और फिर कोशिश करें।",
+        "Za mało mowy w nagraniu. Sprawdź mikrofon i spróbuj ponownie."),
+    "snd.rec_fail": (
+        "Enregistrement impossible : vérifiez dans la confidentialité de Windows que les applis ont accès au micro.",
+        "无法录音：请在 Windows 隐私设置中检查应用是否可以使用麦克风。",
+        "रिकॉर्ड नहीं हो सका: Windows प्राइवेसी सेटिंग्स में देखें कि ऐप्स माइक्रोफ़ोन इस्तेमाल कर सकते हैं।",
+        "Nie udało się nagrać: sprawdź w ustawieniach prywatności Windows, czy aplikacje mogą używać mikrofonu."),
+    # ── «Звук»: саундпад ──
+    "snd.sb.how": (
+        "Clic : dans le micro ; Maj + clic : pour vous seul. Clic droit : volume, nom, suppression.",
+        "单击播放到麦克风，Shift + 单击仅自己听到。右键可调整音量、名称或删除。",
+        "क्लिक से माइक्रोफ़ोन में बजता है, Shift + क्लिक से केवल आपको। वॉल्यूम, नाम और हटाने के लिए राइट-क्लिक।",
+        "Klik odtwarza do mikrofonu, Shift + klik tylko dla Ciebie. Prawy przycisk: głośność, nazwa, usuwanie."),
+    "snd.sb.empty_d": (
+        "Déposez ici des fichiers ou un dossier : mp3, wav, ogg, flac, m4a. Le volume est égalisé et le silence du "
+        "début coupé.",
+        "将文件或文件夹拖到这里：mp3、wav、ogg、flac、m4a。会自动平衡音量并剪掉开头的静音。",
+        "फ़ाइलें या फ़ोल्डर यहाँ छोड़ें: mp3, wav, ogg, flac, m4a। वॉल्यूम बराबर होता है और शुरू की ख़ामोशी कटती "
+        "है।",
+        "Upuść tu pliki lub folder: mp3, wav, ogg, flac, m4a. Głośność zostanie wyrównana, a cisza na początku "
+        "ucięta."),
+    "snd.sb.no_mic": (
+        "Pour que les autres l'entendent, activez Son avec le bouton en haut de la page",
+        "要让别人听到，请用页面顶部的按钮开启声音",
+        "दूसरों को सुनाने के लिए पेज के ऊपर वाले बटन से साउंड चालू करें",
+        "Aby inni to słyszeli, włącz Dźwięk przyciskiem u góry strony"),
+    "snd.sb.none": (
+        "Utilisez mp3, wav, ogg, flac ou m4a",
+        "请使用 mp3、wav、ogg、flac 或 m4a",
+        "mp3, wav, ogg, flac या m4a इस्तेमाल करें",
+        "Użyj mp3, wav, ogg, flac lub m4a"),
+    "snd.sb.added": ("Sons ajoutés : {n}", "已添加音效：{n}", "जोड़े गए साउंड: {n}", "Dodano dźwięki: {n}"),
+    "snd.sb.fail": (
+        "Impossible d'ajouter les sons",
+        "无法添加音效",
+        "साउंड जोड़े नहीं जा सके",
+        "Nie udało się dodać dźwięków"),
+    "snd.sb.key": ("Attribuer une touche…", "设置热键…", "कुंजी तय करें…", "Przypisz klawisz…"),
+    "snd.sb.key_t": ("Touche pour « {name} »", "“{name}”的热键", "“{name}” के लिए कुंजी", "Klawisz dla „{name}”"),
+    "snd.sb.key_off": ("Retirer la touche", "移除热键", "कुंजी हटाएँ", "Usuń klawisz"),
+    "snd.sb.key_bad": (
+        "Cette touche ne convient pas : elle commande Windows ou les applis.",
+        "该键不可用：它用于控制 Windows 或应用。",
+        "यह कुंजी नहीं चलेगी: इससे Windows या ऐप्स चलते हैं।",
+        "Ten klawisz się nie nadaje: steruje Windows lub aplikacjami."),
+    "snd.sb.key_taken": (
+        "Cette touche est déjà prise.",
+        "该键已被占用。",
+        "यह कुंजी पहले से इस्तेमाल में है।",
+        "Ten klawisz jest już zajęty."),
+    "snd.sb.self": ("Jouer pour moi seul", "仅自己听到", "केवल मुझे सुनाएँ", "Odtwórz tylko dla mnie"),
+    "snd.sb.rename": ("Renommer…", "重命名…", "नाम बदलें…", "Zmień nazwę…"),
+    # ── «Звук»: плагіни ──
+    "snd.pl.d": (
+        "Vos propres effets VST 2 (64 bits), appliqués après OptimaX. Un plugin se charge dans le service audio de "
+        "Windows : n'utilisez que des sources fiables.",
+        "你自己的 VST 2（64 位）效果，在 OptimaX 之后应用。插件会加载到 Windows 音频服务中，因此只使用可信来源。",
+        "आपके अपने VST 2 (64-बिट) इफ़ेक्ट, OptimaX के बाद लगते हैं। प्लगइन Windows ऑडियो सर्विस में लोड होता है, "
+        "इसलिए केवल भरोसेमंद स्रोत इस्तेमाल करें।",
+        "Twoje efekty VST 2 (64-bit), stosowane po OptimaX. Wtyczka ładuje się do usługi audio Windows, więc używaj "
+        "tylko zaufanych źródeł."),
+    "snd.pl.none": ("Aucun plugin.", "没有插件。", "कोई प्लगइन नहीं।", "Brak wtyczek."),
+    "snd.pl.up": ("Monter", "上移", "ऊपर ले जाएँ", "W górę"),
+    "snd.pl_fail": ("Le plugin ne s'est pas ouvert", "插件未能打开", "प्लगइन नहीं खुला", "Wtyczka się nie otworzyła"),
+    # ── діалоги «Звуку» й магазини ──
+    "snd.sb.key_d": (
+        "Appuyez sur une touche, une seule suffit. Le jeu la reçoit aussi : prenez-en une qu'il n'utilise pas. "
+        "Lettres, chiffres et symboles ne marchent qu'en jeu et dans OptimaX, pour ne pas gêner la saisie.",
+        "按任意一个键即可。游戏也会收到该按键，请选择游戏不用的键。字母、数字和符号仅在游戏和 OptimaX 中有效，不影响打字。",
+        "कोई भी एक कुंजी दबाएँ। गेम को भी यह मिलती है, इसलिए वह चुनें जो गेम में काम न आती हो। अक्षर, अंक और चिह्न "
+        "केवल गेम और OptimaX में काम करते हैं, ताकि टाइपिंग में बाधा न हो।",
+        "Naciśnij dowolny klawisz, wystarczy jeden. Gra też go odbiera, więc wybierz taki, którego nie używa. "
+        "Litery, cyfry i symbole działają tylko w grach i w OptimaX, żeby nie przeszkadzać w pisaniu."),
+    "snd.save_name": ("Nom du préréglage", "预设名称", "प्रीसेट का नाम", "Nazwa presetu"),
+    "snd.del_t": ("Supprimer « {name} » ?", "删除“{name}”？", "“{name}” हटाएँ?", "Usunąć „{name}”?"),
+    "mg.store.auto": ("Vu en cours d'exécution", "运行时发现", "चलते हुए मिला", "Wykryta podczas działania"),
+    "mg.store.other": ("Trouvé sur ce PC", "在本机上找到", "इस PC पर मिला", "Znaleziona na tym komputerze"),
+}
+for _i, _lang in enumerate(("fr", "zh", "hi", "pl")):
+    EXTRA[_lang].update({_k: _v[_i] for _k, _v in _MORE.items()})

@@ -136,8 +136,11 @@ EXTRA_KEYS = {0x13: "Pause", 0x21: "Page Up", 0x22: "Page Down", 0x23: "End", 0x
 
 
 def is_typing(key) -> bool:
-    """Клавіша, якою набирають текст (літера, цифра, знак — сама чи із Shift)."""
-    return bool(key) and not key[0] & 3 and (0x30 <= key[1] <= 0x5A or key[1] in SIGNS)
+    """Клавіша, якою набирають і правлять текст (сама чи із Shift). 7.9 (аудит): і цифровий блок, Delete, Home, End,
+    Page Up / Down — звук ішов у мікрофон, поки людина вводила числа в таблицю. F-клавіші, Insert, Pause і Scroll Lock
+    для письма не потрібні: діють скрізь."""
+    return bool(key) and not key[0] & 3 and (0x30 <= key[1] <= 0x5A or 0x60 <= key[1] <= 0x6F or key[1] in SIGNS or
+                                             key[1] in (0x21, 0x22, 0x23, 0x24, 0x2E))
 
 
 def clean_key(v):
@@ -392,6 +395,16 @@ def write_params(path: str, values: list) -> None:
         f.write(struct.pack(f"<{PARAMS}f", *values))
         f.seek(0)
         f.write(struct.pack("<4I", MAGIC, 1, seq, PARAMS))
+
+
+def read_gain(path: str) -> float:
+    """Повернення гучності (makeup), яке зараз діє у вихідному модулі; не прочитати — 0."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(16 + 2 * 4)
+            return num(struct.unpack("<f", f.read(4))[0], 0, 7, 0)
+    except (OSError, struct.error):
+        return 0.0
 
 
 def read_meter(path: str):

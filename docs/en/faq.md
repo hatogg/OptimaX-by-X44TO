@@ -6,13 +6,13 @@
 
 **Do I need to restart?** Some changes work right away, some after a restart. Those are marked, and a restart button appears in the console.
 
-**Can I undo everything?** Yes: any single change in Backups, trial changes with one decision after a restart, the whole system through a restore point.
+**Can I undo everything?** Almost everything: a single change in Backups, trial changes with one decision after a restart, the system through a restore point. One-off actions (cleanup, disk check) and removing built-in apps, Edge included, can't be rolled back; such items are marked, and the apps can be installed again.
 
 **Windows doesn't start after the optimization. What do I do?** Start in Safe Mode and run `C:\ProgramData\OptimaX\rescue\OptimaX-Rescue.cmd`; step by step in [Emergency rollback](guide.md#emergency-rollback). If Windows starts but crashes, OptimaX offers to roll back the latest batch of changes on its own.
 
 **Why did smart optimization remove a tweak that “should have helped”?** Because on your PC FPS was lower with it than without it, and the difference was larger than the spread of the measurements. You can always apply it by hand in the Expert menu.
 
-**Where does PresentMon come from?** It's an open-source Intel tool (MIT). OptimaX downloads the console version from the official GameTechDev/PresentMon releases on GitHub, and only after you confirm.
+**Where does PresentMon come from?** It's an open-source Intel tool (MIT). It comes with the OptimaX installer: the build takes it from the official GameTechDev/PresentMon release and checks Intel's signature. If the file is missing, OptimaX downloads it from the same place after you confirm.
 
 **Why isn't ping measured with ping?** Most game companies don't answer ICMP ping, so OptimaX measures the TCP connection time to the data centres where game servers run.
 

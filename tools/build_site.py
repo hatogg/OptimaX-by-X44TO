@@ -40,12 +40,12 @@ LANGS = {
         file="index.html", url=BASE, locale="uk_UA", image="social-preview-uk.png", nav="Розділи",
         title="OptimaX — безкоштовний оптимізатор Windows 10 і 11 для ігор",
         desc="Безкоштовний оптимізатор Windows 10 і 11 для ігор: план під ваше залізо, тест FPS до і після, "
-             "FPS-оверлей і повний відкат. Відкритий код, українською."),
+             "FPS-оверлей і відкат змін. Відкритий код, українською."),
     "en": dict(
         file="en.html", url=BASE + "en.html", locale="en_US", image="social-preview-en.png", nav="Sections",
         title="OptimaX — free Windows 10 & 11 optimizer for gaming",
         desc="Free, open-source Windows 10 and 11 optimizer for gaming: a plan for your hardware, before/after "
-             "FPS tests, an FPS overlay and full rollback."),
+             "FPS tests, an FPS overlay and rollback."),
 }
 DEFAULT = "uk"
 INDEXNOW_KEY = "7d1f0c5e9b3a4c62a8e4d2f6b0c79e15"  # відкритий за задумом: файл <ключ>.txt на сайті підтверджує власника
@@ -451,7 +451,8 @@ def llms(root: str, t_all: dict, rel: dict = None) -> tuple:
     head = ["# OptimaX", "", f"> {t['lead']}", "", "Facts:", "",
             f"- Requirements: {t['req']}", "- Price: free, no ads, no paid features. License: GNU AGPL-3.0.",
             *([f"- Latest stable version: {rel['version']} ({rel['date']})."] if rel else []),
-            f"- Author: X44TO. Source code and releases: {REPO}", "- Interface languages: Ukrainian, English.", ""]
+            f"- Author: X44TO. Source code and releases: {REPO}",
+            "- Interface languages: Ukrainian, English, French, Chinese, Hindi, Polish.", ""]
     out = head + ["## Documentation", ""]
     for lang, word in (("en", "English"), ("uk", "Ukrainian")):
         out += [f"- [{DOCS[n][lang][0]}]({doc_url(n, lang)}): {DOCS[n][lang][1]}" for n in DOCS]

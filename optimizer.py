@@ -738,10 +738,17 @@ class Main(QWidget):
             return
         if not LB.fps_due(fg, self.tracker.started_at(fg), self._fps_try.get(fg, 0)):
             return
+        # 7.9 (аудит): дії у вікнах виконання _busy() не бачить — другий запис кадрів псував би їхні заміри
+        if any(d.worker.isRunning() for d in self.findChildren(RunDialog)):
+            return
         self._fps_try[fg] = time.time()
 
         def job(log, p):
-            res = FT.capture(real, LB.FPS_SECONDS, log, None, pause_overlay=False)
+            try:
+                res = FT.capture(real, LB.FPS_SECONDS, log, None, pause_overlay=False)
+            except FT.CaptureDiscarded as e:
+                log(f"  {e}")
+                return {}
             LB.add_fps(fg, res)
             return res
         self.run_quick("FPS", job, silent=True)
@@ -768,12 +775,18 @@ class Main(QWidget):
         import gameserver as GS
         if F.CFG["pm_auto"]:
             for exe in res.get("started") or []:
-                if exe not in self.pm_rec:  # ≤4 потоки — без опитування всіх процесів у грі: лише знімки до й після
+                # 7.9 (аудит): гра з двома exe — один запис на гру, а не по одному на кожен
+                rec = next((r for r in self.pm_rec.values() if exe in r.exes), None)
+                if rec is not None:
+                    if any(ntpath.basename(g.get("main") or "").lower() == exe for g in LB.games()):
+                        rec.game = exe  # лаунчер стартував першим — у звіті має бути сама гра
+                else:  # ≤4 потоки — без опитування всіх процесів у грі: лише знімки до й після
                     self.pm_rec[exe] = PM.Recorder(exe) if not GS.weak_cpu() else PM.LightRecorder(exe)
         for exe in res.get("ended") or []:
-            rec = self.pm_rec.pop(exe, None)
-            if rec is None:
-                continue
+            key = next((k for k, r in self.pm_rec.items() if exe in r.exes), None)
+            if key is None or self.pm_rec[key].exes & set(self.tracker.active):
+                continue  # гра ще працює під іншим своїм exe
+            rec = self.pm_rec.pop(key)
             sess = rec.finish(None)  # FPS по секундах є лише в записах FPS-оверлея (там і зіставлення з піками)
             if sess.get("seconds", 0) >= 60:
                 PM.save_session(F.CFG, sess)
@@ -1065,7 +1078,7 @@ class Main(QWidget):
                ("tools", lambda p, w: p.set_hw(w.hw)),
                ("games", lambda p, w: p.set_hw(w.hw)), ("hwcenter", lambda p, w: p.set_hw(w.hw)),
                ("bench", lambda p, w: p.sync_mesa()), ("cleanup", lambda p, w: p.sync()),
-               ("network", lambda p, w: p.sync()))
+               ("network", lambda p, w: p.sync()), ("library", lambda p, w: p.hw_ready()))
 
     def _make_page(self, key: str, cls):
         page = cls(self)
@@ -2377,6 +2390,9 @@ class Main(QWidget):
                 F.CFG["tray_hint_shown"] = True
                 self.tray.showMessage(E.APP_TITLE, tr("tray.hint"), QSystemTrayIcon.MessageIcon.Information, 4000)
             return
+        lib = self.pages.built("library")
+        if lib:
+            lib.flush_profiles()
         running = [w for w in self._workers if w.isRunning()]
         # 7.9 (аудит): і дії у вікнах виконання (застосування, відкат) — «Вихід» із трею не обриває їх мовчки
         dialogs = [d.worker for d in self.findChildren(RunDialog) if d.worker.isRunning()]
@@ -2403,6 +2419,11 @@ class Main(QWidget):
             w.wait(3000)
         for w in dialogs:
             w.wait(30000)  # поточний крок зміни системи — довести до кінця
+        # 7.9 (аудит): «Звук» саме перезапускає службу звуку Windows — вихід посередині лишив би ПК без звуку
+        restarting = getattr(sys.modules.get("soundengine"), "RESTARTING", None)
+        until = time.monotonic() + 30
+        while restarting is not None and restarting.is_set() and time.monotonic() < until:
+            time.sleep(0.05)
         if GP.MANAGER.busy():  # профілі ігор: схема живлення, пріоритети й режим гри, які вони ввімкнули
             RunDialog(self, tr("gprof.title_short"), lambda log, p: GP.MANAGER.stop_all(log)).exec()
         if F.BOOSTER.active:

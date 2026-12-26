@@ -126,7 +126,7 @@ License: AGPL-3.0-or-later
 LicenseUrl: https://github.com/{repo}/blob/main/LICENSE
 ReleaseNotesUrl: https://github.com/{repo}/releases/tag/v{v}
 ShortDescription: Windows 10/11 optimizer for gaming PCs, laptops, custom builds and old computers.
-Description: Hardware-aware tweaks with a preview and full rollback, lag diagnostics, before/after FPS tests, a settings guard for Windows updates, DNS and ping tools.
+Description: Hardware-aware tweaks with a preview and rollback, lag diagnostics, before/after FPS tests, a settings guard for Windows updates, DNS and ping tools.
 Tags:
 - optimizer
 - gaming
@@ -242,6 +242,55 @@ def _release_asset(repo: str, tag: str, rx, work: str) -> tuple:
     return path, rx.match(asset["name"]).group(1), rel.get("tag_name"), h.hexdigest()
 
 
+# 7.9 (аудит): zlib і MIT вимагають передавати разом із бібліотеками текст ліцензії з авторами, а в архівах був лише
+# README з її назвою. DXVK — файл LICENSE версії 2.6.2, Mesa — типова ліцензія проєкту; ті самі тексти — у
+# THIRD_PARTY_NOTICES.txt
+DXVK_LICENSE = """Copyright (c) 2017 Philip Rebohle
+Copyright (c) 2019 Joshua Ashton
+Copyright (c) 2019 Robin Kertels
+Copyright (c) 2023 Jeffrey Ellison
+
+zlib/libpng license
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+- The origin of this software must not be misrepresented; you must not
+  claim that you wrote the original software. If you use this software
+  in a product, an acknowledgment in the product documentation would be
+  appreciated but is not required.
+
+- Altered source versions must be plainly marked as such, and must not
+  be misrepresented as being the original software.
+
+- This notice may not be removed or altered from any source distribution.
+"""
+MIT_TEXT = """Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"""
+MESA_LICENSE = "Copyright (C) 1999-2007 Brian Paul   All Rights Reserved.\n\n" + MIT_TEXT
+
+
 def build_dxvk(out_dir: str) -> str:
     """Перепаковує DXVK (DirectX 8 / 9 / 10 / 11 → Vulkan) для ігор на майнінгових картах: лише бібліотеки DirectX
     (без setup-скриптів); у папку гри OptimaX кладе тільки ті, що потрібні її API.
@@ -271,6 +320,7 @@ def build_dxvk(out_dir: str) -> str:
     out = os.path.join(out_dir, f"OptimaX-DXVK-{ver}.zip")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("dxvk.json", json.dumps(man, indent=1))
+        z.writestr("LICENSE.txt", DXVK_LICENSE)
         z.writestr("README.txt", f"DXVK {ver} (https://github.com/{DXVK_REPO}, zlib license)\n"
                                  f"from {man['source']}\n"
                                  "OptimaX uses it on PCs with a mining graphics card (no video outputs): DirectX 9 sees "
@@ -328,6 +378,7 @@ def build_mesa(out_dir: str) -> str:
     out = os.path.join(out_dir, f"OptimaX-Mesa-{ver}.zip")
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mesa.json", json.dumps(man, indent=1))
+        z.writestr("LICENSE.txt", MESA_LICENSE)
         z.writestr("README.txt", f"Mesa {ver} (https://mesa3d.org, MIT license: https://docs.mesa3d.org/license.html)\n"
                                  f"built by {man['source']}\n"
                                  "OptimaX uses it on PCs with a mining graphics card (no video outputs) so that OpenGL "

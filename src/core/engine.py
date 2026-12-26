@@ -2596,6 +2596,27 @@ def set_scheme_now(guid: str) -> bool:
     return fn(None, ctypes.byref(g)) == 0
 
 
+def active_scheme_now() -> str:
+    """GUID активної схеми викликом Windows, без powercfg (див. set_scheme_now); "" — не прочиталася."""
+    if not IS_WIN:
+        return ""
+    import uuid
+    try:
+        p = ctypes.c_void_p()
+        fn = ctypes.windll.powrprof.PowerGetActiveScheme
+        fn.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+        fn.restype = ctypes.c_ulong
+        if fn(None, ctypes.byref(p)) != 0 or not p.value:
+            return ""
+        guid = str(uuid.UUID(bytes_le=ctypes.string_at(p.value, 16)))
+        free = ctypes.windll.kernel32.LocalFree
+        free.argtypes, free.restype = [ctypes.c_void_p], ctypes.c_void_p
+        free(p)
+        return guid
+    except (OSError, AttributeError):
+        return ""
+
+
 def overlay_undo_ps(guid: str) -> str:
     """Запис відкату (PowerShell): повернути режим, лише коли ноутбук від розетки — інакше Windows записала б його
     для батареї, а не туди, звідки ми його змінили; запис тоді лишається в журналі до наступної спроби."""
@@ -4827,6 +4848,8 @@ def create_restore_point(log: Callable) -> dict:
 
 # Викликаються перед першою зміною кожного пакета (baseline.py: знімок початкових налаштувань Windows).
 BEFORE_APPLY: list = []
+# 7.9 (аудит): викликаються перед відкатом (rescue.py: що вже повернув OptimaX-Rescue.cmd, поки програма працює).
+BEFORE_UNDO: list = []
 BACKGROUND_BY = ("gameprof", "booster", "auto")  # застосування без людини — див. own_op в apply_tweaks
 
 
@@ -4981,13 +5004,32 @@ def op_pending(op: dict) -> list:
     return [i for i in JOURNAL.newest_first() if (JOURNAL.get(i) or {}).get("ts", 0) >= op.get("ts", 0)]
 
 
+def _undone_outside(ids, log) -> set:
+    """7.9 (аудит): Rescue повернув новішу зміну того самого значення, поки OptimaX працює: без цього відкат старішої
+    повертав початкове, а запис новішої лишався в журналі — і її відкат записав би проміжне значення вже назавжди.
+    -> які з ids Rescue вже повернув: їх немає в журналі, але це не «відкату немає»."""
+    had = {i for i in ids if JOURNAL.has(i)}
+    for hook in list(BEFORE_UNDO):
+        try:
+            hook(log)
+        except Exception as e:  # noqa: BLE001 — файл Rescue не має заважати відкату
+            log(f"  ⚠ {type(e).__name__}: {e}")
+    return {i for i in had if not JOURNAL.has(i)}
+
+
 @_serial
 def undo_ids(ids, log: Callable, progress: Optional[Callable] = None, by: str = "") -> dict:
     # Завжди від найновішого до найстарішого, хоч би в якому порядку прийшли id (пробний режим, «зміни між
     # тестами FPS», аварійний відкат…): якщо два твіки змінили одне значення, лише так воно стане початковим.
+    ids = list(dict.fromkeys(ids))
+    titles = {i: entry_title(i) for i in ids}
+    done = _undone_outside(ids, log)
     order = {tid: i for i, tid in enumerate(JOURNAL.newest_first())}
-    ids = sorted(dict.fromkeys(ids), key=lambda tid: order.get(tid, len(order)))
-    n = partial = 0
+    ids = sorted((i for i in ids if i not in done), key=lambda tid: order.get(tid, len(order)))
+    for tid in done:
+        log(f"\n[↩] {titles[tid]}")
+        log(tr("e.undone"))
+    n, partial = len(done), 0
     reboot = sound = False
     deferred = set() if len(ids) > 1 else None
     admin = DRY_RUN or is_admin()
@@ -5088,8 +5130,10 @@ def recover_interrupted(log: Callable = lambda *_: None) -> dict:
 @_serial
 def undo_or_default(t: Tweak, log: Callable) -> dict:
     log(f"\n[↩] {t.title}")
+    # 7.9 (аудит): уже повернув Rescue — готово: типові значення Windows (t.off) затерли б ваше початкове
+    res = bool(_undone_outside([t.id], log))
     invalidate_live()
-    res = undo_one(t.id, log)
+    res = res or undo_one(t.id, log)
     if res == "partial":
         log(tr("e.undo_partial", n=len((JOURNAL.get(t.id) or {}).get("undo", []))))
         return {"undone": 0, "partial": 1}

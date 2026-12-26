@@ -187,6 +187,32 @@ def test_one_key_on_real_windows():
         w.stop()
 
 
+def test_numpad_key_with_shift_on_real_windows():
+    """Shift + Num 1 — за скан-кодом, як від справжньої клавіатури: Windows сама вирішує, Num 1 це чи End."""
+    import ctypes
+    import time
+    import engine as E
+    import hotkeys as HK
+    if not E.IS_WIN:
+        skip("Windows only")
+    got, u = [], ctypes.windll.user32
+    w = HK.Watcher(got.append, {1: ("n", 0, 0x61, "Num 1")})
+    seen = set()
+    w.start()
+    try:
+        time.sleep(0.2)
+        for scan, up in ((0x2A, 0), (0x4F, 0), (0x4F, 2), (0x2A, 2)):
+            u.keybd_event(0, scan, 8 | up, 0)  # KEYEVENTF_SCANCODE
+            for _ in range(8):
+                seen |= {vk for vk in (0x10, 0x23, 0x61) if u.GetAsyncKeyState(vk) & 0x8000}
+                time.sleep(0.01)
+        if not seen & {0x23, 0x61}:
+            skip("scan codes do not reach this session")
+        assert got == ["n"], seen
+    finally:
+        w.stop()
+
+
 def _run(code: str, *args) -> dict:
     env = env_for(LANG="uk", PYTHONFAULTHANDLER="1")
     p = subprocess.run([sys.executable, "-c", code, "--lang=uk", *(args or ("--dry-run",))], cwd=ROOT, env=env,

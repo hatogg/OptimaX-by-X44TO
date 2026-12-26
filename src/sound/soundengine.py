@@ -46,6 +46,7 @@ FX_VALUES = tuple(FX + str(i) for i in (1, 2, 5, 6, 7))
 TWEAK, TWEAK_DEV = "sound:engine", "sound:dev:"
 EXE, DLL = "optimax-sound.exe", "optimax_sound.dll"
 _LOCK = threading.RLock()
+RESTARTING = threading.Event()  # 7.9 (аудит): Audiosrv зупинила сама OptimaX — це не збій служби, решта програми чекає
 GAME = ""  # пресет запущеної гри («Пресет під гру»); збережений вибір людини не змінюється
 
 
@@ -168,6 +169,7 @@ def _put(name: str, text: str) -> None:
 
 def prepare(log) -> str:
     """Папки, модуль і порожні файли даних. -> шлях модуля."""
+    revive(log)
     _dirs(log)
     dst, src = dll_path(), _shipped(DLL)
     if dst and (not os.path.isfile(dst) or E.file_sha256(dst) != E.file_sha256(src)):
@@ -238,6 +240,16 @@ def _ours(kind: str, guid: str) -> bool:
 
 def _slots(fx: str) -> bool:
     return any(str((E.reg_get(fx, v) or (0, ""))[1]).lower() in APO_GUIDS for v in FX_VALUES)
+
+
+def attached(kind: str) -> list:
+    """Id під'єднаних пристроїв, де наш модуль діє. Лише реєстр (частки мілісекунди на пристрій), тож можна й з потоку
+    вікна: devices() ще питає в служби звуку типовий пристрій, а та під час перезапуску відповідає не одразу."""
+    if demo():
+        return [d["id"] for d in devices(kind) if d["on"]]
+    base = _side(kind)
+    return [g.lower() for g in E.reg_subkeys(base) if SC.GUID_RE.match(g) and
+            (E.reg_get(f"{base}\\{g}", "DeviceState") or (0, 0))[1] == 1 and _ours(kind, g)]
 
 
 def devices(kind: str, away: bool = False) -> list:
@@ -473,16 +485,46 @@ def restart_audio(log) -> bool:
     if demo():
         log("  [dry-run] net stop/start Audiosrv")
         return True
-    if _quick_restart():
-        log("  · Audiosrv ↻")
-        return True
-    E.run(["net", "stop", "Audiosrv", "/y"], 40, log)
+    RESTARTING.set()
+    try:
+        if _quick_restart():
+            log("  · Audiosrv ↻")
+            return True
+        E.run(["net", "stop", "Audiosrv", "/y"], 40, log)
+        return _start_audio(log)
+    finally:
+        RESTARTING.clear()
+
+
+def _start_audio(log) -> bool:
     for _ in range(4):  # без звуку не лишаємо: запуск повторюємо, поки служба не запрацює
         if E.run(["net", "start", "Audiosrv"], 40, log)[0] == 0 or F.service_running("Audiosrv"):
             return True
         time.sleep(1.5)
     log(tr("snd.audio_fail"))
     return False
+
+
+def _audio_stopped() -> bool:
+    """Саме зупинена, а не «ще запускається»; вимкнену людиною (disabled) не чіпаємо."""
+    rc, out = E.run("sc query Audiosrv", 8, ro=True)
+    return rc == 0 and "STOPPED" in out.upper() and E.svc_get_start("Audiosrv") != "disabled"
+
+
+def revive(log) -> None:
+    """7.9 (аудит): OptimaX зняли посеред перезапуску служби звуку — вона лишалася зупиненою, і звуку не було зовсім.
+    Викликає prepare(), тобто й запуск програми, у фоні."""
+    if demo() or not E.JOURNAL.has(TWEAK) or RESTARTING.is_set() or not _audio_stopped():
+        return
+    with E.CHANGE_LOCK:  # поки чекали, службу міг перезапустити хтось інший
+        if not _audio_stopped():
+            return
+        RESTARTING.set()
+        try:
+            if _start_audio(log):  # невдачу пише в журнал сама
+                log(tr("snd.audio_back"))
+        finally:
+            RESTARTING.clear()
 
 
 def _registered() -> bool:
@@ -897,9 +939,20 @@ def disable(log) -> dict:
         if taken_over():
             _hand_over(ids, log)
             ids = [TWEAK] if E.JOURNAL.has(TWEAK) else []
-    for i in ids:
+    devs = [i for i in ids if i != TWEAK]
+    for i in devs:
         ok = _undo_dev(i, log) is True and ok
+    # 7.9 (аудит): пристрій, який повернути не вдалося, ще вказує на модуль двигуна. Зняти його з реєстрації — лишити
+    # пристрій з модулем, якого немає; тож двигун чекає, поки повернуться всі: «Вимкнути» можна натиснути ще раз
+    left = any(i.startswith(TWEAK_DEV) for i in E.JOURNAL.data["applied"])
+    if left:
+        _skip("{%s}" % i.rsplit(":", 1)[-1] for i in devs)  # двигун діє — adopt() не має вертати їх назад
+    elif TWEAK in ids:
+        ok = _undo_dev(TWEAK, log) is True and ok
     ok = restart_audio(log) and ok
+    if left:
+        log("  ⚠ " + tr("snd.off_part"))
+        return {"ok": False, "error": tr("snd.off_part")}
     if ok and not demo() and not os.path.isfile(os.path.join(own_dir(), "Uninstall.exe")):
         shutil.rmtree(path("engine"), ignore_errors=True)
     return {"ok": ok}
@@ -933,9 +986,16 @@ def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
         if not os.path.isdir(path("live")):
             return
         SC.write_params(path("live", "mic.bin"), SC.mic_values(s, raw or RAW[0]))
-        SC.write_params(path("live", "out.bin"), SC.out_values(s))
-        dll = dll_path()
-        _put("config.txt", SC.config_text(s, *targets(s), dll if dll and os.path.isfile(dll) else ""))
+        dll, out, v = dll_path(), path("live", "out.bin"), SC.out_values(s)
+        text = SC.config_text(s, *targets(s), dll if dll and os.path.isfile(dll) else "")
+        # 7.9 (аудит): гучність (makeup) повертає втрату від config.txt. Якщо той замінити не вдалося, звук не має стати
+        # гучнішим (було до +7 дБ): тихіше — спершу модуль, гучніше — спершу config.txt
+        louder = v[2] > SC.read_gain(out)
+        if not louder:
+            SC.write_params(out, v)
+        _put("config.txt", text)
+        if louder:
+            SC.write_params(out, v)
 
 
 RAW = [False]  # іде запис «Мого голосу»: гра чи нові навушники не мають увімкнути обробку посеред нього

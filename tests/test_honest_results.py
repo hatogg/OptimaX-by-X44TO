@@ -357,7 +357,7 @@ def test_installer_keeps_journal_and_rescue_while_changes_are_left():
     from _util import ROOT as R
     iss = open(os.path.join(R, "packaging", "OptimaX.iss"), encoding="utf-8-sig").read()
     assert "PendingChanges := ResultCode <> 0" in iss
-    assert "DelTreeExcept(ExpandConstant('{commonappdata}\\OptimaX'), 'state', 'rescue')" in iss
+    assert "DelTreeExcept(ExpandConstant('{commonappdata}\\OptimaX'), 'state', 'rescue', 'sound')" in iss
     for lang in ("uk", "en"):
         assert f"{lang}.DeleteDataKeepAsk=" in iss
 

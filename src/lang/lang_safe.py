@@ -304,6 +304,10 @@ STRINGS = {
     "sc.footer": ("Перевірено замірами · кожну зміну можна повернути одним кліком",
                   "Verified by measurements · every change can be undone in one click"),
     # ── 7.1.1: аварійний відкат повертає й DNS фільтра реклами ──
+    "rs.cmd_audio": ("Звук: Windows не дала змінити налаштування пристроїв звідси. Відкрийте OptimaX, «Резервні копії», і "
+                     "поверніть ці зміни там.",
+                     "Sound: Windows did not allow changing device settings from here. Open OptimaX, Backups, and undo "
+                     "these changes there."),
     "rs.cmd_dns": ("DNS адаптерів, як до фільтра реклами",
                    "Adapter DNS as before the ad filter"),
     # ── 7.1.1: файл у папці гри ──

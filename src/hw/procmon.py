@@ -79,11 +79,18 @@ def _proc_counters(pid: int):
         k32.CloseHandle(h)
 
 
+def game_exes(exe: str) -> set:
+    """7.9 (аудит): гра з двома exe (лаунчер античиту й сама гра) потрапляла у власний список «хто заважав»."""
+    import library as LB
+    return LB.same_game(exe)
+
+
 class Recorder:
     """Запис фону: start(exe гри) — далі sample() раз на INTERVAL — finish() -> сесія для звіту."""
 
     def __init__(self, game: str = "", manual: bool = False):
         self.game = (game or "").lower()
+        self.exes = game_exes(self.game)
         self.manual = manual
         self.t0 = time.time()
         self.samples = []  # [{t, procs: {name: (cpu%, ram_mb, io_mbs, gpu%)}, net_kbs, game_cpu}]
@@ -147,7 +154,7 @@ class Recorder:
             p[1] += ws / 2**20
             p[2] += io
             p[3] += gpu.get(pid, 0.0)
-            if n == self.game:
+            if n in self.exes:
                 game_cpu += share * 100
         self.prev_io, self.prev_t = cur_io, now
         net = sum((d.get("net") or {}).values()) / 1024 if d.get("net") else None
@@ -165,7 +172,7 @@ class Recorder:
     def finish(self, fps_series: list = None) -> dict:
         self.close()
         return analyze(self.samples, self.game, fps_series, manual=self.manual, start=int(self.t0),
-                       startup=startup_names())
+                       startup=startup_names(), exes=self.exes)
 
 
 class LightRecorder:
@@ -175,6 +182,7 @@ class LightRecorder:
 
     def __init__(self, game: str = ""):
         self.game = (game or "").lower()
+        self.exes = game_exes(self.game)
         self.t0 = time.time()
         self.before = self._snap()
 
@@ -203,7 +211,7 @@ class LightRecorder:
         else:
             procs = _demo_sample(self.game, 1)["procs"]
         s = analyze([dict(procs=procs, net_kbs=None, t=seconds)], self.game, start=int(self.t0),
-                    startup=startup_names())
+                    startup=startup_names(), exes=self.exes)
         for p in s["processes"]:
             p.update(spikes=0, io_mb=round(procs[p["name"]][2] * seconds))
         return dict(s, seconds=round(seconds), light=True, fps=False, drops=0)
@@ -286,8 +294,9 @@ def _drops(fps: list) -> set:
 
 
 def analyze(samples: list, game: str = "", fps_series: list = None, manual: bool = False, start: int = 0,
-            startup: set = None) -> dict:
-    """Підсумок сесії: {processes: [{name, kind, avg_cpu, max_cpu, spikes, ram_mb, io_mb, io_spikes, gpu, overlap,
+            startup: set = None, exes: set = None) -> dict:
+    """exes — усі exe самої гри (за замовчуванням лише game).
+    Підсумок сесії: {processes: [{name, kind, avg_cpu, max_cpu, spikes, ram_mb, io_mb, io_spikes, gpu, overlap,
     suspect, reason, advice}], seconds, game, net_avg_kbs}."""
     n = len(samples)
     stats = {}
@@ -313,7 +322,7 @@ def analyze(samples: list, game: str = "", fps_series: list = None, manual: bool
     drops = _drops(coarse)
     out = []
     for name, st in stats.items():
-        if name == (game or "").lower():
+        if name == (game or "").lower() or name in (exes or ()):
             continue
         avg = sum(st["cpu"]) / max(1, n)
         ram = max(st["ram"] or [0])

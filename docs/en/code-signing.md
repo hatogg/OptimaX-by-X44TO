@@ -29,14 +29,15 @@ OptimaX collects and sends no personal data. It goes online only for its own fea
 | What | Where | When |
 | --- | --- | --- |
 | Update check | `api.github.com` — this repository's release list | At start and at most once every 6 hours |
-| Tool downloads | GitHub (PresentMon, Mesa and DXVK for mining cards), winget, ad-blocking lists | Only when you press the button or turn the feature on |
+| Tool downloads | GitHub (Mesa and DXVK for mining cards, UnhobbleX for older PhysX games, the WinGet archive for Restore winget, PresentMon if it is missing), `download.microsoft.com` (the DirectX 9–11 package), winget, ad-blocking lists | Only when you press the button or turn the feature on |
 | Network tests | DNS servers (Cloudflare, Google, Quad9, AdGuard, OpenDNS), `speed.cloudflare.com`, data-centre regions | Only when you run a test |
 | Dump analysis | Microsoft symbol server `msdl.microsoft.com` | Only while analysing a dump, if Debugging Tools for Windows is installed |
 | Phone monitor | A server on your home network only | Only when you turn it on |
-| Anonymous test results | The author's relay (Cloudflare Worker) → the author's Telegram | Only if you agree (asked once after your first test, showing exactly what is sent; off in Settings): version, Windows build, CPU/GPU models, RAM size, before/after numbers and verdict, game exe, whether it is a laptop and on mains power. No name, paths, serial numbers or install ID |
+| Anonymous test results | The author's relay (Cloudflare Worker) → the author's Telegram | Only if you agree (asked once after your first test, showing exactly what is sent; off in Settings; asked again if the data sent changes): version, Windows build, CPU/GPU models, RAM size, test type and mode, before/after numbers, error margin and verdict, ids of removed changes and how many were kept or rolled back, game exe, whether it is a laptop and on mains power. No name, paths, serial numbers or install ID |
+| “Detected wrong?” (mouse or keyboard) | The same author's relay | Only with your own tick for that report; you see the text first: USB code (VID/PID), the name and brand you entered, how Windows sees the device, OptimaX version. No serial number; the system name of a Bluetooth device is not sent |
 | Bug report | A new GitHub issue page in your browser | Only when you press Send yourself: you see the whole text, with the user name and profile paths removed |
 
-OptimaX shows every system change before applying it, records it in a journal and can roll it back; the program can be removed from Windows' Apps & features.
+OptimaX shows every system change before applying it, records it in a journal and can roll it back (irreversible actions such as cleanup and app removal are marked); the program can be removed from Windows' Apps & features.
 
 ## Antivirus false positives
 

@@ -1374,6 +1374,9 @@ class OptionCard(QAbstractButton):
                 p.drawEllipse(QPointF(cx, cy), 5, 5)
         p.setPen(QColor(T["text"]))
         p.setFont(make_font(14, QFont.Weight.Medium))
+        if not self.desc:  # 7.9 (аудит): картка мови — лише назва, посередині висоти
+            p.drawText(QRectF(50, 0, r.width() - 64, self.height()), Qt.AlignmentFlag.AlignVCenter, self.title)
+            return
         p.drawText(QRectF(50, 12, r.width() - 64, 22), Qt.AlignmentFlag.AlignVCenter, self.title)
         p.setPen(QColor(T["sub"]))
         p.setFont(make_font(12))

@@ -156,7 +156,8 @@ def key_text(key) -> str:
 
 
 def table(s: dict) -> dict:
-    """Набір клавіш для hotkeys.Watcher: зайняті програмою (Ctrl+Alt+G…) і повтори пропускаємо."""
+    """Набір клавіш для hotkeys.Watcher: зайняті програмою (Ctrl+Alt+G…) і повтори пропускаємо. Сполучення оверлея
+    відсіює сам Watcher під час натискання: вимкнули оверлей — звук на них знову грає."""
     used = {(m, v) for _a, m, v, _t in HK.HOTKEYS.values()}
     out, hid = {}, 500
     items = [("stop", s["stop_key"])] + [(x["id"], x["key"]) for x in s["board"]]
@@ -170,6 +171,6 @@ def table(s: dict) -> dict:
 
 def taken(s: dict, key, skip: str = "") -> bool:
     k = tuple(key)
-    return (k in {(m, v) for _a, m, v, _t in HK.HOTKEYS.values()} or
+    return (k in HK.reserved() or
             any(x["key"] and tuple(x["key"]) == k and x["id"] != skip for x in s["board"]) or
             bool(skip != "stop" and s["stop_key"] and tuple(s["stop_key"]) == k))

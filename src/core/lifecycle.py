@@ -134,6 +134,12 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     # «тимчасове на час гри» не має пережити видалення OptimaX, навіть якщо інші зміни лишаються
     if F.CFG["booster_state"] or WU.pending():
         F.BOOSTER.stop(log)
+    # 7.9 (аудит): що режим гри не зміг повернути (схема, служби, сповіщення) — остання нагода: фонових спроб більше не
+    # буде. Лічильник спроб — спочатку: на десятій retry_left забув би невдачу, а тут її треба порахувати
+    left = F.CFG["booster_left"]
+    if isinstance(left, dict):
+        F.CFG["booster_left"] = dict(left, tries=0)
+        F.BOOSTER.retry_left(log)
     try:  # 7.8 (аудит): «Еко» — теж тимчасовий режим: ліміт відеокарти й частота екрана поза журналом не мають
         import ecomode as ECO  # лишитися після видалення OptimaX
         if F.CFG["eco_state"] or ECO.active():
@@ -184,6 +190,10 @@ def uninstall_cleanup(revert: bool, log) -> dict:
     # 6.14: зміни, яких не відкотили, — інсталятор тоді не видалить журнал і аварійний відкат (OX-021)
     # 7.5.1: журнал не прочитався — невідомо, що лишилося; інсталятор не має видаляти ні журнал, ні Rescue
     res["left"] = E.JOURNAL.count() or (1 if E.JOURNAL.unreadable or E.JOURNAL.interrupted() else 0)
+    left = F.CFG["booster_left"]
+    if isinstance(left, dict):
+        svc = left.get("services")
+        res["left"] += (len(svc) if isinstance(svc, list) else 0) + bool(left.get("plan")) + ("dnd" in left)
     if res["left"]:
         try:  # аварійний відкат має відповідати журналу, бо лишиться єдиним способом повернути зміни
             import rescue as RS

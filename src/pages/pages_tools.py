@@ -1683,8 +1683,9 @@ class SettingsPage(QWidget):
         self.lang_cards = []
         box = hbox(margins=(14, 4, 14, 8), spacing=10)
         for code, name in i18n.LANGS:
-            c = OptionCard(name, tr(f"set.lang.{code}"))
-            c.setMinimumHeight(70)
+            # 7.9 (аудит): без пояснення «Інтерфейс …»: шість карток у ряд — другий рядок обрізався; мову видно з назви
+            c = OptionCard(name, "")
+            c.setMinimumHeight(48)
             c.setChecked(code == i18n.LANG)
             c.clicked.connect(lambda _=False, cd=code: self.pick_lang(cd))
             box.addWidget(c)

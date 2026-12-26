@@ -254,6 +254,12 @@ jobs:
             exit 0
           fi
           v="${TAG#v}"
+          # 7.9 (аудит): старіших релізів з UnhobbleX немає — без цього архіву кнопка в «Бібліотеці» веде в нікуди
+          # (Mesa і DXVK програма знайде в попередніх релізах)
+          if ! compgen -G "dist/OptimaX-UnhobbleX-*.zip" > /dev/null; then
+            echo "::error::OptimaX-UnhobbleX-*.zip is missing (its build step failed) - re-run it, nothing was published"
+            exit 1
+          fi
           (cd dist && zip -qr "../OptimaX-$v-winget-manifests.zip" winget)
           # нотатки — docs/releases/<версія>.md (повна сторінка релізу), інакше розділ цієї версії з CHANGELOG.md
           # і список файлів

@@ -10,7 +10,7 @@
 pip install -r requirements.txt
 python optimizer.py              # звичайний запуск
 python optimizer.py --dry-run    # перегляд: показує всі команди, нічого не змінює
-python optimizer.py --lang=en    # мова: uk або en
+python optimizer.py --lang=en    # мова: uk, en, fr, zh, hi або pl
 python optimizer.py --tray       # старт згорнутим у трей
 python optimizer.py --selftest=report.json --selftest-ui   # самоперевірка (нічого не змінює)
 ```
@@ -67,7 +67,7 @@ packaging\build_installer.bat
 | --- | --- | --- |
 | **linux** | Ubuntu 24.04 | Переклади, усі твіки на п'яти демо-конфігураціях (застосувати → журнал → відкотити), Rescue-файл і порядок відкату, логіка розумної оптимізації, DNS-фільтр наживо (сокети, кеш, TCP, API, DoH), сцена GPU-тесту на Mesa OpenGL, головне вікно на справжньому PyQt6 (offscreen) з усіма сценаріями, фальшива Windows для перевірки самої перевірки, посилання в документації |
 | **windows-tests** | Windows Server 2022 і 2025 | Ті самі тести, а також самоперевірка з вихідних файлів на справжньому залізі й Qt — лише в режимі перегляду |
-| **windows-tweaks** | Windows Server 2022 і 2025 | **Справжня система.** Кожен твік: застосувати → значення справді змінились → відкотити → *кожен* запис журналу повернув початковий стан (реєстр, служби, задачі, живлення) + побічні зміни (схема живлення, BCD, TCP, служби). Потім пакетом, як у програмі: відкат через `OptimaX-Rescue.cmd /all` і окремо через журнал |
+| **windows-tweaks** | Windows Server 2022 і 2025 | **Справжня система.** Кожен зворотний твік, який підходить цій машині: застосувати → значення справді змінились → відкотити → *кожен* запис журналу повернув початковий стан (реєстр, служби, задачі, живлення) + побічні зміни (схема живлення, BCD, TCP, служби). Потім пакетом, як у програмі: відкат через `OptimaX-Rescue.cmd /all` і окремо через журнал |
 | **windows-build** | Windows Server 2022 | Інсталятор, `--selftest-ui` програми, тихе встановлення → файли, ярлики, запис у «Програмах» → запускач Rescue → тихе видалення → нічого не лишилось |
 
 Підсумки кожного завдання видно на сторінці запуску, звіти й знімки вікна — в артефактах.
@@ -91,25 +91,28 @@ OptimaX/
 ├── optimax_path.py    ← додає папки модулів у sys.path (імпорти пласкі: import engine as E)
 ├── src/               ← код програми (папки нижче)
 │   ├── core/          ← рушій: каталог твіків і журнал (engine.py), налаштування, мови, безпека шляхів, оновлення, відкат, розумна оптимізація
-│   │     abtest baseline bugreport engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest transfer updater verify whatsnew
+│   │     abtest baseline bugreport ecomode engine features guard hotkeys i18n lifecycle modes power report rescue secfs selftest shellrestart telemetry transfer updater verify whatsnew whyzero wuhold
 │   ├── ui/            ← віджети й тема, анімації, вікно розумної оптимізації, FPS-оверлей, картка результату, QR
-│   │     overlay_ui qr sharecard smart_ui ui_kit ui_motion
+│   │     game_ui netpath_ui onboarding overlay_ui qr sharecard smart_ui ui_kit ui_motion
 │   ├── pages/         ← сторінки програми (pages_*.py)
-│   ├── lang/          ← переклади uk / en (lang_*.py), реєструються в core/i18n.py
+│   ├── lang/          ← переклади uk / en (lang_*.py) і шар fr / zh / hi / pl (lang_more.py), реєструються в core/i18n.py
 │   ├── hw/            ← залізо й діагностика: визначення заліза, датчики, CPU-Z, тести Hardware Center, накопичувачі, BSOD, «Здоров'я ПК»
-│   │     acready boottime cpusensors cpuz crashlog dumpanalyzer hardware healthcheck hwinfo hwnative hwreport hwtests inspection memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
+│   │     acready boottime bottleneck cpusensors cpuz crashlog display dumpanalyzer gameready hardware healthcheck hwinfo hwnative hwreport hwtests memtools monitor native pawnio perfdiag procmon sensors stability storagehealth
 │   ├── gpu/           ← відеокарти: GPU-тест, вибір карти, GPU-Z, кулери й андервольт, NVIDIA Profile, майнінгові карти
-│   │     gamedb gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vramtest
+│   │     gamedb gameengine gpubench gpudiag gpuinfo gpuselect gputune gpuz mining nvdrs overlay vibrance vramtest
 │   ├── games/         ← ігри: бібліотека, профілі ігор, тест FPS, тест затримки, ловець фризів
-│   │     fpstest freezecatch gameprof latencytest library
-│   ├── mouse/         ← миші: виявлення, протоколи ASUS / ATK / Razer, налаштування
-│   │     mice mouse_asus mouse_atk mouse_razer mousetools
+│   │     anticheat bgrules fpstest freezecatch gamepresets gameprof gamereport gamescene latencytest library steamopt unhobblex winkey
+│   ├── mouse/         ← миші: виявлення, протоколи ASUS / ATK / Razer / Rapoo / SinoWealth, налаштування
+│   │     mice mouse_asus mouse_atk mouse_rapoo mouse_razer mouse_sino mousetools
 │   ├── net/           ← мережа: DNS і пінг, блокування реклами (DNS-фільтр), монітор на телефоні
-│   │     adblock netlab phonemon
+│   │     adblock gameserver netlab netpath phonemon
 │   ├── programs/      ← програми: winget, «Відновити winget», сторонні бенчмарки
-│   │     apps benchtools wingetfix
+│   │     apps benchtools dxruntime wingetfix
+│   ├── sound/         ← «Звук»: налаштування, двигун і пристрої, саундпад
+│   │     soundboard soundcfg sounddev soundengine
 ├── assets/            ← icon.ico, icon.png, bench.png (прев'ю сцени GPU-тесту)
-├── native/            ← Rust-помічник optimax-native (Cargo)
+├── native/            ← Rust-помічник optimax-native (Cargo), збирається в build_installer.bat
+│   └── sound/         ← optimax_sound.dll (обробка мікрофона) і optimax-sound.exe (саундпад)
 ├── pawnio/            ← модулі PawnIO (кладе CI)
 ├── packaging/         ← build_installer.bat (інсталятор), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
 ├── tests/             ← тести (pytest), tests/windows/ — перевірка на справжній Windows для CI

@@ -105,7 +105,7 @@ def test_auto_detected_games_and_60fps_unlock():
 
 def test_discover_uses_new_sources_and_flip_tick_learns():
     src = open(os.path.join(ROOT, "src", "gpu", "mining.py"), encoding="utf-8").read()
-    assert "uninstall_games, folder_games,\n                seen_games):" in src
+    assert "uninstall_games, folder_games, my_games,\n                seen_games):" in src
     opt = open(os.path.join(ROOT, "optimizer.py"), encoding="utf-8").read()
     # аудит 7.8: невідома програма — лише після того, як _flip_learn визнав її грою за папкою (тоді вона в
     # _known_games); never=OV.NEVER у flip_target більше не передається

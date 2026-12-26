@@ -537,22 +537,65 @@ def _holds_exe(d: str, exes) -> bool:
     return any(e.startswith(d + "\\") or e.startswith(d + "/") for e in exes)
 
 
+# 7.9 (аудит): поля профілю, що описують вибір режиму, — лише разом: «by» чи «crashed» від одного запису поруч із
+# режимом іншого перетворили б вибір людини на автоматичний
+MODE_KEYS = ("mode", "by", "prev", "applied", "why", "crashed")
+
+
+def _join_profiles(old: dict, new: dict) -> dict:
+    """Два профілі карти однієї гри — в один. Режим, який вибрала людина, важить більше за підбір OptimaX і за запис
+    без режиму ({name, checks} з'являється вже після першої перевірки); решту полів лише доповнюємо."""
+    def chosen(p):
+        return p.get("mode") in MODES and p.get("by") != "auto"
+    win, lose = (old, new) if chosen(old) and not chosen(new) else (new, old)
+    if win.get("mode") in MODES:
+        lose = {k: v for k, v in lose.items() if k not in MODE_KEYS}
+    res = {**lose, **win}
+    if new.get("name"):
+        res["name"] = new["name"]
+    return res
+
+
 def _move_profile(old: str, new: str) -> None:
-    """Профілі гри (режим карти й «Профіль гри») — зі старого ключа-папки на новий; уже наявні на новому не чіпаємо."""
+    """Дані гри (режим карти, «Профіль гри», коли він діяв) — зі старого ключа-папки на новий. «Профіль гри», який на
+    новому ключі вже є, не чіпаємо."""
     import features as F
+    import gameprof as GP
     if old == new:
         return
     with F.CFG.lock:
         m = dict(F.CFG["mining"] or {})
-        for data, save in ((m.get("profiles"), lambda v: F.CFG.__setitem__("mining", dict(m, profiles=v))),
-                           (F.CFG["game_profiles"], lambda v: F.CFG.__setitem__("game_profiles", v))):
-            if isinstance(data, dict) and old in data and new not in data:
-                save({new if k == old else k: v for k, v in data.items()})
+        profs = m.get("profiles")
+        if isinstance(profs, dict) and old in profs:
+            profs = dict(profs)
+            a, b = profs.pop(old), profs.get(new)
+            profs[new] = _join_profiles(a if isinstance(a, dict) else {}, b if isinstance(b, dict) else {})
+            F.CFG["mining"] = dict(m, profiles=profs)
+        gp = F.CFG["game_profiles"]
+        if isinstance(gp, dict) and old in gp and new not in gp:
+            F.CFG["game_profiles"] = {new if k == old else k: v for k, v in gp.items()}
+        # 7.9 (аудит): без цих проміжків «що реально дало» забувало всі сесії, зіграні з профілем до злиття
+        hist = GP.hist_all()
+        if old in hist:
+            hist[new] = sorted(hist.pop(old) + hist.get(new, []))[-GP.HIST_KEEP:]
+            F.CFG[GP.HIST_KEY] = hist
+
+
+def _shelf(d: str, exe: str) -> bool:
+    """Тека d — не гра, а полиця з кількома іграми (D:\\Stuff\\<гра>): поруч немає жодного exe, а підтека з exe
+    сама схожа на гру."""
+    try:
+        if any(n.lower().endswith(".exe") for n in os.listdir(d)):
+            return False
+    except OSError:
+        return False
+    sub = re.split(r"[\\/]", exe[len(d.rstrip("\\/")) + 1:])
+    return len(sub) > 1 and looks_like_game(os.path.join(d, sub[0]))
 
 
 def _join_mine(g: dict, games: list) -> bool:
-    """7.9: exe з «Моїх ігор» лежить у грі, яку знайшов лаунчер, — та сама гра: назва, обкладинка й запуск — лаунчера
-    («ARC Raiders», а не «PioneerGame»), а вибраний користувачем exe додаємо до неї. -> чи приєднали."""
+    """7.9: exe з «Моїх ігор» лежить у грі, яку знайшов лаунчер чи пошук, — та сама гра: назва, обкладинка й запуск —
+    звідти («ARC Raiders», а не «PioneerGame»), а вибраний користувачем exe додаємо до неї. -> чи приєднали."""
     p = g["exes"][0]
     host = next((h for h in games if h.get("store") != "mine" and _holds_exe(game_key(h), (p.lower(),))), None)
     if not host:
@@ -685,20 +728,33 @@ def discover() -> list:
     # двійник без профілю обходив би «Оригінал» і захист від вильотів)
     import overlay as OV
     never = OV.NEVER
-    # 7.9: «Мої ігри» — після лаунчерів (_join_mine), але до пошуку по папках
-    for src in (steam_games, epic_games, gog_games, ubisoft_games, xbox_games, my_games, uninstall_games, folder_games,
+    # 7.9: «Мої ігри» — після лаунчерів (_join_mine). 7.9 (аудит): і після пошуку по папках та «Програм та засобів»:
+    # інакше гра Riot, EA чи розпакована, щойно її exe додали вручну, губила назву, решту exe і свій профіль
+    for src in (steam_games, epic_games, gog_games, ubisoft_games, xbox_games, uninstall_games, folder_games, my_games,
                 seen_games):
         try:
             items = src()
         except Exception:
             items = []
+        if src is my_games:
+            # полиця з іграми, а не гра: точніший запис — вибраний людиною (двійник обходив би його режим)
+            for h in [h for h in games if h.get("store") == "other" and any(
+                    _holds_exe(game_key(h), (p.lower(),)) and _shelf(h["dir"], p) for g in items for p in g["exes"])]:
+                games.remove(h)
+                seen.discard(game_key(h))
+            seen_exes = {x["path"].lower() for h in games for x in h["exes"]}
         for g in items:
             if src is my_games and _join_mine(g, games):
                 continue
             key = g["dir"].lower().rstrip("\\/")
-            # 7.9 (аудит): folder_games / uninstall_games дають корінь гри; якщо він містить уже доданий exe («Мої
-            # ігри» чи побачена гра з exe в підпапці) — та сама гра, не дублюємо (беремо перший, точніший запис)
-            if key in seen or _holds_exe(key, seen_exes):
+            if src is my_games:
+                # 7.9 (аудит): гру додала людина — її тека може містити іншу «мою» гру (порядок додавання нічого не
+                # вирішує), а папка, де пошук не знайшов жодного exe, її не закриває
+                if any(game_key(h) == key for h in games):
+                    continue
+            # 7.9 (аудит): folder_games / uninstall_games дають корінь гри; якщо він містить уже доданий exe — та сама
+            # гра, не дублюємо (беремо перший, точніший запис)
+            elif key in seen or _holds_exe(key, seen_exes):
                 continue
             if src is seen_games:
                 exe = (g.get("exes") or [""])[0].lower()
@@ -880,8 +936,15 @@ CONF_NAME = "dxvk.conf"
 CONF_MARK = "# OptimaX"
 
 
+def conf_ids(g: dict) -> list:
+    """Записи dxvk.conf цієї гри в журналі. 7.9 (аудит): ключ гри змінюється, коли «Моя гра» виявляється грою лаунчера,
+    а запис журналу лишається під текою exe — інакше його не бачили ні захист від вильотів, ні «Видалити профіль»."""
+    keys = [game_key(g)] + [_dir(x["path"]).lower().rstrip("\\/") for x in g.get("exes") or []]
+    return [CONF_PREFIX + k for k in dict.fromkeys(keys) if E.JOURNAL.has(CONF_PREFIX + k)]
+
+
 def conf_id(g: dict) -> str:
-    return CONF_PREFIX + game_key(g)
+    return (conf_ids(g) or [CONF_PREFIX + game_key(g)])[0]
 
 
 def conf_text(threads: int = None) -> str:
@@ -1164,6 +1227,10 @@ def _assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
     conf, cg = [], {}
     for g in games:
         folders = layer_folders_on(g, "dxvk")
+        # 7.9 (аудит): тестова збірка 7.9 не бачила запису під старим ключем і вважала, що користувач його відкотив.
+        # Захист від вильотів спершу відкочує запис, тож «вимкнено» із живим записом буває лише через цю помилку
+        if folders and conf_ids(g) and profile(g).get("uncap") is False and not profile(g).get("guard"):
+            set_profile(g, uncap=True, conf=True)
         if not folders or current_mode(g) not in ("auto", "dxvk") or not conf_wanted(g) or E.JOURNAL.has(conf_id(g)):
             continue
         if profile(g).get("conf"):
@@ -1475,8 +1542,8 @@ def disable_layer(kind: str, g: dict, log) -> dict:
     # і призначення exe цієї гри, які зробив шар: без нього DirectX 9 / OpenGL на «Високу продуктивність» не зважає
     api = LAYERS[kind]["api"]
     ids += [gpu_id(x["path"]) for x in g["exes"] if x["api"] == api and kind == "dxvk" and E.JOURNAL.has(gpu_id(x["path"]))]
-    if kind == "dxvk" and E.JOURNAL.has(conf_id(g)):
-        ids.insert(0, conf_id(g))
+    if kind == "dxvk":
+        ids[:0] = conf_ids(g)
     res = E.undo_ids(ids, log, by="mining") if ids else {"undone": 0}
     if kind == "mesa" and E.JOURNAL.has(ENV_ID) and not any(t.startswith("glmesa:") for t in E.JOURNAL.newest_first()):
         E.undo_ids([ENV_ID], log, by="mining")  # більше жодної гри з Mesa — прибираємо й змінну
@@ -1811,7 +1878,7 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
     # 7.7: dxvk.conf — разом із DXVK: прибрати, якщо DXVK більше немає, змінився набір папок чи «без ліміту» вимкнено
     if E.JOURNAL.has(conf_id(g)) and (not p["dxvk"] or not conf_wanted(g)
                                       or any(i.startswith(LAYERS["dxvk"]["prefix"]) for i in undo)):
-        undo.insert(0, conf_id(g))
+        undo[:0] = conf_ids(g)
     if undo:
         E.undo_ids(undo, log, by="mining")
     left = sum(E.JOURNAL.has(i) for i in undo)
@@ -1883,7 +1950,7 @@ def reset_game(g: dict, log) -> dict:
     """Видалити профіль: усе, що OptimaX зробила для гри (шари, призначення exe), повертається, профіль стирається."""
     ids = [gpu_id(x["path"]) for x in g["exes"] if E.JOURNAL.has(gpu_id(x["path"]))]
     ids += [layer_id(k, d) for k in ("dxvk", "mesa") for d in layer_folders_on(g, k)]
-    ids += [conf_id(g)] if E.JOURNAL.has(conf_id(g)) else []
+    ids += conf_ids(g)
     res = E.undo_ids(ids, log, by="mining") if ids else {"undone": 0}
     if E.JOURNAL.has(ENV_ID) and not any(t.startswith(LAYERS["mesa"]["prefix"]) for t in E.JOURNAL.newest_first()):
         E.undo_ids([ENV_ID], log, by="mining")
@@ -2197,9 +2264,10 @@ def _strike(g: dict, why: str, cat: str, ts: int, log, hw: dict) -> dict:
     """Крок назад для гри. 7.7 (аудит): профіль змінюємо лише тоді, коли відкат справді вдався, — інакше в
     інтерфейсі був би «Оригінал», а шари лишились у папці гри (фонове призначення «Оригінал» оминає)."""
     guard = dict(ts=int(ts), why=why)
-    if E.JOURNAL.has(conf_id(g)):
-        r = E.undo_ids([conf_id(g)], log, by="mining")
-        if E.JOURNAL.has(conf_id(g)) or r.get("partial"):
+    conf = conf_ids(g)
+    if conf:
+        r = E.undo_ids(conf, log, by="mining")
+        if conf_ids(g) or r.get("partial"):
             return dict(game=g["name"], step="uncap", why=why, fail=True)
         set_profile(g, uncap=False, conf=False, guard=dict(guard, step="uncap"))
         return dict(game=g["name"], step="uncap", why=why)

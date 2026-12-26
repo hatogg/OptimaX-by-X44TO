@@ -30,7 +30,7 @@ Everything the program can do, from the first analysis to the emergency rollback
 ## How it works
 
 1. **Analysis.** OptimaX detects the CPU (including P/E cores, AMD X3D and Xeon), graphics cards, memory, drives, monitor and battery, and shows the optimization and privacy levels, the speed-up potential and the weakest spot of the build.
-2. **Choose a path.** The *Wizard* asks a few simple questions and builds a plan for you. The *Expert menu* has 128 optimizations in 16 sections, each with an explanation, its current state and the exact list of changes.
+2. **Choose a path.** The *Wizard* asks a few simple questions and builds a plan for you. The *Expert menu* has 130 optimizations in 17 sections, each with an explanation, its current state and the exact list of changes.
 3. **Review the changes.** Before anything is applied, the plan is colour-coded: red affects everyday habits, yellow is a moderate change, blue is safe.
 4. **Apply.** First a Windows restore point, then the changes with a console, progress and a Stop button. Optionally, **Trial mode**: after a restart OptimaX asks whether to keep the changes and puts everything back if nobody answers.
 5. **Check.** The **Before/after FPS test** shows whether things really got better, and **Why is it lagging?** explains what slows a game down. **Smart optimization** does this on its own: it measures before and after, keeps only what doesn't hurt and finds a harmful change by splitting the changes in halves, then removes it. “Proven” applies only to changes measured on their own; a batch gain doesn't make each change in it proven.
@@ -61,28 +61,28 @@ OptimaX won't let you turn on something that harms your particular hardware. For
 | **Why does it freeze?** | A background freeze catcher: when everything hangs for 1–5 seconds, OptimaX shows what the system was doing — a driver, the drive, the graphics card, AMD fTPM or something outside Windows — and deep WPR recording names the exact driver |
 | **Phone monitor** | Temperatures, load and the game's FPS on your phone over the home network — no app, just a QR code |
 | **Result card** | An image for social networks and forums: FPS before/after, Windows boot time, processes, memory, services, ping, blocked ads. Only numbers that were actually measured |
-| **Tested on real Windows** | Before every release, CI on clean Windows Server 2022 and 2025 applies every tweak, checks that it worked, rolls it back and checks that everything returned exactly, and once more as a batch through OptimaX-Rescue.cmd |
+| **Tested on real Windows** | Before every release, CI on clean Windows Server 2022 and 2025 applies the reversible tweaks that can be tested there, checks that they worked, rolls them back and checks that everything returned exactly, and once more as a batch through OptimaX-Rescue.cmd. Irreversible, network and inapplicable ones are skipped |
 
 ## Sections of the program
 
 | Section | What's there |
 | --- | --- |
-| **Analysis** | Optimization and privacy levels, speed-up potential, weakest spot, your PC, build check, live readings, before and after with a card for social networks, notices from the settings guard, trial mode, emergency rollback and about a PC crash; in the simple view — a PC score, one Optimize button and problems with Fix |
-| **Optimization** | Wizard and Expert menu, 6 profiles, search, 16 sections in two parts — Speed (what shows up in measurements) and Comfort and privacy, “What will change” for every item, colour-coded review before applying, trial mode, smart optimization |
-| **Library** | All games from Steam, Epic, GOG, Ubisoft and My games with covers, launch with game mode, graphics settings and an FPS limit in the game's file, play time, FPS history per game |
-| **Games** | Game mode (services, background apps, memory, power, timer, Do Not Disturb, background balancer, auto mode — also for Steam / Epic / GOG / Ubisoft games; “Lowest latency” and “Stable frametime” profiles, global or per game); per game: priority, discrete GPU, no Fullscreen Optimizations, cores; on a PC with a mining card — “Games on the P106” (Universal GPU Renderer: a render mode per game, a check of which card renders it, driver, PCIe, memory and shader cache analyzers) |
-| **Diagnostics** | PC health with a score and fixes, Why is it lagging? (with PresentMon frames and stutter causes when it is downloaded, plus a history of runs), before/after FPS test with a graph, further down — Why did the PC crash? with a memory test and dump analysis, Why does it freeze? (the freeze catcher) |
+| **Dashboard** | Optimization and privacy levels, speed-up potential, weakest spot, your PC, build check, live readings, before and after with a card for social networks, notices from the settings guard, trial mode, emergency rollback and about a PC crash; in the simple view — a PC score, one Optimize button and problems with Fix |
+| **Optimization** | Wizard and Expert menu, 6 profiles, search, 17 sections in two parts — Speed (what shows up in measurements) and Comfort and privacy, “What will change” for every item, colour-coded review before applying, trial mode, smart optimization. Built-in apps removes Edge (WebView2, bookmarks and passwords stay), Copilot, Teams, News and more; this can't be rolled back, and you see the list first |
+| **Library** | All games from Steam, Epic, GOG, Ubisoft and My games with covers, launch with game mode, graphics settings and an FPS limit in the game's file, play time, FPS history and a profile right on each game's card (priority, cores, power, NVIDIA color vibrance), whether the PC is ready for the game's anti-cheat, “PhysX on all cores” (UnhobbleX) for older games |
+| **Games** | Game mode (services, background apps, memory, power, timer, Do Not Disturb, background balancer, auto mode — also for Steam / Epic / GOG / Ubisoft games; “Lowest latency” and “Stable frametime” profiles, global or per game); per game: priority, discrete GPU, no Fullscreen Optimizations, cores; an after-game report (Last game: FPS, stutters, what loaded the CPU); interrupts for shooters and MSI mode; on a PC with a mining card — “Games on the P106” (Universal GPU Renderer: a render mode per game, a check of which card renders it, driver, PCIe, memory and shader cache analyzers) |
+| **Diagnostics** | PC health with a score and fixes, Why is it lagging? (with PresentMon frames, stutter causes and a history of runs), before/after FPS test with a graph, further down — Why did the PC crash? with a memory test and dump analysis, Why does it freeze? (the freeze catcher) |
 | **Benchmarks** | Smart optimization (an A/B test of changes on the GPU test or your game), OptimaX GPU test (1080p, 1440p, 4K), 5–60 minute stress test with a stability check and sensors, result history; FurMark 2 with an automatic result, Superposition, Cinebench, OCCT, CrystalDiskMark, 3DMark |
-| **Hardware Center** | Hardware diagnostics and tests: hardware info, CPU, GPU, VRAM, RAM, disks (SMART / NVMe, speed, surface read), display, peripherals, stress tests with an emergency stop, background processes during games, a build check with fix buttons, MSI Mode and GPU overclocking with MSI Afterburner, HTML / JSON / PDF reports and an FPS overlay — [details](hardware-center.md) |
+| **Hardware Center** | Hardware diagnostics and tests: hardware info, CPU, GPU, VRAM, RAM, disks (SMART / NVMe, speed, surface read), display, peripherals, stress tests with an emergency stop, background processes during games, a build check with fix buttons, GPU overclocking with MSI Afterburner, HTML / JSON / PDF reports and an FPS overlay — [details](hardware-center.md) |
 | **Laptop** | (shown on laptops only) Battery wear, power on AC and battery, cool mode, sleep without drain, classic S3 sleep, refresh rate by power source, charge limit (ASUS and Dell right from the program, for other makers where to find it in their utility) |
 | **Cleanup** | One-time actions: cleanup and repair, shader cache, disk check; the “What takes up space” tab (disk analyzer) and “Old drivers” (old versions in the driver store) |
 | **Startup apps** | Apps from the registry, startup folders and Task Scheduler, with switches |
 | **Apps** | Update all apps through winget, install popular apps for gaming and work |
-| **Sound** | Headphone equalizer with game presets, microphone with noise suppression, auto level and effects, soundboard with hotkeys, VST 2 plugins — for every program at once |
+| **Sound** | Headphone equalizer with game presets, microphone with noise suppression, auto level and effects, soundboard with hotkeys, VST 2 plugins — for every program at once. While Sound is on, Windows accepts audio modules without a Microsoft signature and some DRM-protected video may not play; Turn off puts everything back |
 | **Network** | Fastest DNS (Cloudflare, Google, Quad9, AdGuard, OpenDNS against yours) with DNS-over-HTTPS, ping and jitter to 12 data-centre regions and to your own server, bufferbloat test graded A+…F |
 | **Ad blocker** | A Pi-hole-style DNS filter: 24-hour statistics, query log, top blocked domains, devices, 13 lists, custom rules, pause, whole-network mode; light mode with AdGuard DNS or Control D in one click |
 | **Backups** | Change journal with rollback, emergency rollback and OptimaX-Rescue.cmd, settings guard, Windows restore points, settings profiles |
-| **Settings** | Language, tray, autostart, scheduled maintenance, hotkeys (Ctrl+Alt+G for game mode, Ctrl+Alt+M to clean memory), simple view, What's new, report a problem, settings transfer to another PC |
+| **Settings** | Language, tray, autostart, scheduled maintenance, hotkeys (Ctrl+Alt+G for game mode, Ctrl+Alt+M to clean memory, Ctrl+Alt+Shift+E for Eco), simple view, What's new, report a problem, settings transfer to another PC |
 
 ## Optimization modes
 
@@ -163,8 +163,10 @@ The **Library** section gathers games from Steam, Epic, GOG, Ubisoft and My game
 - **Play** starts the game through its launcher (steam://, Epic, Ubisoft Connect) or the exe itself — always as the user, like from the desktop, even though OptimaX runs as administrator (otherwise the game's settings and saves would belong to the administrator, and overlays and mods might not work).
 - **Game mode on launch** (switch): game mode turns on before the launch and off by itself when the game closes.
 - **Play time and sessions.** OptimaX notices when a game starts and closes: total time, last played, number of sessions. A session that didn't close because the PC itself went down is marked — that's how Why did the PC crash? knows what was running.
-- **FPS history** (the Record FPS while playing switch; PresentMon is needed — the download button is right there): after 2 minutes of play and then every 15 minutes, 60 seconds of recording while the game is in front. A chart of average FPS and 1% lows per game shows whether FPS dropped after a driver, Windows or game update.
+- **FPS history** (the Record FPS while playing switch, through PresentMon, which comes with the installer): after 2 minutes of play and then every 15 minutes, 60 seconds of recording while the game is in front. A chart of average FPS and 1% lows per game shows whether FPS dropped after a driver, Windows or game update.
 - On a PC with a **mining card** the game's render mode and its last check are shown, and Mining card mode opens the mode choice.
+- **Game profile** on the game's card: priority, cores, power and NVIDIA color vibrance apply while the game runs and go back after you exit.
+- **PhysX on all cores (UnhobbleX).** For Borderlands 2, Metro 2033 and Last Light, Batman: Arkham Asylum and City, Mafia II, Mirror's Edge and Cryostasis Tech Demo a button downloads and opens UnhobbleX (free software, MIT), which spreads PhysX physics across all cores. OptimaX accepts only the unchanged official archive; the UnhobbleX panel itself changes and restores the game's files.
 
 ## PC health
 
@@ -209,7 +211,7 @@ A card on the **Diagnostics** page for freezes where everything hangs for 1–5 
 - **AMD fTPM.** If the TPM is built into an AMD processor, the card warns that on Ryzen it's a known cause of 1–2 second freezes with stuttering sound. AMD fixed it in BIOS firmware from 2022 onwards, but not every laptop and motherboard maker shipped the fix. The BIOS date is shown along with a safe way to test (turn fTPM off without a recovery key only if the drive isn't encrypted with BitLocker or Device Encryption).
 - **Deep driver recording (WPR)**, optional: the recorder built into Windows keeps the last minute of DPCs and interrupts in memory (up to 64 MB) and saves an `.etl` file at the moment of the freeze. The WPR recording button next to a freeze shows it in its folder; open it in [Windows Performance Analyzer](https://apps.microsoft.com/detail/9n0w1b2bxgnz) → DPC/ISR to see which driver held the CPU. The last three recordings are kept.
 
-OptimaX reports a new freeze with a home-page banner and a notification (from the tray too). The data lives in `%APPDATA%\OptimaX\freezes` and is never sent anywhere.
+OptimaX reports a new freeze with a home-page banner and a notification (from the tray too). The data lives in `C:\ProgramData\OptimaX\freezes` and is never sent anywhere.
 
 What OptimaX doesn't guess: without deep recording the exact driver isn't named — only the class of cause and the evidence.
 
@@ -224,7 +226,7 @@ A card on the **Diagnostics** page: Turn on, and a QR code appears. Scan it with
 
 ## Simple view, What's new, settings transfer, error reports
 
-- **Simple view** (Settings → View and help, or the Simple view button on the home page): the menu keeps only Home, Library, Games, Diagnostics, Backups and Settings, and the home page shows a PC score, one **Optimize** button (the recommended mode's plan in the usual change review) and problems with a Fix button. All features brings back the full view.
+- **Simple view** (Settings → View and help, or the Simple view button on the home page): the menu keeps only Home, Eco, Library, Games, Diagnostics, Backups and Settings, and the home page shows a PC score, one **Optimize** button (the recommended mode's plan in the usual change review) and problems with a Fix button. All features brings back the full view.
 - **What's new** — a short window once after an update (not after the first install); open it again from Settings.
 - **Settings transfer** (Save to file / Load from file): the JSON file holds only the names of the applied optimizations from the OptimaX catalogue (no registry values or system paths), game mode, memory cleaner and library settings, My games and the render modes of games on a mining card. On loading, optimizations open in the change review with a compatibility check against this hardware and Windows (you apply them), My games are added only when the exe exists on this PC, and flags that change the system go through the rollback journal.
 - **One-click error reports.** If OptimaX hits an error, it keeps running and offers to send a report: a new GitHub issue page opens with the text filled in (version, Windows, CPU and GPU, the error, the last log lines). The user name, PC name, profile paths and email addresses are removed from the text, and you send it yourself after reviewing it. If OptimaX closed unexpectedly, the report is offered on the next start. Report a problem in Settings opens the same template.
@@ -285,7 +287,7 @@ The default set is ≈280k domains, ≈26 MB of memory, and a domain check takes
 
 ## Result card
 
-The **Share the result** button on the Before and after card (Analysis) and in the Benchmarks results creates a 1200×675 image (PNG at double resolution). The main number is FPS before → after in your game, in smart optimization or in the GPU test, plus up to four tiles: Windows boot time, processes, memory, services, ping, blocked ads. The card shows only what OptimaX actually measured; the hardware line (CPU, GPU, memory) can be hidden. **Save PNG** or **Copy**, then paste it into Telegram, Discord or a forum.
+The **Share the result** button on the Before and after card (Dashboard) and in the Benchmarks results creates a 1200×675 image (PNG at double resolution). The main number is FPS before → after in your game, in smart optimization or in the GPU test, plus up to four tiles: Windows boot time, processes, memory, services, ping, blocked ads. The card shows only what OptimaX actually measured; the hardware line (CPU, GPU, memory) can be hidden. **Save PNG** or **Copy**, then paste it into Telegram, Discord or a forum.
 
 ## Installation
 
@@ -293,7 +295,7 @@ The **Share the result** button on the Before and after card (Analysis) and in t
 
 Run `OptimaX-Setup-<version>.exe`:
 
-- the installer speaks Ukrainian or English, and the language you pick becomes the program's language;
+- languages: Ukrainian, English, French, Chinese, Hindi and Polish; the one you pick becomes the program's language (for Chinese and Hindi the installer itself is in English);
 - the program goes to `C:\Program Files\OptimaX` and appears in the Start menu together with the “OptimaX — Emergency rollback” shortcut, and on the desktop if you want;
 - the “Start OptimaX with Windows” checkbox starts it minimized to the tray without a UAC prompt;
 - OptimaX appears in Settings → Apps → Installed apps with its icon, version and publisher;
@@ -314,14 +316,14 @@ Starting OptimaX again doesn't open a second window; it shows the one already ru
 
 ### Updates
 
-Once a day OptimaX checks GitHub for a new release. If there is one, a “new version is available” banner appears on Analysis and an Update button in Settings. The program downloads the installer, installs the new version silently and starts again. You can turn the check off in Settings.
+OptimaX checks GitHub for a new release at start and then at most once every 6 hours. If there is one, a “new version is available” banner appears on the Dashboard and an Update button in Settings. The program downloads the installer, installs the new version silently and starts again. You can turn the check off in Settings.
 
 The downloaded file runs only after verification: its SHA-256 must match the GitHub checksum and the release's `SHA256SUMS.txt` (when both exist they must agree), and its digital signature must not be broken. If OptimaX itself is signed, the update must be signed by the same publisher. The file is stored in `C:\ProgramData\OptimaX\updates` (regular apps can't write there) and checked again right before launch. If it fails, it doesn't run and OptimaX offers the release page.
 
 ## Safety and rollback
 
 - A Windows restore point before every apply.
-- Every change goes to the journal `%APPDATA%\OptimaX\back.json` and is restored on the Backups tab to your original value. Rollback goes strictly from newest to oldest, so even if two tweaks changed the same value, it returns to the original.
+- Every change goes to the journal `C:\ProgramData\OptimaX\state\back.json` and is restored on the Backups tab to your original value. Rollback goes strictly from newest to oldest, so even if two tweaks changed the same value, it returns to the original.
 - The rollback record reaches the disk **before** the change (`back.pending.json`). If OptimaX crashes in the middle of a change, it reverts what had already changed on the next start and offers to roll back the interrupted batch. An error in the middle of an item reverts what that item had changed at once.
 - The previous journal version is `back.json.bak`; a damaged journal is set aside as `back.json.corrupt-…` and restored from the copy. If the journal can't be written, OptimaX changes nothing.
 - Before its first change OptimaX saves a snapshot of your original Windows settings (`baseline.json`). Backups → Original Windows settings finds OptimaX changes missing from the journal and reverts them.
@@ -341,4 +343,4 @@ The downloaded file runs only after verification: its SHA-256 must match the Git
 | OS | Windows 10 (1809+) / Windows 11, 64-bit (on Arm64 through x64 emulation in Windows 11) |
 | Rights | Administrator (the program asks on its own) |
 | Python | 3.10+ (only to run from source or build) |
-| Optional | PresentMon for the FPS test (OptimaX downloads it), winget for Apps |
+| Optional | winget for Apps (PresentMon for FPS measurements comes with the installer) |

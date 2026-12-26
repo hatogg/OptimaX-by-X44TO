@@ -537,10 +537,10 @@ class LibraryPage(QWidget):
         if games is None:
             return
         while self.grid.count():
-            it = self.grid.takeAt(0)
-            if it.widget():
-                it.widget().hide()  # 7.9 (аудит): до видалення стара картка лишалася видимою під новою
-                it.widget().deleteLater()
+            self.grid.takeAt(0)
+        for t in self.tiles:  # 7.9 (аудит): і сховані пошуком — у сітці їх немає
+            t.hide()  # до видалення стара картка лишалася видимою під новою
+            t.deleteLater()
         self.tiles = []
         for g in self.order(games):
             t = GameTile(g)
@@ -551,6 +551,30 @@ class LibraryPage(QWidget):
             g = next((x for x in games if x["key"] == self.sel["key"]), None)
             if g:
                 self.select(g)
+            else:  # 7.9 (аудит): гру видалили — її картка з робочими кнопками не лишається
+                self.sel = None
+                self.det.hide()
+
+    def hw_ready(self) -> None:
+        """7.9 (аудит): гру вибрали ще до визначення заліза — рядок насиченості й кнопка NVIDIA з'являться одразу."""
+        if self.sel and self.isVisible():
+            self.select(self.sel)
+
+    def flush_profiles(self) -> None:
+        """7.9 (аудит): вихід одразу після зміни профілю — записати його до скасування дій (E.stop_all), інакше
+        налаштування «Графіка» не застосовувалося, а профіль казав, що так."""
+        todo = self.prof.take()
+        if not todo:
+            return
+        before = set(self.main._workers)
+
+        def job(log, _p):
+            res = [GP.save(g, p, log) if p else GP.remove(g, log) for g, p in todo]
+            return {"fail": sum(int(r.get("fail") or 0) + bool(r.get("error")) for r in res)}
+        self.main.run_quick(tr("gprof.title_short"), job, silent=True,
+                            on_done=lambda _r: self.main.gameprof_tick(force=True))
+        for w in set(self.main._workers) - before:
+            w.wait(5000)  # не встиг — closeEvent побачить його серед дій, що виконуються, і запитає
 
     def _place(self) -> None:
         """Розкласти картки (лише ті, що відповідають пошуку). 7.9: проміжки — такі, щоб ряд займав усю ширину."""

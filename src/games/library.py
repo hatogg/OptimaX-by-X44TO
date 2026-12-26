@@ -104,6 +104,13 @@ def known_exes() -> dict:
     return out
 
 
+def same_game(exe: str) -> set:
+    """7.9 (аудит): усі exe тієї самої гри (лаунчер античиту й сама гра), разом із цим."""
+    exe = (exe or "").lower()
+    name = known_exes().get(exe)
+    return {exe} | {x.lower() for g in games() if name and g["name"] == name for x in g["exes"]}
+
+
 def exe_title(exe: str, names: dict = None) -> str:
     """7.8: назва гри для показу: з бібліотеки, інакше — з імені exe без «-Win64-Shipping» і «.exe» (не сирий exe)."""
     exe = (exe or "").lower()

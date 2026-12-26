@@ -2,7 +2,7 @@
 
 [← Back to the main page](../../README.en.md) · [Guide](guide.md) · [All optimizations](tweaks.md) · [FAQ](faq.md) · [For developers](development.md) · [Hardware Center](hardware-center.md) · [Українська](../uk/hardware-center.md)
 
-Hardware Center is a page in the Device group that brings hardware diagnostics, tests and reports together. Sections open from the chips at the top of the page and are built only the first time you open them, so the program doesn't start any slower.
+Hardware Center is a set of tiles on the Tools page that brings hardware diagnostics, tests and reports together. Each tile opens its section and the back arrow in the header returns to the tiles. Sections are built only the first time you open them, so the program doesn't start any slower.
 
 ## Contents
 
@@ -55,7 +55,7 @@ Each result shows its findings in plain words, values and charts. “Demo, not r
 - **VRAM.** A separate process creates an OpenGL context on the chosen card, allocates 64 MB buffers (until it reaches the share of free VRAM or the driver runs out), writes every buffer for each pattern, copies each one with the GPU into a check buffer and reads it back.
 - **Disk.** Only its own temporary file in `X:\OptimaX-DiskTest`, bypassing the Windows cache (`FILE_FLAG_NO_BUFFERING`): sequential write and read in 1 MB blocks, random 4K at queue depth 1 (IOPS, latency). Free space is checked first (at least 2 GB must stay free after the file), and the file and folder are deleted after the test and when stopped. The surface read reads random areas of the physical disk for 30 seconds, read-only.
 - **SMART / NVMe.** NVMe — the Health Information log (critical warnings, spare blocks, wear, data written, hours, power cycles, unsafe shutdowns, Media and Data Integrity Errors). SATA — SMART attributes and thresholds (reallocated, pending, uncorrectable sectors, CRC, hours, temperature, data written). USB disks — Windows reliability counters.
-- **Emergency stop.** During stress tests the sensors are read every second; the CPU at 95 °C (sensor program or a moving thermal zone) or the GPU at 92 °C for three seconds in a row stops every test and the result is FAIL.
+- **Emergency stop.** During stress tests the sensors are read every second; the CPU above 96 °C (sensor program or a moving thermal zone) or the GPU at 92 °C for three seconds in a row stops every test and the result is FAIL.
 - **Stopping and timeouts.** Each test is a separate process: stopping asks it to exit (and clean up), and after 8–10 seconds it is terminated. A crash under load doesn't close the program; it is shown as a crash.
 - **Latency.** Two separate processes. One is a highest-priority thread that keeps reading the time counter and records every gap when it wasn't running (the CPU was taken by interrupts, drivers, the BIOS or real-time processes); every second it moves to the next core, so all cores are covered. The other (administrator rights needed) is a kernel event log session of its own (ETW) with DPC and interrupt events: the duration of each and the routine address, mapped to a driver name through the list of kernel modules. The session only reads and is stopped at the end. The verdict uses the worst value, like LatencyMon: 1 ms or more is a warning, 4 ms or more is bad. The Windows high-resolution timer can't be the yardstick: it wakes up 0.3–1 ms late by itself, which is noise, not a driver problem. OptimaX installs no driver.
 - **Fans & undervolt (test mode).** The section is off by default: until it is turned on, OptimaX doesn't load the graphics driver libraries. It is still being checked on real NVIDIA and AMD cards — driver errors are possible, and on AMD OptimaX may even close unexpectedly; turning the section off restores the factory values. Only through the official libraries installed with the graphics driver: NVML (NVIDIA) and ADLX (AMD). OptimaX installs no kernel driver (WinRing0, PawnIO), so motherboard fans and the CPU voltage stay advice: Windows Defender flags WinRing0 as vulnerable, and the FACEIT anti-cheat blocks PawnIO. NVIDIA undervolt — the max clock is capped at the factory one and the voltage-frequency curve is shifted up: the same clock at a lower voltage. NVIDIA exposes the curve itself only through undocumented functions, which OptimaX doesn't use. AMD undervolt — the voltage (RDNA 2 and newer). **Auto-tune** raises the offset in 30 MHz steps (AMD lowers the voltage in 10 mV steps), with a 90-second GPU stress test comparing a check frame bit for bit at every step. At the first error it backs off two steps and runs a 5-minute final check; if anything goes wrong — factory values.
@@ -83,7 +83,7 @@ HTML (with charts), JSON and PDF (made with Qt, no new dependencies). A report h
 - No automatic process termination: background processes are only shown, with options for you.
 - chkdsk runs only after confirmation (chkdsk without switches is read-only).
 - The Windows Graphics setting for the GPU test is set only with consent and through the rollback journal.
-- cdb.exe and PresentMon are never installed without your consent (OptimaX only looks for cdb).
+- PresentMon comes with the installer; OptimaX never installs cdb.exe, it only looks for it.
 
 ## Limitations
 

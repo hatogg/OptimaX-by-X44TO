@@ -1158,7 +1158,12 @@ class SoundPage(QWidget):
 
     def _mic_ok(self) -> bool:
         cur = self.s["mic_dev"]
-        return any(d["on"] for d in self.devs["mic"] if (d["id"] == cur if cur else True))
+
+        def ok(ids):
+            return cur in ids if cur else bool(ids)
+        # 7.9 (аудит): self.devs оновлюється, лише поки сторінку видно, а клавіша працює й з трею: мікрофон, увімкнений
+        # згодом, вважався відсутнім. self.devs тут не міняємо — за ним _watch_devices оновлює списки
+        return ok([d["id"] for d in self.devs["mic"] if d["on"]]) or ok(SE.attached("mic"))
 
     def _on_end(self, cid: str) -> None:
         if cid == "test":
@@ -1273,7 +1278,7 @@ class SoundPage(QWidget):
 
     @staticmethod
     def _not_typing() -> bool:
-        """Літери й цифри — лише в грі та в самій OptimaX: у браузері чи чаті ними пишуть."""
+        """Клавіші письма (SC.is_typing) — лише в грі та в самій OptimaX: у браузері чи чаті ними пишуть."""
         from PyQt6.QtWidgets import QApplication
         import winkey as WK
         if QApplication.activeWindow() is not None:

@@ -341,10 +341,11 @@ F.CFG["fps_tests"] = {}
 F.CFG["smart_last"] = None
 F.CFG["bench"] = []
 now = int(time.time())
-F.CFG["game_profile_hist"] = {cs["key"]: [[now - 5000, now - 1000]]}
+F.CFG["game_profile_hist"] = {cs["key"]: [[now - 5000000, now - 1000]]}
+day = 86400  # 7.9 (аудит): сесія — окрема гра, а не кожен запис
 def rows(off, on):
-    r = [{"avg": v, "low1": v * 0.7, "ts": now - 9000 + i} for i, v in enumerate(off)]
-    r += [{"avg": v, "low1": v * 0.7, "ts": now - 4000 + i} for i, v in enumerate(on)]
+    r = [{"avg": v, "low1": v * 0.7, "ts": now - 9000000 + i * day} for i, v in enumerate(off)]
+    r += [{"avg": v, "low1": v * 0.7, "ts": now - 4000000 + i * day} for i, v in enumerate(on)]
     r.append({"avg": "junk", "ts": now - 3000})
     F.CFG["game_fps"] = {"cs2.exe": r}
 R = {}

@@ -313,22 +313,30 @@ STRINGS = {
                       "polling rate for Rapoo mice."),
 
     # ── анонімні результати тестів ──
+    # ── 7.9 (аудит): «Що нового» мовчало про чотири нові мови й про блокування захисником ──
+    "wn.790.langs": ("Чотири нові мови: французька, китайська, гінді й польська. Описи оптимізацій ними поки "
+                     "англійською.",
+                     "Four new languages: French, Chinese, Hindi and Polish. Optimization descriptions are still in "
+                     "English there."),
+    "wn.790.defender": ("Microsoft Defender більше не блокує OptimaX після застосування плану: програма не "
+                        "перезапускає Провідник примусово й не змінює налаштувань антивіруса.",
+                        "Microsoft Defender no longer blocks OptimaX after a plan is applied: the program doesn't "
+                        "force-restart Explorer or change antivirus settings."),
     "stats.q_t": ("Поділитися результатом анонімно?",
                   "Share the result anonymously?"),
     "stats.q": ("Так автор OptimaX бачить, які зміни реально дають приріст на якому залізі, і робить програму "
-                "точнішою. "
-                "Надсилаються лише результат тесту, моделі заліза й живлення ноутбука — без імені, шляхів, "
-                "серійних номерів і будь-якого "
-                "ідентифікатора. Без вашого «так» нічого не піде; вимкнути можна в «Налаштуваннях». Дослівно:",
+                "точнішою. Надсилаються лише результат тесту, прибрані зміни, моделі заліза й живлення ноутбука — без "
+                "імені, шляхів, серійних номерів і будь-якого ідентифікатора. Без вашого «так» нічого не піде; "
+                "вимкнути можна в «Налаштуваннях». Дослівно:",
                 "This shows the OptimaX author which changes really help on which hardware, so the program gets more "
-                "accurate. Only the test result, hardware models and laptop power state are sent — no name, paths, "
-                "serial numbers or any "
-                "identifier. Nothing is sent without your yes; you can turn it off in Settings. Exactly this:"),
+                "accurate. Only the test result, the changes removed, hardware models and laptop power state are sent "
+                "— no name, paths, serial numbers or any identifier. Nothing is sent without your yes; you can turn it "
+                "off in Settings. Exactly this:"),
     "stats.yes": ("Надсилати", "Send"),
     "stats.set": ("Анонімно ділитися результатами тестів",
                   "Share test results anonymously"),
-    "stats.set_d": ("Автоматично після кожного тесту: цифри до/після, моделі заліза, живлення ноутбука — без "
-                    "імені, шляхів і ідентифікаторів.",
-                    "Automatically after each test: before/after numbers, hardware models, laptop power state — "
-                    "no name, paths or identifiers."),
+    "stats.set_d": ("Автоматично після кожного тесту: цифри до/після, які зміни прибрано, моделі заліза, "
+                    "живлення ноутбука — без імені, шляхів і ідентифікаторів.",
+                    "Automatically after each test: before/after numbers, changes removed, hardware models, laptop "
+                    "power state — no name, paths or identifiers."),
 }

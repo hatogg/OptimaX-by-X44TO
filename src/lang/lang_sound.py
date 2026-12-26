@@ -33,6 +33,10 @@ STRINGS = {
     "snd.no_devs": ("Не знайдено навушників, колонок чи мікрофона", "No headphones, speakers or microphone found"),
     "snd.audio_fail": ("  ⚠ Служба звуку Windows не запустилася. Перезавантажте ПК.",
                        "  ⚠ The Windows audio service did not start. Restart the PC."),
+    "snd.audio_back": ("  · Служба звуку Windows була зупинена — запущено знову",
+                       "  · The Windows audio service was stopped and has been started again"),
+    "snd.off_part": ("Не всі пристрої вдалося повернути, тож «Звук» на них ще діє. Вимкніть його ще раз.",
+                     "Some devices couldn't be restored, so Sound still works on them. Turn it off again."),
     "snd.no_tool": ("У цій збірці немає звукового модуля OptimaX: мікрофон і саундпад недоступні.",
                     "This build has no OptimaX sound module: the microphone and soundboard are unavailable."),
     "snd.toast_on": ("Звук увімкнено", "Sound is on"),
@@ -254,9 +258,11 @@ STRINGS = {
     "snd.sb.self": ("Послухати самому", "Play only to me"),
     "snd.sb.key_t": ("Клавіша для «{name}»", "Key for “{name}”"),
     "snd.sb.key_d": ("Натисніть будь-яку клавішу — вистачить однієї. Гра теж її отримає, тож беріть ту, що в ній "
-                     "вільна. Літери, цифри й знаки діють лише в грі та в OptimaX, щоб не заважати писати.",
-                     "Press any key, one is enough. The game receives it too, so pick one it doesn't use. Letters, "
-                     "digits and symbols work only in games and in OptimaX, so typing isn't disturbed."),
+                     "вільна. F-клавіші, Insert, Pause і Scroll Lock діють скрізь; літери, цифри, знаки, цифровий "
+                     "блок, Delete, Home, End і Page Up / Down — лише в грі та в OptimaX, щоб не заважати писати.",
+                     "Press any key, one is enough. The game receives it too, so pick one it doesn't use. F keys, "
+                     "Insert, Pause and Scroll Lock work everywhere; letters, digits, symbols, the numpad, Delete, "
+                     "Home, End and Page Up / Down work only in games and in OptimaX, so typing isn't disturbed."),
     "snd.sb.key_bad": ("Ця клавіша не підходить: вона керує Windows або програмами.",
                        "That key won't do: it controls Windows or apps."),
     "snd.sb.key_taken": ("Ця клавіша вже зайнята.", "That key is already taken."),

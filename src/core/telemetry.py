@@ -30,6 +30,9 @@ import engine as E
 # Адреса ретранслятора (https). Порожньо — функцію вимкнено. Задається при збірці релізу, див. tools/stats-relay.
 RELAY_URL = "https://aged-dream-2b1e.rpgamer44413.workers.dev/v1/result"
 SCHEMA = 1
+# 7.9 (аудит): версія згоди. Хто погодився в 7.6–7.8 (у settings.json — просто True), не бачив нових полів (ноутбук,
+# живлення, вердикт, скільки змін відкочено) — питаємо ще раз. Нове поле в payload() → +1.
+CONSENT = 2
 KINDS = ("smart", "fps", "bench")
 MAX_BYTES = 2048
 TIMEOUT = 10
@@ -47,15 +50,17 @@ def enabled() -> bool:
 
 
 def consent():
-    """None — ще не питали, True / False — відповідь користувача."""
+    """None — ще не питали (чи погоджувались на старіший склад даних), True / False — відповідь користувача."""
     import features as F
     v = F.CFG["share_results"]
-    return v if isinstance(v, bool) else None
+    if v is False:
+        return False
+    return True if type(v) is int and v == CONSENT else None
 
 
 def set_consent(on: bool) -> None:
     import features as F
-    F.CFG["share_results"] = bool(on)
+    F.CFG["share_results"] = CONSENT if on else False
 
 
 def _name(s, n: int = 64) -> str:
