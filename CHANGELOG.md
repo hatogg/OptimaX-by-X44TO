@@ -80,6 +80,9 @@
 - **Гра з «Моїх ігор» більше не двоїться й зветься так, як у Steam** («ARC Raiders», а не «PioneerGame»): один запис з
   обкладинкою й запуском лаунчера (Steam, Epic, GOG, Ubisoft, Xbox); час гри, FPS і профіль лишаються.
 - **«Звук»: пресети більше не тихіші.** Гучність, яку з'їдав запас від хрипіння, повертається, а піки тримає лімітер.
+- **Чотири нові мови інтерфейсу: французька, китайська, гінді, польська.** Перекладено меню, кнопки, заголовки,
+  налаштування, розділ «Звук» і назви всіх оптимізацій; довгі пояснення поки англійською. На французькій, китайській,
+  гінді чи польській Windows програма відкривається цією мовою сама; мову можна змінити в «Налаштуваннях».
 - **Microsoft Defender блокував OptimaX після застосування плану** (`Behavior:Win32/DefenseEvasion.A!ml`; те саме з
   7.8.0). Він вважав атакою десятки змін і одразу по них примусовий перезапуск Провідника. Тепер OptimaX Провідник сама
   не перезапускає: зміни в ньому й на панелі завдань видно після перезавантаження або кнопкою «Перезапустити Провідник»,
@@ -349,6 +352,9 @@
   services are paused.
 - **A game from "My games" no longer appears twice and uses its Steam name** ("ARC Raiders", not "PioneerGame").
 - **Sound presets are no longer quieter:** the level lost to headroom is restored, and a limiter holds the peaks.
+- **Four new interface languages: French, Chinese, Hindi and Polish.** Menus, buttons, titles, settings, the Sound
+  section and every optimization name are translated; long explanations are still English for now. On French, Chinese,
+  Hindi or Polish Windows the app opens in that language automatically; the language can be changed in Settings.
 
 </details>
 

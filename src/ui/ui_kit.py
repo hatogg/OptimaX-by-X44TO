@@ -399,7 +399,8 @@ def even_spacing(f: QFont) -> QFont:
 def make_font(px: int, weight=QFont.Weight.Normal, mono=False) -> QFont:
     f = QFont()
     f.setFamilies(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "monospace"] if mono else
-                  ["Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "DejaVu Sans"])
+                  ["Segoe UI Variable Text", "Segoe UI", "Inter", "Noto Sans", "Microsoft YaHei UI",
+                   "Nirmala UI", "Noto Sans CJK SC", "Noto Sans Devanagari", "DejaVu Sans"])
     f.setPixelSize(px)
     f.setWeight(weight)
     return even_spacing(f)

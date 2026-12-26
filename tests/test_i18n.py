@@ -1,6 +1,7 @@
 """Переклади: три мови для кожного рядка, однакові {підстановки}, жодного ключа, якого немає в таблицях."""
 import glob
 import os
+import os
 import re
 import string
 import sys
@@ -86,7 +87,7 @@ def test_no_key_in_two_language_files():
 
 def test_russian_is_gone_and_maps_to_ukrainian():
     """7.6: російської мови немає; збережене «ru» і --lang=ru відкривають програму українською."""
-    assert [c for c, _ in i18n.LANGS] == ["uk", "en"]
+    assert [c for c, _ in i18n.LANGS][:2] == ["uk", "en"] and {"fr", "zh", "hi", "pl"} <= {c for c, _ in i18n.LANGS}
     assert i18n._known("ru") == "uk" and i18n._known("en") == "en" and i18n._known("xx") is None
     old = i18n.LANG
     try:
@@ -97,3 +98,38 @@ def test_russian_is_gone_and_maps_to_ukrainian():
     import re
     for v in i18n.STR.values():
         assert not any(re.search("[ыэъё]", x or "") for x in v)
+
+
+def test_extra_languages_placeholders_and_fallback():
+    """Шар перекладів (fr/zh/hi/pl): ті самі {підстановки}, що в англійській; невідомий ключ — відкіт на en."""
+    import string
+
+    def ph(s):
+        return {f for _, f, _, _ in string.Formatter().parse(s) if f is not None}
+    for lang, d in i18n.EXTRA.items():
+        for k, v in d.items():
+            assert k in i18n.STR, (lang, k)
+            assert ph(v) == ph(i18n.STR[k][1]), (lang, k, v)
+    old = i18n.LANG
+    try:
+        i18n.set_language("fr")
+        assert i18n.tr("nav.settings") == "Paramètres"          # перекладено
+        assert i18n.tr("set.lang_restart") == i18n.STR["set.lang_restart"][1]  # відкіт на en
+        i18n.set_language("hi")
+        assert i18n.tweak_text("disable_defender")[0] == "Windows Defender बंद करें"
+        assert i18n.tweak_text("disable_defender")[1] == i18n.TWEAK_TEXT["disable_defender"][3]  # опис — en
+    finally:
+        i18n.set_language(old)
+
+
+def test_system_language_detects_overlay_langs():
+    import i18n as I
+    old = (os.environ.get("LANG"), I.LANG)
+    try:
+        for env, want in (("fr_FR.UTF-8", "fr"), ("zh_CN.UTF-8", "zh"), ("hi_IN", "hi"),
+                          ("pl_PL.UTF-8", "pl"), ("en_US", "en"), ("uk_UA", "uk"), ("ru_RU", "uk")):
+            os.environ["LANG"] = env
+            assert I.system_language() == want, (env, I.system_language())
+    finally:
+        if old[0] is not None:
+            os.environ["LANG"] = old[0]
