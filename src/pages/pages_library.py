@@ -259,6 +259,10 @@ class FpsBars(QWidget):
         """Скільки останніх замірів влазить так, щоб підписи не злилися (не більше 8)."""
         return self.rows[-max(1, min(8, int((self.width() - self.LEFT - 12) // self.COL))):]
 
+    def col_w(self) -> float:
+        """Стовпці розходяться на всю ширину графіка, але не далі, ніж пара читається разом із сусідніми."""
+        return min(150.0, max(self.COL, (self.width() - self.LEFT - 12) / max(1, len(self.shown()))))
+
     def tip(self, r: dict) -> str:
         out = [datetime.fromtimestamp(r["ts"]).strftime("%d.%m.%Y %H:%M"), f"{tr('v79.fps_avg')}: {r['avg']:.0f} FPS"]
         if r.get("low1"):
@@ -270,7 +274,7 @@ class FpsBars(QWidget):
     def event(self, e):
         if e.type() == QEvent.Type.ToolTip:
             rows = self.shown()
-            i = int((e.pos().x() - self.LEFT) // self.COL)
+            i = int((e.pos().x() - self.LEFT) // self.col_w())
             QToolTip.showText(e.globalPos(), self.tip(rows[i]) if 0 <= i < len(rows) else "", self)
             return True
         return super().event(e)
@@ -308,8 +312,9 @@ class FpsBars(QWidget):
             p.setPen(QColor(T["mute"]))
             p.drawText(QRectF(4, y - 8, self.LEFT - 12, 16),
                        Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, str(v))
+        col_w = self.col_w()
         for i, r in enumerate(rows):
-            cx = self.LEFT + self.COL * (i + 0.5)
+            cx = round(self.LEFT + col_w * (i + 0.5))  # цілі пікселі: інакше на стовпці видно сходинку
             for dx, key, col, ink in ((-self.BAR - 2, "avg", "acc", "text"), (2, "low1", "mute", "sub")):
                 v = r.get(key)
                 if not v:
@@ -367,6 +372,7 @@ class LibraryPage(QWidget):
         self.det_lay.setContentsMargins(22, 20, 22, 20)
         self.det_lay.setSpacing(22)
         self.det_lay.setColumnStretch(1, 1)
+        self.det_lay.setRowStretch(1, 1)  # висока панель профілю не розсуває верх картки й графік
         self.det_img = QLabel()
         self.det_img.setFixedSize(170, 255)
         self.det_lay.addWidget(self.det_img, 0, 0, Qt.AlignmentFlag.AlignTop)
@@ -454,13 +460,16 @@ class LibraryPage(QWidget):
         dv.addWidget(self.gm_box)
         self.gm = {}
         self._ready_asked = False
-        dv.addWidget(label(tr("lib.fps_title"), "h3"))
-        self.chart = FpsBars()
-        dv.addWidget(self.chart)
-        self.det_fps = label("", "desc", wrap=True)
-        dv.addWidget(self.det_fps)
         dv.addStretch()
+        fv = vbox(spacing=8)  # графік — на всю ширину, і під обкладинкою
+        fv.addWidget(label(tr("lib.fps_title"), "h3"))
+        self.chart = FpsBars()
+        fv.addWidget(self.chart)
+        self.det_fps = label("", "desc", wrap=True)
+        fv.addWidget(self.det_fps)
+        fv.addStretch()
         self.det_lay.addLayout(dv, 0, 1)
+        self.det_lay.addLayout(fv, 1, 0, 1, 2)
         self.det_main = dv
         # 7.9: профіль гри — просто на картці, праворуч; у вузькому вікні — під рештою
         self.prof = PGP.ProfilePanel(save=self.save_profile, on_fps=lambda g: self.main.open_fps_test(g))
@@ -580,11 +589,11 @@ class LibraryPage(QWidget):
         self.det_lay.removeWidget(self.prof)
         if side:
             self.prof.setFixedWidth(PGP.ProfilePanel.WIDTH)
-            self.det_lay.addWidget(self.prof, 0, 2, Qt.AlignmentFlag.AlignTop)
+            self.det_lay.addWidget(self.prof, 0, 2, 2, 1, Qt.AlignmentFlag.AlignTop)
         else:
             self.prof.setMinimumWidth(0)
             self.prof.setMaximumWidth(16777215)
-            self.det_lay.addWidget(self.prof, 1, 0, 1, 2)
+            self.det_lay.addWidget(self.prof, 2, 0, 1, 2)
 
     def on_show(self):
         for t in self.tiles:

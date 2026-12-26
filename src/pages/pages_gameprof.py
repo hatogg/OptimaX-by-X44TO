@@ -221,7 +221,7 @@ class ProfilePanel(QFrame):
             self.boxes[k][0].setEnabled(not self.ac)
             self.boxes[k][0].setToolTip(AC.tooltip(self.ac) if self.ac else "")
         self.delay.setEnabled(not self.ac)  # затримка стосується лише пріоритету й потоків
-        self.ac_note.setText(tr("v78ac.prof_off", ac=AC.label(self.ac)) if self.ac else "")
+        self.ac_note.setText(tr("v78ac.prof_off", ac=self.ac["name"]) if self.ac else "")
         self.ac_note.setVisible(bool(self.ac))
         self._fill_fps()
         self.sync_state()
