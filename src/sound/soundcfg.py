@@ -278,6 +278,21 @@ def ear_bands(s: dict, ear: str) -> list:
     return s["bands"]["both"] + tone_bands(s["tone"]) + (s["bands"][ear] if ear != "both" else [])
 
 
+def loudness(bands) -> float:
+    """Широкосмугова зміна гучності EQ (дБ, рожевий шум — рівна енергія на октаву) відносно обходу. GRID — лог-сітка."""
+    resp = response(bands)
+    return 10 * math.log10(sum(10 ** (d / 10.0) for d in resp) / len(resp))
+
+
+def makeup(s: dict) -> float:
+    """Скільки гучності (дБ) повернути у вихідному модулі, щоб увімкнений «Звук» не був тихішим за вимкнений: широка
+    втрата EQ разом із запасом Preamp. Піки підсиленої смуги втримає лімітер модуля (chain::Night), тож без хрипу."""
+    if not s["on"]:
+        return 0.0
+    want = -(loudness(ear_bands(s, "both")) + preamp(s))
+    return max(0.0, min(7.0, round(want, 1)))
+
+
 def preamp(s: dict) -> float:
     """На скільки притишити все, щоб підсилені частоти не хрипіли: з інфразвуком і вузькими точками, які сітка графіка
     могла б проминути, і для найгіршого випадку «Простору» — протилежних каналів."""
@@ -317,7 +332,7 @@ def config_text(s: dict, outs: list, mics: list, dll: str) -> str:
             a, b = 1 + 0.18 * w, -0.32 * w
             lines.append(f"Copy: L={a:.3f}*L+{b:.3f}*R R={b:.3f}*L+{a:.3f}*R")
         lines.append("Include: plugins_out.txt")
-        if s["tone"]["night"] > 0.01 and dll:
+        if dll and (s["tone"]["night"] > 0.01 or makeup(s) > 0.05):  # «Ніч» або повернення гучності (makeup)
             lines.append(f'VSTPlugin: Library "{dll}" ChunkData "b3V0"')  # base64("out")
     if s["mic_on"] and mics and dll:
         lines += ["Device: " + "; ".join(mics), "Channel: all", f'VSTPlugin: Library "{dll}" ChunkData "bWlj"',
@@ -344,7 +359,7 @@ def mic_values(s: dict, raw: bool = False) -> list:
 
 
 def out_values(s: dict) -> list:
-    return [1.0, s["tone"]["night"]] + [0.0] * (PARAMS - 2)
+    return [1.0, s["tone"]["night"], makeup(s)] + [0.0] * (PARAMS - 3)
 
 
 def write_params(path: str, values: list) -> None:

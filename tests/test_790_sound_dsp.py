@@ -244,6 +244,31 @@ def test_night_mode_keeps_direction():
     assert abs(rms(out[0][24000:48000]) / rms(out[1][24000:48000]) - 2) < 0.02, "баланс каналів той самий"
 
 
+def test_makeup_restores_loudness_without_clipping():
+    """7.9: makeup (p[2]) повертає гучність, яку з'їв запас Preamp, а лімітер тримає піки підсиленої смуги від хрипу."""
+    need()
+    h = Host(mode=b"out")
+    with open(os.path.join(h.live, "out.bin"), "r+b") as f:
+        f.seek(16 + 8)              # індекс 2 — makeup, дБ (ніч = 0)
+        f.write(struct.pack("<f", 4.0))
+        f.seek(8)
+        f.write(struct.pack("<I", 4))
+    q = sine(500, 1, 0.1)           # далеко від повної шкали — лімітер мовчить, чистий +4 дБ
+    out = h.run(q, q)
+    h.close()
+    assert 3.5 < dbr(rms(out[0][24000:48000]), rms(q[24000:48000])) < 4.5, "makeup ≈ +4 дБ"
+    h2 = Host(mode=b"out")
+    with open(os.path.join(h2.live, "out.bin"), "r+b") as f:
+        f.seek(16 + 8)
+        f.write(struct.pack("<f", 6.0))
+        f.seek(8)
+        f.write(struct.pack("<I", 4))
+    loud = sine(500, 1, 0.7)        # 0.7·2 ≈ 1.4 до шкали — лімітер мусить утримати
+    o2 = h2.run(loud, loud)
+    h2.close()
+    assert max(abs(v) for v in o2[0][24000:48000]) <= 0.92, "лімітер тримає пік нижче повної шкали"
+
+
 def _wav(path, sig, sr):
     with wave.open(path, "wb") as w:
         w.setnchannels(1)

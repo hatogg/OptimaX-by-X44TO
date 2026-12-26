@@ -495,7 +495,8 @@ impl Mic {
     }
 }
 
-/// Навушники: «Ніч». Обидва канали стискаються однаково — інакше «пливло» б, звідки звук
+/// Навушники: вихідний тракт. «Ніч» (p[1]) стискає гучне, makeup (p[2], дБ) повертає гучність, яку з'їв запас
+/// Preamp еквалайзера, а лімітер утримує рідкі піки підсиленої смуги від хрипу. Обидва канали — однаково.
 pub struct Night {
     comp: Comp,
     lim: Limiter,
@@ -508,13 +509,14 @@ impl Night {
     }
     pub fn run(&mut self, l: &mut [f32], r: &mut [f32], p: &Params) {
         let a = p.v[1].clamp(0.0, 1.0);
+        let mk = db(p.v[2].clamp(0.0, 12.0)); // повертаємо гучність, зрізану запасом Preamp
         for (x, y) in l.iter_mut().zip(r.iter_mut()) {
             for s in [&mut *x, &mut *y] {
                 *s = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
             }
             let peak = x.abs().max(y.abs());
             let c = if p.v[0] > 0.5 && a > 0.0 { self.comp.gain(peak, a) } else { 1.0 };
-            let g = self.g.to(c);
+            let g = self.g.to(c * mk);
             let g = g * self.lim.gain(peak * g);
             *x *= g;
             *y *= g;

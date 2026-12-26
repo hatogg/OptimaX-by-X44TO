@@ -62,7 +62,13 @@ def test_config_text():
     assert "Device" not in SC.config_text(s, [G1], [G2], "C:\\m.dll"), "вимкнено — не чіпаємо нічого"
     s["on"] = True
     t = SC.config_text(s, [G1], [G2], "C:\\m.dll")
-    assert f"Device: {G1}\r\nPreamp: -" in t and "VSTPlugin" not in t and G2 not in t
+    # бустовий пресет тихішає від запасу Preamp → вихідний VST вмикається, щоб повернути гучність (makeup)
+    assert f"Device: {G1}\r\nPreamp: -" in t and t.count("VSTPlugin") == 1 and "b3V0" in t and G2 not in t
+    assert SC.makeup(s) > 0.05 and SC.out_values(s)[2] == SC.makeup(s)
+    # рівний пресет не тихішає → ні «Ніч», ні makeup, вихідний VST зайвий
+    flat = SC.choose_preset(SC.clean({}), "flat")
+    flat["on"] = True
+    assert SC.makeup(flat) <= 0.05 and "VSTPlugin" not in SC.config_text(flat, [G1], [], "C:\\m.dll")
     s["mic_on"], s["tone"]["night"], s["bands"]["left"] = True, 0.5, [SC.P(4000, 3)]
     t = SC.config_text(s, [G1, "all"], [G2], "C:\\m.dll")
     assert "all;" not in t and t.count("VSTPlugin") == 2 and t.index(G2) > t.index("b3V0") and "Channel: L\r\n" in t
