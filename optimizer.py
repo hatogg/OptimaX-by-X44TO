@@ -217,7 +217,6 @@ class Main(QWidget):
         self._ticks = 0
         self._fps_try = {}  # exe -> коли востаннє пробували записати FPS
         self._gp_busy = False  # профілі ігор (gameprof.py): синхронізація вже йде у фоні
-        self.profile_dialog = None
         native = BR.native_crash()
         # через чергу подій: вікно звіту не відкривається всередині обробника помилки чи з фонового потоку
         self.error_caught.connect(lambda trace, nat: PL.ask_report(self, trace, nat), Qt.ConnectionType.QueuedConnection)

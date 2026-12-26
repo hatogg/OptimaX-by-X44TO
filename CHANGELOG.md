@@ -59,7 +59,7 @@
 - **Новий вигляд «Ігор».** Шапка режиму гри показує, скільки опцій справді діє, яка гра запущена й скільки часу;
   14 перемикачів — чотирма групами. Червоним — лише ввімкнене; те, що на цьому ПК не діє, — сіре, з поясненням.
 - **«Бібліотека».** Шапка вибраної гри з часом у грі, FPS і 1% low, пошук гри, усі ігри одразу під нею; ігри без
-  обкладинки — в одному стилі.
+  обкладинки — в одному стилі. Профіль гри — просто на її картці, а не в окремому вікні: зміни зберігаються одразу.
 - **«Інструменти»** — чотирма групами, рівними рядами; у кожної плитки свій значок.
 - **Усі вкладки — в одному стилі.** Однакові шапки зі шкалою, підписи груп і значки карток. Червоним — лише дія й
   увімкнене: перемикачі, вибраний профіль, шкала. Різнокольорові позначки й зелені кнопки прибрано.
@@ -289,6 +289,7 @@
 - Refresh analysis no longer starts PowerShell every time (no CPU spike).
 - New look for Games (header with live readouts, switches in four groups), Library (search, play time, FPS and 1% low in
   the header) and Tools (four groups in even rows). Disks use a five-step color scale for life left and temperature.
+- Library: the game profile now sits right on the game's card instead of a separate window; changes are saved at once.
 - DirectX 9–11 now installs from the full Microsoft package (June 2010) instead of the winget web installer, and shows
   the reason if it fails.
 - Interrupts for shooters and MSI mode, now in Games: the graphics card and mouse controller each get their own core with

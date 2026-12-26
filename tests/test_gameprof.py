@@ -106,13 +106,26 @@ items = LB.refresh()
 cs = next(x for x in items if x["exes"] == ["cs2.exe"])
 F.CFG["game_profiles"] = {cs["key"]: {"power": "ultimate", "prio": "realtime", "boost": True}}
 F.CFG["fps_tests"] = {cs["main"].lower(): {"before": {"avg": 200.0, "low1": 150.0, "ts": 100}}}
-d = PG.ProfileDialog(None, cs, {}, on_fps=lambda: None)
+saved = []
+d = PG.ProfilePanel(save=lambda g, p, ready: saved.append((g["key"], p, ready)))
+d.load(cs, {})
 R = {"profile": d.profile(), "fps": [lb.text() for lb in d.fps_labels], "remove": d.btn_remove.isVisible() or
      not d.btn_remove.isHidden()}
-seg, values = d.segs["prio"]
-seg.select(3, True)
-d.sw_on.setChecked(False)
+d.boxes["prio"][0].setCurrentIndex(3)
+d.boxes["prio"][0].activated.emit(3)
+d.sw_on.click()
 R["changed"] = d.profile()
+other = next(x for x in items if x["key"] != cs["key"])
+d.load(other, {})
+R["other"] = d.profile()
+d.load(cs, {})
+R["held"] = d.profile()  # ще не записано — але не загублено
+d._pump()
+d.delay.setValue(7)
+d._pump()  # перший запис ще триває — другий чекає
+R["first"] = [[k == cs["key"], p["prio"], p["enabled"], p["delay"]] for k, p, _r in saved]
+saved[0][2]()
+R["both"] = [p["delay"] for _k, p, _r in saved]
 print("RESULT " + json.dumps(R, ensure_ascii=False))
 """
 
@@ -183,6 +196,10 @@ def test_profile_dialog():
                             "vibrance": "keep"}
     assert any("200" in t for t in r["fps"])
     assert r["changed"]["prio"] == "high" and r["changed"]["enabled"] is False
+    # 7.9: профіль на картці — зміни зберігаються самі, перемикання між іграми їх не губить і не переносить
+    assert r["other"]["prio"] == "keep" and r["other"]["enabled"] is True
+    assert r["held"] == r["changed"]
+    assert r["first"] == [[True, "high", False, 0]] and r["both"] == [0, 7]
 
 
 # ── фальшива Windows: журнал, схема живлення, пріоритети, Rescue ──

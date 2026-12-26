@@ -23,8 +23,10 @@ import game_ui as GU
 import gameprof as GP
 import gamepresets as GPR
 import library as LB
+import pages_gameprof as PGP
 import unhobblex as UX
 from i18n import tr
+import ui_kit as UK
 from ui_kit import (MONO_CSS, T, label, button, card, vbox, hbox, badge, style_badge, scroller, page_header, Switch,
                     Ask, Segmented, make_font, tip_text)
 
@@ -361,10 +363,13 @@ class LibraryPage(QWidget):
 
         # обрана гра
         self.det = GU.CoverHero()
-        dh = hbox(self.det, (22, 20, 22, 20), 22)
+        self.det_lay = QGridLayout(self.det)
+        self.det_lay.setContentsMargins(22, 20, 22, 20)
+        self.det_lay.setSpacing(22)
+        self.det_lay.setColumnStretch(1, 1)
         self.det_img = QLabel()
         self.det_img.setFixedSize(170, 255)
-        dh.addWidget(self.det_img, 0, Qt.AlignmentFlag.AlignTop)
+        self.det_lay.addWidget(self.det_img, 0, 0, Qt.AlignmentFlag.AlignTop)
         dv = vbox(spacing=8)
         top = hbox(spacing=8)
         self.det_name = label("", "h1", wrap=True)
@@ -397,8 +402,6 @@ class LibraryPage(QWidget):
         bh.addWidget(self.btn_play)
         self.btn_folder = button(tr("lib.folder"), "ghost", self.open_folder)
         bh.addWidget(self.btn_folder)
-        self.btn_profile = button(tr("gprof.btn"), "ghost", self.open_profile)
-        bh.addWidget(self.btn_profile)
         self.btn_mining = button(tr("lib.mining"), "ghost", self.open_mining)
         bh.addWidget(self.btn_mining)
         self.btn_nvdrs = button(tr("nvp.btn"), "ghost", self.open_nvdrs)  # 7.5: профіль драйвера NVIDIA
@@ -457,7 +460,11 @@ class LibraryPage(QWidget):
         self.det_fps = label("", "desc", wrap=True)
         dv.addWidget(self.det_fps)
         dv.addStretch()
-        dh.addLayout(dv, 1)
+        self.det_lay.addLayout(dv, 0, 1)
+        self.det_main = dv
+        # 7.9: профіль гри — просто на картці, праворуч; у вузькому вікні — під рештою
+        self.prof = PGP.ProfilePanel(save=self.save_profile, on_fps=lambda g: self.main.open_fps_test(g))
+        self.prof_side = None
         self.det.hide()
         v.addWidget(self.det)
 
@@ -561,6 +568,23 @@ class LibraryPage(QWidget):
     def resizeEvent(self, e):
         super().resizeEvent(e)
         self._place()
+        self._place_profile()
+
+    def _place_profile(self) -> None:
+        # поля сторінки й смуга прокрутки; поля картки, обкладинка й два проміжки; кнопок у різних ігор різна кількість
+        room = self.width() - 64 - 12 - 44 - 170 - 44 - PGP.ProfilePanel.WIDTH
+        side = room >= max(400, self.det_main.minimumSize().width())
+        if side == self.prof_side:
+            return
+        self.prof_side = side
+        self.det_lay.removeWidget(self.prof)
+        if side:
+            self.prof.setFixedWidth(PGP.ProfilePanel.WIDTH)
+            self.det_lay.addWidget(self.prof, 0, 2, Qt.AlignmentFlag.AlignTop)
+        else:
+            self.prof.setMinimumWidth(0)
+            self.prof.setMaximumWidth(16777215)
+            self.det_lay.addWidget(self.prof, 1, 0, 1, 2)
 
     def on_show(self):
         for t in self.tiles:
@@ -597,8 +621,6 @@ class LibraryPage(QWidget):
             info.append(tr("lib.sessions", n=n))
         if g.get("anticheat") and not AC.info(g):  # 7.8: інакше — окремий значок нижче
             info.append(tr("lib.anticheat", name=g["anticheat"]))
-        if GP.has_profile(g):
-            info.append(tr("gprof.title_short") + ": " + GP.summary(GP.profile(g)))
         self.det_info.setText(" · ".join(info))
         self.det_info.setVisible(bool(info))
         sync_profile_badge(self.det_prof, g)
@@ -606,7 +628,10 @@ class LibraryPage(QWidget):
         self.sync_ready(g)
         self.gm_scan(g)
         self.sync_ux(g)
-        self.btn_profile.setEnabled(bool(GP.sane_game(g)))
+        ok = bool(GP.sane_game(g))
+        self.prof.setVisible(ok)
+        if ok:
+            self.prof.load(g, self.main.hw)
         self.btn_play.setEnabled(bool(LB.launch_target(g)))
         hist = LB.fps_history(g["exes"])
         for k, src in (("fps", "avg"), ("low", "low1")):
@@ -646,6 +671,7 @@ class LibraryPage(QWidget):
                 self.det_mining.setText(text)
             else:
                 self.det_mining.setText("")
+        self._place_profile()
 
     # ── 7.9: чи пустить античит (acready) ──
     def sync_ready(self, g: dict) -> None:
@@ -778,26 +804,24 @@ class LibraryPage(QWidget):
             return
         self.main.launch_game(g, self.btn_play)
 
-    def open_profile(self):
-        """«Профіль»: вікно профілю гри; збереження й відкат налаштування «Графіка» — у фоні, через журнал."""
-        import pages_gameprof as PG
-        g = self.sel
-        if not g or not GP.sane_game(g):
-            return
-        dlg = PG.ProfileDialog(self, g, self.main.hw, on_fps=lambda: self.main.open_fps_test(g))
-        self.main.profile_dialog = dlg  # для перевірки інтерфейсу (ui_smoke)
-        if dlg.exec() != dlg.DialogCode.Accepted or not dlg.action:
-            return
-        if dlg.action == "remove":
-            job = lambda log, p: GP.remove(g, log)  # noqa: E731
-        else:
-            prof = dlg.profile()
-            job = lambda log, p: GP.save(g, prof, log)  # noqa: E731
+    def save_profile(self, g: dict, prof, ready) -> None:
+        """Записати профіль гри (None — видалити) з відкатом налаштування «Графіка» — у фоні, через журнал."""
+        title = tr("gprof.title", game=g["name"])
 
-        def done(_r):
+        def done(r):
+            ready()
+            st, _n = UK.outcome(r)
+            if st in ("error", "partial"):
+                self.main.toast(tr("toast.failed" if st == "error" else "toast.partial", what=title),
+                                "bad" if st == "error" else "warn")
             self.main.gameprof_tick(force=True)  # профіль змінено під час гри — одразу звіряємо
-            self.on_show()
-        self.main.run_quick(tr("gprof.title", game=g["name"]), job, busy=self.btn_profile, on_done=done)
+            for t in self.tiles:
+                t.sync()
+            if self.sel and self.sel.get("key") == g["key"]:
+                sync_profile_badge(self.det_prof, self.sel)
+                self.prof.load(self.sel, self.main.hw)
+        self.main.run_quick(title, lambda log, p: GP.save(g, prof, log) if prof else GP.remove(g, log), silent=True,
+                            on_done=done)
 
     # ── 7.9: UnhobbleX ──
     def sync_ux(self, g: dict) -> None:

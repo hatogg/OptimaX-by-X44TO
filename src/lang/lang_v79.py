@@ -169,6 +169,7 @@ STRINGS = {
                         "  · a streaming app is running, so browsers and messengers are not slowed (overlays and "
                         "chat)"),
     # ── насиченість кольорів NVIDIA (профіль гри) ──
+    "v79.prof_auto": ("Зміни зберігаються одразу.", "Changes are saved right away."),
     "v79.vivid_t": ("Насиченість кольорів у грі (NVIDIA)", "Color vibrance in game (NVIDIA)"),
     "v79.vivid_d": ("Як «Цифрова яскравість» у NVIDIA App: під час гри — вибране значення, після виходу з гри — те, "
                     "що було до неї. Діє на екрани, підключені до відеокарти NVIDIA.",

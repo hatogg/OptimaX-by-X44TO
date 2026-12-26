@@ -61,7 +61,6 @@ STRINGS = {
     "gprof.prio_skip": ("  {exe}: нестандартний пріоритет задано не OptimaX — не чіпаю",
                         "  {exe}: an unusual priority was set by something else — leaving it"),
     # ── інтерфейс ──
-    "gprof.btn": ("Профіль", "Profile"),
     "gprof.title_short": ("Профіль гри", "Game profile"),
     "gprof.title": ("Профіль гри: {game}", "Game profile: {game}"),
     "gprof.sub": ("Вмикається сам, коли гра запускається, і повертає все як було, коли вона закривається (а після "
@@ -94,10 +93,6 @@ STRINGS = {
                       "Turn on game mode (its settings are on the Games page) if it is not on yet, and turn it off "
                       "when the last game that needs it closes."),
     "gprof.fps_t": ("FPS цієї гри", "This game's FPS"),
-    "gprof.fps_none": ("Замірів ще немає. Тест «до» і «після» — у розділі «Діагностика»; фонові заміри робить "
-                       "бібліотека, якщо є PresentMon.",
-                       "No measurements yet. The before/after test is on the Diagnostics page; the library records "
-                       "in the background if PresentMon is installed."),
     "gprof.fps_side": ("{what}: {avg} FPS · 1% low {low} · {when}",
                        "{what}: {avg} FPS · 1% low {low} · {when}"),
     "gprof.fps_before": ("До", "Before"),
@@ -128,7 +123,6 @@ STRINGS = {
     "gprof.real_note": ("Сцени й карти в сесіях різні — це не лабораторний тест, а реальна гра.",
                         "Scenes and maps differ between sessions — this is real play, not a lab test."),
     "gprof.fps_open": ("Тест FPS", "FPS test"),
-    "gprof.save": ("Зберегти", "Save"),
     "gprof.remove": ("Видалити профіль", "Remove profile"),
     "gprof.remove_q": ("Профіль гри {game} буде видалено, а налаштування відеокарти для неї — повернуто як до "
                        "OptimaX. Якщо гра зараз запущена, решта повернеться одразу.",

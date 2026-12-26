@@ -209,14 +209,46 @@ print("RESULT " + json.dumps({"went": went, "hits": len(hits)}))
 
 def test_ultimate_on_ryzen_is_explained_in_the_game_profile():
     r = run("""
-from pages_gameprof import ProfileDialog
+import gameprof as GP
+from pages_gameprof import ProfilePanel
 from PyQt6.QtWidgets import QLabel
 from i18n import tr
 g = dict(key="k", name="Game", dir="C:\\\\Games\\\\Game", exes=["game.exe"], store="steam", appid="", main="")
-has = lambda hw: any(l.text() == tr("v79.prof_ryzen") for l in ProfileDialog(None, g, hw).findChildren(QLabel))
+GP.profile = lambda _g: dict(GP.DEFAULT, power="ultimate")
+def has(hw):
+    d = ProfilePanel()
+    d.load(g, hw)
+    return any(l.text() == tr("v79.prof_ryzen") and not l.isHidden() for l in d.findChildren(QLabel))
 print("RESULT " + json.dumps({"amd": has({"amd_cpu": True}), "intel": has({"amd_cpu": False})}))
 """)
     assert r == {"amd": True, "intel": False}, r
+
+
+def test_profile_panel_never_leaves_the_game_card():
+    """Профіль на картці: праворуч, доки вміщується, інакше — під рештою. З усіма кнопками (майнінгова карта, NVIDIA)
+    картка у вікні 1280 виходила за край."""
+    r = run("""
+import library as LB
+import pages_library as PL
+g = dict(key="c:\\\\games\\\\game", name="Game", dir="C:\\\\Games\\\\Game", exes=["game.exe"], store="steam", appid="",
+         main="C:\\\\Games\\\\Game\\\\game.exe")
+LB.games = lambda: [g]
+class Games: mining = None
+class Main:
+    hw, pages = {"nvidia": True, "mining_gpu": "P106-100"}, {"games": Games}
+    def __getattr__(self, n): return lambda *a, **k: None
+pg = PL.LibraryPage(Main())
+pg.show()
+out = {}
+for w in (1700, 1280, 1204, 1044):
+    pg.resize(w, 900)
+    pg.select(g)
+    for _ in range(5): app.processEvents()
+    out[w] = [pg.prof_side, pg.det.width() <= w - 64]
+print("RESULT " + json.dumps(out))
+""")
+    assert all(fits for _side, fits in r.values()), r
+    assert r["1700"][0] is True and r["1044"][0] is False, r
 
 
 def test_tab_labels_come_back_after_a_zero_width():

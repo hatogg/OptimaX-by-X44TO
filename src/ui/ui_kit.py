@@ -192,6 +192,10 @@ QSpinBox::down-button { subcontrol-position: bottom right; margin: 0 4px 4px 0; 
 QSpinBox::up-button:hover, QSpinBox::down-button:hover { background: @hover; }
 QSpinBox::up-arrow { image: url("%spin-up.png%"); width: 12px; height: 12px; }
 QSpinBox::down-arrow { image: url("%spin-down.png%"); width: 12px; height: 12px; }
+QComboBox::drop-down { subcontrol-origin: border; subcontrol-position: center right; width: 26px; border: none;
+    background: transparent; }
+QComboBox::down-arrow { image: url("%spin-down.png%"); width: 12px; height: 12px; }
+QComboBox:disabled, QSpinBox:disabled { color: @mute; }
 QComboBox QAbstractItemView { background: @surf2; border: 1px solid @line2; selection-background-color: @hover; }
 
 QScrollArea { border: none; background: transparent; }

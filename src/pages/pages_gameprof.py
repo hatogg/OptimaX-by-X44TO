@@ -1,19 +1,18 @@
 """
-OptimaX — вікно «Профіль гри» (Game Booster 2.0) для картки гри в «Бібліотеці» (логіка — gameprof.py).
+OptimaX — «Профіль гри» (Game Booster 2.0) на картці гри в «Бібліотеці» (логіка — gameprof.py).
 """
 from __future__ import annotations
 
 from datetime import datetime
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QDialog, QFrame, QSpinBox, QWidget, QScrollArea
+from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtWidgets import QComboBox, QFrame, QSizePolicy, QSpinBox, QWidget
 
 import anticheat as AC
 import features as F
 import gameprof as GP
 from i18n import tr
-from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Switch, Segmented, Ask, dark_titlebar,
-                    fade_in_window)
+from ui_kit import T, label, button, vbox, hbox, badge, style_badge, Switch, Ask, qc
 
 
 def _f(v) -> str:
@@ -61,211 +60,230 @@ def fps_lines(info: dict) -> list:
     return out
 
 
-class ProfileDialog(QDialog):
-    """Профіль однієї гри. Після exec(): action — "save" / "remove" / None, profile() — вибрані значення."""
-    WIDTH = 640
+class _Combo(QComboBox):
+    """Список, що не змінюється коліщатком: картка гри стоїть на сторінці, яку гортають."""
 
-    def __init__(self, parent, g: dict, hw: dict = None, on_fps=None):
-        super().__init__(parent)
-        self.g = g
-        self.action = None
-        self.setWindowTitle(tr("gprof.title", game=g.get("name", "")))
-        self.setModal(True)
-        self.setFixedWidth(self.WIDTH)
-        p = GP.profile(g)
-        # 7.6: вміст прокручується — з «Потоками гри» й затримкою вікно вище за екран 768–900 px, і Qt стискав
-        # рядки (перемикачі ставали порожніми смугами); кнопки лишаються внизу завжди
-        outer = vbox(self, (0, 0, 0, 0), 0)
-        body = QWidget()
-        body.setObjectName("profBody")
-        body.setStyleSheet("QWidget#profBody { background: transparent; }")
-        v = vbox(body, (26, 22, 26, 8), 10)
-        sa = QScrollArea()
-        sa.setWidgetResizable(True)
-        sa.setFrameShape(QFrame.Shape.NoFrame)
-        sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        sa.setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget "
-                         "{ background: transparent; }")
-        sa.setWidget(body)
-        outer.addWidget(sa, 1)
-        top = hbox(spacing=8)
-        top.addWidget(label(tr("gprof.title", game=g.get("name", "")), "h2", wrap=True), 1)
+    def wheelEvent(self, e):
+        e.ignore()
+
+
+class _Spin(QSpinBox):
+    def wheelEvent(self, e):
+        e.ignore()
+
+
+class ProfilePanel(QFrame):
+    """7.9: профіль гри просто на її картці (раніше — окреме вікно). Зміни зберігаються одразу, по одній за раз:
+    save(g, профіль або None — видалити, готово)."""
+    WIDTH = 420
+    PAUSE = 400  # мс: кілька змін поспіль (затримка стрілками) — один запис
+
+    def __init__(self, save=None, on_fps=None):
+        super().__init__()
+        self.setObjectName("profPanel")
+        c = qc("surf", 150)
+        self.setStyleSheet(f"QFrame#profPanel {{ background: rgba({c.red()},{c.green()},{c.blue()},{c.alpha()}); "
+                           f"border: 1px solid {T['line2']}; border-radius: 14px; }}")
+        self.save = save
+        self.g, self.ac = {}, {}
+        self._todo = {}  # ключ -> (гра, профіль): змінено, але ще не записано
+        self._now = {}  # те, що записується зараз
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(self.PAUSE)
+        self._timer.timeout.connect(self._pump)
+
+        v = vbox(self, (16, 14, 16, 14), 8)
+        top = hbox(spacing=10)
+        title = label(tr("gprof.title_short"), "h3")
+        title.setToolTip(tr("gprof.sub"))
+        top.addWidget(title)
         self.state = badge("", "muted")
-        top.addWidget(self.state, 0, Qt.AlignmentFlag.AlignTop)
-        v.addLayout(top)
-        v.addWidget(label(tr("gprof.sub"), "sub", wrap=True))
-
-        r, rv, _c = self._row(tr("gprof.enabled"), tr("gprof.enabled_d"))
+        top.addWidget(self.state)
+        top.addStretch()
         self.sw_on = Switch()
-        self.sw_on.set_quiet(p["enabled"])
-        r.insertWidget(0, self.sw_on, 0, Qt.AlignmentFlag.AlignTop)
-        v.addWidget(rv)
+        self.sw_on.setToolTip(tr("gprof.enabled") + "\n" + tr("gprof.enabled_d"))
+        self.sw_on.setAccessibleName(tr("gprof.enabled"))
+        self.sw_on.clicked.connect(self._edited)
+        top.addWidget(self.sw_on)
+        v.addLayout(top)
+        v.addWidget(label(tr("v79.prof_auto"), "desc", wrap=True))
 
-        self.segs = {}
-        # 7.8: суворий античит — пріоритет і потоки гри неактивні (обережний режим), з поясненням чому
-        self.ac = AC.cautious(g)
-        self.ac_notes = []
-        gpu_d = tr("gprof.gpu_d")
+        self.boxes, self.titles, self.rows = {}, {}, {}
+        th = GP.available_threads()  # 7.6: лише режими, що мають сенс на цьому процесорі
+        for key, values, names, t in (
+                ("power", GP.POWER, [tr(f"gprof.power.{x}") for x in GP.POWER], "gprof.power_t"),
+                ("gpu", GP.GPU, [tr(f"gprof.gpu.{x}") for x in GP.GPU], "gprof.gpu_t"),
+                ("prio", GP.PRIO, [tr(f"gprof.prio.{x}") for x in GP.PRIO], "gprof.prio_t"),
+                ("threads", th, [tr(f"gprof.threads.{x}") for x in th], "gprof.threads_t"),
+                ("vibrance", GP.VIBRANCE, [tr("v79.vivid.keep") if x == "keep" else f"{x}%" for x in GP.VIBRANCE],
+                 "v79.vivid_t")):
+            cb = _Combo()
+            cb.addItems(names)
+            cb.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            cb.activated.connect(self._edited)
+            self._row(v, key, tr(t), cb)
+            self.boxes[key] = (cb, values)
+            if key == "power":
+                # 7.9 (аудит): на Ryzen і ноутбуці «Максимальна продуктивність» зазвичай шкодить — вибір лишається
+                # за людиною, але причину видно
+                self.power_note = self._note(v)
+            if key == "threads":
+                self.delay = _Spin()
+                self.delay.setRange(0, GP.MAX_DELAY)
+                self.delay.setSuffix(" " + tr("gprof.delay_unit"))
+                self.delay.valueChanged.connect(self._edited)
+                self._row(v, "delay", tr("gprof.delay_t"), self.delay)
+                # 7.8: суворий античит — пріоритет і потоки гри неактивні (обережний режим), з поясненням чому
+                self.ac_note = self._note(v)
+        self._tip("prio", tr("gprof.prio_d"))
+        self._tip("threads", tr("gprof.threads_d"))
+        self._tip("delay", tr("gprof.delay_d"))
+        self._tip("vibrance", tr("v79.vivid_d"))
+
+        # режим гри й сценарії (gamescene.py): екрани, сон, частота — усе повертається після гри
+        self.sw = {}
+        for key, t in [("boost", "gprof.boost_t")] + [(k, f"v78g.sc_{k}") for k in GP.SCENE_KEYS]:
+            sw = Switch()
+            sw.clicked.connect(self._edited)
+            self._row(v, key, tr(t), sw)
+            self._tip(key, tr("gprof.boost_d" if key == "boost" else f"v78g.sc_{key}_d"))
+            self.sw[key] = sw
+
+        self.fps_box = vbox(spacing=3)
+        self.fps_labels = []
+        v.addLayout(self.fps_box)
+        h = hbox(spacing=8)
+        self.btn_remove = button(tr("gprof.remove"), "ghost", self._remove)
+        h.addWidget(self.btn_remove)
+        h.addStretch()
+        if on_fps:
+            h.addWidget(button(tr("gprof.fps_open"), "ghost", lambda: on_fps(self.g)))
+        v.addLayout(h)
+        v.addStretch()
+
+    # ── будова ──
+    def _row(self, v, key: str, title: str, w) -> None:
+        box = QWidget()
+        h = hbox(box, spacing=12)
+        lb = label(title, "rowTitle", wrap=True)
+        switch = isinstance(w, Switch)
+        h.addWidget(lb, 1 if switch else 3)
+        h.addWidget(w, 0 if switch else 4, Qt.AlignmentFlag.AlignVCenter)
+        w.setAccessibleName(title)
+        v.addWidget(box)
+        self.titles[key], self.rows[key] = lb, box
+
+    @staticmethod
+    def _note(v):
+        lb = label("", "desc", wrap=True)
+        lb.setStyleSheet(f"color:{T['warn']};")
+        lb.hide()
+        v.addWidget(lb)
+        return lb
+
+    def _tip(self, key: str, text: str) -> None:
+        self.rows[key].setToolTip(text)
+
+    # ── гра ──
+    def load(self, g: dict, hw: dict = None) -> None:
+        """Показати профіль гри. Щойно змінене, але ще не записане, — важливіше за файл налаштувань."""
+        hw = hw or {}
+        self.g = g
+        key = g.get("key")
+        held = self._todo.get(key) or self._now.get(key)
+        p = (held[1] if held else GP.profile(g)) or dict(GP.DEFAULT)
+        for k, (cb, values) in self.boxes.items():
+            cb.setCurrentIndex(values.index(p[k]) if p.get(k) in values else 0)
+        self.sw_on.set_quiet(p["enabled"])
+        for k, sw in self.sw.items():
+            sw.set_quiet(bool(p.get(k)))
+        self.delay.blockSignals(True)
+        self.delay.setValue(int(p.get("delay") or 0))
+        self.delay.blockSignals(False)
+        self.rows["vibrance"].setVisible(bool(hw.get("nvidia")) or p["vibrance"] != "keep")
+
+        power_d, gpu_d = tr("gprof.power_d"), tr("gprof.gpu_d")
+        if F.boost_power_skip() == "ryzen":  # чому вибране тут «Максимальна» нічого не змінить
+            power_d += " " + tr("v79.why_power_ryzen")
         try:
             import mining as MG
             if hw and MG.active(hw):
                 gpu_d += " " + tr("gprof.gpu_d_mining", gpu=MG.model(hw))
         except Exception:  # noqa: BLE001 — підказка про майнінгову карту не обов'язкова
             pass
-        power_d = tr("gprof.power_d")
-        if F.boost_power_skip() == "ryzen":  # 7.9: чому вибране тут «Максимальна» нічого не змінить
-            power_d += " " + tr("v79.why_power_ryzen")
-        for key, values, title, desc in (("power", GP.POWER, "gprof.power_t", power_d),
-                                         ("gpu", GP.GPU, "gprof.gpu_t", gpu_d),
-                                         ("prio", GP.PRIO, "gprof.prio_t", tr("gprof.prio_d"))):
-            _r, box, col = self._row(tr(title), desc)
-            seg = Segmented([tr(f"gprof.{key}.{x}") for x in values])
-            seg.select(values.index(p[key]))
-            seg.idx = values.index(p[key])
-            seg.changed.connect(lambda i, s=seg: setattr(s, "idx", i))
-            col.addWidget(seg, 0, Qt.AlignmentFlag.AlignLeft)
-            self.segs[key] = (seg, values)
-            if key == "prio":
-                self._ac_off(seg, col)
-            if key == "power" and ((hw or {}).get("amd_cpu") or (hw or {}).get("laptop")):
-                # 7.9 (аудит): режим гри на Ryzen «Максимальну продуктивність» не вмикає, а профіль гри мовчки вмикав.
-                # Вибір лишається за людиною, але причину видно
-                note = label(tr("v79.prof_laptop" if hw.get("laptop") else "v79.prof_ryzen"), "desc", wrap=True)
-                note.setStyleSheet(f"color:{T['warn']};")
-                col.addWidget(note)
-            v.addWidget(box)
+        self._tip("power", power_d)
+        self._tip("gpu", gpu_d)
+        self.power_note.setText(tr("v79.prof_laptop") if hw.get("laptop") else tr("v79.prof_ryzen")
+                                if hw.get("amd_cpu") else "")
+        self.ac = AC.cautious(g)
+        for k in ("prio", "threads"):
+            self.boxes[k][0].setEnabled(not self.ac)
+            self.boxes[k][0].setToolTip(AC.tooltip(self.ac) if self.ac else "")
+        self.delay.setEnabled(not self.ac)  # затримка стосується лише пріоритету й потоків
+        self.ac_note.setText(tr("v78ac.prof_off", ac=AC.label(self.ac)) if self.ac else "")
+        self.ac_note.setVisible(bool(self.ac))
+        self._fill_fps()
+        self.sync_state()
 
-        # 7.6: потоки гри — лише режими, що мають сенс на цьому процесорі
-        th = GP.available_threads()
-        _r, box, col = self._row(tr("gprof.threads_t"), tr("gprof.threads_d"))
-        seg = Segmented([tr(f"gprof.threads.{x}") for x in th])
-        cur = p["threads"] if p["threads"] in th else "keep"
-        seg.select(th.index(cur))
-        seg.idx = th.index(cur)
-        seg.changed.connect(lambda i, s=seg: setattr(s, "idx", i))
-        col.addWidget(seg, 0, Qt.AlignmentFlag.AlignLeft)
-        self.segs["threads"] = (seg, th)
-        self._ac_off(seg, col)
-        v.addWidget(box)
-        # 7.6: затримка після запуску гри
-        dr, box, col = self._row(tr("gprof.delay_t"), tr("gprof.delay_d"))
-        self.delay = QSpinBox()
-        self.delay.setRange(0, GP.MAX_DELAY)
-        self.delay.setSuffix(" " + tr("gprof.delay_unit"))
-        self.delay.setValue(int(p.get("delay") or 0))
-        dr.addWidget(self.delay, 0, Qt.AlignmentFlag.AlignVCenter)
-        v.addWidget(box)
-
-        r, rv, _c = self._row(tr("gprof.boost_t"), tr("gprof.boost_d"))
-        self.sw_boost = Switch()
-        self.sw_boost.set_quiet(p["boost"])
-        r.insertWidget(0, self.sw_boost, 0, Qt.AlignmentFlag.AlignTop)
-        v.addWidget(rv)
-        # 7.8: сценарії гри (gamescene.py) — що зробити з екранами й сном, поки гра працює; усе повертається після гри
-        self.sw_scene = {}
-        for key in GP.SCENE_KEYS:
-            r, rv, _c = self._row(tr(f"v78g.sc_{key}"), tr(f"v78g.sc_{key}_d"))
-            sw = Switch()
-            sw.set_quiet(bool(p.get(key)))
-            r.insertWidget(0, sw, 0, Qt.AlignmentFlag.AlignTop)
-            self.sw_scene[key] = sw
-            v.addWidget(rv)
-
-        # 7.9: насиченість кольорів NVIDIA на час гри — лише коли є карта NVIDIA
-        _r, box, col = self._row(tr("v79.vivid_t"), tr("v79.vivid_d"))
-        seg = Segmented([tr("v79.vivid.keep") if x == "keep" else f"{x}%" for x in GP.VIBRANCE])
-        cur = p.get("vibrance", "keep") if p.get("vibrance", "keep") in GP.VIBRANCE else "keep"
-        seg.select(GP.VIBRANCE.index(cur))
-        seg.idx = GP.VIBRANCE.index(cur)
-        seg.changed.connect(lambda i, s=seg: setattr(s, "idx", i))
-        col.addWidget(seg, 0, Qt.AlignmentFlag.AlignLeft)
-        self.segs["vibrance"] = (seg, GP.VIBRANCE)
-        box.setVisible(bool((hw or {}).get("nvidia")) or cur != "keep")
-        v.addWidget(box)
-
-        # FPS цієї гри — лише справжні заміри
-        fh = hbox(spacing=8)
-        fh.addWidget(label(tr("gprof.fps_t"), "h3"), 1)
-        if on_fps:
-            fh.addWidget(button(tr("gprof.fps_open"), "ghost", lambda: (self.reject(), on_fps())))
-        v.addLayout(fh)
-        lines = fps_lines(GP.fps_info(g))
+    def _fill_fps(self) -> None:
+        """Що дав профіль: «до / після» і звичайні сесії. Самі заміри — на графіку картки."""
+        for lb in self.fps_labels:
+            lb.hide()
+            self.fps_box.removeWidget(lb)
+            lb.deleteLater()
         self.fps_labels = []
-        for text, obj, col in lines or [(tr("gprof.fps_none"), "desc", None)]:
-            lb = label(text, obj, wrap=True)
+        for text, obj, col in fps_lines(dict(GP.fps_info(self.g), rows=[])):
+            lb = label(text, "desc" if obj == "rowTitle" else obj, wrap=True)
             if col:
                 lb.setStyleSheet(f"color:{col};")
-            v.addWidget(lb)
+            self.fps_box.addWidget(lb)
             self.fps_labels.append(lb)
 
-        h = hbox(margins=(26, 10, 26, 20), spacing=8)
-        self.btn_remove = button(tr("gprof.remove"), "ghost", self._remove)
-        self.btn_remove.setVisible(GP.is_set(p) or (g.get("key") in GP.profiles()))
-        h.addWidget(self.btn_remove)
-        h.addStretch()
-        h.addWidget(button(tr("btn.cancel"), None, self.reject))
-        ok = button(tr("gprof.save"), "primary", self._save)
-        ok.setDefault(True)
-        h.addWidget(ok)
-        outer.addLayout(h)
-        self.sync_state()
-        # висота — за вмістом, але не вища за екран
-        scr = self.screen().availableGeometry().height() if self.screen() else 900
-        body.adjustSize()
-        self.resize(self.WIDTH, min(body.sizeHint().height() + 90, int(scr * 0.9)))
-
-    def _ac_off(self, seg, col) -> None:
-        """Вибір неактивний, а під ним — чому (значення в профілі лишається, але не застосовується)."""
-        if not self.ac:
-            return
-        seg.setEnabled(False)
-        seg.setToolTip(AC.tooltip(self.ac))
-        note = label(tr("v78ac.prof_off", ac=AC.label(self.ac)), "desc", wrap=True)
-        note.setStyleSheet(f"color:{T['warn']};")
-        col.addWidget(note)
-        self.ac_notes.append(note)
-
-    def _row(self, title: str, desc: str):
-        f = QFrame()
-        f.setObjectName("row")
-        h = hbox(f, (14, 10, 14, 10), 12)
-        col = vbox(spacing=4)
-        head = hbox(spacing=10)
-        head.addWidget(label(title, "rowTitle"), 1)
-        col.addLayout(head)
-        col.addWidget(label(desc, "desc", wrap=True))
-        h.addLayout(col, 1)
-        return h, f, col
-
-    def sync_state(self):
-        key = self.g.get("key")
-        since = GP.MANAGER.since(key)
+    def sync_state(self) -> None:
+        since = GP.MANAGER.since(self.g.get("key"))
+        self.state.setVisible(bool(since))
         if since:
             style_badge(self.state, tr("gprof.badge_on"), "ok")
             self.state.setToolTip(tr("gprof.active_since", when=_when(since)))
-        elif GP.has_profile(self.g):
-            style_badge(self.state, tr("gprof.badge_set"), "acc")
-        else:
-            self.state.hide()
+        cb, values = self.boxes["power"]
+        self.power_note.setVisible(bool(self.power_note.text()) and values[cb.currentIndex()] == "ultimate")
+        key = self.g.get("key")
+        held = self._todo.get(key) or self._now.get(key)
+        self.btn_remove.setVisible(bool(held[1]) if held else key in GP.profiles())
 
     def profile(self) -> dict:
-        p = {k: values[seg.idx] for k, (seg, values) in self.segs.items()}
-        p.update(enabled=self.sw_on.isChecked(), boost=self.sw_boost.isChecked(), delay=int(self.delay.value()))
-        p.update({k: sw.isChecked() for k, sw in self.sw_scene.items()})
+        p = {k: values[cb.currentIndex()] for k, (cb, values) in self.boxes.items()}
+        p.update(enabled=self.sw_on.isChecked(), delay=int(self.delay.value()))
+        p.update({k: sw.isChecked() for k, sw in self.sw.items()})
         return GP.clean(p)
 
-    def _save(self):
-        self.action = "save"
-        self.accept()
+    # ── збереження ──
+    def _edited(self, *_a) -> None:
+        self._todo[self.g["key"]] = (self.g, self.profile())
+        self.sync_state()
+        self._timer.start()
 
-    def _remove(self):
-        if not Ask.ask(self, tr("gprof.remove"), tr("gprof.remove_q", game=self.g.get("name", "")),
-                       tr("gprof.remove"), "danger"):
+    def _remove(self) -> None:
+        g = self.g
+        if not Ask.ask(self, tr("gprof.remove"), tr("gprof.remove_q", game=g.get("name", "")), tr("gprof.remove"),
+                       "danger"):
             return
-        self.action = "remove"
-        self.accept()
+        self._todo[g["key"]] = (g, None)
+        self._pump()
 
-    def showEvent(self, e):
-        dark_titlebar(self)
-        fade_in_window(self)
-        super().showEvent(e)
+    def _pump(self) -> None:
+        """Записати наступний профіль. Лише один запис водночас: інакше старіший міг би закінчитися останнім."""
+        if self._now or not self._todo or not self.save:
+            return
+        key = next(iter(self._todo))
+        self._now = {key: self._todo.pop(key)}
+
+        def done():
+            self._now = {}
+            self._pump()
+        self.save(*self._now[key], done)
+
+    def hideEvent(self, e):
+        self._pump()  # пішли зі сторінки одразу після зміни — не чекаємо паузи
+        super().hideEvent(e)

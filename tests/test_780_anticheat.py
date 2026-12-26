@@ -332,9 +332,10 @@ alpha = dict(valo, key="c:\\games\\alpha", name="Alpha", dir="C:\\Games\\Alpha",
 F.CFG["library"] = {"ts": 9e12, "games": [valo, alpha]}
 R = {}
 for g in (valo, alpha):
-    d = PG.ProfileDialog(None, g, {})
-    R[g["name"]] = {"prio": d.segs["prio"][0].isEnabled(), "threads": d.segs["threads"][0].isEnabled(),
-                    "notes": [n.text() for n in d.ac_notes]}
+    d = PG.ProfilePanel()
+    d.load(g, {})
+    R[g["name"]] = {"prio": d.boxes["prio"][0].isEnabled(), "threads": d.boxes["threads"][0].isEnabled(),
+                    "note": "" if d.ac_note.isHidden() else d.ac_note.text()}
 lb = QLabel()
 PL.sync_ac_badge(lb, valo)
 R["badge"] = [lb.text(), lb.toolTip(), not lb.isHidden()]
@@ -353,8 +354,8 @@ def test_ui_library_badge_and_profile_priority_disabled():
     assert p.returncode == 0 and line, tail(out)
     r = json.loads(line[7:])
     assert r["VALORANT"]["prio"] is False and r["VALORANT"]["threads"] is False
-    assert len(r["VALORANT"]["notes"]) == 2 and "Riot Vanguard" in r["VALORANT"]["notes"][0]
-    assert r["Alpha"] == {"prio": True, "threads": True, "notes": []}
+    assert "Riot Vanguard" in r["VALORANT"]["note"]
+    assert r["Alpha"] == {"prio": True, "threads": True, "note": ""}
     text, tip, shown = r["badge"]
     assert shown and text == "Античит: Riot Vanguard (рівня ядра) — обережний режим", text
     assert "пріоритет" in tip and "EcoQoS" in tip
