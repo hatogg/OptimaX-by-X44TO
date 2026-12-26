@@ -62,6 +62,17 @@ SignedUninstaller=yes
 [Languages]
 Name: "uk"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "pl"; MessagesFile: "compiler:Languages\Polish.isl"
+; китайської й гінді в комплекті Inno Setup немає: вікна майстра — англійською, наші повідомлення — перекладені
+Name: "zh"; MessagesFile: "compiler:Default.isl"
+Name: "hi"; MessagesFile: "compiler:Default.isl"
+
+[LangOptions]
+zh.LanguageName=中文
+zh.LanguageID=$0804
+hi.LanguageName=हिन्दी
+hi.LanguageID=$0439
 
 [CustomMessages]
 uk.AutoStart=Запускати OptimaX разом із Windows (згорнутим у трей)
@@ -86,6 +97,50 @@ uk.RescueComment=Повертає зміни OptimaX без запуску пр�
 en.RescueComment=Rolls back OptimaX changes without starting the program, also from Safe Mode
 uk.OldWindows=У вас Windows 10 збірки %1, вона старша за версію 1809 (17763).%n%nOptimaX перевіряють на новіших версіях Windows: на цій програма може не запуститися, а частина оптимізацій буде недоступна.%n%nВсе одно встановити?
 en.OldWindows=You have Windows 10 build %1, which is older than version 1809 (17763).%n%nOptimaX is tested on newer versions of Windows: on this one the program may not start, and some optimizations won't be available.%n%nInstall anyway?
+fr.AutoStart=Démarrer OptimaX avec Windows (réduit dans la zone de notification)
+fr.StartupGroup=Démarrage :
+fr.SettingAutoStart=Configuration du démarrage…
+fr.RevertAsk=Annuler tous les changements d'OptimaX (optimisations, services, DNS, etc.) et rétablir vos valeurs d'origine ?%n%nSi vous choisissez Non, les optimisations restent dans le système.
+fr.DeleteDataAsk=Supprimer aussi les réglages d'OptimaX, la liste des jeux et le journal des changements ?
+fr.DeleteDataKeepAsk=Certains changements d'OptimaX sont encore présents et n'ont pas été annulés.%n%nSupprimer les réglages d'OptimaX et la liste des jeux ?%n%nLe journal et la restauration d'urgence restent dans tous les cas : sans eux, ces changements ne pourraient plus être annulés. OptimaX-Rescue.cmd sur le bureau les annule sans le programme.
+fr.StartingDns=Démarrage du bloqueur de pub…
+fr.AppComment=Optimisation de Windows pour le jeu, les portables et les vieux PC
+fr.RescueName=OptimaX — Restauration d'urgence
+fr.RescueComment=Annule les changements d'OptimaX sans lancer le programme, même en mode sans échec
+fr.OldWindows=Vous avez Windows 10 build %1, antérieur à la version 1809 (17763).%n%nOptimaX est testé sur des versions plus récentes : ici le programme peut ne pas démarrer et certaines optimisations ne seront pas disponibles.%n%nInstaller quand même ?
+pl.AutoStart=Uruchamiaj OptimaX z Windows (zminimalizowany do zasobnika)
+pl.StartupGroup=Autostart:
+pl.SettingAutoStart=Konfigurowanie autostartu…
+pl.RevertAsk=Cofnąć wszystkie zmiany OptimaX (optymalizacje, usługi, DNS itd.) do Twoich pierwotnych wartości?%n%nJeśli wybierzesz Nie, optymalizacje zostaną w systemie.
+pl.DeleteDataAsk=Usunąć także ustawienia OptimaX, listę gier i dziennik zmian?
+pl.DeleteDataKeepAsk=W systemie pozostały zmiany OptimaX, których nie cofnięto.%n%nUsunąć ustawienia OptimaX i listę gier?%n%nDziennik zmian i awaryjne cofanie zostaną w każdym przypadku: bez nich tych zmian nie da się już cofnąć. OptimaX-Rescue.cmd na pulpicie cofa je bez programu.
+pl.StartingDns=Uruchamianie blokady reklam…
+pl.AppComment=Optymalizacja Windows do gier, laptopów i starych PC
+pl.RescueName=OptimaX — Awaryjne cofanie
+pl.RescueComment=Cofa zmiany OptimaX bez uruchamiania programu, także w trybie awaryjnym
+pl.OldWindows=Masz Windows 10 w kompilacji %1, starszej niż wersja 1809 (17763).%n%nOptimaX jest testowany na nowszych wersjach Windows: tutaj program może się nie uruchomić, a część optymalizacji będzie niedostępna.%n%nZainstalować mimo to?
+zh.AutoStart=随 Windows 启动 OptimaX（最小化到托盘）
+zh.StartupGroup=启动：
+zh.SettingAutoStart=正在设置自启动…
+zh.RevertAsk=将 OptimaX 做的所有更改（优化、服务、DNS 等）恢复为你原来的值？%n%n选择“否”则优化保留在系统中。
+zh.DeleteDataAsk=同时删除 OptimaX 设置、游戏列表和更改日志？
+zh.DeleteDataKeepAsk=系统中仍有未撤销的 OptimaX 更改。%n%n删除 OptimaX 设置和游戏列表？%n%n更改日志和紧急回滚无论如何都会保留：没有它们就无法撤销这些更改。桌面上的 OptimaX-Rescue.cmd 无需程序即可撤销。
+zh.StartingDns=正在启动广告拦截…
+zh.AppComment=面向游戏、笔记本和老电脑的 Windows 优化
+zh.RescueName=OptimaX — 紧急回滚
+zh.RescueComment=无需启动程序即可撤销 OptimaX 的更改，安全模式下也可用
+zh.OldWindows=你的 Windows 10 内部版本为 %1，早于 1809 (17763)。%n%nOptimaX 在更新的 Windows 版本上测试：在此版本上程序可能无法启动，部分优化不可用。%n%n仍要安装吗？
+hi.AutoStart=OptimaX को Windows के साथ शुरू करें (ट्रे में छिपा हुआ)
+hi.StartupGroup=स्टार्टअप:
+hi.SettingAutoStart=स्टार्टअप सेट किया जा रहा है…
+hi.RevertAsk=OptimaX के सभी बदलाव (ऑप्टिमाइज़ेशन, सेवाएँ, DNS आदि) आपके मूल मानों पर वापस करें?%n%n“नहीं” चुनने पर ऑप्टिमाइज़ेशन सिस्टम में रहेंगे।
+hi.DeleteDataAsk=OptimaX की सेटिंग्स, गेम सूची और बदलाव जर्नल भी हटाएँ?
+hi.DeleteDataKeepAsk=सिस्टम में OptimaX के कुछ बदलाव अब भी हैं जो वापस नहीं हुए।%n%nOptimaX की सेटिंग्स और गेम सूची हटाएँ?%n%nबदलाव जर्नल और आपातकालीन रोलबैक हर हाल में रहेंगे: इनके बिना ये बदलाव वापस नहीं हो सकेंगे। डेस्कटॉप पर OptimaX-Rescue.cmd इन्हें प्रोग्राम के बिना वापस करता है।
+hi.StartingDns=विज्ञापन ब्लॉकर शुरू हो रहा है…
+hi.AppComment=गेमिंग, लैपटॉप और पुराने PC के लिए Windows ऑप्टिमाइज़ेशन
+hi.RescueName=OptimaX — आपातकालीन रोलबैक
+hi.RescueComment=प्रोग्राम चलाए बिना OptimaX के बदलाव वापस करता है, सेफ़ मोड से भी
+hi.OldWindows=आपके पास Windows 10 बिल्ड %1 है, जो संस्करण 1809 (17763) से पुराना है।%n%nOptimaX नए Windows संस्करणों पर जाँचा जाता है: इस पर प्रोग्राम शायद न चले और कुछ ऑप्टिमाइज़ेशन उपलब्ध न हों।%n%nफिर भी इंस्टॉल करें?
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"

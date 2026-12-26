@@ -1,5 +1,5 @@
 """
-OptimaX — переклади: українська й англійська.
+OptimaX — переклади: українська, англійська; французька, китайська, гінді й польська — окремим шаром (lang_more).
 
 Рядки зберігаються як кортежі (uk, en), тексти змін — (uk назва, uk опис, en назва, en опис). Мова береться з
 налаштувань, ключа --lang=xx або з мови Windows. Зміна мови застосовується після перезапуску програми.
@@ -25,7 +25,7 @@ CONFIG_PATH = os.path.join(APPDATA, "OptimaX", "settings.json")
 def system_language() -> str:
     try:
         lid = ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF
-        # 7.6: російська Windows — українською; 7.9.1: французька, китайська, гінді, польська
+        # 7.6: російська Windows — українською; 7.9: французька, китайська, гінді, польська
         return {0x22: "uk", 0x19: "uk", 0x0C: "fr", 0x04: "zh", 0x39: "hi", 0x15: "pl"}.get(lid, "en")
     except Exception:
         env = (os.environ.get("LANG") or "").lower()
@@ -52,10 +52,7 @@ def _initial() -> str:
             return v
     except Exception:
         pass
-    sysl = system_language()
-    if sysl not in _IDX:
-        return sysl  # fr/zh/hi/pl: інсталятор їх не пропонує (знає лише uk/en), тож система важливіша
-    try:  # мову, вибрану в інсталяторі (uk/en), він записує сюди
+    try:  # мову, вибрану в інсталяторі, він записує сюди — вибір людини важливіший за мову Windows
         import winreg
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\X44TO\OptimaX") as k:
             v = _known(winreg.QueryValueEx(k, "Language")[0])
@@ -63,7 +60,7 @@ def _initial() -> str:
             return v
     except Exception:
         pass
-    return sysl
+    return system_language()
 
 
 LANG = _initial()

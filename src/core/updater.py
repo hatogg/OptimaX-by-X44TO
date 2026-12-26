@@ -323,7 +323,7 @@ def clean_notes(body: str, limit: int = 1500) -> str:
     і вікно показувало український текст), українською — решта. Без списку файлів і розмітки Markdown."""
     body = (body or "").replace("\r\n", "\n")
     en = re.search(r"(?s)<details>\s*<summary>\s*English\s*</summary>(.*?)</details>", body)
-    if en and i18n.LANG == "en":
+    if en and i18n.LANG != "uk":  # 7.9: fr / zh / hi / pl — англійською, а не українською
         body = en.group(1)
     body = re.sub(r"(?s)<details>.*?</details>", "", body)
     body = body.split("\n---\n")[0]

@@ -112,3 +112,14 @@ def test_installer_launches_the_admin_exe_through_shellexecute():
     for ln in post:
         flags = re.search(r"Flags:\s*([^;]+)", ln).group(1).split()
         assert "shellexec" in flags or "runascurrentuser" in flags, ln
+
+
+def test_installer_has_every_interface_language():
+    """7.9: мова інсталятора стає мовою програми — у ньому є всі мови, і кожна має всі повідомлення."""
+    import i18n
+    iss = read(os.path.join("packaging", "OptimaX.iss")).decode("utf-8-sig")
+    names = re.findall(r'^Name: "(\w\w)"; MessagesFile', iss, re.M)
+    assert set(names) == {c for c, _ in i18n.LANGS}
+    msgs = iss.split("[CustomMessages]", 1)[1].split("[Tasks]", 1)[0]
+    keys = {c: set(re.findall(rf"^{c}\.(\w+)=", msgs, re.M)) for c in names}
+    assert all(keys[c] == keys["uk"] for c in names), keys

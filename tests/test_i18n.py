@@ -114,7 +114,7 @@ def test_extra_languages_placeholders_and_fallback():
     try:
         i18n.set_language("fr")
         assert i18n.tr("nav.settings") == "Paramètres"          # перекладено
-        assert i18n.tr("set.lang_restart") == i18n.STR["set.lang_restart"][1]  # відкіт на en
+        assert "e.svc_missing" not in i18n.EXTRA["fr"] and i18n.tr("e.svc_missing") == i18n.STR["e.svc_missing"][1]  # відкіт на en
         i18n.set_language("hi")
         assert i18n.tweak_text("disable_defender")[0] == "Windows Defender बंद करें"
         assert i18n.tweak_text("disable_defender")[1] == i18n.TWEAK_TEXT["disable_defender"][3]  # опис — en
@@ -135,3 +135,42 @@ def test_system_language_detects_overlay_langs(monkeypatch):
                       ("pl_PL.UTF-8", "pl"), ("en_US", "en"), ("uk_UA", "uk"), ("ru_RU", "uk")):
         monkeypatch.setenv("LANG", env)
         assert I.system_language() == want, (env, I.system_language())
+
+
+def test_installer_choice_beats_windows_language(monkeypatch, tmp_path):
+    """7.9: на польській Windows вибір «Українська» в інсталяторі лишається; без вибору — мова Windows."""
+    import types
+    got = {"v": "uk"}
+
+    class Key:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_a):
+            return False
+
+    def query(_k, _n):
+        if got["v"] is None:
+            raise OSError
+        return got["v"], 1
+    monkeypatch.setitem(sys.modules, "winreg", types.SimpleNamespace(
+        HKEY_CURRENT_USER=0, OpenKey=lambda *_a: Key(), QueryValueEx=query))
+    monkeypatch.setattr(i18n, "CONFIG_PATH", str(tmp_path / "none.json"))
+    monkeypatch.setattr(i18n, "system_language", lambda: "pl")
+    monkeypatch.setattr(sys, "argv", ["x"])
+    assert i18n._initial() == "uk"
+    got["v"] = None
+    assert i18n._initial() == "pl"
+
+
+def test_extra_languages_are_complete_and_equal():
+    """Кожен ключ шару перекладено всіма чотирма мовами; нотатки оновлення цими мовами — англійською."""
+    import updater
+    keys = [set(d) for d in i18n.EXTRA.values()]
+    assert len(keys) == 4 and all(k == keys[0] for k in keys) and all(v for d in i18n.EXTRA.values() for v in d.values())
+    old = i18n.LANG
+    try:
+        i18n.set_language("pl")
+        assert updater.clean_notes("Українською\n<details><summary>English</summary>\nIn English\n</details>") == "In English"
+    finally:
+        i18n.set_language(old)
