@@ -7,6 +7,7 @@ SHA256 шукається у VirusTotal (якщо файлу там ще нем�
 пишуться JSON для shields.io (endpoint-плашка) та vt.json з адресою звіту для optimax.x44to.xyz/vt.html.
 
 Запуск: VT_API_KEY=... python3 tools/vt_badge.py <owner/repo> <тека-виводу>
+        VT_API_KEY=... python3 tools/vt_badge.py --file <інсталятор>   (тестова збірка: лише результат, без плашки)
 """
 from __future__ import annotations
 
@@ -83,6 +84,25 @@ def counts(stats: dict) -> tuple[int, int]:
     return bad, bad + stats.get("undetected", 0) + stats.get("harmless", 0)
 
 
+def scan_file(path: str, key: str) -> None:
+    """Перевірити тестовий інсталятор до релізу: хто з антивірусів що сказав — у журнал."""
+    with open(path, "rb") as f:
+        blob = f.read()
+    sha = hashlib.sha256(blob).hexdigest()
+    print(f"{os.path.basename(path)}: {len(blob)} байт, sha256 {sha}")
+    attrs = vt_file(sha, key)
+    if not attrs or not counts(attrs.get("last_analysis_stats") or {})[1]:
+        wait_analysis(vt_upload(os.path.basename(path), blob, key), key)
+        attrs = vt_file(sha, key) or {}
+    bad, total = counts(attrs.get("last_analysis_stats") or {})
+    if not total:
+        sys.exit("VirusTotal не повернув результатів")
+    print(f"Результат: {bad}/{total}")
+    for name, r in sorted((attrs.get("last_analysis_results") or {}).items()):
+        if r.get("category") in ("malicious", "suspicious"):
+            print(f"  {name}: {r.get('result')}")
+
+
 def main() -> None:
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -90,6 +110,9 @@ def main() -> None:
     key = os.environ.get("VT_API_KEY", "").strip()
     if not key:
         sys.exit("Немає секрету VT_API_KEY: Settings → Secrets and variables → Actions → New repository secret")
+    if repo == "--file":
+        scan_file(out, key)
+        return
 
     version, dl = latest_installer(repo)
     name = dl.rsplit("/", 1)[-1]
