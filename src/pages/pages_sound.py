@@ -507,6 +507,7 @@ class SoundPage(QWidget):
         self.ended.connect(self._on_end)
         self.hot.connect(self._on_key)
         self.setAcceptDrops(True)
+        self._unheard = ("", 0.0)  # чому саундпада не чути: причина й коли про неї сказали
         self._sent = 0.0  # коли востаннє щось змінили
 
         outer = vbox(self)
@@ -1087,6 +1088,9 @@ class SoundPage(QWidget):
         self.b_gain.moved.connect(self._board_gain)
         h.addWidget(self.b_gain, 1)
         box.addLayout(h)
+        self.sb_warn = label("", "warnNote", wrap=True)
+        self.sb_warn.hide()
+        box.addWidget(self.sb_warn)
         cv.addLayout(box)
         v.addWidget(c)
         self.empty = QFrame()
@@ -1104,6 +1108,7 @@ class SoundPage(QWidget):
         v.addWidget(self.pads_w)
         self.how = label(tr("snd.sb.how"), "desc", wrap=True)
         v.addWidget(self.how)
+        v.addWidget(label(tr("snd.sb.discord"), "desc", wrap=True))
         self.pads = {}
 
     def _board_gain(self, x: float) -> None:
@@ -1156,6 +1161,30 @@ class SoundPage(QWidget):
         if self.player.play(cid, x["gain"], mic=mic, own=only_me or self.s["hear"] or not mic) and cid in self.pads:
             self.pads[cid].t0 = time.monotonic()
             self.pads[cid].update()
+        if mic and (m := SE.meter()):
+            QTimer.singleShot(600, lambda: self._heard(m[0]))
+
+    def _heard(self, was: int) -> None:
+        """Лічильник рівнів рухається, лише коли якась програма слухає мікрофон через наш модуль. Стоїть — саундпада ніхто
+        не чує (Discord з «Bypass System Audio Input Processing»), а плитка грала, ніби все гаразд: кажемо чому."""
+        m = SE.meter()
+        if not m or m[0] != was:
+            self.sb_warn.hide()
+            self._unheard = ("", 0.0)
+            return
+
+        def done(r):
+            if not isinstance(r, tuple):
+                return
+            t = tr(f"snd.sb.un_{r[0]}", name=r[1])
+            self.sb_warn.setText(t)
+            self.sb_warn.show()
+            now = time.monotonic()
+            if r[0] != self._unheard[0] or now - self._unheard[1] > 60:  # у грі — не на кожне натискання
+                self._unheard = (r[0], now)
+                self.main.toast(t, "warn")
+        cur = self.s["mic_dev"]
+        self.main.run_quick(tr("snd.t.board"), lambda log, p: SE.why_unheard(cur), silent=True, quiet=True, on_done=done)
 
     def _mic_ok(self) -> bool:
         cur = self.s["mic_dev"]

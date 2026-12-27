@@ -266,6 +266,22 @@ STRINGS = {
     "snd.sb.key_bad": ("Ця клавіша не підходить: вона керує Windows або програмами.",
                        "That key won't do: it controls Windows or apps."),
     "snd.sb.key_taken": ("Ця клавіша вже зайнята.", "That key is already taken."),
+    "snd.sb.discord": (
+        "Не чують у Discord? Налаштування → «Голос і відео»: той самий мікрофон, профіль введення «Власний», "
+        "шумозаглушення вимкнено, а в розширених налаштуваннях вимкнено Bypass System Audio Input Processing.",
+        "Not heard in Discord? Settings → Voice & Video: the same microphone, input profile Custom, noise suppression "
+        "off and, under advanced settings, Bypass System Audio Input Processing off."),
+    "snd.sb.un_bypass": (
+        "Звук не пішов: програма слухає «{name}» повз обробку Windows. У Discord вимкніть Bypass System Audio Input "
+        "Processing (Голос і відео → розширені налаштування) і перезайдіть у канал.",
+        "The sound didn't go out: an app is using “{name}” past Windows processing. In Discord, turn off Bypass System "
+        "Audio Input Processing (Voice & Video → advanced settings) and rejoin the channel."),
+    "snd.sb.un_other": (
+        "Звук не пішов: програма слухає інший мікрофон — «{name}». Виберіть у ній той самий, що й в OptimaX.",
+        "The sound didn't go out: an app is using another microphone, “{name}”. Pick the same one there as in OptimaX."),
+    "snd.sb.un_none": (
+        "Мікрофон зараз ніхто не слухає: зайдіть у голосовий канал або ввімкніть мікрофон у грі.",
+        "Nothing is using the microphone now: join a voice channel or turn the microphone on in the game."),
     "snd.sb.no_mic": ("Щоб звук чули інші, увімкніть «Звук»: кнопка вгорі сторінки",
                       "For others to hear it, turn Sound on with the button at the top of the page"),
     # ── плагіни ──

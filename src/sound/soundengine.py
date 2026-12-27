@@ -728,6 +728,15 @@ def _busy(kind: str, guid: str) -> bool:
     return False
 
 
+def why_unheard(cur: str = "") -> tuple:
+    """Звук саундпада пішов, а модуль мовчить (лічильник рівнів стоїть): чому. cur — вибраний мікрофон ("" — усі).
+    -> ("bypass", мікрофон) — його слухають повз обробку Windows («сирий» чи монопольний режим: SFX там не діє);
+    ("other", мікрофон) — слухають інший, без модуля; ("none", "") — ніхто не слухає."""
+    busy = [d for d in devices("mic") if _busy("mic", d["id"])]
+    ours = [d for d in busy if d["on"] and cur in ("", d["id"])]
+    return ("bypass", ours[0]["name"]) if ours else ("other", busy[0]["name"]) if busy else ("none", "")
+
+
 def _needs_post(kind: str, guid: str) -> bool:
     """Чи чекає двигун на модуль «після змішування»: фільтри тоді працюють у ньому."""
     fx = f"{_side(kind)}\\{guid}\\FxProperties"

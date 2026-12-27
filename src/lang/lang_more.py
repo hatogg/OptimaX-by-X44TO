@@ -6974,6 +6974,34 @@ _MORE = {
         "है।",
         "Upuść tu pliki lub folder: mp3, wav, ogg, flac, m4a. Głośność zostanie wyrównana, a cisza na początku "
         "ucięta."),
+    "snd.sb.discord": (
+        "On ne vous entend pas sur Discord ? Paramètres → Voix et vidéo : le même micro, profil d'entrée Personnalisé, "
+        "suppression du bruit désactivée et, dans les paramètres avancés, Bypass System Audio Input Processing désactivé.",
+        "Discord 里听不到？设置 → 语音和视频：选择同一个麦克风，输入配置选“自定义”，关闭噪音抑制，并在高级设置中关闭 "
+        "Bypass System Audio Input Processing。",
+        "Discord में सुनाई नहीं देता? सेटिंग → वॉइस और वीडियो: वही माइक्रोफ़ोन, इनपुट प्रोफ़ाइल कस्टम, नॉइज़ सप्रेशन बंद, और एडवांस्ड "
+        "सेटिंग में Bypass System Audio Input Processing बंद।",
+        "Nie słychać na Discordzie? Ustawienia → Głos i wideo: ten sam mikrofon, profil wejścia Niestandardowy, "
+        "wyłączone tłumienie szumów, a w ustawieniach zaawansowanych wyłączone Bypass System Audio Input Processing."),
+    "snd.sb.un_bypass": (
+        "Le son n'est pas parti : une app utilise « {name} » sans le traitement de Windows. Dans Discord, désactivez "
+        "Bypass System Audio Input Processing (Voix et vidéo → avancé) et rejoignez à nouveau le salon.",
+        "声音没有发出：有程序绕过 Windows 处理使用“{name}”。请在 Discord 中关闭 Bypass System Audio Input Processing"
+        "（语音和视频 → 高级设置），然后重新加入频道。",
+        "आवाज़ नहीं गई: कोई ऐप Windows प्रोसेसिंग को छोड़कर “{name}” इस्तेमाल कर रहा है। Discord में Bypass System Audio Input "
+        "Processing बंद करें (वॉइस और वीडियो → एडवांस्ड) और चैनल में फिर से जुड़ें।",
+        "Dźwięk nie poszedł: aplikacja używa „{name}” z pominięciem przetwarzania Windows. W Discordzie wyłącz Bypass "
+        "System Audio Input Processing (Głos i wideo → zaawansowane) i dołącz ponownie do kanału."),
+    "snd.sb.un_other": (
+        "Le son n'est pas parti : une app utilise un autre micro, « {name} ». Choisissez-y le même que dans OptimaX.",
+        "声音没有发出：有程序正在使用另一个麦克风“{name}”。请在其中选择与 OptimaX 相同的麦克风。",
+        "आवाज़ नहीं गई: कोई ऐप दूसरा माइक्रोफ़ोन “{name}” इस्तेमाल कर रहा है। उसमें वही चुनें जो OptimaX में है।",
+        "Dźwięk nie poszedł: aplikacja używa innego mikrofonu — „{name}”. Wybierz w niej ten sam co w OptimaX."),
+    "snd.sb.un_none": (
+        "Aucune app n'utilise le micro : rejoignez un salon vocal ou activez le micro dans le jeu.",
+        "目前没有程序使用麦克风：请加入语音频道，或在游戏中开启麦克风。",
+        "अभी माइक्रोफ़ोन कोई इस्तेमाल नहीं कर रहा: वॉइस चैनल में जुड़ें या गेम में माइक्रोफ़ोन चालू करें।",
+        "Nikt teraz nie używa mikrofonu: dołącz do kanału głosowego albo włącz mikrofon w grze."),
     "snd.sb.no_mic": (
         "Pour que les autres l'entendent, activez Son avec le bouton en haut de la page",
         "要让别人听到，请用页面顶部的按钮开启声音",
