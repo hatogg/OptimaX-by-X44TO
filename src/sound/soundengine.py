@@ -41,6 +41,10 @@ APO_GUIDS = ("{eacd2258-fcac-4ff4-b36d-419e924a6d79}", "{ec1cc9ce-faed-4822-828a
 FX = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},"  # 1 LFX, 2 GFX, 5 SFX, 6 MFX, 7 EFX; 13–15 — їхні списки (Windows 10+)
 FX_MODES = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},"
 MODE_DEFAULT = "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}"
+# мікрофон: звичайний, «сирий» (Discord з Bypass System Audio Input Processing), зв'язок, мовлення. Модуль, у якого
+# названо лише перший, решта потоків обходить (перевірено на Windows Server 2022 і 2025: −180 дБ замість −14)
+MIC_MODES = [MODE_DEFAULT, "{9E90EA20-B493-4FD1-A1A8-7E1361A956CF}", "{98951333-B9CD-48B1-A0A3-FF40682D73F7}",
+             "{FC1CFC9B-B9D6-4CFA-B5E0-4BB2166878B2}"]
 FX_OFF = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"  # «Вимкнути всі покращення» у властивостях пристрою
 FX_VALUES = tuple(FX + str(i) for i in (1, 2, 5, 6, 7))
 TWEAK, TWEAK_DEV = "sound:engine", "sound:dev:"
@@ -546,27 +550,36 @@ def tweak() -> E.Tweak:
 
 
 # у цьому порядку пробуємо, поки Windows не запустить модуль
-MODES = {"out": ("efx", "mfx", "sfx", "lfx"), "mic": ("end", "efx", "lfx")}
+MODES = {"out": ("efx", "mfx", "sfx", "lfx"), "mic": ("mid", "end", "efx", "lfx")}
 
 
 def _first_mode(kind: str, guid: str) -> str:
     key = f"{_side(kind)}\\{guid}"
-    # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
-    comb = E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41")
-    # 7.9: Discord відкриває мікрофон «сирим» (Bypass System Audio Input Processing), а SFX у такому потоці Windows не
-    # запускає — саундпада й обробки голосу там не було. EFX діє завжди. Мікрофон Bluetooth перевірити не можна — SFX
-    if kind == "mic" and not comb and not SD.link(key + "\\Properties", "").startswith("bt"):
-        return "end"
     has = {i for i in (1, 2, 5, 6, 7, 13, 14, 15) if E.reg_get(key + "\\FxProperties", FX + str(i))}
     if has and has <= {1, 2}:
-        return "lfx"
+        return "lfx"  # «сирих» потоків такий пристрій не відкриває взагалі — обійти модуль нікому
+    # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
+    comb = E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41")
+    # 7.9: Discord відкриває мікрофон «сирим», а SFX у такому потоці Windows не запускає — ні саундпада, ні обробки голосу
+    # там не було. MFX запускає, якщо «сирий» режим названо. Мікрофон Bluetooth перевірити не можна — лишаємо SFX
+    if kind == "mic" and not comb and not SD.link(key + "\\Properties", "").startswith("bt"):
+        return "mid"
     return "mfx" if comb and kind == "out" else "efx"
+
+
+def _modes(n: int, mic: bool, old) -> list:
+    """Режими, у яких Windows запускає модуль на місці n. Назване виробником лишаємо; для EFX можливий лише звичайний."""
+    old = [str(x) for x in old[1]] if old and isinstance(old[1], (list, tuple)) else []
+    low = [x.lower() for x in old]
+    want = MIC_MODES if mic and n != 7 else [] if old else [MODE_DEFAULT]
+    return old + [x for x in want if x.lower() not in low]
 
 
 def device_ops(kind: str, guid: str, mode: str = "") -> list:
     """Зміни одного пристрою — ті самі, що робить власний вибір пристроїв Equalizer APO (DeviceAPOInfo::install): модуль
     виробника не зникає, а стає вкладеним (PreMixChild / PostMixChild). mode: куди ставити модуль — «efx» (SFX + EFX),
-    «mfx» (SFX + MFX), «lfx» (LFX + GFX, старі драйвери), «sfx» (лише SFX), «end» (лише EFX — мікрофон); порожньо — вибрати за драйвером."""
+    «mfx» (SFX + MFX), «lfx» (LFX + GFX, старі драйвери), «sfx» (лише SFX), «mid» /
+    «end» (лише MFX / EFX — мікрофон); порожньо — вибрати за драйвером."""
     key = f"{_side(kind)}\\{guid}"
     fx, child, out = key + "\\FxProperties", REG + "\\Child APOs\\" + guid, kind == "out"
     cur = {}
@@ -580,9 +593,9 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
     fresh = "fxproperties" not in [k.lower() for k in E.reg_subkeys(key)]
     mode = mode or _first_mode(kind, guid)
     pre, post, alt = {"lfx": (1, 2, (5, 6)), "mfx": (5, 6, (1, 2)), "efx": (5, 7, (1, 2)), "sfx": (5, 0, (1, 2)),
-                      "end": (7, 0, (1, 2))}[mode]
-    if mode == "end" and set(cur) & {5, 6, 13, 14, 15}:  # SFX і MFX виробника лишаються на своїх місцях
-        a, b = cur.get(7, ""), ""
+                      "mid": (6, 0, (1, 2)), "end": (7, 0, (1, 2))}[mode]
+    if pre in (6, 7) and set(cur) - {1, 2}:  # решта модулів виробника лишається на своїх місцях
+        a, b = cur.get(pre, ""), ""
     elif pre not in cur and post not in cur:
         a, b = cur.get(alt[0], ""), cur.get(alt[1], "")
     else:
@@ -598,8 +611,10 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
     ops += [E.RD(fx, FX + str(i)) for i in ((5, 6, 7) if pre == 1 else (1, 2)) if E.reg_get(fx, FX + str(i))]
     for n, g in ((pre, APO_GUIDS[0]), (post, APO_GUIDS[1]))[:2 if out and post else 1]:
         ops.append(E.R(fx, FX + str(n), g.upper(), "sz"))
-        if pre in (5, 7) and not E.reg_get(fx, FX_MODES + str(n)):
-            ops.append(E.R(fx, FX_MODES + str(n), [MODE_DEFAULT], "multi"))
+        was = E.reg_get(fx, FX_MODES + str(n))
+        new = _modes(n, not out, was)
+        if pre != 1 and (not was or new != list(was[1])):
+            ops.append(E.R(fx, FX_MODES + str(n), new, "multi"))
     if E.reg_get(fx, FX_OFF):
         ops.append(E.RD(fx, FX_OFF))
     return ops
@@ -751,14 +766,16 @@ def why_unheard(cur: str = "") -> tuple:
     return ("bypass", ours[0]["name"]) if ours else ("other", busy[0]["name"]) if busy else ("none", "")
 
 
-def _at_end(guid: str) -> bool:
-    return str((E.reg_get(f"{_side('mic')}\\{guid}\\FxProperties", FX + "7") or (0, ""))[1]).lower() == APO_GUIDS[0]
+def _raw_safe(guid: str) -> bool:
+    """Модуль мікрофона — там, де його не обходить і «сирий» потік (MFX чи EFX)."""
+    fx = f"{_side('mic')}\\{guid}\\FxProperties"
+    return any(str((E.reg_get(fx, FX + i) or (0, ""))[1]).lower() == APO_GUIDS[0] for i in "67")
 
 
-def _to_end() -> list:
+def _to_raw() -> list:
     """Мікрофони, де модуль стоїть по-старому (SFX) і «сирого» Discord не чує, а нове місце ще не пробували."""
-    return [("mic", d) for d in devices("mic") if d["on"] and not _at_end(d["id"]) and E.JOURNAL.has(_dev_id("mic", d["id"]))
-            and not _mode("mic", d["id"]) and _first_mode("mic", d["id"]) == "end" and not _busy("mic", d["id"])]
+    return [("mic", d) for d in devices("mic") if d["on"] and not _raw_safe(d["id"]) and E.JOURNAL.has(_dev_id("mic", d["id"]))
+            and not _mode("mic", d["id"]) and _first_mode("mic", d["id"]) == "mid" and not _busy("mic", d["id"])]
 
 
 def _needs_post(kind: str, guid: str) -> bool:
@@ -784,9 +801,9 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                 kind, d = x
                 if d.get("link") == "bt_call" or kind == "mic" and d.get("link") == "bt":
                     return  # відкрити мікрофон чи телефонний вихід Bluetooth — перемкнути навушники в режим дзвінка
-                opened, end = False, kind == "mic" and _at_end(d["id"])
+                opened, end = False, kind == "mic" and _raw_safe(d["id"])
                 for i in range(6):
-                    # місце «end» — заради «сирих» потоків: ним і перевіряємо; пристрій його не вміє — звичайним
+                    # місце — заради «сирих» потоків: таким і перевіряємо; пристрій його не вміє — звичайним
                     opened = end and _open_stream(kind, d["id"], True) or _open_stream(kind, d["id"])
                     if opened or _HR.get(d["id"], 0x88890004) not in _SOON:
                         break
@@ -872,6 +889,7 @@ def _forget_driver(kind: str, guid: str) -> None:
         return
     fx, child = f"{_side(kind)}\\{guid}\\FxProperties".lower(), (REG + "\\Child APOs\\" + guid).lower()
     was = {r["n"]: _low(r.get("old")) for r in e["undo"] if str(r.get("p", "")).lower() == fx}
+    old = {r["n"]: r.get("old") for r in e["undo"] if str(r.get("p", "")).lower() == fx}
     now = {n: _low(E.reg_get(fx, n)) for n in {*was, *FX_VALUES}}
     # що стояло в місцях, яких ми не чіпали, записано у вкладених — вірити йому можна, поки той запис наш
     noted = {r["n"] for r in e["undo"] if str(r.get("p", "")).lower() == child}
@@ -885,7 +903,8 @@ def _forget_driver(kind: str, guid: str) -> None:
             # порожньо: поки поруч ще наші модулі або «Вимкнути» обірвалося (partial) — це ми, старе повертаємо; інакше
             # місце звільнив драйвер, і його старого модуля, можливо, вже немає
             return bool(new) or not (e.get("partial") or set(now.values()) & set(APO_GUIDS))
-        return n not in FX_VALUES and now[n] not in (was[n], str([MODE_DEFAULT]).lower(), "optimax")
+        ours = str(_modes(int(n[-1]), kind == "mic", old[n])).lower() if n.startswith(FX_MODES) else "optimax"
+        return n not in FX_VALUES and now[n] not in (was[n], str([MODE_DEFAULT]).lower(), ours)
     keep = [r for r in e["undo"] if str(r.get("p", "")).lower() != fx or not stale(r["n"])]
     if len(keep) != len(e["undo"]):
         E.JOURNAL.replace_undo(i, keep, partial=False)
@@ -908,7 +927,7 @@ def adopt(log) -> dict:
     # музика вже грала, коли під'єднали: перевіряємо, щойно пристрій замовкне
     late = [(k, d) for k in ("out", "mic") for d in devices(k)
             if d["on"] and d["id"] in _WAIT and not _busy(k, d["id"])] if _WAIT else []
-    move = _to_end()
+    move = _to_raw()
     if not devs and not late and not move:
         return {"new": [], "bad": []}
     for k, d in move:
@@ -926,7 +945,7 @@ def adopt(log) -> dict:
     wait = [x for x in bad if _busy(x[0], x[1]["id"])]
     bad = [x for x in bad if x not in wait]
     # на новому місці Windows модуль не запустила — старе, теж без перезапуску служби
-    back = [(k, d) for k, d in bad if k == "mic" and _at_end(d["id"])]
+    back = [(k, d) for k, d in bad if k == "mic" and _raw_safe(d["id"])]
     if back:
         for k, d in back:
             E.undo_one(_dev_id(k, d["id"]), log)

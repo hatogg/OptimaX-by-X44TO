@@ -593,11 +593,11 @@ def place(m):
         E.apply_tweaks([SE._dev_tweak("mic", dict(id=mic, name="M"), m)], lambda x: None, header=False)
         put()
     time.sleep(1)
-R["end"] = SE._at_end(mic)
+R["end"] = SE._raw_safe(mic)
 pl.play("b" * 12, 1.0, mic=True, own=False, file=tone(700, 40)); time.sleep(0.5); R["raw_new"] = raw()
 place("efx"); R["raw_old"] = raw(); R["old_heard"] = lev(rec()[1], 700)
 pl.stop(); pl.close(); time.sleep(1)
-R["move"] = [SE.adopt(lambda x: None), SE._at_end(mic)]; time.sleep(1)
+R["move"] = [SE.adopt(lambda x: None), SE._raw_safe(mic)]; time.sleep(1)
 pl = SB.Player(); pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
 R["raw_moved"], R["moved"] = raw(), lev(rec()[1], 700)
 pl.close()
@@ -698,7 +698,7 @@ V, W = "{aaaaaaaa-0000-0000-0000-000000000001}", "{aaaaaaaa-0000-0000-0000-00000
 print("RESULT " + json.dumps(dict(
     new=ops("out", {FX + "5": V, FX + "7": W, SE.FX_OFF: 1}), old=ops("out", {FX + "1": V, FX + "2": W}),
     sfx=ops("out", {FX + "5": V, FX + "7": W}, mode="sfx"), fresh=ops("mic", {}, True), bt=ops("out", {FX + "5": V}, props=["{b3f8fa53-0004-438e-9003-51a46e139bfc},41"]),
-    mic=ops("mic", {FX + "5": V, FX + "1": W}), mic7=ops("mic", {FX + "5": V, FX + "7": W}), mic1=ops("mic", {FX + "1": W}),
+    mic=ops("mic", {FX + "5": V, FX + "1": W}), mic6=ops("mic", {FX + "5": V, FX + "6": W, SE.FX_MODES + "6": ["{ab}"]}), mic1=ops("mic", {FX + "1": W}),
     micbt=ops("mic", {FX + "5": V}, props=["{b3f8fa53-0004-438e-9003-51a46e139bfc},41"]))))
 """)
     f = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},"
@@ -707,11 +707,13 @@ print("RESULT " + json.dumps(dict(
     assert (n["PreMixChild"][-3:], n["PostMixChild"][-3:], n[f + "5"], n[f + "7"]) == ("01}", "02}", pre, post)
     assert n["{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"] is None and "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5" in n
     assert (o[f + "1"], o[f + "2"], o["PreMixChild"][-3:], o["PostMixChild"][-3:]) == (pre, post, "01}", "02}")
-    assert r["fresh"][f + "7"] == pre and f + "5" not in r["fresh"] and "{d3993a3f-99c2-4402-b5ec-a92a0367664b},7" in r["fresh"] and r["bt"][f + "6"] == post
+    M = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},"
+    assert r["fresh"][f + "6"] == pre and f + "5" not in r["fresh"] and len(r["fresh"][M + "6"]) == 4 and r["bt"][f + "6"] == post
     assert r["sfx"][f + "5"] == pre and f + "7" not in r["sfx"] and r["sfx"]["PostMixChild"] == ""
-    # мікрофон: наш модуль — у кінцевому місці (діє й для «сирого» Discord), SFX виробника лишається, де був
-    assert m[f + "7"] == pre and m[f + "1"] is None and f + "5" not in m and m["PreMixChild"] == m["PostMixChild"] == ""
-    assert r["mic7"]["PreMixChild"][-3:] == "02}" and r["mic1"]["PreMixChild"][-3:] == "02}"
+    # мікрофон: наш модуль — у MFX з усіма режимами (діє й для «сирого» Discord), SFX виробника лишається, де був
+    assert m[f + "6"] == pre and m[f + "1"] is None and f + "5" not in m and m["PreMixChild"] == m["PostMixChild"] == ""
+    assert r["mic6"]["PreMixChild"][-3:] == "02}" and r["mic6"][M + "6"] == ["{ab}", *r["fresh"][M + "6"]]
+    assert r["mic1"][f + "1"] == pre and M + "6" not in r["mic1"] and M + "5" not in r["mic1"]
     assert r["micbt"][f + "5"] == pre and f + "7" not in r["micbt"] and r["micbt"]["PreMixChild"][-3:] == "01}"
 
 
