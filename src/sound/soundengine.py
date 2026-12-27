@@ -546,23 +546,27 @@ def tweak() -> E.Tweak:
 
 
 # у цьому порядку пробуємо, поки Windows не запустить модуль
-MODES = {"out": ("efx", "mfx", "sfx", "lfx"), "mic": ("efx", "lfx")}
+MODES = {"out": ("efx", "mfx", "sfx", "lfx"), "mic": ("end", "efx", "lfx")}
 
 
 def _first_mode(kind: str, guid: str) -> str:
     key = f"{_side(kind)}\\{guid}"
+    # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
+    comb = E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41")
+    # 7.9: Discord відкриває мікрофон «сирим» (Bypass System Audio Input Processing), а SFX у такому потоці Windows не
+    # запускає — саундпада й обробки голосу там не було. EFX діє завжди. Мікрофон Bluetooth перевірити не можна — SFX
+    if kind == "mic" and not comb and not SD.link(key + "\\Properties", "").startswith("bt"):
+        return "end"
     has = {i for i in (1, 2, 5, 6, 7, 13, 14, 15) if E.reg_get(key + "\\FxProperties", FX + str(i))}
     if has and has <= {1, 2}:
         return "lfx"
-    # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
-    comb = E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41")
     return "mfx" if comb and kind == "out" else "efx"
 
 
 def device_ops(kind: str, guid: str, mode: str = "") -> list:
     """Зміни одного пристрою — ті самі, що робить власний вибір пристроїв Equalizer APO (DeviceAPOInfo::install): модуль
     виробника не зникає, а стає вкладеним (PreMixChild / PostMixChild). mode: куди ставити модуль — «efx» (SFX + EFX),
-    «mfx» (SFX + MFX), «lfx» (LFX + GFX, старі драйвери), «sfx» (лише SFX); порожньо — вибрати за драйвером."""
+    «mfx» (SFX + MFX), «lfx» (LFX + GFX, старі драйвери), «sfx» (лише SFX), «end» (лише EFX — мікрофон); порожньо — вибрати за драйвером."""
     key = f"{_side(kind)}\\{guid}"
     fx, child, out = key + "\\FxProperties", REG + "\\Child APOs\\" + guid, kind == "out"
     cur = {}
@@ -575,8 +579,11 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
             cur[i] = str(v[1])
     fresh = "fxproperties" not in [k.lower() for k in E.reg_subkeys(key)]
     mode = mode or _first_mode(kind, guid)
-    pre, post, alt = {"lfx": (1, 2, (5, 6)), "mfx": (5, 6, (1, 2)), "efx": (5, 7, (1, 2)), "sfx": (5, 0, (1, 2))}[mode]
-    if pre not in cur and post not in cur:
+    pre, post, alt = {"lfx": (1, 2, (5, 6)), "mfx": (5, 6, (1, 2)), "efx": (5, 7, (1, 2)), "sfx": (5, 0, (1, 2)),
+                      "end": (7, 0, (1, 2))}[mode]
+    if mode == "end" and set(cur) & {5, 6, 13, 14, 15}:  # SFX і MFX виробника лишаються на своїх місцях
+        a, b = cur.get(7, ""), ""
+    elif pre not in cur and post not in cur:
         a, b = cur.get(alt[0], ""), cur.get(alt[1], "")
     else:
         a, b = cur.get(pre, ""), cur.get(post, "")
@@ -591,7 +598,7 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
     ops += [E.RD(fx, FX + str(i)) for i in ((5, 6, 7) if pre == 1 else (1, 2)) if E.reg_get(fx, FX + str(i))]
     for n, g in ((pre, APO_GUIDS[0]), (post, APO_GUIDS[1]))[:2 if out and post else 1]:
         ops.append(E.R(fx, FX + str(n), g.upper(), "sz"))
-        if pre == 5 and not E.reg_get(fx, FX_MODES + str(n)):
+        if pre in (5, 7) and not E.reg_get(fx, FX_MODES + str(n)):
             ops.append(E.R(fx, FX_MODES + str(n), [MODE_DEFAULT], "multi"))
     if E.reg_get(fx, FX_OFF):
         ops.append(E.RD(fx, FX_OFF))
@@ -675,17 +682,24 @@ IN_USE = 0x8889000A
 _HR = {}  # {пристрій: чому не відкрився}
 
 
-def _open_stream(kind: str, guid: str) -> bool:
-    """Короткий беззвучний потік: саме під час його створення Windows завантажує модулі пристрою."""
+def _open_stream(kind: str, guid: str, raw: bool = False) -> bool:
+    """Короткий беззвучний потік: саме під час його створення Windows завантажує модулі пристрою. raw — «сирий», як у
+    Discord."""
     _HR.pop(guid, None)
     try:
         with _Com() as c:
             a, f = ctypes.c_void_p(), ctypes.c_void_p()
-            iid = _GUID.of("1cb9ad4c-dbfa-4c32-b178-c2f568a703b2")  # IAudioClient
+            # IAudioClient2 / IAudioClient
+            iid = _GUID.of("726778cd-f60a-4eda-82de-e47610cd78aa" if raw else "1cb9ad4c-dbfa-4c32-b178-c2f568a703b2")
             if _call(c.device(kind, guid), 3, [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_void_p],
                      ctypes.byref(iid), 23, None, ctypes.byref(a)) < 0 or not a:
                 return False
             c.keep(a)
+            if raw:  # AudioClientProperties: розмір, без розвантаження, «зв'язок», AUDCLNT_STREAMOPTIONS_RAW
+                hr = _call(a, 16, [ctypes.c_void_p], (ctypes.c_uint32 * 4)(16, 0, 3, 1))
+                if hr < 0:
+                    _HR[guid] = hr & 0xFFFFFFFF
+                    return False
             if _call(a, 8, [ctypes.c_void_p], ctypes.byref(f)) < 0 or not f:
                 return False
             hr = _call(a, 3, [ctypes.c_int, ctypes.c_uint32, ctypes.c_int64, ctypes.c_int64, ctypes.c_void_p,
@@ -737,6 +751,16 @@ def why_unheard(cur: str = "") -> tuple:
     return ("bypass", ours[0]["name"]) if ours else ("other", busy[0]["name"]) if busy else ("none", "")
 
 
+def _at_end(guid: str) -> bool:
+    return str((E.reg_get(f"{_side('mic')}\\{guid}\\FxProperties", FX + "7") or (0, ""))[1]).lower() == APO_GUIDS[0]
+
+
+def _to_end() -> list:
+    """Мікрофони, де модуль стоїть по-старому (SFX) і «сирого» Discord не чує, а нове місце ще не пробували."""
+    return [("mic", d) for d in devices("mic") if d["on"] and not _at_end(d["id"]) and E.JOURNAL.has(_dev_id("mic", d["id"]))
+            and not _mode("mic", d["id"]) and _first_mode("mic", d["id"]) == "end" and not _busy("mic", d["id"])]
+
+
 def _needs_post(kind: str, guid: str) -> bool:
     """Чи чекає двигун на модуль «після змішування»: фільтри тоді працюють у ньому."""
     fx = f"{_side(kind)}\\{guid}\\FxProperties"
@@ -760,9 +784,10 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                 kind, d = x
                 if d.get("link") == "bt_call" or kind == "mic" and d.get("link") == "bt":
                     return  # відкрити мікрофон чи телефонний вихід Bluetooth — перемкнути навушники в режим дзвінка
-                opened = False
+                opened, end = False, kind == "mic" and _at_end(d["id"])
                 for i in range(6):
-                    opened = _open_stream(kind, d["id"])
+                    # місце «end» — заради «сирих» потоків: ним і перевіряємо; пристрій його не вміє — звичайним
+                    opened = end and _open_stream(kind, d["id"], True) or _open_stream(kind, d["id"])
                     if opened or _HR.get(d["id"], 0x88890004) not in _SOON:
                         break
                     time.sleep(0.15)
@@ -776,7 +801,9 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                     if want in p.got or not opened:
                         break
                     time.sleep(0.02)
-                if opened and want not in p.got:  # не відкрився — пристрій зайнятий чи мікрофон закрито: не судимо
+                # не відкрився — пристрій зайнятий чи мікрофон закрито: не судимо; та в новому місці це міг зробити і модуль
+                broken = end and not opened and _HR.get(d["id"]) not in (IN_USE, 0x80070005)
+                if broken or opened and want not in p.got:
                     bad.append((kind, d))
             from concurrent.futures import ThreadPoolExecutor
             again = []  # виходи на одному залізі (колонки й навушники Realtek) заважають один одному — їх по черзі
@@ -881,8 +908,12 @@ def adopt(log) -> dict:
     # музика вже грала, коли під'єднали: перевіряємо, щойно пристрій замовкне
     late = [(k, d) for k in ("out", "mic") for d in devices(k)
             if d["on"] and d["id"] in _WAIT and not _busy(k, d["id"])] if _WAIT else []
-    if not devs and not late:
+    move = _to_end()
+    if not devs and not late and not move:
         return {"new": [], "bad": []}
+    for k, d in move:
+        E.undo_one(_dev_id(k, d["id"]), log)
+    devs += move
     for k, d in devs:
         _forget_driver(k, d["id"])
     if devs:
@@ -894,6 +925,15 @@ def adopt(log) -> dict:
         bad = []
     wait = [x for x in bad if _busy(x[0], x[1]["id"])]
     bad = [x for x in bad if x not in wait]
+    # на новому місці Windows модуль не запустила — старе, теж без перезапуску служби
+    back = [(k, d) for k, d in bad if k == "mic" and _at_end(d["id"])]
+    if back:
+        for k, d in back:
+            E.undo_one(_dev_id(k, d["id"]), log)
+        E.apply_tweaks([_dev_tweak(k, d, "efx") for k, d in back], log, header=False)
+        still = _probe(back, log, restart=False)[1]
+        bad = [x for x in bad if x not in back] + still
+        F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], **{d["id"]: "efx" for _k, d in back}}.items())[-50:])
     _WAIT.difference_update(d["id"] for _k, d in devs + late)
     _WAIT.update(d["id"] for _k, d in wait)
     for k, d in bad:
@@ -905,7 +945,7 @@ def adopt(log) -> dict:
 
     def names(items):  # вибрано інший пристрій — на цьому обробки й не має бути
         return [d["name"] for k, d in items if s[f"{k}_dev"] in ("", d["id"])]
-    return {"new": names(x for x in devs + late if x not in bad and x not in wait),
+    return {"new": names(x for x in devs + late if x not in bad and x not in wait and x not in move),
             "wait": names(x for x in wait if x in devs), "bad": [d["name"] for _k, d in bad]}
 
 

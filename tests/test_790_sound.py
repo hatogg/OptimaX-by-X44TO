@@ -562,6 +562,44 @@ pl.stop(); time.sleep(0.5)
 R["quiet"] = lev(rec(1)[1], 700)
 pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
 R["board"] = lev(rec()[1], 700)
+# «сирий» потік, як у Discord з Bypass System Audio Input Processing: спершу старе місце модуля, тоді нове
+import ctypes
+def raw(sec=1.5):
+    P, U = ctypes.c_void_p, ctypes.c_uint32
+    x = []
+    with SE._Com() as c:
+        a, f, g = P(), P(), P()
+        iid = SE._GUID.of("726778cd-f60a-4eda-82de-e47610cd78aa")
+        SE._call(c.device("mic", mic), 3, [P, U, P, P], ctypes.byref(iid), 23, None, ctypes.byref(a)); c.keep(a)
+        hr = [SE._call(a, 16, [P], (U * 4)(16, 0, 3, 1)), SE._call(a, 8, [P], ctypes.byref(f))]
+        ch, sr = struct.unpack("<HI", ctypes.string_at(f.value + 2, 6)); bits = struct.unpack("<H", ctypes.string_at(f.value + 14, 2))[0]
+        hr.append(SE._call(a, 3, [ctypes.c_int, U, ctypes.c_int64, ctypes.c_int64, P, P], 0, 0, 10000000, 0, f, None))
+        iid = SE._GUID.of("c8adbd64-e71e-48a0-a4de-185c395cd317")
+        hr.append(SE._call(a, 14, [P, P], ctypes.byref(iid), ctypes.byref(g)))
+        if min(hr) < 0 or bits != 32:
+            return [hex(h & 0xFFFFFFFF) for h in hr] + [bits], None
+        c.keep(g); SE._call(a, 10, []); end = time.time() + sec
+        while time.time() < end:
+            b, n, fl = P(), U(), U()
+            while SE._call(g, 3, [P, P, P, P, P], ctypes.byref(b), ctypes.byref(n), ctypes.byref(fl), None, None) == 0:
+                v = array("f"); v.frombytes(ctypes.string_at(b, n.value * ch * 4)); x += v[::ch]
+                SE._call(g, 4, [U], n.value)
+            time.sleep(0.01)
+        SE._call(a, 11, [])
+    return [ch, sr, len(x)], lev([v for v in x[sr // 2:]] if sr == 48000 else [], 700)
+def place(m):
+    E.undo_one(SE._dev_id("mic", mic), lambda x: None)
+    if m:
+        E.apply_tweaks([SE._dev_tweak("mic", dict(id=mic, name="M"), m)], lambda x: None, header=False)
+        put()
+    time.sleep(1)
+R["end"] = SE._at_end(mic)
+pl.play("b" * 12, 1.0, mic=True, own=False, file=tone(700, 40)); time.sleep(0.5); R["raw_new"] = raw()
+place("efx"); R["raw_old"] = raw(); R["old_heard"] = lev(rec()[1], 700)
+pl.stop(); pl.close(); time.sleep(1)
+R["move"] = [SE.adopt(lambda x: None), SE._at_end(mic)]; time.sleep(1)
+pl = SB.Player(); pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
+R["raw_moved"], R["moved"] = raw(), lev(rec()[1], 700)
 pl.close()
 # навушники під'єднали згодом: обробка — без перезапуску служби звуку
 import sounddev as SD
@@ -629,6 +667,9 @@ def test_whole_chain_inside_windows_audio():
     assert r["out_eq"] - r["base"][1] < -7.5, r
     assert r["meter"][0] and r["meter"][1][0] > r["meter"][0][0], ("рівні мають оновлюватися", r)
     assert r["quiet"] < -60 and r["board"] > -30, ("саундпад у мікрофоні", r)
+    assert r["end"] and r["raw_new"][1] > -30, ("Discord бере мікрофон «сирим»: саундпад має бути й там", r)
+    assert r["old_heard"] > -30 and r["raw_old"][1] < -60, ("старе місце «сирий» потік обходив — тож і перенесли", r)
+    assert not r["move"][0]["bad"] and r["move"][1] and r["raw_moved"][1] > -30 and r["moved"] > -30, ("переїзд", r)
     assert r["disable"]["ok"] and not r["left"] and not r["clsid"] and not r["jr"], r
     assert r["adopt"][1] and r["adopt"][0]["new"] and r["adopted_eq"] - r["base"][1] < -7.5, r
     assert r["busy"][0] and not r["busy"][1]["bad"] and r["busy"][2] and not r["busy"][3], r
@@ -657,7 +698,8 @@ V, W = "{aaaaaaaa-0000-0000-0000-000000000001}", "{aaaaaaaa-0000-0000-0000-00000
 print("RESULT " + json.dumps(dict(
     new=ops("out", {FX + "5": V, FX + "7": W, SE.FX_OFF: 1}), old=ops("out", {FX + "1": V, FX + "2": W}),
     sfx=ops("out", {FX + "5": V, FX + "7": W}, mode="sfx"), fresh=ops("mic", {}, True), bt=ops("out", {FX + "5": V}, props=["{b3f8fa53-0004-438e-9003-51a46e139bfc},41"]),
-    mic=ops("mic", {FX + "5": V, FX + "1": W}))))
+    mic=ops("mic", {FX + "5": V, FX + "1": W}), mic7=ops("mic", {FX + "5": V, FX + "7": W}), mic1=ops("mic", {FX + "1": W}),
+    micbt=ops("mic", {FX + "5": V}, props=["{b3f8fa53-0004-438e-9003-51a46e139bfc},41"]))))
 """)
     f = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},"
     pre, post = "{EACD2258-FCAC-4FF4-B36D-419E924A6D79}", "{EC1CC9CE-FAED-4822-828A-82A81A6F018F}"
@@ -665,9 +707,12 @@ print("RESULT " + json.dumps(dict(
     assert (n["PreMixChild"][-3:], n["PostMixChild"][-3:], n[f + "5"], n[f + "7"]) == ("01}", "02}", pre, post)
     assert n["{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5"] is None and "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5" in n
     assert (o[f + "1"], o[f + "2"], o["PreMixChild"][-3:], o["PostMixChild"][-3:]) == (pre, post, "01}", "02}")
-    assert r["fresh"][f + "5"] == pre and f + "7" not in r["fresh"] and r["bt"][f + "6"] == post
+    assert r["fresh"][f + "7"] == pre and f + "5" not in r["fresh"] and "{d3993a3f-99c2-4402-b5ec-a92a0367664b},7" in r["fresh"] and r["bt"][f + "6"] == post
     assert r["sfx"][f + "5"] == pre and f + "7" not in r["sfx"] and r["sfx"]["PostMixChild"] == ""
-    assert m[f + "5"] == pre and m[f + "1"] is None and f + "7" not in m and m["PostMixChild"] == ""
+    # мікрофон: наш модуль — у кінцевому місці (діє й для «сирого» Discord), SFX виробника лишається, де був
+    assert m[f + "7"] == pre and m[f + "1"] is None and f + "5" not in m and m["PreMixChild"] == m["PostMixChild"] == ""
+    assert r["mic7"]["PreMixChild"][-3:] == "02}" and r["mic1"]["PreMixChild"][-3:] == "02}"
+    assert r["micbt"][f + "5"] == pre and f + "7" not in r["micbt"] and r["micbt"]["PreMixChild"][-3:] == "01}"
 
 
 SIM = r"""
