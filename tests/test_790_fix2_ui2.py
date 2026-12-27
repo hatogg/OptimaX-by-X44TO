@@ -118,6 +118,7 @@ F.CFG["purpose"] = {purpose!r}
 hw = H.detect_hw(); an = H.analyze(hw); ids = PO.plan_left(hw, an)
 plan = MD.plan(MD.for_purpose({purpose!r}, hw), hw, applied=list(E.JOURNAL.data["applied"]))["ids"]
 axes = PO.perf_axes(hw, an, [], {{}}); rec = set(an["recommended"]); done = rec - set(an["left_ids"]) | set(ids)
+plan = [i for i in plan if i in ids or not E.probe(E.BY_ID[i])]  # те, що вже ввімкнено в самій Windows, — не «ще зміна»
 real = [(k, len(rec & done) / len(rec) if k == "opt" else v) for k, v in axes if k != "privacy"]
 after = PO.score_after(axes, ids, an)
 top = PO.perf_score(real + [("privacy", 1.0)])
