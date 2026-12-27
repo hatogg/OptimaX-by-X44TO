@@ -197,7 +197,7 @@ def test_profile_dialog():
     assert any("200" in t for t in r["fps"])
     assert r["changed"]["prio"] == "high" and r["changed"]["enabled"] is False
     # 7.9: профіль на картці — зміни зберігаються самі, перемикання між іграми їх не губить і не переносить
-    assert r["other"]["prio"] == "keep" and r["other"]["enabled"] is True
+    assert r["other"]["prio"] == "keep" and r["other"]["enabled"] is False  # без профілю — вимкнено
     assert r["held"] == r["changed"]
     assert r["first"] == [[True, "high", False, 0]] and r["both"] == [0, 7]
 

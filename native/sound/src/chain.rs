@@ -106,6 +106,7 @@ impl Denoise {
 
     #[inline]
     fn run(&mut self, x: f32, mix: f32) -> f32 {
+        let x = if x.is_finite() { x } else { 0.0 }; // 7.9 (аудит 2): від NaN RNNoise глухне назавжди
         match self.up.take() {
             Some(mut r) => {
                 let mut tmp = [0f32; 8]; // найгірше: 8 кГц -> 48 кГц — 6 відліків на один
@@ -279,8 +280,9 @@ impl Mic {
             echo: Echo::new(sr),
             rev: Reverb::new(sr),
             lim: Limiter::new(sr),
-            g_in: Smooth::new(db(p[IN_GAIN]), sr),
-            g_out: Smooth::new(db(p[OUT_GAIN]), sr),
+            // 7.9 (аудит 2): ті самі межі, що й у part(): з нескінченності плавний рух уже не вийшов би (NaN назавжди)
+            g_in: Smooth::new(db(p[IN_GAIN].clamp(-30.0, 30.0)), sr),
+            g_out: Smooth::new(db(p[OUT_GAIN].clamp(-30.0, 30.0)), sr),
             mix: Smooth::new(p[NS].clamp(0.0, 1.0), sr),
             board: BoardReader::new(sr, board_head),
             peak_in: 0.0,
@@ -520,6 +522,43 @@ impl Night {
             let g = g * self.lim.gain(peak * g);
             *x *= g;
             *y *= g;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 7.9 (аудит 2): зіпсоване підсилення в mic.bin на мить створення модуля не має вимкнути мікрофон назавжди
+    #[test]
+    fn broken_gain_at_start_does_not_mute_the_microphone() {
+        for (i, bad) in [(IN_GAIN, 1000.0), (IN_GAIN, f32::MAX), (OUT_GAIN, 1000.0), (OUT_GAIN, -1e30)] {
+            let mut p = [0.0; PARAMS];
+            (p[ON], p[NS], p[GATE]) = (1.0, 0.5, -100.0);
+            let good = p;
+            p[i] = bad;
+            let mut m = Mic::new(48000.0, &p, 0);
+            let go = |m: &mut Mic| {
+                let mut b: Vec<f32> = (0..48000).map(|n| 0.2 * (n as f32 * 0.05).sin()).collect();
+                m.run(&mut b, None);
+                assert!(b.iter().all(|x| x.is_finite()));
+                (b[24000..].iter().map(|x| x * x).sum::<f32>() / 24000.0).sqrt()
+            };
+            go(&mut m);
+            m.set(&good);
+            go(&mut m);
+            assert!(go(&mut m) > 0.03, "param {i} = {bad}");
+        }
+    }
+
+    #[test]
+    fn a_broken_sample_does_not_poison_the_denoiser() {
+        for sr in [48000.0, 16000.0] {
+            let mut d = Denoise::new(sr);
+            d.run(f32::NAN, 1.0);
+            d.run(f32::INFINITY, 1.0);
+            assert!((0..9600).all(|n| d.run(0.2 * (n as f32 * 0.05).sin(), 0.5).is_finite()));
         }
     }
 }

@@ -340,6 +340,12 @@ jobs:
           if (-not (Test-Path "m/winget/$v/X44TO.OptimaX.installer.yaml")) { "::error::no manifests for $v"; exit 1 }
           # офіційний інструмент Microsoft для подання маніфестів (https://github.com/microsoft/winget-create)
           Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          # 7.9 (аудит 2): токен автора — лише файлу з чинним підписом Microsoft
+          $sig = Get-AuthenticodeSignature .\wingetcreate.exe
+          if ($sig.Status -ne "Valid" -or $sig.SignerCertificate.Subject -notmatch '(^|, )O=Microsoft Corporation(,|$)') {
+            "::error::wingetcreate.exe is not signed by Microsoft: $($sig.Status) $($sig.SignerCertificate.Subject)"
+            exit 1
+          }
           $title = "New version: X44TO.OptimaX version $v"
           .\wingetcreate.exe submit --no-open --prtitle $title --token $env:WINGET_TOKEN "m/winget/$v"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

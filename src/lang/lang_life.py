@@ -80,7 +80,7 @@ STRINGS = {
     "crash.a.sfc": ("Перевірте системні файли: «Очищення» → «Відновити системні файли».",
                     "Check system files: Cleanup → Repair system files."),
     "crash.original": ("Повернути «Оригінал»", "Back to Original"),
-    "crash.tdr": ("Відеодрайвер {driver} зависав і перезапускався: {n} разів",
+    "crash.tdr": ("Відеодрайвер {driver} зависав і перезапускався, разів: {n}",
                   "Graphics driver {driver} hung and restarted: {n} times"),
     "crash.tdr_d": ("Востаннє — {when}. Так буває через перегрів, розгін або нестабільний драйвер.",
                     "Last time: {when}. Caused by overheating, overclocking or an unstable driver."),
@@ -139,9 +139,9 @@ STRINGS = {
                   "The TPM is built into the AMD processor. On Ryzen it's a known cause of 1–2 second freezes with "
                   "stuttering sound: AMD fixed it in BIOS firmware from 2022 onwards, but not every laptop and "
                   "motherboard maker shipped the fix. Your BIOS date: {bios}."),
-    "fz.sum": ("Найчастіша причина: {cause} — {share}% із {n} фризів",
+    "fz.sum": ("Найчастіша причина: {cause} — {share}% (фризів: {n})",
                "Most common cause: {cause} — {share}% of {n} freezes"),
-    "fz.sum_mixed": ("Причини різні ({n} фризів): {causes}. Почніть із першої — вона найсерйозніша.",
+    "fz.sum_mixed": ("Причини різні (фризів: {n}): {causes}. Почніть із першої — вона найсерйозніша.",
                      "Mixed causes ({n} freezes): {causes}. Start with the first — it's the most serious."),
     "fz.none_on": ("Фризів поки не було. Користуйтеся ПК як завжди — OptimaX запише кожен.",
                    "No freezes yet. Use the PC as usual — OptimaX will record each one."),

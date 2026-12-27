@@ -50,7 +50,7 @@ def batches(journal: E.Journal = None) -> list:
     for tid in j.newest_first():  # той самий порядок, що й у відкаті програми
         e = j.get(tid) or {}
         ts = e.get("ts", 0)
-        if last is not None and last - ts > BATCH_GAP:
+        if last is not None and abs(last - ts) > BATCH_GAP:  # abs: годинник між змінами могли перевести назад
             out.append(cur)
             cur = []
         cur.append(tid)
@@ -393,6 +393,11 @@ def _literal_exe(path: str, fallback: str) -> str:
 
 
 PS_CMD_MAX = 7000  # рядок .cmd — до 8191 символу
+# 7.9 (аудит 2): довший рядок cmd.exe пропускає чи розриває, а що після межі — могло б стати окремою командою. Такого
+# рядка в скрипті не буває: крок рахується як невдалий, і запис лишається в журналі для OptimaX
+LINE_MAX = 8100
+TOO_LONG = "the value is too long for a .cmd file - undo it in OptimaX"
+OTHER_ACCOUNT = "made from another Windows account - sign in to it and undo it there"
 
 
 def _ps_line(code: str) -> str:
@@ -484,6 +489,13 @@ def undo_lines(rec: dict) -> list:
             return [f"rem {_echo(tr('e.undo_bad', what=rec['n'][:60]))}"]
         tn = _qa(rec["n"])
         return [_When(f'schtasks /Change /Enable /TN "{tn}"', f'schtasks /Query /TN "{tn}" >nul 2>&1')]
+    step = E.plan_step(rec)
+    if step:  # 7.9 (аудит): схеми вже немає — як engine._undo_powercfg: «Збалансована», а видаляти нічого
+        verb, g = step
+        if verb == "delete":
+            return [_When(f"powercfg -delete {g}", f"powercfg /query {g} >nul 2>&1")]
+        back = "" if g == E.BALANCED else f" >nul 2>&1 || powercfg -setactive {E.BALANCED}"
+        return [f"powercfg -setactive {g}{back}"]
     if t == "cmd" and E.onedrive_legacy(rec):  # 7.8 (аудит): справжнім winget, як у f_onedrive
         rec = {"t": "ps", "c": E.ONEDRIVE_UNDO_PS}
         t = "ps"
@@ -491,13 +503,6 @@ def undo_lines(rec: dict) -> list:
         c = str(rec["c"])
         if _ctl(c.replace("\t", " ")) != c.replace("\t", " "):  # CR/LF почали б новий рядок скрипта поза обліком кроку
             return [f"rem {_echo(tr('e.undo_bad', what=c[:60]))}"]
-        m = E._PWR_UNDO.fullmatch(c.strip())
-        if m:  # 7.9 (аудит): схеми вже немає — як engine._undo_powercfg: «Збалансована», а видаляти нічого
-            verb, g = m.group(1).lower(), m.group(2).lower()
-            if verb == "delete":
-                return [_When(f"powercfg -delete {g}", f"powercfg /query {g} >nul 2>&1")]
-            back = "" if g == E.BALANCED else f" >nul 2>&1 || powercfg -setactive {E.BALANCED}"
-            return [f"powercfg -setactive {g}{back}"]
         return [c.replace("%", "%%")]
     if t == "ps":
         code = str(rec.get("c") or "")
@@ -633,6 +638,13 @@ def build_script(journal: E.Journal = None) -> str:
             L += ['if /i "%~1"=="/all" call :dns']
         L += ["if not defined QUIET pause", "exit /b 0"] + dns_sub
         return "\r\n".join(L) + "\r\n"
+    # 7.9 (аудит 2): записи HKCU іншого облікового запису Windows не виконуємо в реєстр поточного. whoami не відповів —
+    # як раніше (OXn не задано)
+    sids = sorted({r["sid"] for tid in newest for r in (j.get(tid) or {}).get("undo", [])
+                   if E.valid_undo(r) and r.get("sid")})
+    find = f'"{_find_exe()}"'
+    for n, sid in enumerate(sids):
+        L += [f"set OX{n}=", f'whoami /user >nul 2>&1 && (whoami /user 2>nul | {find} "{sid}" >nul || set OX{n}=1)']
     L += [f"echo   [1] {_echo(tr('rs.cmd_last', n=len(last)))}",
           f"echo   [2] {_echo(tr('rs.cmd_all', n=len(newest)))}",
           f"echo   [3] {_echo(tr('rs.cmd_exit'))}", "echo.",
@@ -665,12 +677,13 @@ def build_script(journal: E.Journal = None) -> str:
         e = j.get(tid) or {}
         # XF — скільки збоїв було до цього запису: done.txt лише тоді, коли всі його кроки повернулися. Інакше sync()
         # прибрав би з журналу й ті кроки, що не відкотилися, — і повернути їх уже не було б як.
-        L += ["", f":x{index[tid]}", "set XF=%FAIL%", f"echo   - {_echo(E.entry_title(tid))}"]
+        L += ["", f":x{index[tid]}", "set XF=%FAIL%", f"echo   - {_echo(E.entry_title(tid)[:300])}"]
         note = _echo_block(tid).replace("%", "%%")  # id — не команда: відсоток у ньому буквальний
         if tid == SOUND_ENGINE and devs:
             L.append(f'if defined SNDBAD (set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: skipped, a sound device was '
                      'not restored & exit /b 0)')
         for rec in reversed(e.get("undo", [])):
+            at = len(L)
             for cmd in undo_lines(rec):
                 if cmd.startswith("rem "):  # крок, який виконати не можна, — теж не повернувся
                     L += [cmd, f'set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: {_echo_block(_cut(cmd[4:]))}']
@@ -691,13 +704,44 @@ def build_script(journal: E.Journal = None) -> str:
                         bad = f"(if errorlevel 3011 {bad} else if not errorlevel 3010 {bad})"
                     step = f"{cmd} >nul 2>&1 || {bad}"
                     L.append(f"{cmd.cond} && ({step})" if isinstance(cmd, _When) else step)
+            if any(len(x) > LINE_MAX for x in L[at:]):
+                L[at:] = [f'set /a FAIL+=1 & >>"%~dp0failed.txt" echo {_cut(note)}: {TOO_LONG}']
+            elif rec.get("sid") in sids and len(L) > at:
+                ox = f"OX{sids.index(rec['sid'])}"
+                L[at:] = [f'if defined {ox} (set /a FAIL+=1 & >>"%~dp0failed.txt" echo {note}: {OTHER_ACCOUNT})',
+                          *(f"if not defined {ox} ({x})" if not x.startswith("rem ") else x for x in L[at:])]
         if tid in devs:
             L.append("if not %FAIL%==%XF% set SNDBAD=1")
         if any(_is_audio(r) for r in e.get("undo", [])):
             L.append("if not %FAIL%==%XF% set AUDBAD=1")
         L += ["if not %FAIL%==%XF% exit /b 0", f'>>"%~dp0done.txt" echo {_echo_id(tid)}', "exit /b 0"]
     L += dns_sub
-    return "\r\n".join(L) + "\r\n"
+    return "\r\n".join(x if len(x) <= LINE_MAX else "set /a FAIL+=1" for x in L) + "\r\n"
+
+
+KEPT_NAME = "OptimaX-Rescue-old-"
+
+
+def kept_copies() -> list:
+    """Аварійні відкати, збережені від утраченого журналу (_keep_old)."""
+    try:
+        return sorted(f for f in os.listdir(rescue_dir()) if f.startswith(KEPT_NAME))
+    except OSError:
+        return []
+
+
+def _keep_old(j: E.Journal, path: str) -> None:
+    """7.9 (аудит 2): журнал і його копія зіпсовані — старі зміни пам'ятає лише попередній OptimaX-Rescue.cmd. Перед
+    першим перезаписом (для кожної втрати — один раз) лишаємо його поруч під іншим ім'ям."""
+    if j.problem != "lost" or getattr(j, "rescue_kept", False) or not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8", errors="replace", newline="") as f:
+        text = f.read()
+    if "\r\n:x0\r\n" in text:  # є що відкочувати
+        dest = os.path.join(rescue_dir(), f"{KEPT_NAME}{int(time.time())}.cmd")
+        with SF.remove_then_create(dest, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+    j.rescue_kept = True
 
 
 def write_rescue(journal: E.Journal = None) -> str:
@@ -708,6 +752,7 @@ def write_rescue(journal: E.Journal = None) -> str:
         return ""
     try:
         path = rescue_path()
+        _keep_old(journal or E.JOURNAL, path)
         tmp = path + ".tmp"
         with SF.remove_then_create(tmp, "w", encoding="utf-8", newline="") as f:
             f.write(build_script(journal))
@@ -734,6 +779,9 @@ def sync(journal: E.Journal = None) -> list:
     ids = [i if j.has(i) else _unecho_id(i) for i in ids]
     gone = [i for i in dict.fromkeys(ids) if j.has(i)]
     for tid in gone:
+        # 7.9 (аудит 2): як і у відкаті програми: новішу зміну того самого значення Rescue повернути не зміг — початкове
+        # значення переходить до неї, інакше її відкат записав би проміжне вже назавжди
+        E._hand_over(tid, (j.get(tid) or {}).get("undo", []), j)
         j.pop(tid)
     write_rescue(j)
     return gone

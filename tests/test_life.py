@@ -123,7 +123,8 @@ def test_sessions_play_time_and_lost_sessions():
         t0 = 1_800_000_000
         assert tr.tick({"alpha.exe", "explorer.exe"}, t0) == {"started": ["alpha.exe"], "ended": []}
         assert tr.started_at("alpha.exe") == t0
-        tr.tick({"alpha.exe"}, t0 + 300)
+        for dt in range(12, 600, 12):  # перевірка — раз на 12 с, як у програмі (довша пауза — сон ПК)
+            tr.tick({"alpha.exe"}, t0 + dt)
         assert tr.tick(set(), t0 + 600) == {"started": [], "ended": ["alpha.exe"]}
         assert LB.play_time(["alpha.exe"]) == 600 and LB.last_played(["alpha.exe"]) == t0 + 600
         tr2 = LB.Tracker()

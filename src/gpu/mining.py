@@ -387,13 +387,18 @@ def xbox_games(roots: list = None) -> list:
     return out
 
 
+# 7.9 (аудит 2): мережевий шлях чи шлях пристрою (\\сервер\ресурс, //сервер, \\?\, \??\). settings.json пише будь-яка
+# програма, а вже сама перевірка «чи є файл» відправила б чужому серверу NTLM-відбиток із процесу з правами адміністратора
+_REMOTE = re.compile(r"\\|/[/\\?]")
+
+
 def my_games() -> list:
     """«Мої ігри» OptimaX: тут відомий сам exe, папку не скануємо."""
     import features as F
     out = []
     for g in F.CFG["games"] or []:
         p = g.get("path") or ""
-        if p.lower().endswith(".exe") and os.path.isfile(p):
+        if p.lower().endswith(".exe") and not _REMOTE.match(p) and os.path.isfile(p):
             out.append(dict(name=F.game_name(p), store="mine", dir=os.path.dirname(p), exes=[p]))
     return out
 
@@ -635,7 +640,7 @@ def seen_games() -> list:
     import features as F
     out = []
     for _key, p in sorted(((F.CFG["mining"] or {}).get("auto_exes") or {}).items()):
-        if isinstance(p, str) and p.lower().endswith(".exe") and os.path.isfile(p):
+        if isinstance(p, str) and p.lower().endswith(".exe") and not _REMOTE.match(p) and os.path.isfile(p):
             out.append(dict(name=F.game_name(p), store="auto", dir=os.path.dirname(p), exes=[p]))
     return out
 
@@ -791,6 +796,9 @@ def discover() -> list:
     for g in games:
         g["vac"] = str(g.get("appid") or "") in vac
         ac_found(g)  # обхід папок — тут, у фоні, а не коли сторінка малює рядок гри
+        for kind in LAYERS:
+            for d in layer_folders_on(g, kind):
+                layer_live(kind, d)  # і суми бібліотек (Mesa — десятки мегабайтів)
     return sorted(games, key=lambda g: g["name"].lower())
 
 
@@ -1118,16 +1126,37 @@ def layer_targets(g: dict, kind: str, apis: tuple = None) -> list:
     наприклад DXVK і для DirectX 10 / 11), x64 / x86. Бібліотеки — поруч з exe і тієї ж розрядності: 64-бітна
     opengl32.dll чи d3d9.dll поруч із 32-бітною грою не дасть їй запуститися. Для гри на Source exe лежить у корені, а
     d3d9 вантажить bin\\shaderapidx9.dll — Windows однаково шукає d3d9.dll спершу поруч з exe."""
-    out = []
     if g.get("risk"):
-        return out
+        return []
     apis = apis or (LAYERS[kind]["api"],)
+    out, folders = [], {}
     for x in g["exes"]:
         if x["api"] in apis and x.get("arch") in MESA_ARCHES:
-            d = _dir(x["path"])
-            if d.lower() not in (o[0].lower() for o in out):
-                out.append((d, x["arch"]))
+            folders.setdefault(_dir(x["path"]).lower(), []).append(x)
+    for users in folders.values():
+        # 7.9 (аудит 2): у папці вміщується бібліотека лише однієї розрядності. cstrike.exe + cstrike_win64.exe: гра, яку
+        # ця бібліотека не влаштовує, не запуститься взагалі — тож такій папці шару не даємо. Лаунчер — не гра
+        own = [x for x in users if not LAUNCHER_RE.search(_base(x["path"]))] or users
+        arch = own[0]["arch"]
+        if all(x["arch"] == arch for x in own) and not _other_arch(g, kind, own):
+            out.append((_dir(own[0]["path"]), arch))
     return out
+
+
+def _other_arch(g: dict, kind: str, own: list) -> bool:
+    """Чи є поруч exe іншої розрядності, який візьме ті самі бібліотеки. Лаунчер заважає, лише якщо імпортує їх сам."""
+    apis = {x["api"] for x in own}
+    if apis & {"dx10", "dx11"}:
+        apis |= {"dx10", "dx11", "dx12"}  # dxgi.dll у них спільна
+    dlls = {n for a in apis for n in DXVK_SETS.get(a, ())} if kind == "dxvk" else {"opengl32.dll"}
+    folder, arch = _dir(own[0]["path"]).lower(), own[0]["arch"]
+    for x in g["exes"]:
+        if (x.get("arch") not in MESA_ARCHES or x["arch"] == arch or _dir(x["path"]).lower() != folder
+                or not apis & {x["api"], *(x.get("apis") or ())}):
+            continue
+        if not LAUNCHER_RE.search(_base(x["path"])) or pe_imports(x["path"]) & dlls:
+            return True
+    return False
 
 
 def gl_targets(g: dict) -> list:
@@ -1138,11 +1167,30 @@ def gl_folders(g: dict) -> list:
     return [d for d, _ in layer_targets(g, "mesa")]
 
 
+def layer_live(kind: str, folder: str) -> bool:
+    """7.9 (аудит 2): шар справді лежить у папці, а не лише записаний у журналі. Перевстановлення гри, антивірус чи
+    перевірка файлів Steam прибирають або замінюють наші бібліотеки, а запис лишається."""
+    e = E.JOURNAL.get(layer_id(kind, folder))
+    if not e:
+        return False
+    for rec in e.get("undo", []) if not E.DRY_RUN else ():  # у демо файли не копіюються
+        if rec.get("t") != "file":
+            continue
+        try:
+            if rec.get("sha") and _sha(rec["p"]) != rec["sha"]:
+                return False
+        except (FileNotFoundError, NotADirectoryError):
+            return False
+        except OSError:
+            pass  # файл є, але зайнятий — не привід вважати його зниклим
+    return True
+
+
 def layer_on(g: dict, kind: str) -> bool:
     folders = [d for d, _ in layer_targets(g, kind)]
     if folders:
-        return all(E.JOURNAL.has(layer_id(kind, f)) for f in folders)
-    return kind == "dxvk" and any(E.JOURNAL.has(layer_id(kind, d)) for d, _ in layer_targets(g, kind, DX_APIS))
+        return all(layer_live(kind, d) for d in folders)
+    return any(layer_live(kind, d) for d in layer_folders_on(g, kind))
 
 
 def layer_folders_on(g: dict, kind: str) -> list:
@@ -1175,7 +1223,7 @@ def game_status(g: dict) -> dict:
         st["on" if s == "ours" else "kept" if s == "user" else "free"] += 1
     st["mesa"] = layer_on(g, "mesa")
     st["dxvk"] = layer_on(g, "dxvk")
-    st["dxvk_dx11"] = any(E.JOURNAL.has(layer_id("dxvk", d)) for d, _ in layer_targets(g, "dxvk", ("dx10", "dx11")))
+    st["dxvk_dx11"] = any(layer_live("dxvk", d) for d, _ in layer_targets(g, "dxvk", ("dx10", "dx11")))
     st["mode"] = current_mode(g)
     return st
 
@@ -1231,7 +1279,7 @@ def _assign(log, hw: dict, games: list = None, pr: dict = None) -> dict:
     # 7.7: ігри, яким DXVK поклали раніше, — ще й dxvk.conf без ліміту кадрів
     conf, cg = [], {}
     for g in games:
-        folders = layer_folders_on(g, "dxvk")
+        folders = [d for d in layer_folders_on(g, "dxvk") if layer_live("dxvk", d)]
         # 7.9 (аудит): тестова збірка 7.9 не бачила запису під старим ключем і вважала, що користувач його відкотив.
         # Захист від вильотів спершу відкочує запис, тож «вимкнено» із живим записом буває лише через цю помилку
         if folders and conf_ids(g) and profile(g).get("uncap") is False and not profile(g).get("guard"):
@@ -1583,14 +1631,17 @@ ANTICHEAT_RE = (
 )
 
 
-def _ac_name(n: str) -> str:
+def _ac_name(n: str, is_dir: bool = False) -> str:
     hit = ANTICHEAT.get(n.lower())
     if hit:
         return hit
     for rx, name in ANTICHEAT_RE:
         if rx.match(n):
             return name
-    return ""
+    # 7.9 (аудит 2): решта — за переліком anticheat.py: два окремі списки розходилися (GameGuard.des, HackShield…)
+    import anticheat as AC
+    ids = AC.order(AC.from_names([(n, is_dir)]))
+    return AC.AC[ids[0]]["name"] if ids else ""
 
 
 def anticheat(folder: str) -> str:
@@ -1600,8 +1651,8 @@ def anticheat(folder: str) -> str:
     try:
         for dp, dns, fns in os.walk(folder):
             depth = dp.rstrip("\\/").count(os.sep) - root_depth
-            for n in list(dns) + list(fns):
-                hit = _ac_name(n)
+            for i, n in enumerate(list(dns) + list(fns)):
+                hit = _ac_name(n, i < len(dns))
                 if hit:
                     return hit
             if depth >= 2:
@@ -1769,6 +1820,15 @@ def ac_found(g: dict) -> bool:
     return hit[1]
 
 
+def protected(g: dict) -> bool:
+    return bool(g.get("anticheat")) or ac_found(g)
+
+
+def ac_layered(g: dict) -> bool:
+    """7.9 (аудит 2): у грі є античит (його могло принести й оновлення), а поруч з exe лежить шар — ризик бану."""
+    return any(layer_live(k, d) for k in LAYERS for d in layer_folders_on(g, k)) and protected(g)
+
+
 def _size(path: str) -> int:
     try:
         return os.path.getsize(path)
@@ -1789,13 +1849,14 @@ def dxvk_view(g: dict) -> dict:
 
 def compat(g: dict, kind: str, apis: tuple = None) -> list:
     """Що заважає шару kind ("dxvk" / "mesa") у цій грі — ключі пояснень mg.why.* (порожньо — можна):
-    risk (Adobe AIR), anticheat, arch (немає exe x64 / x86 з потрібним API), no_layer (шар не завантажено, файли не
-    збіглися із сумами або в архіві немає потрібних бібліотек), no_vulkan (DXVK і Zink працюють на Vulkan, а пристрою
-    Vulkan на майнінговій карті не знайдено), no_d3d12 (Mesa d3d12 — на DirectX 12, а карта його не підтримала)."""
+    risk (Adobe AIR), anticheat, arch (немає exe x64 / x86 з потрібним API або в папці exe обох розрядностей), no_layer
+    (шар не завантажено, файли не збіглися із сумами або в архіві немає потрібних бібліотек), no_vulkan (DXVK і Zink
+    працюють на Vulkan, а пристрою Vulkan на майнінговій карті не знайдено), no_d3d12 (Mesa d3d12 — на DirectX 12, а
+    карта його не підтримала)."""
     out = []
     if g.get("risk"):
         return ["risk"]
-    if g.get("anticheat") or ac_found(g):  # 7.9 (аудит): чужа бібліотека в захищеній грі — ризик бану
+    if protected(g):  # 7.9 (аудит): чужа бібліотека в захищеній грі — ризик бану
         out.append("anticheat")
     targets = layer_targets(g, kind, apis)
     if not targets:
@@ -1805,7 +1866,8 @@ def compat(g: dict, kind: str, apis: tuple = None) -> list:
         out.append("no_layer")
     elif kind == "dxvk":
         for d, a in targets:
-            need = {n for x in g["exes"] if _dir(x["path"]).lower() == d.lower() and x["api"] in (apis or ("dx9",))
+            need = {n for x in g["exes"] if _dir(x["path"]).lower() == d.lower() and x.get("arch") == a
+                    and x["api"] in (apis or ("dx9",))
                     for n in DXVK_NEEDS.get(x["api"], ())}
             if not need <= set(info["arch"].get(a) or {}):
                 out.append("no_layer")
@@ -1841,7 +1903,7 @@ def plan(g: dict, mode: str) -> dict:
             info = layer_info("dxvk")
             for d, a in layer_targets(g, "dxvk", dxvk_apis):
                 apis = tuple({x["api"] for x in g["exes"] if _dir(x["path"]).lower() == d.lower()
-                              and x["api"] in dxvk_apis})
+                              and x.get("arch") == a and x["api"] in dxvk_apis})
                 res["dxvk"][d] = (a, sorted(_files_for("dxvk", info["arch"][a], apis)))
     if mode in ("auto", "opengl") and any(x["api"] == "gl" for x in g["exes"]):
         why = compat(g, "mesa")
@@ -1868,6 +1930,12 @@ def _stale(kind: str, folder: str, want: list) -> bool:
     return bool(have - set(want)) or any(n not in have and not os.path.isfile(_join(folder, n)) for n in want)
 
 
+def _conf_gone(g: dict) -> bool:
+    """dxvk.conf записано в журналі, а файлу вже немає. Змінений (його правила людина) — не чіпаємо."""
+    return not E.DRY_RUN and any(r.get("t") == "file" and not os.path.exists(r["p"]) for i in conf_ids(g)
+                                 for r in E.JOURNAL.get(i).get("undo", []))
+
+
 def _apply(g: dict, mode: str, log, hw: dict) -> dict:
     p = plan(g, mode)
     undo, todo = [], []
@@ -1878,11 +1946,14 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
     for kind in ("dxvk", "mesa"):
         want = {d.lower(): d for d in p[kind]}
         for d in layer_folders_on(g, kind):
-            if d.lower() not in want or (kind == "dxvk" and _stale(kind, d, p["dxvk"][want[d.lower()]][1])):
+            # 7.9 (аудит 2): наших файлів уже немає чи на їх місці інші — спершу відкат запису (він поверне відкладений
+            # оригінал або лишить новий файл гри), далі кладемо знову: той файл відкладеться як оригінал
+            if (d.lower() not in want or not layer_live(kind, d)
+                    or (kind == "dxvk" and _stale(kind, d, p["dxvk"][want[d.lower()]][1]))):
                 undo.append(layer_id(kind, d))
     # 7.7: dxvk.conf — разом із DXVK: прибрати, якщо DXVK більше немає, змінився набір папок чи «без ліміту» вимкнено
     if E.JOURNAL.has(conf_id(g)) and (not p["dxvk"] or not conf_wanted(g)
-                                      or any(i.startswith(LAYERS["dxvk"]["prefix"]) for i in undo)):
+                                      or any(i.startswith(LAYERS["dxvk"]["prefix"]) for i in undo) or _conf_gone(g)):
         undo[:0] = conf_ids(g)
     if undo:
         E.undo_ids(undo, log, by="mining")
@@ -1905,6 +1976,9 @@ def _apply(g: dict, mode: str, log, hw: dict) -> dict:
              if x["path"].lower() in want_gpu and exe_state(x["path"]) == "free"]
     res = E.apply_tweaks(todo, log, header=False, by="mining") if todo else {"ok": 0, "fail": 0}
     res["new"] = [t.id for t in todo if E.JOURNAL.has(t.id)]
+    for kind in LAYERS:
+        for d in p[kind]:
+            layer_live(kind, d)  # суми щойно покладених файлів — тут, а не в потоці інтерфейсу
     # 7.9 (аудит): файли гри зайняті (вона запущена) — відкат частковий, шар лишився. Це невдача: інакше в інтерфейсі
     # «Оригінал» і «режим застосовано», а d3d9.dll і далі в папці гри
     res["fail"] = (res.get("fail") or 0) + left
@@ -1994,7 +2068,7 @@ def candidates(g: dict) -> list:
     known = DB.lookup(g)
     if g.get("risk"):
         return [("original", "air")]
-    guarded = bool(g.get("anticheat")) or ac_found(g)
+    guarded = protected(g)
     view = g if guarded else dxvk_view(g)
     api = (main_exe(view) or {}).get("api") or "other"
     apis = {x["api"] for x in view["exes"]}
@@ -2047,7 +2121,7 @@ def pick(g: dict) -> dict:
     known, failed = DB.lookup(g), failed_modes(g)
     if known.get("source") == "user":
         failed.pop(known.get("mode"), None)  # «працює» сказав користувач
-    need, tried = "", 0
+    need, tried, stuck = "", 0, False
     for mode, why in candidates(g):
         if mode in known["bad"] or any(_same(g, mode, m) for m in failed):
             tried += 1
@@ -2057,7 +2131,10 @@ def pick(g: dict) -> dict:
             kind, reasons = blocked[0]
             if reasons == ["no_layer"]:
                 need = need or kind
+            stuck = stuck or "arch" in reasons
             continue
+        if stuck and why == "direct":
+            why = "blocked"  # 7.9 (аудит 2): DirectX 9 / OpenGL без шару — не «Windows перемикає сам»
         return dict(mode=mode, why=["layer" if need else why], need=need, tried=tried)
     return dict(mode="native", why=["none" if tried else "layer" if need else "blocked"], need=need, tried=tried)
 
@@ -2069,10 +2146,14 @@ def recommend(g: dict) -> dict:
     known, failed = DB.lookup(g), failed_modes(g)
     if known.get("source") == "user":
         failed.pop(known.get("mode"), None)
+    stuck = False
     for mode, why in candidates(g):
         if mode in known["bad"] or any(_same(g, mode, m) for m in failed):
             continue
-        return dict(mode=mode, why=[why])
+        if why in ("dx9", "gl") and not layer_targets(g, "dxvk" if why == "dx9" else "mesa"):
+            stuck = True  # 7.9 (аудит 2): шар у цю папку не покласти — не радимо режим, який нічого не змінить
+            continue
+        return dict(mode=mode, why=["blocked" if stuck and why == "direct" else why])
     return dict(mode="native", why=["none" if failed else "direct"])
 
 
@@ -2088,23 +2169,43 @@ def auto_by(g: dict) -> bool:
     return p.get("by") == "auto" or p.get("mode") not in MODES
 
 
-def autopick(g: dict, log, hw: dict, force: bool = False) -> dict:
+def _running(g: dict) -> bool:
+    """Гра зараз працює — її файлів не чіпаємо. Лаунчер, що висить у треї, — не гра."""
+    if not E.IS_WIN:
+        return False
+    import gpuinfo as GI
+    names = {_base(x["path"]) for x in g["exes"]}
+    return bool(GI.pids_of({n for n in names if not LAUNCHER_RE.search(n)} or names))
+
+
+def autopick(g: dict, log, hw: dict, force: bool = False, repair: bool = False) -> dict:
     """Підібрати режим для однієї гри. -> {mode, why, need, changed} | {kept} (вибрав користувач) | {busy} | {fail}.
-    force — користувач сам попросив підібрати: попередні невдачі забуваємо."""
+    force — користувач сам попросив підібрати: попередні невдачі забуваємо. repair — повернути шар, файли якого зникли:
+    лише на прохання людини, бо фоном OptimaX щочверть години сперечалася б з антивірусом, що їх видаляє."""
+    # 7.9 (аудит 2): античит — раніше за все інше: гра могла отримати його з оновленням, коли DXVK уже працював
+    laid = [(k, d) for k in LAYERS for d in layer_folders_on(g, k)]
+    risky = bool(laid) and protected(g)
+    warn = f"  ⚠ {g['name']}: " + tr("mg.why.anticheat")
     if force:
         set_profile(g, by="auto", checks=[], crashed=[], uncap=True, guard=None)
-    elif not auto_by(g):
-        return {"kept": True}
-    elif profile(g).get("mode") not in MODES and any(exe_state(x["path"]) == "user" for x in g["exes"]):
-        return {"kept": True}  # карту для цієї гри вже вибрали в «Графіці» Windows
+    elif not auto_by(g) or (profile(g).get("mode") not in MODES
+                            and any(exe_state(x["path"]) == "user" for x in g["exes"])):
+        if risky:
+            log(warn)  # вибір людини не скасовуємо, але й не мовчимо (рядок гри каже те саме)
+        return {"kept": True}  # режим вибрала людина або карту для гри вже вибрали в «Графіці» Windows
     cur, p = current_mode(g), profile(g)
     checks = p.get("checks") if isinstance(p.get("checks"), list) else []
-    if (not force and checks and isinstance(checks[-1], dict) and checks[-1].get("verdict") == "mining"
+    redo = force or risky or repair and any(not layer_live(k, d) for k, d in laid)
+    if (not redo and checks and isinstance(checks[-1], dict) and checks[-1].get("verdict") == "mining"
             and checks[-1].get("mode") == cur and cur not in failed_modes(g)):
         return dict(mode=cur, why=["works"], changed=False)
-    rec = dict(mode="native", why=["online"], need="", tried=0) if online(g) else pick(g)
-    if p.get("mode") == rec["mode"] and not force:
+    rec = dict(mode="native", why=["online"], need="", tried=0) if online(g) and not protected(g) else pick(g)
+    if p.get("mode") == rec["mode"] and not redo:
         return dict(rec, changed=False)
+    if not force and _running(g):  # закриють — наступний пошук ігор зробить те саме
+        if risky:
+            log(warn)
+        return dict(mode=cur, why=rec["why"], need=rec["need"], changed=False, running=True)
     res = apply_mode(g, rec["mode"], log, hw, by="auto")
     if res.get("busy"):
         return res
@@ -2120,8 +2221,13 @@ def mode_name(g: dict, mode: str = "") -> str:
     """На чому запуститься гра — словами. «За потреби» розкриваємо: що саме стоїть у цій грі (DXVK, Mesa чи напряму)."""
     mode = mode or current_mode(g)
     if mode == "auto":
-        on = [LAYER_NAMES[k] for k in ("dxvk", "mesa") if layer_folders_on(g, k)]
+        on = [LAYER_NAMES[k] for k in ("dxvk", "mesa") if any(layer_live(k, d) for d in layer_folders_on(g, k))]
         return " + ".join(on) or tr("mg.mode.native")
+    kind = {"dxvk": "dxvk", "opengl": "mesa"}.get(mode)  # 7.9 (аудит 2): бібліотеки зникли — кажемо, як є насправді
+    if kind and mode == current_mode(g):
+        laid = layer_folders_on(g, kind)
+        if laid and not any(layer_live(kind, d) for d in laid):
+            return tr("mg.mode.native")
     return tr(f"mg.mode.{mode}")
 
 
@@ -2159,7 +2265,7 @@ def autopick_all(log, hw: dict, games: list, fetch: bool = False, progress=None)
             except Exception as e:  # noqa: BLE001 — без мережі підбір іде далі з тим, що є
                 log(f"  ⚠ {LAYER_NAMES[kind]}: {e}")
     for g in games:
-        r = autopick(g, log, hw)
+        r = autopick(g, log, hw, repair=fetch)
         if r.get("busy"):
             return dict(res, busy=True)
         res["kept"] += bool(r.get("kept"))
@@ -2331,12 +2437,17 @@ def _norm(path: str) -> str:
 def _guard_apply(hits: list, games: list, log, hw: dict) -> dict:
     res = {"acted": []}
     done = set()
+    # 7.9 (аудит 2): лише ігри, які OptimaX змінила, — один раз на весь прохід (крок назад прибирає гру з цього переліку,
+    # і наступний збій дістався б її тезці)
+    ours = [g for g in games if touched(g)]
     for ts, exe, why, cat, path in sorted(hits):
         # 7.9 (аудит): є повний шлях — лише за ним: launcher.exe чи game.exe бувають у багатьох ігор
-        g = next((g for g in games if any(_norm(x["path"]) == path if path else _base(x["path"]).lower() == exe
-                                          for x in g["exes"])), None)
-        if g is None or game_key(g) in done or not touched(g):
+        same = [g for g in ours if any(_norm(x["path"]) == path if path else _base(x["path"]).lower() == exe
+                                       for x in g["exes"])]
+        # 7.9 (аудит 2): кілька ігор з однаковим exe, а шляху збій не каже — не вгадуємо: раніше страждала перша в списку
+        if len(same) != 1 or game_key(same[0]) in done:
             continue
+        g = same[0]
         # 7.7 (аудит): збій, старший за останній вибір режиму, — не через цей режим (гра впала в «Оригіналі»,
         # користувач потім увімкнув DXVK — і захист прибрав би щойно вибране)
         applied = _int(profile(g).get("applied"))  # 7.8 (аудит): settings.json — дані; рядок валив захист
@@ -2368,7 +2479,9 @@ def guard_scan(log, hw: dict, incidents=(), crashes=None, games=None) -> dict:
     if not seen:  # перший запуск цієї версії: старі збої — не через неї
         F.CFG.merge("mining", {"guard_seen": now})
         return res
-    hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc", i.get("category"), "")
+    def full(p) -> str:  # повний шлях, якщо він є (у сесіях бібліотеки — лише ім'я exe)
+        return _norm(p) if re.search(r"[\\/]", p) else ""
+    hits = [(int(i["ts"]), _base(i.get("game_exe") or "").lower(), "pc", i.get("category"), full(i["game_exe"]))
             for i in incidents or ()
             if int(i.get("ts") or 0) > seen and i.get("game_exe") and i.get("category") in GUARD_CATS]
     crashes = app_crashes(seen) if crashes is None else crashes

@@ -11,13 +11,20 @@ const PER_ISOLATE_HOUR = 400;
 const hits = new Map(); // ip -> [мітки часу]
 let total = [];
 
+// 7.9 (аудит 2): спільний ліміт — лише для перевірених записів: інакше 400 порожніх запитів із різних адрес на годину
+// закривали дорогу всім справжнім
+function full(now) {
+  total = total.filter((t) => t > now - 3600_000);
+  if (total.length >= PER_ISOLATE_HOUR) return true;
+  total.push(now);
+  return false;
+}
+
 function limited(ip, now) {
   const hour = now - 3600_000;
-  total = total.filter((t) => t > hour);
   const mine = (hits.get(ip) || []).filter((t) => t > hour);
-  if (mine.length >= PER_IP_HOUR || total.length >= PER_ISOLATE_HOUR) return true;
+  if (mine.length >= PER_IP_HOUR) return true;
   mine.push(now);
-  total.push(now);
   hits.set(ip, mine);
   // 7.8 (аудит): не clear() усіх — інакше 5000 різних адрес обнуляли ліміт кожному; прибираємо найстаріші записи
   if (hits.size > 5000) {
@@ -180,6 +187,7 @@ export default {
     const device = p && p.kind === "device";
     const r = device ? validateDevice(p) : validate(p);
     if (!r) return new Response(null, { status: 422 });
+    if (full(Date.now())) return new Response(null, { status: 429 });
     const tg = await fetch(`https://api.telegram.org/bot${env.BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

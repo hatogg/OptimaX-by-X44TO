@@ -130,6 +130,10 @@ class RefreshByPower:
         # 7.9 (аудит): вашу частоту — до зміни. Частоту «для батареї» не запам'ятовуємо: це може бути наш же залишок
         if F.CFG["refresh_user_hz"] is None and cur != int(cfg.get("battery_hz") or 60):
             F.CFG["refresh_user_hz"] = cur
+            if F.CFG.save_error:  # 7.9 (аудит 2): не записали, що повертати, — частоту не чіпаємо
+                F.CFG["refresh_user_hz"] = None
+                self.last = None
+                return
         if set_rate(target):
             log(tr("rfp.switched", hz=target, src=tr("rfp.ac" if ac else "rfp.dc")))
 

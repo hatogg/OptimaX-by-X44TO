@@ -49,14 +49,26 @@ def _pct(before, after):
 
 def hero_candidates() -> list:
     """Найкращі виміряні «до/після»: гра, розумна оптимізація, бали GPU-тесту."""
+    import abtest as AB
+    import fpstest as FT
+    import gpubench as GB
     out = []
     for exe, t in (F.CFG["fps_tests"] or {}).items():
         b, a = t.get("before"), t.get("after")
         if b and a and b.get("avg") and a.get("avg"):
+            # 7.9 (аудит 2): вердикт — той самий, що в «Діагностиці». Картка писала зелене «+100 %» за ввімкнену
+            # генерацію кадрів і «+6 %», коли 1% low впав удвічі
+            try:
+                c = FT.compare_runs(b, a)
+            except (TypeError, ValueError, KeyError):
+                continue
+            avg = (c.get("metrics") or {}).get("avg")
+            if not avg or (c["verdict"] == "worse" and avg["dir"] >= 0):
+                continue
             out.append(dict(kind="game", title=F.game_name(exe), before=b["avg"], after=a["avg"], unit="FPS",
                             pct=_pct(b["avg"], a["avg"]),
                             sub=tr("sc.low1", b=num(b.get("low1") or 0), a=num(a.get("low1") or 0))
-                            if b.get("low1") and a.get("low1") else ""))
+                            if b.get("low1") and a.get("low1") else "", margin=avg["margin"], same=not avg["dir"]))
     try:  # 7.3: звичайні ігри з профілем проти без — лише різниця, більша за розкид між сесіями
         import gameprof as GP
         for g, r in GP.real_all():
@@ -67,7 +79,9 @@ def hero_candidates() -> list:
     except (ImportError, KeyError, TypeError, ValueError):
         pass
     sm = F.CFG["smart_last"] or {}
-    if sm.get("base") and sm.get("final") and not sm.get("reverted"):  # 7.9: зміни відкочено — ділитися нічим
+    if sm.get("base") and sm.get("final") and not sm.get("reverted") and not (
+            # 7.9: зміни відкочено — ділитися нічим; (аудит 2) вердикт «гірше» — не приріст, хоч би що середній FPS
+            sm.get("result") == "unexplained" and sm["final"]["avg"] > sm["base"]["avg"]):
         out.append(dict(kind="smart", title=tr("sc.hero_smart"), before=sm["base"]["avg"], after=sm["final"]["avg"],
                         unit="FPS", pct=_pct(sm["base"]["avg"], sm["final"]["avg"]),
                         sub=tr("sc.hero_smart_d", n=sm.get("measures", 0), r=len(sm.get("removed") or [])),
@@ -76,18 +90,20 @@ def hero_candidates() -> list:
     for preset in ("1080p", "1440p", "4k"):
         hs = [h for h in hist if h.get("preset") == preset]
         if hs:  # «було → стало» лише в межах однієї ревізії тесту, як і в історії балів
-            hs = [h for h in hs if h.get("rev", 1) == hs[-1].get("rev", 1)]
+            # 7.9 (аудит 2): і лише на тій самій відеокарті й живленні — нова карта чи зарядка не заслуга OptimaX
+            hs = [h for h in hs if h.get("rev", 1) == hs[-1].get("rev", 1) and h.get("mode") == hs[-1].get("mode")
+                  and GB.same_gpu(h, hs[-1])]
         if len(hs) >= 2 and hs[-1]["score"] != hs[0]["score"]:
             out.append(dict(kind="bench", title=tr("sc.hero_bench", preset={"4k": "4K"}.get(preset, preset)),
                             before=hs[0]["score"], after=hs[-1]["score"], unit=tr("gb.points"),
-                            pct=_pct(hs[0]["score"], hs[-1]["score"]), sub=""))
+                            pct=_pct(hs[0]["score"], hs[-1]["score"]), sub="", margin=AB.bench_noise(hist, hs[-1])))
     # 7.6: різниця в межах похибки — не приріст. Розумна оптимізація знає свою похибку (margin), для решти —
     # мінімальний розкид між запусками того самого тесту. Раніше картка писала «+5%», коли в грі було +0,6%
     for h in out:
         noise = h.pop("margin", None)
         noise = max(NOISE_PCT, float(noise)) if noise is not None else NOISE_PCT
         h["noise"] = round(noise, 1)
-        h["same"] = h["kind"] != "real" and abs(h["pct"]) <= noise
+        h["same"] = h.get("same") or h["kind"] != "real" and abs(h["pct"]) <= noise
     order = {"game": 0, "real": 1, "smart": 2, "bench": 3}
     return sorted(out, key=lambda h: (h["same"] or h["pct"] <= 0, order[h["kind"]], -h["pct"]))
 

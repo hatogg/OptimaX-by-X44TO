@@ -42,7 +42,8 @@ def result():
 def test_ryzen_rules():
     r = result()
     assert r["amd"] == {"ryzen": True, "x3d": True, "gaming": False, "xeon": False}, r["amd"]
-    assert set(r["harm"]) == {"ultimate_power", "processor_idle", "core_parking", "min_cpu_state"}, r["harm"]
+    assert set(r["harm"]) == {"ultimate_power", "processor_idle", "core_parking", "min_cpu_state",
+                              "hybrid_cores"}, r["harm"]
     for name, ids in r["plans"].items():
         assert "dynamic_tick" not in ids and "processor_idle" not in ids, name
         if name.startswith(("ryzen/", "x3d/")):
@@ -51,5 +52,5 @@ def test_ryzen_rules():
     assert {"ultimate_power", "core_parking"} <= set(r["plans"]["gaming/gaming-fps"]), r["plans"]["gaming/gaming-fps"]
     assert "min_cpu_state" in r["plans"]["xeon/xeon-fps"]
     assert r["compat"] == {"ultimate_power": "warn", "processor_idle": "block", "core_parking": "warn",
-                           "min_cpu_state": "warn"}, r["compat"]
+                           "min_cpu_state": "warn", "hybrid_cores": "na"}, r["compat"]
     assert r["compat_intel"] == {"ultimate_power": "ok", "core_parking": "warn"}, r["compat_intel"]

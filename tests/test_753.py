@@ -183,7 +183,8 @@ def drive(measure, n_live=6, limit=200):
         if a["do"] == "done":
             return s, labels
         if a["do"] == "measure":
-            labels.append(a["label"])
+            if a["label"] != "settle":  # прогрів GPU-тесту в порівняння не йде
+                labels.append(a["label"])
             s.feed(measure(a["label"], applied, i))
         elif a["do"] == "apply":
             applied |= set(a["ids"])

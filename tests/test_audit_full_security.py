@@ -15,8 +15,7 @@ def test_user_variables_do_not_reach_the_elevated_process():
     env = {"OPENSSL_CONF": "x", "QT_QPA_PLATFORM_PLUGIN_PATH": "x", "COR_PROFILER_PATH": "x", "APPDATA": "a",
            "Path": "p", "HTTPS_PROXY": "h", "OS": "Evil", "NUMBER_OF_PROCESSORS": "8",
            "MESA_D3D12_DEFAULT_ADAPTER_NAME": "NVIDIA"}
-    user = {k: "" for k in env if k != "NUMBER_OF_PROCESSORS"}
-    gone = SF.scrub_user_env(env, user, {"os": "Windows_NT"})
+    gone = SF.scrub_env(env, {"os": "Windows_NT"})
     assert sorted(gone) == ["COR_PROFILER_PATH", "OPENSSL_CONF", "OS", "QT_QPA_PLATFORM_PLUGIN_PATH"]
     assert env == {"APPDATA": "a", "Path": "p", "HTTPS_PROXY": "h", "OS": "Windows_NT", "NUMBER_OF_PROCESSORS": "8",
                    "MESA_D3D12_DEFAULT_ADAPTER_NAME": "NVIDIA"}

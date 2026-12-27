@@ -44,7 +44,8 @@ def warming(seed):
     return f
 
 
-def test_warming_laptop_is_not_reported_as_worse():
+def test_warming_laptop_is_not_reported_as_worse(monkeypatch):
+    monkeypatch.setattr(AB, "DESK_MAX", 0)  # як до 7.9: без жодного прогріву
     cold = [drive(warming(i))[0].result for i in range(200)]
     warm = [drive(warming(i), laptop=True)[0].result for i in range(200)]
     assert cold.count("unexplained") + cold.count("fixed") >= 30, "симуляція мала б показувати проблему"
@@ -55,14 +56,16 @@ def labels(acts):
     return [a.get("label") or a["do"] for a in acts]
 
 
-def test_settle_runs_before_base_and_after_on_laptop_only():
+def test_settle_is_longer_on_a_laptop():
     s, acts = drive(lambda *_: 100.0, laptop=True)
     lb = labels(acts)
     assert lb[:4] == ["settle"] * AB.SETTLE_RUNS + ["base"]
     i = lb.index("apply")
     assert lb[i + 1:i + 5] == ["settle"] * AB.SETTLE_RUNS + ["after"]
     assert s.summary()["runs"] == {"base": 3, "after": 3}
-    assert "settle" not in labels(drive(lambda *_: 100.0)[1])
+    desk = labels(drive(lambda *_: 100.0)[1])  # 7.9 (аудит 2): настільний ПК теж гріється — прогрів коротший
+    assert desk[:3] == ["settle", "settle", "base"] and desk[desk.index("apply") + 1:][:2] == ["settle", "after"]
+    assert desk.count("settle") == 3
     assert "settle" not in labels(drive(lambda *_: 100.0, laptop=True, provider="game", game="g.exe")[1])
 
 

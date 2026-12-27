@@ -32,7 +32,9 @@ from i18n import tr
 SCENES = ("solo", "hz", "vivid", "awake")  # порядок застосування; повернення — у зворотному
 SAVED = ("solo", "hz", "vivid")  # що повертати після аварії — у позначці
 GRACE_S = 20
+RETRY_S = 60  # 7.9 (аудит 2): не повернулося після гри — пробуємо ще раз не частіше
 STATE_FILE = "gamescene.json"
+ENUM_REGISTRY = -2  # ENUM_REGISTRY_SETTINGS
 ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x1, 0x2
 
 
@@ -165,24 +167,46 @@ class Scenes:
         # vivid: [[екран, старий, новий]])
         self.levels: dict = {}  # 7.9: гра -> насиченість, % (сценарій vivid)
         self.vivid_pct = 0  # насиченість, яку застосовано зараз
+        self.screens: dict = {}  # 7.9 (аудит 2): які екрани були, коли міняли насиченість (vibrance.screens)
+        self.gone = False  # насиченість повернуто всюди, крім екрана, якого зараз немає
+        self.failed: set = set()  # про що невдале повернення вже сказало в журналі
+        self.retry_at = 0.0
         self.err = ""
 
     def due(self, now: float = None) -> bool:
-        return self.q.due(time.time() if now is None else now)
+        now = time.time() if now is None else now
+        # 7.9 (аудит 2): ігор немає, а щось не повернулося (драйвер був зайнятий, екран від'єднано) — раніше це чекало
+        # закриття OptimaX, а в треї вона живе тижнями
+        return self.q.due(now) or bool(self.applied and not self.q.live and now >= self.retry_at)
 
-    def _save(self, log) -> None:
+    def _save(self, log) -> bool:
+        """Позначка «що повертати» -> чи записалася."""
         state = {k: v for k, v in self.applied.items() if k in SAVED and v}
+        if state.get("vivid") and self.screens:
+            state["screens"] = self.screens
         err = write_state(dict(state, ts=int(time.time())) if state else None)
         if err and err != self.err:
             log(tr("v78g.scene_state_fail", err=err))
         self.err = err
+        return not err
+
+    def _marked(self, s: str, info, log) -> bool:
+        """7.9 (аудит 2): записати, що повертати, ДО зміни. Не записалося (диск повний, папка недоступна) — екран не
+        чіпаємо: після падіння OptimaX повертати було б нічим."""
+        self.applied[s] = info
+        if self._save(log):
+            return True
+        self.applied[s] = None
+        return False
 
     def sync(self, live: dict, log, now: float = None, levels: dict = None) -> dict:
         """live — {ключ гри: {сценарії}} ігор із профілем, що працюють зараз; levels — {ключ гри: насиченість %}
         для сценарію vivid. -> {ok, fail}."""
         res = {"ok": 0, "fail": 0}
         self.levels.update(levels or {})
-        self.q.update({k: {s for s in v if s in SCENES} for k, v in live.items()}, time.time() if now is None else now)
+        now = time.time() if now is None else now
+        self.retry_at = now + RETRY_S
+        self.q.update({k: {s for s in v if s in SCENES} for k, v in live.items()}, now)
         want = self.q.wanted()
         # 7.9 (аудит): насиченість змінили в профілі під час гри або закрилася гра з більшою — повертаємо початкову й
         # ставимо нову (раніше нове значення діяло лише після перезапуску гри)
@@ -191,6 +215,10 @@ class Scenes:
             if s in self.applied and (s not in want or s in again):
                 ok = self._restore(s, log)
                 res["ok" if ok else "fail"] += 1
+        if self.gone and "vivid" in want:
+            # 7.9 (аудит 2): борг лишився тільки за від'єднаним екраном — він не має вимикати насиченість на решті
+            self.applied.pop("vivid", None)
+            self.gone = False
         for s in SCENES:
             if s in want and s not in self.applied:
                 ok = self._apply(s, log)
@@ -214,8 +242,8 @@ class Scenes:
                 log(tr("v78g.solo_none"))
                 self.applied["solo"] = None  # нема що вимикати — і повертати нічого
                 return None
-            self.applied["solo"] = saved
-            self._save(log)  # що повертати — до зміни
+            if not self._marked("solo", saved, log):
+                return False
             if D.solo_primary(log):
                 return True
             self.applied["solo"] = None
@@ -234,8 +262,8 @@ class Scenes:
                 log(tr("v78g.hz_game_battery"))
                 return None
             info = {"device": prim["device"], "old": int(prim["cur"]), "new": int(prim["max"])}
-            self.applied["hz"] = info
-            self._save(log)
+            if not self._marked("hz", info, log):
+                return False
             rc = D.set_rate(info["device"], info["new"], persist=False)
             if rc != D.DISP_CHANGE_SUCCESSFUL:
                 self.applied["hz"] = None
@@ -261,8 +289,9 @@ class Scenes:
             self.applied["vivid"] = None
             log(tr("v79.vivid_same", pct=pct) if VB.available() else tr("v79.vivid_na"))
             return None
-        self.applied["vivid"] = items
-        self._save(log)  # що повертати — до зміни
+        self.screens, self.gone = VB.screens(), False
+        if not self._marked("vivid", items, log):
+            return False
         failed = VB.set_levels(items)
         done = [it for it in items if it not in failed]
         self.applied["vivid"] = done or None
@@ -279,10 +308,30 @@ class Scenes:
             AWAKE.set(False)
             log(tr("v78g.awake_off"))
             return True
-        ok = restore_one(s, info, log)
+        ok = self._back(s, info, log)
         if not ok:
-            self.applied[s] = info  # не вдалося — спробуємо під час закриття OptimaX / наступного запуску
+            self.applied[s] = info  # не вдалося — due() спробує ще, а також закриття OptimaX / наступний запуск
         self._save(log)
+        return ok
+
+    def _back(self, s: str, info, log) -> bool:
+        """7.9 (аудит 2): повернути сценарій; про ту саму невдачу журнал пише раз, а не щохвилини."""
+        out = []
+        if s == "vivid":
+            import vibrance as VB
+            items = VB.valid_items(info)
+            if not items:
+                return True  # нічого не міняли чи зіпсована позначка — повертати нічого
+            state = VB.restore(items, self.screens, self.gone)
+            self.gone = state == "gone"
+            ok = state == "ok"
+            out.append(tr({"ok": "v79.vivid_back", "fail": "v79.vivid_back_fail"}.get(state, "v79.vivid_wait")))
+        else:
+            ok = restore_one(s, info, out.append)
+        if ok or s not in self.failed:
+            for line in out:
+                log(line)
+        (self.failed.discard if ok else self.failed.add)(s)
         return ok
 
     def stop_all(self, log) -> dict:
@@ -294,10 +343,12 @@ class Scenes:
         """Запуск після аварії посеред гри: повернути екрани й частоту з позначки."""
         st = load_state() or {}
         res = {"did": False, "fail": 0}
+        self.screens = st["screens"] if isinstance(st.get("screens"), dict) else {}
+        self.retry_at = time.time() + RETRY_S
         for s in ("vivid", "hz", "solo"):
             if st.get(s):
                 res["did"] = True
-                if not restore_one(s, st.get(s), log):
+                if not self._back(s, st.get(s), log):
                     res["fail"] += 1
                     # 7.9 (аудит): що не повернулося (драйвер ще не готовий одразу після входу) — лишається за нами:
                     # наступна синхронізація чи закриття OptimaX спробує ще. Раніше запис лежав лише у файлі, і перша
@@ -311,16 +362,6 @@ def restore_one(s: str, info, log) -> bool:
     import display as D
     if not info:
         return True
-    if s == "vivid":
-        import vibrance as VB
-        items = VB.valid_items(info)
-        if not items:
-            return True  # зіпсована позначка — повертати за нею нічого
-        if VB.set_levels(items, back=True):
-            log(tr("v79.vivid_back_fail"))
-            return False
-        log(tr("v79.vivid_back"))
-        return True
     if s == "solo":
         return D.restore_topology(info, log)
     if s == "hz":
@@ -332,13 +373,35 @@ def restore_one(s: str, info, log) -> bool:
         if cur is not None and not D.hz_same(cur, info["new"]):
             log(tr("v78g.hz_game_changed", hz=cur))  # частоту за час гри змінили не ми — лишаємо
             return True
-        rc = D.set_rate(info["device"], info["old"], persist=False)
+        old = max(info["old"], _registry_hz(info["device"]))
+        rc = D.set_rate(info["device"], old, persist=False)
         if rc != D.DISP_CHANGE_SUCCESSFUL and not D.reset_to_registry(info["device"]):
-            log(tr("v78g.hz_back_fail", hz=info["old"], rc=rc))
+            log(tr("v78g.hz_back_fail", hz=old, rc=rc))
             return False
-        log(tr("v78g.hz_back", hz=info["old"]))
+        log(tr("v78g.hz_back", hz=old))
         return True
     return True
+
+
+def _registry_hz(device: str) -> int:
+    """7.9 (аудит 2): частота робочого столу з реєстру — або 0 (не прочиталась, інша роздільність: там досі чийсь
+    повноекранний режим, його не чіпаємо). Гра могла ввімкнути свій режим (60 Гц) ще до того, як OptimaX її помітила:
+    тоді «початкова» частота — ігрова, і після гри робочий стіл 144 Гц лишався на 60. Беремо лише вищу за записану:
+    нижча в реєстрі означає, що вищу поставлено тимчасово ще до гри, — її й повертаємо, як раніше."""
+    import display as D
+    if not E.IS_WIN or E.DRY_RUN:
+        return 0
+    try:
+        u, reg, cur = D._u32(), D._dm(), D._dm()
+        if not (u.EnumDisplaySettingsW(device, ENUM_REGISTRY, ctypes.byref(reg))
+                and u.EnumDisplaySettingsW(device, D.ENUM_CURRENT, ctypes.byref(cur))):
+            return 0
+    except (OSError, AttributeError):
+        return 0
+    if (reg.dmPelsWidth, reg.dmPelsHeight) != (cur.dmPelsWidth, cur.dmPelsHeight):
+        return 0
+    hz = int(reg.dmDisplayFrequency)
+    return hz if 1 < hz <= D.MAX_HZ else 0
 
 
 SCENE = Scenes()

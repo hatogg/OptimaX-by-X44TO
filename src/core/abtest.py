@@ -52,6 +52,11 @@ BASE_RUNS_PRECISE = 8
 SETTLE_RUNS = 3
 SETTLE_MAX = 6
 SETTLE_SPREAD = 0.02
+# 7.9 (аудит 2): настільний ПК теж гріється: лише −2 % від нагріву ховали половину справжніх приростів у 3 %, а −4 % —
+# майже всі. Прогрів тут коротший: поки два заміри поспіль не зійдуться (щонайбільше DESK_MAX), а після застосування змін —
+# один (карта встигла охолонути)
+DESK_MAX = 4
+DESK_SPREAD = 0.005
 MEASURE_LABELS = ("settle", "base", "base_more", "base_prec", "after", "recheck", "probe", "confirm", "check")
 # Двосторонній 95% квантиль Стьюдента за ступенями свободи: розкид, оцінений лише з 3 прогонів, сам неточний,
 # тож множник більший за «2 сигми» (з 3+3 замірами — 2.78, з 5+5 — 2.31).
@@ -99,6 +104,20 @@ def mean_metric(ms: list) -> dict:
     if not ms:
         return {"avg": 0.0, "low1": 0.0, "low01": 0.0}
     return {k: round(_median([m.get(k) or m["avg"] for m in ms]), 2) for k in ("avg", "low1", "low01")}
+
+
+BENCH_NOISE = 2.5  # %: менше за це два поодинокі GPU-тести різняться й самі (розкид 0,6–1 % на кожен)
+
+
+def bench_noise(hist: list, res: dict) -> float:
+    """7.9 (аудит 2): похибка (%) порівняння двох балів GPU-тесту на цьому ПК. Власний розкид тесту — різниці між
+    сусідніми такими самими тестами, між якими OptimaX нічого не змінював (delta при changes = 0): 95 % таких різниць
+    менші за 2,9 їхньої медіани. Досі «стало швидше» писалося від +1 %, а це половина звичайних повторів."""
+    import gpubench as GB
+    ds = [abs(h["delta"]) for h in hist or [] if h is not res and h.get("delta") is not None and h.get("changes") == 0
+          and h.get("ts") != res.get("ts") and all(h.get(k) == res.get(k) for k in ("preset", "mode"))
+          and h.get("kind", "own") == res.get("kind", "own") and GB.same_gpu(h, res)]
+    return round(max(BENCH_NOISE, 2.9 * _median(ds) if len(ds) >= 3 else 0), 1)
 
 
 def cv(ms: list, key: str = "avg"):
@@ -233,15 +252,20 @@ class Session:
 
     def settling(self) -> bool:
         """7.9: чи потрібен ще один замір прогріву перед «до» / «після»."""
-        if self.provider != "gpu" or not (self.laptop or (self.stage == "after" and self.booted)):
+        most, runs, spread = self._settle_plan()
+        if self.provider != "gpu" or len(self.warm) >= most:
             return False
-        if len(self.warm) >= SETTLE_MAX:
-            return False
-        v = [m["avg"] for m in self.warm[-SETTLE_RUNS:]]
-        return len(v) < SETTLE_RUNS or (max(v) - min(v)) / _median(v) > SETTLE_SPREAD
+        v = [m["avg"] for m in self.warm[-runs:]]
+        return len(v) < runs or (max(v) - min(v)) / _median(v) > spread
+
+    def _settle_plan(self) -> tuple:
+        """-> (не більше замірів прогріву, скільки поспіль мають зійтися, у яких межах)."""
+        if self.laptop or (self.stage == "after" and self.booted):
+            return SETTLE_MAX, SETTLE_RUNS, SETTLE_SPREAD
+        return (1, 1, DESK_SPREAD) if self.stage == "after" else (DESK_MAX, 2, DESK_SPREAD)
 
     def _settle(self) -> dict:
-        return self._act("measure", label="settle", n=len(self.warm) + 1, of=SETTLE_MAX)
+        return self._act("measure", label="settle", n=len(self.warm) + 1, of=self._settle_plan()[0])
 
     def after_runs(self) -> int:
         """Стільки ж замірів «після», скільки «до»: інакше похибка «після» не менша за ту, що вимагали від «до»."""

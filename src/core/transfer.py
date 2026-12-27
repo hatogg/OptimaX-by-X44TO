@@ -61,8 +61,13 @@ def load(path: str) -> dict:
 def _local_exe(p: str) -> bool:
     """exe гри з імпортованого файлу налаштувань існує на цьому ПК. 7.1.1: мережеві шляхи (\\\\сервер\\… чи //…)
     відкидаємо ще до звернення до файлової системи: сама перевірка такого шляху відправила б серверу з файлу
-    NTLM-відбиток облікового запису Windows."""
-    if not p or (p[:1] in "\\/" and p[1:2] in "\\/"):
+    NTLM-відбиток облікового запису Windows. 7.9 (аудит 2): так само «\\??\\UNC\\…» (шлях NT) і рядки з половинками
+    символів — вони зривали б кожен наступний запис settings.json."""
+    if not p or p[0] == "\\" or p[:2] in ("//", "/\\") or (E.IS_WIN and p[0] == "/"):
+        return False
+    try:
+        p.encode("utf-8")
+    except UnicodeEncodeError:
         return False
     return p.lower().endswith(".exe") and os.path.isfile(p)
 

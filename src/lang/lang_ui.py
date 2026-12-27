@@ -751,4 +751,35 @@ STRINGS = {
     "set.mode.admin": ("Запущено з правами адміністратора", "Running as administrator"),
     "set.mode.user": ("Запущено без прав адміністратора", "Running without administrator rights"),
     "set.data": ("Відкрити папку даних", "Open data folder"),
+
+    # 7.9 (аудит 2): «Очищення» — запитання перед діями, яких не можна відкотити
+    "cl.ask.fu_net": (
+        "Мережеві налаштування Windows стануть типовими. Зникнуть статична IP-адреса й DNS, задані вручну; "
+        "VPN, антивірус чи віртуальні адаптери, можливо, доведеться налаштувати знову.\n\nЗапишіть свої IP і DNS, якщо "
+        "вводили їх самі: OptimaX їх не поверне. Діє після перезавантаження.",
+        "Windows network settings go back to defaults. A static IP address and DNS you entered by hand are lost; a VPN, "
+        "antivirus or virtual adapters may need to be set up again.\n\nWrite down your IP and DNS if you typed them in: "
+        "OptimaX can't bring them back. Takes effect after a restart."),
+    "cl.ask.clean_winsxs": (
+        "Windows назавжди видалить старі версії компонентів, які вже замінили новіші оновлення. Повернутися до них не "
+        "вийде.\n\nНа жорсткому диску це триває до години; можна зупинити будь-коли.",
+        "Windows permanently deletes old versions of components that newer updates have replaced. You won't be able to "
+        "go back to them.\n\nOn a hard drive it takes up to an hour; you can stop it at any time."),
+    "cl.ask.fix_wu": (
+        "Центр оновлення почне з чистого аркуша: зникнуть журнал оновлень і вже завантажені, але ще не встановлені "
+        "оновлення — Windows завантажить їх знову. Установлені оновлення лишаються.",
+        "Windows Update starts from scratch: the update history and updates already downloaded but not yet installed "
+        "are lost, and Windows downloads them again. Installed updates stay."),
+    "cl.ask.clean_registry": (
+        "Назавжди зникнуть списки недавніх документів, команд «Виконати» й уведених адрес, а вигляд і розмір значків "
+        "у кожній папці стануть типовими. Відновити це не можна. Самі файли лишаються на місці.",
+        "The lists of recent documents, Run commands and typed addresses are gone for good, and every folder's view and "
+        "icon size go back to default. This can't be restored. Your files stay where they are."),
+    "cl.ask.fix_errors": (
+        "Під час наступного перезавантаження Windows перевірить системний диск ще до входу. На великому жорсткому диску "
+        "це може тривати годинами, і ПК увесь цей час зайнятий.\n\nВиправлення файлової системи не скасувати: із "
+        "пошкоджених файлів іноді лишаються тільки уривки. Важливе краще спершу скопіювати.",
+        "At the next restart Windows checks the system drive before you sign in. On a large hard drive this can take "
+        "hours, and the PC is busy the whole time.\n\nFile system repairs can't be undone: sometimes only fragments of "
+        "damaged files remain. Copy anything important first."),
 }

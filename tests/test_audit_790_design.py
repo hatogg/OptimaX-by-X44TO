@@ -214,14 +214,15 @@ from pages_gameprof import ProfilePanel
 from PyQt6.QtWidgets import QLabel
 from i18n import tr
 g = dict(key="k", name="Game", dir="C:\\\\Games\\\\Game", exes=["game.exe"], store="steam", appid="", main="")
-GP.profile = lambda _g: dict(GP.DEFAULT, power="ultimate")
+GP.profiles = lambda: {"k": dict(GP.DEFAULT, power="ultimate")}
 def has(hw):
     d = ProfilePanel()
     d.load(g, hw)
     return any(l.text() == tr("v79.prof_ryzen") and not l.isHidden() for l in d.findChildren(QLabel))
-print("RESULT " + json.dumps({"amd": has({"amd_cpu": True}), "intel": has({"amd_cpu": False})}))
+print("RESULT " + json.dumps({"amd": has({"amd_cpu": True, "cpu": "AMD Ryzen 5 5600X"}), "intel": has({"amd_cpu": False}),
+                              "fx": has({"amd_cpu": True, "cpu": "AMD FX(tm)-8350"})}))
 """)
-    assert r == {"amd": True, "intel": False}, r
+    assert r == {"amd": True, "intel": False, "fx": False}, r
 
 
 def test_profile_panel_never_leaves_the_game_card():
@@ -365,6 +366,7 @@ out["weak"] = [k for k, t in h.ax_tiles.items() if t.weak]
 for k in ("build", "balance", "memory", "disk"):
     h.ax_tiles[k].click()
 out["went"] = list(m.went)
+E.probe = lambda t: True  # застосовано все, і поза аналізом теж
 h.set_analysis(hw, dict(an, left=0, left_ids=[], opt=100, privacy=100), [])
 out["idle"] = [h.ax_tiles[k].go is None for k in ("opt", "privacy")] + [h.score_hero.after]
 print("RESULT " + json.dumps(out))

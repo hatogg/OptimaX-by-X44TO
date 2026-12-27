@@ -761,9 +761,9 @@ def pw_get(guid: str, sub: str, setting: str, mode: str = "ac", ctx=None):
     return int(vals[-1] if mode == "dc" else vals[-2], 16)
 
 
-def ensure_ultimate(log: Optional[Callable] = None, known: str = ""):
+def ensure_ultimate(log: Optional[Callable] = None, known: str = "", before: Optional[Callable] = None):
     """Знаходить або створює схему Ultimate Performance. known — GUID схеми, створеної раніше (назва схеми залежить
-    від мови Windows). -> (guid, створено_зараз)."""
+    від мови Windows). before(guid) — викликається ДО створення: записати відкат. -> (guid, створено_зараз)."""
     schemes = list_schemes()
     known = str(known or "").lower()
     if known and GUID_RE.fullmatch(known) and any(g == known for g, _nm in schemes):
@@ -773,6 +773,17 @@ def ensure_ultimate(log: Optional[Callable] = None, known: str = ""):
                                           "máximo rendimiento", "massime prestazioni", "maximale prestaties",
                                           "desempenho máximo", "en yüksek performans")):
             return g, False
+    if before:
+        # 7.9 (аудит 2): GUID копії вибираємо самі, як в «Еко»: запис «видалити її» — на диску ще до появи схеми, а не
+        # після відповіді powercfg (аварія чи тайм-аут між ними лишали схему без запису)
+        import uuid
+        guid = str(uuid.uuid4())
+        before(guid)
+        rc, out = run(f"powercfg -duplicatescheme {ULTIMATE_TPL} {guid}", 15, log, stoppable=False)
+        if rc in (0, TIMEOUT_RC):
+            m = GUID_RE.search(out)
+            got, now = m.group(0).lower() if m else guid, {g for g, _nm in list_schemes()}
+            return (got if guid not in now and got in now and got != ULTIMATE_TPL else guid), True
     rc, out = run(f"powercfg -duplicatescheme {ULTIMATE_TPL}", 15, log)
     m = GUID_RE.search(out)
     if rc == 0 and m:
@@ -785,6 +796,38 @@ def ensure_ultimate(log: Optional[Callable] = None, known: str = ""):
 # два паралельні застосування (швидко перемкнули два перемикачі) затирали WAL одне одного, а відкат міг повернути
 # той самий запис двічі. RLock — бо застосування всередині викликає відкат конфліктних змін, і навпаки.
 CHANGE_LOCK = threading.RLock()
+
+
+# 7.9 (аудит 2): журнал один на комп'ютер, а HKCU — свій у кожного облікового запису Windows. Без власника запису
+# відкат з іншого облікового запису «повертав» значення в ЙОГО реєстр і стирав запис, а сама зміна лишалася назавжди.
+_HKCU_CMD = re.compile(r"\bHKCU\b|HKEY_CURRENT_USER", re.I)
+_SID_RE = re.compile(r"S-1-\d+(-\d+){1,15}")
+OTHER_ACCOUNT = ("  ⚠ Частину цієї зміни зроблено з іншого облікового запису Windows — її записи лишаються в журналі. "
+                 "Увійдіть у той обліковий запис і відкотіть там",
+                 "  ⚠ Part of this change was made from another Windows account — its records stay in the journal. "
+                 "Sign in to that account and undo it there")
+
+
+def per_user(rec: dict) -> bool:
+    """Запис повертає значення в реєстрі користувача (HKCU)."""
+    if rec.get("t") == "reg":
+        return str(rec.get("p") or "").upper().startswith("HKCU\\")
+    return rec.get("t") in ("cmd", "ps") and _HKCU_CMD.search(str(rec.get("c") or "")) is not None
+
+
+def foreign(rec: dict) -> bool:
+    """Запис зробив інший обліковий запис Windows. Записи без власника (до 7.9) і невідомий SID — як раніше."""
+    sid = rec.get("sid")
+    me = SF.user_sid() if sid else ""
+    return bool(sid and me and sid != me)
+
+
+def _own(undo: list) -> list:
+    """Позначити нові записи про HKCU їхнім власником."""
+    for r in undo:
+        if isinstance(r, dict) and "sid" not in r and per_user(r) and SF.user_sid():
+            r["sid"] = SF.user_sid()
+    return undo
 
 
 def _serial(fn):
@@ -891,7 +934,12 @@ class Journal:
                 continue
             try:
                 self.data = self._read(p)
+            except OSError:
+                continue
             except Exception:
+                # 7.9 (аудит 2): зіпсована й копія — журнал був, і він утрачений (і під час наступних запусків, доки не
+                # записано новий): аварійний відкат, що ще має старі зміни, не затираємо (rescue._keep_old)
+                broken = broken or p == self.bak
                 continue
             self.problem = "restored"
             self._save()
@@ -941,6 +989,7 @@ class Journal:
 
     def put(self, tid: str, undo: list, title: str = None, group: str = None) -> None:
         with self.lock:
+            _own(undo)
             old = self.data["applied"].get(tid)
             now = time.time()
             # last — порядок останнього застосування (для _hand_over); ts лишається першим. Завжди більший за попередні:
@@ -953,8 +1002,9 @@ class Journal:
                 # лишається), інакше ці зміни вже ніщо не поверне.
                 # 7.1.1: так само й для повного запису: динамічні твіки (msi_gpu, disable_nagle, amd_ulps, задачі
                 # NVIDIA) при повторному застосуванні змінюють нові пристрої й задачі — їхні записи раніше губилися.
-                have = {self._rec_key(r) for r in old["undo"]}
-                extra = [r for r in undo if self._rec_key(r) not in have]
+                # 7.9 (аудит 2): той самий параметр HKCU іншого облікового запису — інше значення
+                have = {(self._rec_key(r), r.get("sid")) for r in old["undo"]}
+                extra = [r for r in undo if not {(self._rec_key(r), r.get("sid")), (self._rec_key(r), None)} & have]
                 if extra:
                     prev = list(old["undo"])
                     live = [r for r in extra if r.get("t") == "live"]  # оновлення (Провідник…) — як і раніше, останнім
@@ -1015,7 +1065,7 @@ class Journal:
         with self.lock:
             if self._wal is None:
                 return
-            self._wal["undo"] = list(undo)
+            self._wal["undo"] = _own(list(undo))
             try:
                 _write_atomic(self.wal, self._wal, durable=False)
             except Exception as e:
@@ -1069,12 +1119,12 @@ class Journal:
         return self.data.get("op")
 
     def newest_first(self):
-        """Від найновішого до найстарішого. Кілька твіків пакета мають однакову секунду ts — тоді вирішує порядок
-        запису (словник його зберігає й у JSON): відкат строго у зворотному порядку, інакше значення, яке змінили
-        два твіки, повернеться до проміжного стану, а не до початкового."""
+        """Від найновішого до найстарішого: відкат строго у зворотному порядку, інакше значення, яке змінили два твіки,
+        повернеться до проміжного стану, а не до початкового.
+        7.9 (аудит 2): вирішує порядок запису (словник зберігає його й у JSON), а не ts: годинник між змінами могли
+        перевести назад (сіла батарейка плати, інша Windows на диску) — і новіша зміна ставала «старішою»."""
         with self.lock:
-            items = list(enumerate(self.data["applied"].items()))
-        return [k for _, (k, _) in sorted(items, key=lambda x: (x[1][1].get("ts", 0), x[0]), reverse=True)]
+            return list(self.data["applied"])[::-1]
 
     def count(self) -> int:
         return len(self.data["applied"])
@@ -1229,6 +1279,8 @@ def valid_undo(rec) -> bool:
     Записи типу cmd / ps (команди з каталогу оптимізацій) захищає місце зберігання журналу — admin_dir."""
     if not isinstance(rec, dict) or rec.get("t") not in _UNDO_TYPES:
         return False
+    if "sid" in rec and not (isinstance(rec["sid"], str) and _SID_RE.fullmatch(rec["sid"])):
+        return False
     t = rec["t"]
     if t == "reg":
         p, n, old = rec.get("p"), rec.get("n"), rec.get("old", 0)
@@ -1330,6 +1382,8 @@ class Ctx:
         self.appx_batch = None  # усі Metro-пакети цього пакета змін — видаляються одним PowerShell (_appx_remove)
         self.appx_done: dict = {}
         self.failed: list = []  # кроки поточної оптимізації, що не вдалися (команда, служба, живлення…)
+        self.na = 0  # 7.9 (аудит 2): кроки, яким тут нема чого міняти (служби, адаптера, параметра немає)
+        self.ran = False  # виконано команду, яка не має відкату
         self.live = None  # LiveState: справжній стан системи — «вже застосовано, нічого не змінюю» (apply_tweaks)
         self.scheme = None  # 7.1.1: активна схема живлення для ряду операцій «pw» поспіль (exec_op)
 
@@ -1337,6 +1391,8 @@ class Ctx:
         """track — кожен запис відкату одразу потрапляє в попередній запис журналу (Journal.begin/note)."""
         self.undo = UndoLog(self.journal.note if track else None)
         self.failed = []
+        self.na = 0
+        self.ran = False
         self.scheme = None
 
     def fail(self, what: str) -> None:
@@ -1387,42 +1443,51 @@ def pre_state(cmd: str, prop: str) -> str:
 
 
 def _cmd_pre(pre) -> str:
-    """'already' | 'absent' | '' (невідомо або треба виконати)."""
+    """'already' | 'absent' | 'unknown' (не прочиталося) | '' (треба виконати)."""
     if not pre or not IS_WIN or DRY_RUN:
         return ""
     kind = pre[0]
     if kind == "rc0":
         rc, _ = run(pre[1], 20, ro=True)
-        return "already" if rc == 0 else ""
+        return "already" if rc == 0 else "unknown" if rc == TIMEOUT_RC else ""
     if kind == "re":
         rc, out = run(pre[1], 20, ro=True)
-        return "already" if rc == 0 and re.search(pre[2], out or "", re.I) else ""
+        if rc != 0:
+            return "unknown"
+        if re.search(pre[2], out or "", re.I):
+            return "already"
+        # 7.9 (аудит 2): параметр є, але слово незнайоме («Ja», «Oui», «Nein» — bcdedit їх перекладає): чи вже
+        # ввімкнено, невідомо, а відкат «deletevalue» стер би те, що задали ще до OptimaX
+        return "unknown" if re.search(pre[2].split("\\s")[0] + r"\s", out or "", re.I) else ""
     if kind == "fn":  # 7.8 (аудит): перевірка без виводу команд (він перекладений)
         try:
-            return "already" if pre[1]() else ""
+            got = pre[1]()
         except Exception:
-            return ""
+            got = None
+        return "already" if got else "unknown" if got is None else ""
     if kind == "ps":
         # 7.8 (аудит): «немає» — лише коли скрипт сам це сказав (PRE_ABSENT). Порожній вивід чи помилка запиту
-        # (DISM зайнятий, чекає перезавантаження) — невідомо: команду виконуємо, і її помилка дасть чесне «частково»,
-        # а не «готово» без жодної дії
+        # (DISM зайнятий, чекає перезавантаження) — невідомо. 7.9 (аудит 2): тоді команду не виконуємо: її відкат —
+        # стала команда, і компонент, вимкнений ще до OptimaX, він УВІМКНУВ би
         rc, out = ps(pre[1], 60, ro=True)
         val = (out or "").strip().splitlines()[-1].strip() if rc == 0 and (out or "").strip() else ""
         if val.lower() == str(pre[3]).lower():
             return "absent"
         want = pre[2] if isinstance(pre[2], tuple) else (pre[2],)
-        return "already" if val.lower() in [str(x).lower() for x in want] else ""
+        if val.lower() in [str(x).lower() for x in want]:
+            return "already"
+        return "" if val and val != "error" else "unknown"
     return ""
 
 
-def compactos_on() -> bool:
+def compactos_on() -> Optional[bool]:
     """7.8 (аудит): Compact OS уже ввімкнено? Вивід `compact /compactos:query` перекладений, тому дивимося самі файли:
     більшість типових бінарників System32 стиснута WOF (WofIsExternalFile, провайдер файлів = 2). Без цього відкат
-    («compactos:never») розпакував би систему, яку користувач стиснув ще до OptimaX."""
+    («compactos:never») розпакував би систему, яку користувач стиснув ще до OptimaX. None — не дізналися."""
     try:
         wof = ctypes.WinDLL("wofutil")
     except (OSError, AttributeError):
-        return False
+        return None
     sysdir = os.path.join(SF.windows_dir(), "System32")
     hits = n = 0
     for name in ("notepad.exe", "cmd.exe", "kernel32.dll", "shell32.dll", "user32.dll", "ole32.dll"):
@@ -1434,7 +1499,7 @@ def compactos_on() -> bool:
             continue
         n += 1
         hits += bool(ext.value) and prov.value == 2
-    return n >= 3 and hits * 2 > n
+    return hits * 2 > n if n >= 3 else None
 
 
 def TK(*tasks):
@@ -1583,6 +1648,7 @@ def exec_op(op, ctx: Ctx) -> None:
         old = svc_get_start(name)
         if old is None:
             log(tr("e.svc_missing", name=name))
+            ctx.na += 1
             return
         if old == start:
             return
@@ -1625,12 +1691,24 @@ def exec_op(op, ctx: Ctx) -> None:
                     ctx.undo.discard(rec)
                 if en is not None or rc == TIMEOUT_RC:  # задача точно є й увімкнена, але вимкнути не вдалося
                     ctx.fail(f"task {tn}")
+        ctx.na += not n
         log(tr("e.tasks_disabled", n=n))
     elif k == "cmd":
         _, cmd, undo, to = op[:4]
         state = _cmd_pre(op[4] if len(op) > 4 else None)
+        if state == "unknown":
+            # 7.9 (аудит 2): стан до команди не прочитався. Відкат уже є в журналі (повторне застосування) —
+            # початковий стан відомий, виконуємо; інакше стала команда відкату могла б змінити те, що було до OptimaX
+            if undo and any(r.get("t") == "cmd" and r.get("c") == undo for e in ctx.journal.data["applied"].values()
+                            for r in e["undo"]):
+                state = ""
+            else:
+                log(tr("e.skipped", why="?", cmd=cmd[:60]))
+                ctx.fail(cmd[:60])
+                return
         if state:  # 7.8 (аудит): уже так (чи компонента немає) — без команди й без запису відкату
             log(tr("e.cmd_already" if state == "already" else "e.cmd_absent", cmd=cmd[:60]))
+            ctx.na += state == "absent"
             return
         # 6.17: запис відкату — до зміни: тайм-аут чи аварія посеред команди (DISM, bcdedit) інакше лишали зміну
         # без запису. Команду, що змінює систему, «Зупинити» не обриває на півдорозі — лише тайм-аут.
@@ -1646,6 +1724,7 @@ def exec_op(op, ctx: Ctx) -> None:
             log(tr("e.skipped", why=first_line(out, 60) or tr("e.code", rc=rc), cmd=cmd[:55]))
         if rc != 0:
             ctx.fail(cmd[:60])
+        ctx.ran = ctx.ran or rc == 0
         if rec and rc not in (0, TIMEOUT_RC):  # команда відмовила — нічого не змінено, повертати нічого
             ctx.undo.discard(rec)
     elif k == "pw":
@@ -1662,6 +1741,7 @@ def exec_op(op, ctx: Ctx) -> None:
         if old is None and not DRY_RUN:
             # 6.14: старе значення не прочиталося — параметр не змінюємо: його не було б як повернути
             log(tr("e.pw_na", setting=setting))
+            ctx.na += 1
             return
         rec = {"t": "pw", "g": g, "s": sub, "st": setting, "old": old, "m": mode}
         ctx.undo.append(rec)  # запис відкату — до зміни, як і для реєстру
@@ -1710,7 +1790,9 @@ def exec_op(op, ctx: Ctx) -> None:
     elif k == "fn":
         op[1](ctx)
     elif k == "dyn":
-        for sub_op in op[1](ctx):
+        sub_ops = list(op[1](ctx))
+        ctx.na += not sub_ops
+        for sub_op in sub_ops:
             exec_op(sub_op, ctx)
     elif k == "live":
         if ctx.deferred is not None and op[1] == "explorer":
@@ -1798,15 +1880,13 @@ def _undo_record(rec: dict, log: Callable, deferred: set = None) -> None:
             gone, _ = run(["schtasks", "/Query", "/TN", rec["n"]], 15, ro=True)
             if gone != 1:  # задача є (0) чи запит не вдався (тайм-аут) — не вважаємо, що повертати нічого
                 raise RuntimeError(f"schtasks /Enable {rec['n']}: {first_line(out, 70) or rc}")
+    elif plan_step(rec) and IS_WIN:  # 7.6: схеми живлення — з перевіркою, а не «як записано»
+        _undo_powercfg(*plan_step(rec), log)
     elif t == "cmd" and onedrive_legacy(rec):
         rc, out = ps(ONEDRIVE_UNDO_PS, 1800, log)  # 7.8 (аудит): старий запис «winget install» — справжнім winget
         if rc != 0:
             raise RuntimeError(f"OneDrive: {first_line(out, 70) or rc}")
     elif t == "cmd":
-        m = _PWR_UNDO.fullmatch(rec["c"].strip())
-        if m and IS_WIN and not DRY_RUN:  # 7.6: схеми живлення — з перевіркою, а не «як записано»
-            _undo_powercfg(m.group(1).lower(), m.group(2).lower(), log)
-            return
         rc, out = run(rec["c"], 1800, log)
         # 6.17: тайм-аут — не «вже немає». 7.9 (аудит): і відмова (доступ заборонено) — теж: перевіряємо, чи значення
         # справді зникло, а не лише те, що команда відмовила
@@ -1901,6 +1981,12 @@ def _rollback(records: list, log: Callable, deferred: set = None) -> list:
     """Виконує записи відкату від останнього до першого. -> записи, які повернути не вдалося (у початковому порядку)."""
     failed = []
     for rec in reversed(list(records)):
+        if foreign(rec) and not DRY_RUN:
+            if not any(foreign(r) for r in failed):
+                import i18n
+                log(OTHER_ACCOUNT[i18n.LANG != "uk"])
+            failed.append(rec)
+            continue
         try:
             _undo_record(rec, log, deferred)
         except Exception as e:
@@ -1910,8 +1996,12 @@ def _rollback(records: list, log: Callable, deferred: set = None) -> list:
 
 
 def _undo_target(rec: dict):
-    """Що змінює запис відкату: параметр реєстру, служба чи параметр живлення. None — інші типи (не порівнюємо)."""
+    """Що змінює запис відкату: параметр реєстру, служба, параметр живлення чи (7.9, аудит 2) активна схема — вона одна
+    на всіх: «Максимальний план», «Еко» і профіль гри. None — інші типи (не порівнюємо)."""
     t = rec.get("t")
+    step = plan_step(rec)
+    if step:
+        return ("plan",) if step[0] == "setactive" else None
     keys = {"reg": ("p", "n", "kv"), "svc": ("n",), "pw": ("g", "s", "st", "m")}.get(t)
     return (t,) + tuple(str(rec.get(k) or "").lower() for k in keys) if keys and valid_undo(rec) else None
 
@@ -1921,6 +2011,12 @@ def _heir_of(rec: dict, key: tuple, undo: list):
     параметрами одні зміни пишуть цілим (журнали 7.8), інші — одним параметром (kv): це теж те саме значення."""
     for r in undo:
         k = _undo_target(r)
+        if r.get("sid") and rec.get("sid") and r["sid"] != rec["sid"]:
+            continue  # той самий параметр HKCU, але іншого облікового запису Windows
+        if k == key == ("plan",):  # перший запис — він виконається останнім
+            r.clear()
+            r.update(rec)
+            return r
         if k == key:
             r.update({f: rec[f] for f in ("old", "kvold") if f in rec})
             return r
@@ -1936,44 +2032,53 @@ def _heir_of(rec: dict, key: tuple, undo: list):
     return None
 
 
-def _hand_over(tid: str, records: list) -> list:
+def _hand_over(tid: str, records: list, journal: Journal = None) -> list:
     """7.9 (аудит): те саме значення змінила й новіша зміна, а відкочують старішу. Раніше старіша повертала початкове
     значення (новіша мовчки переставала діяти), а відкат новішої записував своє «було» — проміжне значення OptimaX, і
     воно лишалося назавжди без запису в журналі. Тепер початкове значення переходить до найближчої новішої зміни, а
     система не змінюється. Закріплення схеми (LOCK_KEY) ще й повертаємо одразу: інакше Windows і далі тримала б
     схему; так само — коли старішу застосували ще раз після новішої: у системі зараз її значення.
     -> записи, які треба виконати."""
-    order = JOURNAL.newest_first()
+    j = journal or JOURNAL
+    order = j.newest_first()
     newer = order[:order.index(tid)][::-1] if tid in order else []
 
     def last(entry: dict):
         return entry.get("last") or entry.get("ts") or 0
     left, moved = [], {}
+    holder = next((o for o in newer if any(_undo_target(r) == ("plan",) for r in j.get(o)["undo"])), None)
     for rec in records:
         key = _undo_target(rec)
+        step = plan_step(rec) if holder else None
+        if step and step[0] == "delete" and step[1] == active_scheme():
+            # 7.9 (аудит 2): нашу схему зараз тримає новіша зміна — видалить її та, хто з неї піде останнім
+            j.replace_undo(holder, [rec] + j.get(holder)["undo"], partial=False)
+            continue
         if rec.get("kv") and rec.get("old") is None:
             # рядка до OptimaX не було: прибрати його порожнім має той, хто відкотиться останнім
             for other in newer:
-                undo = [dict(r, old=None) if r.get("kv") and (r["p"], r["n"]) == (rec["p"], rec["n"]) else r
-                        for r in JOURNAL.get(other)["undo"]]
-                if undo != JOURNAL.get(other)["undo"]:
-                    JOURNAL.replace_undo(other, undo, partial=False)
+                undo = [dict(r, old=None) if r.get("kv") and
+                        (r["p"], r["n"], r.get("sid")) == (rec["p"], rec["n"], rec.get("sid")) else r
+                        for r in j.get(other)["undo"]]
+                if undo != j.get(other)["undo"]:
+                    j.replace_undo(other, undo, partial=False)
         if key in moved:  # пізніший запис того самого значення в цій зміні: початкове вже передано
-            if rec.get("p") == LOCK_KEY:
+            if rec.get("p") == LOCK_KEY and ("plan",) not in moved:
                 left.append(rec)
             continue
         heir = None
         for other in newer if key else ():
-            undo = [dict(r) for r in JOURNAL.get(other)["undo"]]
+            undo = [dict(r) for r in j.get(other)["undo"]]
             if _heir_of(rec, key, undo) is not None:
-                heir = JOURNAL.get(other)
-                JOURNAL.replace_undo(other, undo, partial=False)
+                heir = j.get(other)
+                j.replace_undo(other, undo, partial=False)
                 break
         if heir is None:
             left.append(rec)
             continue
         moved[key] = True
-        if rec.get("p") == LOCK_KEY or last(JOURNAL.get(tid)) > last(heir):
+        # 7.9 (аудит 2): схема лишається за новішою зміною — і закріплення на ній теж
+        if (rec.get("p") == LOCK_KEY and ("plan",) not in moved) or last(j.get(tid)) > last(heir):
             left.append(rec)
     return left
 
@@ -2304,19 +2409,26 @@ def clean_dir(path: str, older: int = 0) -> int:
     # 7.1.1: обхід зверху вниз без заходу в посилання. os.walk(topdown=False) заходив у junction усередині папки
     # (is_symlink() для junction — False), і програма користувача могла так видалити будь-яку папку з правами
     # адміністратора: досить створити %TEMP%\x → C:\Program Files\…
-    stack, dirs_seen = [path], []
+
     def moved(d: str) -> bool:
         # 7.8 (аудит): папку могли підмінити посиланням уже після того, як ми її записали в чергу (TOCTOU), — тоді
         # видаляли б файли там, куди веде посилання. Перевіряємо безпосередньо перед читанням і перед кожним видаленням.
         return d != path and (SF.is_reparse(d) or not SF.is_under(os.path.realpath(d), real))
-    while stack:
-        cur = stack.pop()
-        if moved(cur):
-            continue
+
+    def enter(d: str, drop: bool):
+        """Видалити файли папки d. -> [папка, дескриптор, підпапки, чи видаляти її саму] або None — не зайшли."""
+        nonlocal freed
         try:
-            entries = list(os.scandir(cur))
+            # 7.9 (аудит 2): між перевіркою й видаленням лишалася мить для підміни. Тепер папку (і всі над нею) тримаємо
+            # відкритою без дозволу на перейменування й видалення. Не відкрилася чи це посилання — пропускаємо
+            held = SF.hold_dir(d)
         except OSError:
-            continue
+            return None
+        subs: list = []
+        try:
+            entries = [] if moved(d) or (d == path and _has_link(d)) else list(os.scandir(d))
+        except OSError:
+            entries = []
         for e in entries:
             fp = e.path
             if SF.is_reparse(fp):
@@ -2327,30 +2439,39 @@ def clean_dir(path: str, older: int = 0) -> int:
                     except OSError:
                         pass
                 continue
-            if e.is_dir(follow_symlinks=False):
-                stack.append(fp)
-                try:
-                    if limit is None or e.stat(follow_symlinks=False).st_ctime <= limit:
-                        dirs_seen.append(fp)
-                except OSError:
-                    pass
-                continue
             try:
                 st = e.stat(follow_symlinks=False)
+                if e.is_dir(follow_symlinks=False):
+                    subs.append((fp, limit is None or st.st_ctime <= limit))
+                    continue
                 if limit is not None and max(st.st_mtime, st.st_ctime) > limit:
                     continue
-                sz = st.st_size
-                if moved(cur):
+                if moved(d):
                     break
                 os.remove(fp)
-                freed += sz
+                freed += st.st_size
             except OSError:
                 pass
-    for d in reversed(dirs_seen):
-        try:
-            os.rmdir(d)
-        except OSError:
-            pass
+        return [d, held, subs, drop]
+    stack = [enter(path, False)]
+    try:
+        while stack and stack[-1]:
+            cur, held, subs, drop = stack[-1]
+            if subs:
+                got = enter(*subs.pop())
+                if got:
+                    stack.append(got)
+                continue
+            stack.pop()
+            SF.release_dir(held)
+            if drop:
+                try:
+                    os.rmdir(cur)
+                except OSError:
+                    pass
+    finally:
+        for f in stack:
+            SF.release_dir(f and f[1])
     return freed
 
 
@@ -2425,6 +2546,16 @@ def purge_standby() -> bool:
 LOCK_KEY = r"HKLM\SOFTWARE\Policies\Microsoft\Power\PowerSettings"  # зміна lock_power («Закріпити схему»)
 _PWR_UNDO = re.compile(r"powercfg -(setactive|delete) "
                        r"\{?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\}?", re.I)
+# записи «Еко» до 7.9: ті самі дії рядком PowerShell, повз перевірку результату й закріплення схеми
+_PWR_UNDO_OLD = re.compile(_PWR_UNDO.pattern + r" 2>\$null; ?(?:exit 0|if\(\$LASTEXITCODE -ne 0\)"
+                           r"\{powercfg -setactive [0-9a-f-]{36}\};exit \$LASTEXITCODE)", re.I)
+
+
+def plan_step(rec: dict):
+    """Запис «увімкнути / видалити схему живлення» -> (setactive | delete, GUID), інакше None."""
+    rx = {"cmd": _PWR_UNDO, "ps": _PWR_UNDO_OLD}.get(rec.get("t"))
+    m = rx.fullmatch(str(rec.get("c") or "").strip()) if rx else None
+    return (m.group(1).lower(), m.group(2).lower()) if m else None
 
 
 def follow_lock(guid: str, log=None) -> None:
@@ -2455,7 +2586,8 @@ def _undo_powercfg(verb: str, guid: str, log) -> None:
             locked = str(pol[1]).strip("{} ").lower() if pol else ""
             _undo_powercfg("setactive", locked if locked in schemes and locked != guid else BALANCED, log)
         rc, out = run(["powercfg", "-delete", guid], 15, log, stoppable=False)
-        if rc != 0 and guid in {g for g, _n in list_schemes()}:
+        now = {g for g, _n in list_schemes()} if rc != 0 else set()
+        if rc != 0 and (guid in now or not now):  # 7.9 (аудит 2): перелік не прочитався — не «видалено»
             raise RuntimeError(f"powercfg -delete: {first_line(out, 70) or rc}")
         return
     target = guid
@@ -2525,12 +2657,19 @@ def f_ultimate(ctx: Ctx) -> None:
         log(tr("e.scheme_unread"))
         ctx.fail("powercfg /getactivescheme")
         return
-    new, created = ensure_ultimate(log)
+    made: list = []
+
+    def before(guid: str) -> None:
+        made.append({"t": "cmd", "c": f"powercfg -delete {guid}"})
+        ctx.undo.append(made[0])
+    new, created = ensure_ultimate(log, before=before)
     if new == HIGH_PERF:
         log(tr("e.plan_fallback"))
     # 7.1.1: записи відкату — до зміни. Створену схему прибираємо при відкаті й тоді, коли перемкнутися на неї не
     # вдалося: вона вже є в системі.
-    if created:
+    if made and not (created and made[0]["c"].endswith(new)):
+        ctx.undo.discard(made.pop())  # Windows не прийняла наш GUID — такої схеми немає
+    if created and not made:
         ctx.undo.append({"t": "cmd", "c": f"powercfg -delete {new}"})
     rec = {"t": "cmd", "c": f"powercfg -setactive {old}"}
     ctx.undo.append(rec)
@@ -2717,6 +2856,7 @@ def f_pagefile(ctx: Ctx) -> None:
                 tr("e.skipped", why=first_line(out, 60) or "?", cmd="Win32_PageFileSetting"))
         if state != "false":  # аудит 7.9: стан не прочитався — нічого не зроблено, тож не «готово»
             ctx.fail("pagefile")
+        ctx.na += 1
         return
     ctx.undo.append({"t": "ps", "c": PF_UNDO})  # запис відкату — до зміни
     rc, out = ps(PF_APPLY, 45)
@@ -2907,7 +3047,7 @@ def pnp_devices(classes=("Display",), ctx=None) -> list:
                  "Select-Object @{n='id';e={$_.InstanceId}}, @{n='name';e={$_.FriendlyName}}, "
                  "@{n='cls';e={$_.Class}} | ConvertTo-Json -Compress", 40, ro=True)
     data = parse_json_out(out)
-    if ctx is not None and data is None and rc == TIMEOUT_RC:
+    if ctx is not None and data is None and rc != 0:  # 7.9 (аудит 2): і код помилки, а не лише тайм-аут
         ctx.fail("Get-PnpDevice")
     return [d for d in as_list(data) if isinstance(d, dict) and d.get("id")]
 
@@ -3015,6 +3155,7 @@ def _nic_run(ctx: Ctx, read_script: str, dry_note: str) -> None:
         return
     if not plan:
         ctx.log(tr("e.nic_done", n=0))
+        ctx.na += 1
         return
     # 7.5.1: запис відкату — окремо на кожен адаптер: один спільний на дві мережеві карти з кількома властивостями
     # кожна перевищував межу рядка cmd.exe (8191 символ), і OptimaX-Rescue.cmd не міг його виконати
@@ -3789,7 +3930,7 @@ tw("keyboard_fast", "gaming", [R(KBD, "KeyboardDelay", "0", "sz"), R(KBD, "Keybo
 
 # ── Залізо і драйвери ──
 tw("hybrid_cores", "hw", [P("SCHEDPOLICY", 2), P("SHORTSCHEDPOLICY", 2), P("CPMINCORES1", 100)], p="FM",
-   needs="hybrid", auto_off=LAP)
+   needs="hybrid", auto_off=RYZEN + LAP)  # 7.9 (аудит 2): CPMINCORES — те саме, що core_parking: на Ryzen шкодить
 tw("msi_gpu", "hw", [D(dyn_msi_gpu)], p="F", reboot=True, impact="medium")
 tw("nvidia_telemetry", "hw", [S("NvTelemetryContainer"), D(dyn_nvidia_tasks),
                               R(r"HKLM\SOFTWARE\NVIDIA Corporation\NvControlPanel2\Client", "OptInOrOutPreference", 0),
@@ -4368,7 +4509,10 @@ def probe(t: Tweak) -> bool:
     Знімок дорогих станів, старший за запис журналу, не використовуємо: тоді він ще не бачив цієї зміни."""
     live = LIVE if LIVE is not None and LIVE.ts >= (JOURNAL.get(t.id) or {}).get("ts", 0) else _CHEAP
     st = tweak_state(t, live)
-    return JOURNAL.has(t.id) if st is None else bool(st)
+    if st is None:  # 7.9 (аудит 2): записи лише іншого облікового запису Windows — тут зміна не діє
+        undo = (JOURNAL.get(t.id) or {}).get("undo")
+        return JOURNAL.has(t.id) and not (undo and all(foreign(r) for r in undo))
+    return bool(st)
 
 
 WIN10_RELEASES = {17134: "1803", 17763: "1809", 18362: "1903", 19041: "2004"}
@@ -4700,7 +4844,8 @@ class SkipTweak(Exception):
 
 def run_tweak(t: Tweak, ctx: Ctx):
     """-> True — застосовано, "partial" — частина кроків не вдалася (ctx.failed), False — помилка або не вдався
-    жоден крок, None — пропущено (не підходить цьому залізу чи Windows), "already" — уже діє, нічого не змінено."""
+    жоден крок, None — пропущено (не підходить цьому залізу чи Windows), "already" — уже діє, нічого не змінено,
+    "na" — жоден крок нічого не змінив, бо міняти тут нічого (служби, адаптера чи параметра немає)."""
     if t.win11 and win_build() < 22000:
         ctx.log(tr("e.win11_only"))
         return None
@@ -4760,6 +4905,8 @@ def run_tweak(t: Tweak, ctx: Ctx):
         return None if skip else False
     if ctx.failed:  # 6.14: не «✓ готово», якщо щось не вдалося
         return "partial" if ctx.undo or len(ctx.failed) < len(t.ops) else False
+    if ctx.na and track and not ctx.undo and not ctx.ran:
+        return "na"  # 7.9 (аудит 2): причину вже видно в журналі вище — і не «✓ готово»
     return True
 
 
@@ -4926,6 +5073,12 @@ def apply_tweaks(items, log: Callable, progress: Optional[Callable] = None, sfc:
         if res is None:
             skipped += 1
             status[t.id] = "skipped"
+            continue
+        if res == "na":
+            # 7.9 (аудит 2): у підсумку — «пропущено», а не «готово». Статус — як «вже так»: система в потрібному стані,
+            # і розумна оптимізація (smart_ui.step_bad) не вважає це невдалим кроком
+            skipped += 1
+            status[t.id] = "already"
             continue
         if res == "already":
             already += 1
@@ -5098,7 +5251,11 @@ def recover_interrupted(log: Callable = lambda *_: None) -> dict:
     keep = False
     if w:
         tid = w["tid"]
-        if w.get("fresh") and not JOURNAL.has(tid) and w.get("undo"):
+        # 7.9 (аудит 2): журнал утрачено чи відновлено зі старішої копії — запису цієї зміни в ньому вже немає, і те, що
+        # встигло змінити повторне застосування, поверне лише попередній запис
+        if w.get("undo") and JOURNAL.unreadable:
+            keep = True  # …а журнал зайнятий іншою програмою — дочекаємося запуску, коли він прочитається
+        elif (w.get("fresh") or JOURNAL.problem) and not JOURNAL.has(tid) and w.get("undo"):
             log(tr("e.recover_tweak", title=w.get("title") or entry_title(tid)))
             failed = _rollback(w["undo"], log)
             res.update(tweak=tid, records=len(w["undo"]), failed=len(failed))

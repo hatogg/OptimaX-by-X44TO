@@ -179,6 +179,52 @@ def set_levels(items: list, back: bool = False) -> list:
     return failed
 
 
+def screens() -> dict:
+    """7.9 (аудит 2): набір екранів: {"n": скільки бачить NVAPI, "ids": ідентифікатори моніторів Windows ([] — не
+    прочиталися)}; {} — NVAPI не відповів. Номер екрана NVAPI — лише місце в переліку:
+    від'єднали перший — другий стає першим."""
+    if not E.IS_WIN or E.DRY_RUN:
+        return {"n": len(_DEMO), "ids": []}
+    try:
+        return {"n": len(Api().displays()), "ids": _monitors()}
+    except (OSError, AttributeError, ValueError):
+        return {}
+
+
+def _monitors() -> list:
+    import display as D
+    try:
+        ids = sorted(D.monitor_id(dev) for dev, _flags in D._devices())
+    except (OSError, AttributeError):
+        return []
+    return ids if all(ids) else []
+
+
+def restore(items: list, was, gone: bool = False) -> str:
+    """Повернути рівні після гри. was — screens() до зміни ({} — позначка без набору: як раніше, за номерами).
+    -> "ok"; "fail" — драйвер не дав; "wait" — набір екранів інший, і чий рівень куди — невідомо; "gone" — на наявних
+    повернуто, бракує лише від'єднаного (gone=True — так було й минулого разу: доки монітора немає, NVAPI не
+    чіпаємо, щоб щохвилини не будити відеокарту ноутбука)."""
+    was = was if isinstance(was, dict) else {}
+    ids = [x for x in was.get("ids") or [] if isinstance(x, str)] if isinstance(was.get("ids"), list) else []
+    if gone and ids and set(ids) - set(_monitors() or ids):
+        return "gone"
+    now = screens()
+    if not now:
+        return "fail"
+    lost = bool(set(ids) - set(now["ids"])) if ids and now["ids"] else now["n"] < (was.get("n") or 0)
+    if not was.get("n") or (now["n"] == was["n"] and not (ids and now["ids"] and ids != now["ids"])):
+        return "fail" if set_levels(items, back=True) else "ok"
+    # рівень був однаковий на всіх екранах (типово) — кому його повертати, не питання; інакше чекаємо той самий набір,
+    # бо другий монітор отримав би рівень першого
+    if len(items) != was["n"] or len({(old, new) for _i, old, new in items}) != 1:
+        return "wait"
+    _i, old, new = items[0]
+    if set_levels([[i, old, new] for i in range(now["n"])], back=True):
+        return "fail"
+    return "gone" if lost else "ok"
+
+
 def valid_items(items) -> list:
     """Записи з позначки (захищена папка, але перевіряємо й тип): [[номер, старий, новий]]."""
     out = []

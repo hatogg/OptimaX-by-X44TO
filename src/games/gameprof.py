@@ -33,6 +33,7 @@ OptimaX — профілі ігор (Game Booster 2.0): що змінювати,
 from __future__ import annotations
 
 import json
+import math
 import ntpath
 import os
 import threading
@@ -74,7 +75,8 @@ MAX_EXES = 40
 MAX_STATE = 64
 REAL_N = 3  # 7.3: «що реально дало» — щонайменше стільки ігрових сесій із записом FPS з кожного боку
 REAL_MIN = 0.05  # різниця, меншу за 5 %, між різними ігровими сесіями не відрізнити від зміни сцени
-REAL_K = 2.0  # і вона має бути вдвічі більшою за розкид самих сесій
+REAL_TRIM = 8  # від стількох сесій «дивні» відкидаються з оцінки розкиду
+REAL_LOW_K = 1.2  # «гірше» каже і середній FPS, і 1% low: дві перевірки — удвічі більше хибних, тож друга суворіша
 REAL_LOW_MAX = 0.5  # 7.9 (аудит): 1% low, що впав удвічі, — провал, хоч би як він сам стрибав між сесіями
 PLAY_GAP = 30 * 60  # записи з меншою паузою — одна гра (фоновий запис — раз на 15 хв)
 
@@ -479,6 +481,11 @@ def _verified(g: dict, pid: int) -> bool:
     return bool(p) and _under(p, g["dir"]) and not p.lower().startswith(F.sys_dirs())
 
 
+def _unread(pid: int) -> bool:
+    """7.9 (аудит 2): Windows не каже шляху exe (захист античиту) — невідомо, чия це гра."""
+    return E.IS_WIN and not _path(pid)
+
+
 def _booster_plan() -> bool:
     """Режим гри зараз тримає змінену ним схему живлення."""
     st = F.CFG["booster_state"]
@@ -544,7 +551,8 @@ class Manager:
             if procs is None:
                 procs = _procs
             run = _match(w, procs() if callable(procs) else procs)
-            if any(k not in run for k in self.active):
+            # 7.9 (аудит 2): і коли зникли процеси саме цієї гри, а лишився процес іншої з тим самим exe (hl2.exe)
+            if any(k not in run or a.get("pids") and not a["pids"] & set(run[k]) for k, a in self.active.items()):
                 return True
             return any(set(pids) - self.seen.get(k, set()) for k, pids in run.items())
         finally:
@@ -560,11 +568,17 @@ class Manager:
             w = watched()
             run = _match(w, _procs())
             self.seen = {k: set(p) for k, p in run.items()}
-            live = {}
+            live, unread = {}, {}
             for key, pids in run.items():
                 g = w[key][0]
                 ok = {pid: n for pid, n in pids.items() if _verified(g, pid)}
-                if ok:
+                known = set(ok) | (self.active.get(key) or {}).get("pids", set())
+                if key in self.active and known & set(pids):
+                    # 7.9 (аудит 2): античит, що стартував після лаунчера, ховає шлях exe. Поки живий хоч один процес,
+                    # про який уже знаємо, такий самий за іменем процес без шляху — та сама гра (раніше профіль знімався
+                    # посеред гри). Зникли всі — гру закрито; самі такі процеси не чіпаємо
+                    unread[key] = {pid for pid in pids if pid not in ok and _unread(pid)}
+                if ok or unread.get(key):
                     live[key] = ok
             for key in [k for k in self.active if k not in live]:
                 a = self.active.pop(key)
@@ -598,7 +612,9 @@ class Manager:
                 a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"], threads=p["threads"])
                 self._cautious(g, a, p, log, res)
                 new = {pid: n for pid, n in pids.items() if pid not in a["done"]}
-                a["done"] = set(pids)
+                hidden = unread.get(key, set())
+                a["done"] = set(pids) | a["done"] & hidden
+                a["pids"] = set(pids) | hidden
                 # 7.6: затримка після запуску — пріоритет і потоки ставимо, коли гра вже завантажилась
                 pend = a.setdefault("pending", {})
                 now = time.time()
@@ -936,6 +952,25 @@ def _num(v):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _shared(s: dict) -> set:
+    """7.9 (аудит 2): exe цієї гри, які має й гра з іншої папки (hl2.exe — Half-Life 2 і Garry's Mod)."""
+    mine = set(s["exes"])
+    return {e for k, o in _library().items() if k != s["key"] and o["dir"].lower() != s.get("dir", "").lower()
+            for e in o["exes"] if e in mine}
+
+
+def game_key(exe: str) -> str:
+    """7.9 (аудит 2): ключ гри бібліотеки, чий процес exe зараз працює, — для запису FPS (row["key"]). "" — невідомо:
+    шлях не читається, не наша папка або працюють дві такі гри."""
+    exe = str(exe or "").lower()
+    games = [g for g in _library().values() if exe in g["exes"]]
+    if len(games) < 2:
+        return games[0]["key"] if games else ""
+    pids = [pid for pid, n in _procs() if (n or "").lower() == exe]
+    keys = {g["key"] for g in games for pid in pids if E.IS_WIN and _verified(g, pid)}
+    return keys.pop() if len(keys) == 1 else ""
+
+
 def fps_info(g: dict) -> dict:
     """Заміри FPS цієї гри — лише справжні: тест «до/після» (fpstest, розділ «Діагностика») і фонові записи
     бібліотеки, позначені «з профілем», якщо запис зроблено, поки профіль був активний."""
@@ -944,9 +979,12 @@ def fps_info(g: dict) -> dict:
     if not s:
         return {}
     best, best_ts = None, -1
+    shared = _shared(s)
     for path, t in (F.CFG["fps_tests"] or {}).items():
         if not (isinstance(path, str) and isinstance(t, dict)) or ntpath.basename(path).lower() not in s["exes"]:
             continue
+        if ntpath.basename(path).lower() in shared and not _under(path, s["dir"]):
+            continue  # тест зроблено в іншій грі з таким самим exe
         ts = max((_num((t.get(k) or {}).get("ts")) or 0) if isinstance(t.get(k), dict) else 0
                  for k in ("before", "after"))
         if ts > best_ts:
@@ -985,7 +1023,15 @@ def _bg_rows(s: dict) -> list:
     if since:
         spans = spans + [[since, int(time.time())]]
     rows = []
-    for r in LB.fps_history(s["exes"]):
+    # 7.9 (аудит 2): історія лежить за іменем exe. Якщо таке ім'я має ще одна гра — беремо лише записи з ключем цієї
+    # (row["key"], game_key); чиї старі записи без ключа, не дізнатися, і «ефект профілю» виходив із FPS іншої гри
+    shared = _shared(s)
+    own = [e for e in s["exes"] if e not in shared]
+    hist = LB.fps_history(own) if own else []
+    if shared:
+        hist = sorted(hist + [r for r in LB.fps_history(sorted(shared)) if r.get("key") == s["key"]],
+                      key=lambda r: _num(r.get("ts")) or 0)
+    for r in hist:
         avg, ts = _num(r.get("avg")), _num(r.get("ts"))
         if not avg or avg <= 0 or not ts:
             continue
@@ -1003,10 +1049,32 @@ def _median(xs: list) -> float:
     return xs[m] if len(xs) % 2 else (xs[m - 1] + xs[m]) / 2
 
 
-def _spread(xs: list) -> float:
-    """Відносний розкид групи: медіанне абсолютне відхилення / медіана (стійке до однієї дивної сесії)."""
-    m = _median(xs)
-    return _median([abs(x - m) for x in xs]) / m if m else 1.0
+def _sd(xs: list) -> float:
+    """Розкид сесій: стандартне відхилення. Із REAL_TRIM+ сесій — без явно дивних (далі 4 робастних сигм від медіани):
+    медіані вони не шкодять, а розкид роздули б. За меншої кількості «дивну» від звичайної не відрізнити."""
+    if len(xs) >= REAL_TRIM:
+        m = _median(xs)
+        lim = 4 * 1.4826 * _median([abs(x - m) for x in xs])
+        xs = [x for x in xs if abs(x - m) <= lim] if lim else xs
+    mean = sum(xs) / len(xs)
+    return math.sqrt(sum((x - mean) ** 2 for x in xs) / max(1, len(xs) - 1))
+
+
+def _margin(on: list, off: list) -> float:
+    """7.9 (аудит 2): похибка різниці медіан (95 %) у частках «без профілю», як у тесті FPS (fpstest.margin). Раніше
+    порогом було подвоєне медіанне відхилення: з трьох сесій воно часто майже нульове, і профіль, що нічого не міняє,
+    у кожному четвертому випадку виходив «кращим» чи «гіршим». Ступені свободи — за Велчем: сесій і розкид з двох
+    боків різні, і багато рівних сесій з одного боку не роблять точнішими три нерівні з іншого."""
+    from abtest import MEDIAN_EFF, t95
+    sa, sb = _sd(on), _sd(off)
+    # де сесій менше, їхній розкид міг вийти малим випадково — беремо не менший, ніж у тієї ж гри з іншого боку
+    few_a, few_b = len(on) < len(off) and sa < sb, len(off) < len(on) and sb < sa
+    a, b = (sb if few_a else sa) ** 2 / len(on), (sa if few_b else sb) ** 2 / len(off)
+    if few_a or few_b or not a + b:
+        df = len(on) + len(off) - 2
+    else:
+        df = (a + b) ** 2 / (a * a / (len(on) - 1) + b * b / (len(off) - 1))
+    return max(REAL_MIN, t95(df) * math.sqrt(MEDIAN_EFF * (a + b)) / _median(off))
 
 
 def _plays(rows: list, exes) -> list:
@@ -1032,7 +1100,8 @@ def _plays(rows: list, exes) -> list:
 def real_effect(g: dict, s: dict = None) -> dict:
     """7.3: «що реально дало» — FPS у звичайних ігрових сесіях із профілем проти сесій без нього (фонові записи
     бібліотеки). Сцени й карти в сесіях різні, тож це не лабораторний тест: різниця вважається ефектом, лише якщо
-    вона більша за розкид самих сесій (і не менша за REAL_MIN). Мало записів з якогось боку — {} (нічого не кажемо)."""
+    вона більша за похибку, яку дає розкид самих сесій (_margin, не менша за REAL_MIN). Мало записів з якогось
+    боку — {} (нічого не кажемо)."""
     s = s or sane_game(g)
     if not s:
         return {}
@@ -1051,16 +1120,15 @@ def real_effect(g: dict, s: dict = None) -> dict:
     lo_off = [r["low1"] for r in off if r["low1"]]
     if len(lo_on) >= REAL_N and len(lo_off) >= REAL_N:
         res.update(low_on=_median(lo_on), low_off=_median(lo_off))
-    noise = max(REAL_MIN, REAL_K * max(_spread([r["avg"] for r in on]), _spread([r["avg"] for r in off])))
+    noise = _margin([r["avg"] for r in on], [r["avg"] for r in off])
     d = (res["avg_on"] - res["avg_off"]) / res["avg_off"]
     res.update(d_avg=round(d * 100, 1), noise=round(noise * 100, 1),
                verdict="same" if abs(d) <= noise else "better" if d > 0 else "worse")
     if "low_on" in res and res["low_off"]:
         d = (res["low_on"] - res["low_off"]) / res["low_off"]
-        # 7.9 (аудит): середній FPS зріс, а 1% low провалився (гра смикається) — це не «краще». Розкид 1% low — у
-        # частках базового значення, як і сама зміна: відносно вже проваленого він завжди «більший» за будь-яке падіння
-        ns = REAL_K * max(_spread(lo_on) * res["low_on"], _spread(lo_off) * res["low_off"]) / res["low_off"]
-        ns = max(REAL_MIN, min(REAL_LOW_MAX, ns))
+        # 7.9 (аудит): середній FPS зріс, а 1% low провалився (гра смикається) — це не «краще». Похибка 1% low — у
+        # частках базового значення, як і сама зміна: відносно вже проваленого вона завжди «більша» за будь-яке падіння
+        ns = min(REAL_LOW_MAX, REAL_LOW_K * _margin(lo_on, lo_off))
         res.update(d_low=round(d * 100, 1), noise_low=round(ns * 100, 1))
         if d < 0 and -d >= ns:
             res.update(verdict="worse", low_drop=True)

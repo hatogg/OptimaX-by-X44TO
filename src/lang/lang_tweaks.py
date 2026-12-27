@@ -229,9 +229,11 @@ TEXTS = {
         "On battery — no Turbo, efficiency mode, battery saver from 30%. An extra 1–2 hours."),
     "cool_mode": (
         "Холодний режим",
-        "Вимикає Turbo Boost і раніше вмикає вентилятори — мінус 10–20 °C майже без втрати FPS.",
+        "Вимикає Turbo Boost і раніше вмикає вентилятори: процесор помітно холодніший і тихіший, але його частота "
+        "нижча. У іграх, де все впирається в процесор, FPS знизиться.",
         "Cool mode",
-        "Turns off Turbo Boost and spins fans up earlier — 10–20 °C cooler with almost no FPS loss."),
+        "Turns off Turbo Boost and spins fans up earlier: the CPU runs noticeably cooler and quieter, but at a lower "
+        "clock. In games limited by the CPU, FPS will drop."),
     "standby_net_off": (
         "Без мережі уві сні",
         "Ноутбук перестає розряджатися в сумці: у сучасному режимі сну мережа вимикається.",

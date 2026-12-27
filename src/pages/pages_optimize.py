@@ -56,6 +56,7 @@ class TweakRow(QFrame):
             self.btn_details = button(tr("opt.details"), "ghost", self._toggle_details)
             top.addWidget(self.btn_details)
         self.sw = Switch()
+        self.sw.setAccessibleName(title or t.title)
         self.sw.toggled.connect(self.toggled.emit)
         self.sw.clicked.connect(self.clicked.emit)
         top.addWidget(self.sw)
@@ -660,6 +661,7 @@ class ReviewRow(QFrame):
             v.addWidget(label(tr("v79.rv_done"), "desc", wrap=True))
         h.addLayout(v, 1)
         self.sw = Switch()
+        self.sw.setAccessibleName(t.title)
         self.sw.set_quiet(not conflict and not self.done)
         self.sw.setEnabled(not self.done)
         h.addWidget(self.sw, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -1011,14 +1013,26 @@ def perf_score(axes: list) -> int:
     return round(100 * sum(SCORE_WEIGHTS[k] * v for k, v in axes))
 
 
-def score_after(axes: list, left_ids: list):
+def plan_left(hw: dict, an: dict) -> list:
+    """7.9 (аудит 2): що лишилося застосувати з плану, який відкриває «Оптимізувати» (Main.quick_optimize). Раніше
+    «Ще змін» рахувалися з іншого переліку (analyze), і кнопка поруч показувала інше число."""
+    mode = MD.for_purpose(F.CFG["purpose"], hw) or "gaming"
+    ids = MD.plan(mode, hw, applied=list(E.JOURNAL.data["applied"]))["ids"]
+    known, left = set(an.get("recommended") or []), set(an.get("left_ids") or [])
+    return [i for i in ids if (i in left if i in known else not E.probe(E.BY_ID[i]))]
+
+
+def score_after(axes: list, left_ids: list, an: dict = None):
     """7.9: якою стане оцінка, якщо застосувати решту рекомендованих змін (None — змін не лишилося). Рахує лише те, що
-    вони справді змінюють: оптимізацію й свою частку приватності; збірка, баланс, пам'ять і диск — як є."""
+    вони справді змінюють: оптимізацію й свою частку приватності; збірка, баланс, пам'ять і диск — як є.
+    7.9 (аудит 2): an — аналіз: рекомендоване, чого в плані немає, так і лишиться, тож 100 за оптимізацію не буде."""
     if not left_ids:
         return None
     priv = [t.id for t in E.TWEAKS if t.group == "privacy"]
     gain = len(set(priv) & set(left_ids)) / len(priv) if priv else 0.0
-    return perf_score([(k, 1.0 if k == "opt" else min(1.0, v + gain) if k == "privacy" else v) for k, v in axes])
+    rec = (an or {}).get("recommended") or []
+    opt = 1 - len(set(an["left_ids"]) - set(left_ids)) / len(rec) if rec else 1.0
+    return perf_score([(k, max(v, opt) if k == "opt" else min(1.0, v + gain) if k == "privacy" else v) for k, v in axes])
 
 
 class HomePage(QWidget):
@@ -1373,7 +1387,8 @@ class HomePage(QWidget):
     def fill_simple(self, an: dict, checks: list):
         self.s_ring.set_value(an["opt"] / 100)
         self.simple.set_level(an["opt"] / 100)
-        self.s_state.setText(tr("home.s.state2", n=an["opt"], left=an["left"]) if an["left"] else
+        left = len(self.left_ids)
+        self.s_state.setText(tr("home.s.state2", n=an["opt"], left=left) if left else
                              tr("home.s.state_done"))
         clear_layout(self.s_box)
         probs = [c for c in checks if c["level"] == "warn"] + [c for c in checks if c["level"] == "info" and c.get("fix")]
@@ -1489,7 +1504,7 @@ class HomePage(QWidget):
         priv = [i for i in self.left_ids if i in E.BY_ID and E.BY_ID[i].group == "privacy"]
         go = self.main.go
         about = {
-            "opt": (tr("home.opt_sub", n=an["left"]), self.show_left if self.left_ids else None, tr("v79.left_tip")),
+            "opt": (tr("home.opt_sub", n=len(self.left_ids)), self.show_left if self.left_ids else None, tr("v79.left_tip")),
             "privacy": (tr("home.privacy_sub"), (lambda: self.show_left(priv)) if priv else None, tr("v79.left_tip")),
             "build": (tr("home.warns", n=warns) if warns else tr("home.tips", n=tips) if tips else tr("home.all_ok"),
                       lambda: self.main.open_hwc("build"), ""),
@@ -1511,16 +1526,17 @@ class HomePage(QWidget):
     def set_analysis(self, hw: dict, an: dict, checks: list):
         self.btn_an.setEnabled(True)
         self.an_state.setText(tr("home.analyzed"))
+        self.left_ids = plan_left(hw, an)  # одне джерело: число, плитка, прогноз оцінки й план за кнопкою
         self.fill_simple(an, checks)
         self.axes = perf_axes(hw, an, checks, getattr(self, "stats", None) or H.sys_stats())
         self.score = perf_score(self.axes)
         self.score_lbl.set_value(self.score)
-        after = score_after(self.axes, an.get("left_ids") or [])
+        after = score_after(self.axes, self.left_ids, an)
         self.score_hero.set_score(self.score, after)
-        tip = "" if after is None else tr("v79.score_after_tip", n=len(an["left_ids"]))
+        tip = "" if after is None else tr("v79.score_after_tip", n=len(self.left_ids))
         self.score_hero.setToolTip(tip)
         self.r_after.set("—" if after is None else tr("v79.score_upto", n=after))
-        self.r_left.set(str(an["left"]))
+        self.r_left.set(str(len(self.left_ids)))
         self.r_neck.set(tr(f"neck.{an['neck']}"), 150)
         self.score_verdict.setText(tr("dash.v." + [z for n, z in SCORE_ZONES if self.score >= n][-1]))
         parts = [SC.short_cpu(hw.get("cpu", ""))]
@@ -1529,7 +1545,6 @@ class HomePage(QWidget):
         if hw.get("ram_gb"):
             parts.append(tr("u.gb", v=int(round(hw["ram_gb"]))) + " RAM")
         self.hw_line.setText("  ·  ".join(x for x in parts if x))
-        self.left_ids = list(an.get("left_ids") or [])
         self.fill_axes(an, checks)
         prof = hw.get("profile", "M")
         self.rec_label.setText(tr("home.rec", prof=E.profile_name(prof)))

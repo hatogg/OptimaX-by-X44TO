@@ -39,7 +39,9 @@ def drive(measure, n_live=11, provider="gpu", limit=400):
 
 def noisy(cv, harm=0.0, culprit="t3", seed=0):
     rnd = random.Random(seed)
-    return lambda _label, applied: 100 * (1 - harm * (culprit in applied)) * rnd.gauss(1, cv)
+    # прогрів (7.9: і на настільному ПК) у порівняння не йде — і випадкових чисел у сесії не забирає
+    return lambda label, applied: 100 if label == "settle" else \
+        100 * (1 - harm * (culprit in applied)) * rnd.gauss(1, cv)
 
 
 def test_noisy_baseline_gets_more_runs_and_after_matches():

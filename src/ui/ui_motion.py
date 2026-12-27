@@ -432,6 +432,24 @@ class RailButton(QAbstractButton):
             p.drawText(QRectF(48, 0, r.width() - 52, r.height()), Qt.AlignmentFlag.AlignVCenter, self.text())
 
 
+def fit_nav(area) -> None:
+    """7.9 (аудит 2): у низькому вікні пункти меню трохи нижчі (36 → не менше 30), щоб «Налаштування» було видно без
+    прокрутки. Рахуємо з підписами груп повної висоти — під час розгортання меню пункти не змінюють розміру."""
+    nav = area.widget()
+    lay = nav.layout() if nav is not None else None
+    if lay is None:
+        return
+    shown = [w for w in (lay.itemAt(i).widget() for i in range(lay.count())) if w is not None and not w.isHidden()]
+    items = [w for w in shown if isinstance(w, NavItem)]
+    if not items:
+        return
+    rest = 24 * (len(shown) - len(items)) + lay.spacing() * len(shown)
+    h = max(30, min(36, (area.height() - rest) // len(items)))
+    for w in items:
+        if w.height() != h or w.minimumHeight() != h:
+            w.setFixedHeight(h)
+
+
 class ScrollFade(QWidget):
     """Згасання біля краю прокручуваного меню: видно, що нижче (чи вище) є ще пункти."""
 
@@ -446,6 +464,7 @@ class ScrollFade(QWidget):
         self.sync()
 
     def sync(self, *_):
+        fit_nav(self.area)
         sb = self.area.verticalScrollBar()
         more = sb.value() < sb.maximum() if self.bottom else sb.value() > sb.minimum()
         h = 28
@@ -506,6 +525,7 @@ class GlassSheet(QWidget):
         self.closable = closable
         self.t = 0.0
         self.bg = None
+        self._back = None
         self.card = QFrame(self)
         self.card.setObjectName("glass")
         self.card.setFixedWidth(width)
@@ -522,6 +542,7 @@ class GlassSheet(QWidget):
         self.setGeometry(self.host.rect())
         self.raise_()
         self.show()
+        self._back = self.host.focusWidget()
         self.setFocus()
         self._place()
         self.anim.to(1.0, 0.0)
@@ -531,6 +552,11 @@ class GlassSheet(QWidget):
 
     def _gone(self):
         self.hide()
+        try:  # 7.9 (аудит 2): фокус — туди, де був до вікна
+            if self._back is not None and self._back.isVisible():
+                self._back.setFocus()
+        except RuntimeError:  # той віджет уже видалено
+            pass
         self.closed.emit()
         self.deleteLater()
 
@@ -556,8 +582,25 @@ class GlassSheet(QWidget):
     def keyPressEvent(self, e):
         if e.key() == Qt.Key.Key_Escape and self.closable:
             self.close_sheet()
-            return
-        super().keyPressEvent(e)
+        e.accept()  # 7.9 (аудит 2): як і клік — до сторінки під склом клавіші не доходять
+
+    def focusNextPrevChild(self, forward: bool) -> bool:
+        """7.9 (аудит 2): Tab ходить лише карткою вікна: раніше фокус ішов на сторінку під склом, і пробіл натискав
+        там невидимі кнопки."""
+        items, w = [], self.nextInFocusChain()
+        while w is not None and w is not self:
+            if (self.card.isAncestorOf(w) and w.isVisibleTo(self) and w.isEnabled()
+                    and w.focusPolicy() & Qt.FocusPolicy.TabFocus):
+                items.append(w)
+            w = w.nextInFocusChain()
+        if not items:
+            self.setFocus()
+            return True
+        cur = self.focusWidget()
+        i = items.index(cur) + (1 if forward else -1) if cur in items else 0 if forward else -1
+        items[i % len(items)].setFocus(Qt.FocusReason.TabFocusReason if forward else
+                                       Qt.FocusReason.BacktabFocusReason)
+        return True
 
     def mousePressEvent(self, e):
         e.accept()  # під склом нічого не натискається

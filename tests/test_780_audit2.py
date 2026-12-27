@@ -68,7 +68,7 @@ def test_cmd_pre_function_check(monkeypatch):
     monkeypatch.setattr(E, "DRY_RUN", False)
     assert E._cmd_pre(("fn", lambda: True)) == "already"
     assert E._cmd_pre(("fn", lambda: False)) == ""
-    assert E._cmd_pre(("fn", lambda: 1 / 0)) == ""
+    assert E._cmd_pre(("fn", lambda: 1 / 0)) == "unknown"  # 7.9 (аудит 2)
     op = next(o for t in E.TWEAKS if t.id == "compact_os" for o in t.ops)
     assert op[0] == "cmd" and op[4][0] == "fn"
 
@@ -246,12 +246,12 @@ def test_amd_stock_voltage_comes_from_protected_copy_not_settings(tmp_path, monk
 
 def test_state_query_failure_is_not_absent(monkeypatch):
     """Аудит 7.8: «функції немає» — лише коли скрипт перевірки сам це сказав; збій запиту чи порожній вивід —
-    невідомо (команда виконається й чесно дасть «частково»), а не «готово» без дії."""
+    невідомо (7.9, аудит 2: команда не виконується, крок — невдалий), а не «готово» без дії."""
     import engine as E
     monkeypatch.setattr(E, "IS_WIN", True)
     monkeypatch.setattr(E, "DRY_RUN", False)
     pre = ("ps", E.pre_state("Get-WindowsReservedStorageState", "ReservedStorageState"), "Disabled", "absent")
-    for out, want in (("", ""), ("error\n", ""), ("absent\n", "absent"), ("Disabled\n", "already"), ("Enabled", "")):
+    for out, want in (("", "unknown"), ("error\n", "unknown"), ("absent\n", "absent"), ("Disabled\n", "already"), ("Enabled", "")):
         monkeypatch.setattr(E, "ps", lambda *a, o=out, **k: (0, o))
         assert E._cmd_pre(pre) == want, out
     assert "-ErrorAction SilentlyContinue -ErrorVariable e" in pre[1] and "$r.ReservedStorageState" in pre[1]

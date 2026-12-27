@@ -151,9 +151,10 @@ def due(cfg: dict, now: float = None) -> bool:
     """Чи пора автоматично перевіряти. Невдала спроба не відкладає наступну на весь інтервал."""
     now = time.time() if now is None else now
     cfg = cfg or {}
-    if now - (cfg.get("last_try") or 0) < RETRY_AFTER:
+    # 7.9 (аудит 2): час у майбутньому (годинник переводили назад) — теж пора, інакше перевірок не було б роками
+    if 0 <= now - (cfg.get("last_try") or 0) < RETRY_AFTER:
         return False
-    return now - (cfg.get("last_check") or 0) >= CHECK_EVERY
+    return not 0 <= now - (cfg.get("last_check") or 0) < CHECK_EVERY
 
 
 def _trusted_repo() -> str:

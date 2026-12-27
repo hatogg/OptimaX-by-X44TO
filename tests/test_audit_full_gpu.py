@@ -135,6 +135,7 @@ def test_check_prefers_the_process_that_renders_on_the_mining_card(monkeypatch):
     monkeypatch.setattr(E, "IS_WIN", True)
     monkeypatch.setattr(GI, "pids_of", lambda _n: {1, 2})
     monkeypatch.setattr(GI, "RenderMonitor", Mon)
+    monkeypatch.setattr(GI, "guarded", lambda _pid: False)
     monkeypatch.setattr(GI, "process_modules", lambda pid: igpu if pid == 1 else dgpu)
     monkeypatch.setattr(GI.time, "sleep", lambda _s: None)
     monkeypatch.setattr(MON, "foreground_process", lambda: "game.exe")

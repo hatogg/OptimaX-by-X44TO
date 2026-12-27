@@ -23,7 +23,7 @@ def simulate(n_live=20, bad=(), good=0.004, noise=0.004, mode="new", boot=0, see
             f = 1.0
             for t in applied:
                 f *= (1 + bad_effect) if t in bad else (1 + good)
-            f *= 1 + rnd.uniform(-noise, noise)
+            f *= 1 + (rnd.uniform(-noise, noise) if a["label"] != "settle" else 0)
             s.feed({"avg": 200 * f, "low1": 160 * f})
         elif a["do"] == "apply":
             applied |= set(a["ids"])
@@ -81,6 +81,9 @@ def test_noise_is_not_a_culprit(seed):
 
 def test_resume_after_reboot():
     s = AB.Session(["a", "b"], ["c"], [], mode="new")
+    for _ in range(2):  # 7.9 (аудит 2): прогрів — і на настільному ПК
+        assert s.next()["label"] == "settle"
+        s.feed({"avg": 100, "low1": 80})
     for avg in (100, 101, 99.5):  # AB.BASE_RUNS заміри «до»
         s.next()
         s.feed({"avg": avg, "low1": avg * 0.8})

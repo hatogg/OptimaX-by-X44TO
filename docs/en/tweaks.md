@@ -83,7 +83,7 @@ Plugged-in and battery power, heat, sleep that doesn't drain the battery.
 | 🔵 | Power mode: Best performance | The Windows power mode slider on the charger set to maximum. Vendors ship Recommended, and the laptop keeps lower CPU limits even when plugged in. | Laptop, Old PC | yes |
 | 🔵 | Full speed when plugged in | On the charger — maximum performance and aggressive Turbo. | — | yes |
 | 🔵 | Save power on battery | On battery — no Turbo, efficiency mode, battery saver from 30%. An extra 1–2 hours. | Laptop, Old PC | yes |
-| 🟡 | Cool mode | Turns off Turbo Boost and spins fans up earlier — 10–20 °C cooler with almost no FPS loss. | — | yes |
+| 🟡 | Cool mode | Turns off Turbo Boost and spins fans up earlier: the CPU runs noticeably cooler and quieter, but at a lower clock. In games limited by the CPU, FPS will drop. | — | yes |
 | 🔵 | No network during sleep | Stops the laptop draining in your bag: network turns off in Modern Standby. | Laptop, Old PC | yes |
 | 🔵 | No wake timers | Updates and tasks won't wake the laptop on battery. | Laptop, Old PC | yes |
 | 🟡 | Classic sleep (S3) instead of Modern Standby <sub>(restart)</sub> | The laptop stops draining and heating up in a bag. Works only if the firmware supports S3 — otherwise just roll back. | — | yes |

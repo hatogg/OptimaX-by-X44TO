@@ -16,7 +16,8 @@ from PyQt6.QtCore import (Qt, QThread, pyqtSignal, pyqtProperty, QTimer, QProper
 from PyQt6.QtGui import (QColor, QPainter, QPen, QIcon, QPixmap, QPainterPath, QFont, QPalette)
 from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QAbstractButton, QHBoxLayout, QVBoxLayout,
                              QScrollArea, QPlainTextEdit, QProgressBar, QDialog, QGraphicsOpacityEffect, QSizePolicy,
-                             QLayout, QBoxLayout)
+                             QLayout, QBoxLayout, QGridLayout, QAbstractSpinBox, QAbstractSlider, QComboBox,
+                             QScrollBar)
 
 import engine as E
 from i18n import tr
@@ -41,7 +42,8 @@ def asset(name: str):
 # (основна дія, вибране, ключове число) і стани ok / warn / bad. acc — заливка під білим текстом, acc_fh — її наведення,
 # acc_h — червоний як текст чи лінія на тлі теми. acc2, dim — нейтральні тони для другорядних рядів даних.
 # 7.9 (аудит): довідкові пункти перевірок («info») — acc2, а не acc: з 6.18 акцент червоний, і довідка виглядала гіршою
-# за попередження. lime і yel — проміжні сходинки між ok і warn для шкал стану (диски: ресурс і температура).
+# за попередження. 7.9 (аудит 2): світлі ok і warn — контраст тексту ≥ 4,5:1 на всіх поверхнях (було ≈ 3:1).
+# lime і yel — проміжні сходинки між ok і warn для шкал стану (диски: ресурс і температура).
 THEMES = {
     "dark": {
         "bg": "#141415", "side": "#0F0F10", "surf": "#19191B", "surf2": "#202022", "hover": "#29292C",
@@ -62,10 +64,10 @@ THEMES = {
         "text": "#171717", "sub": "#525252", "mute": "#6E6E73",
         "acc": "#C8202E", "acc_h": "#A51C28", "acc_fh": "#B01C29", "acc_line": "#EFB8BD",
         "acc2": "#4A4A52",
-        "ok": "#16A34A", "ok_bg": "#E7F5EC", "ok_line": "#A8DBB8", "ok_hover": "#D4EDDD",
+        "ok": "#147A3A", "ok_bg": "#E7F5EC", "ok_line": "#A8DBB8", "ok_hover": "#D4EDDD",
         "lime": "#4F7D10", "lime_bg": "#F0F6E2", "lime_line": "#C6DC9A",
         "yel": "#806A00", "yel_bg": "#FBF7DC", "yel_line": "#E3D98F",
-        "warn": "#B4690E", "warn_bg": "#FBF1E0", "warn_line": "#E8CC98",
+        "warn": "#9A5709", "warn_bg": "#FBF1E0", "warn_line": "#E8CC98",
         "bad": "#DC2626", "bad_h": "#E54848", "bad_bg": "#FCE9E9", "bad_line": "#F2B6B6",
         "logbg": "#F7F7F8", "dim": "#5E5E66", "knob": "#FCFCFD", "shade": "#26262A",
     },
@@ -822,9 +824,77 @@ class Columns(QWidget):
         super().resizeEvent(e)
 
 
+def _texts_of(it) -> list:
+    """Підписи елемента розкладки, спершу назви (rowTitle), далі решта; сховані й порожні — ні."""
+    if it is None:
+        return []
+    w, lay = it.widget(), it.layout()
+    if isinstance(w, QLabel):
+        return [] if w.isHidden() or not w.text().strip() else [w]
+    if lay is None:
+        return []
+    out = [x for i in range(lay.count()) for x in _texts_of(lay.itemAt(i))]
+    return sorted(out, key=lambda x: x.objectName() != "rowTitle")
+
+
+def _path_to(lay, w):
+    """Шлях до віджета в розкладці: [(розкладка, індекс)] від зовнішньої до внутрішньої."""
+    for i in range(lay.count()):
+        it = lay.itemAt(i)
+        if it.widget() is w:
+            return [(lay, i)]
+        if it.layout() is not None:
+            p = _path_to(it.layout(), w)
+            if p:
+                return [(lay, i)] + p
+    return []
+
+
+def text_near(w: QWidget) -> str:
+    """7.9 (аудит 2): підпис, що стоїть поруч із перемикачем чи полем, — для екранного диктора."""
+    p, near = w.parentWidget(), w
+    for _ in range(2):  # свій рядок або рядок, у який він вкладений
+        if p is None or p.layout() is None:
+            return ""
+        for lay, i in reversed(_path_to(p.layout(), near)):
+            if isinstance(lay, QGridLayout):
+                r, c, _rs, _cs = lay.getItemPosition(i)
+                order = [lay.itemAtPosition(r, x) for x in range(c - 1, -1, -1)]
+            elif isinstance(lay, QHBoxLayout):
+                before, after = range(i - 1, -1, -1), range(i + 1, lay.count())
+                order = [lay.itemAt(x) for x in (*after, *before)] if i == 0 else [lay.itemAt(x) for x in before]
+            else:  # стовпчик: лише підпис просто над полем — сусідні рядки мають власні перемикачі
+                it = lay.itemAt(i - 1) if i else None
+                order = [it] if it is not None and it.widget() else []
+            for it in order:
+                got = _texts_of(it)
+                if got:
+                    return got[0].text().replace("\n", " ").strip()
+        p, near = p.parentWidget(), p
+    return ""
+
+
+def auto_name(w: QWidget) -> None:
+    """Ім'я для екранного диктора, якщо сторінка не дала свого: інакше він каже лише «перемикач»."""
+    if w.accessibleName() in ("", getattr(w, "_auto_name", "")):
+        w._auto_name = text_near(w)
+        w.setAccessibleName(w._auto_name)
+
+
+class PageScroll(QScrollArea):
+    """Прокрутка сторінки: з появою дає імена полям Qt (числа, списки, повзунки) — своїх класів вони не мають."""
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        if self.widget() is not None:
+            for w in self.widget().findChildren((QAbstractSpinBox, QComboBox, QAbstractSlider)):
+                if not isinstance(w, QScrollBar):
+                    auto_name(w)
+
+
 def scroller(inner: QWidget) -> QScrollArea:
     styled(inner, "page")
-    sa = QScrollArea()
+    sa = PageScroll()
     sa.setWidgetResizable(True)
     sa.setFrameShape(QFrame.Shape.NoFrame)
     sa.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -846,6 +916,7 @@ def page_header(title: str, sub: str, right: QWidget = None) -> QWidget:
     back.setFixedSize(36, 36)
     back.setCursor(Qt.CursorShape.PointingHandCursor)
     back.setToolTip(tr("tools.back"))
+    back.setAccessibleName(tr("tools.back"))  # 7.9 (аудит 2): кнопка-значок без тексту
     back.hide()
     h.addWidget(back, 0, Qt.AlignmentFlag.AlignTop)
     v = vbox(spacing=3)
@@ -1035,6 +1106,10 @@ class Switch(QAbstractButton):
     def sizeHint(self):
         return QSize(42, 24)
 
+    def showEvent(self, e):
+        super().showEvent(e)
+        auto_name(self)
+
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -1064,6 +1139,10 @@ class Check(QAbstractButton):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setFixedSize(20, 20)
+
+    def showEvent(self, e):
+        super().showEvent(e)
+        auto_name(self)
 
     def paintEvent(self, _):
         p = QPainter(self)
@@ -1269,6 +1348,7 @@ class ProfileCard(QAbstractButton):
         self.setMinimumWidth(118)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setToolTip(tr(f"prof.{pd['key']}.desc"))
+        self.setAccessibleName(tr(f"prof.{pd['key']}.name"))  # 7.9 (аудит 2): картка малює назву сама
 
     def set_active(self, on: bool) -> None:
         self.active = on
@@ -1324,6 +1404,8 @@ class OptionCard(QAbstractButton):
     def __init__(self, title: str, desc: str, multi: bool = False):
         super().__init__()
         self.title, self.desc, self.multi = title, desc, multi
+        self.setAccessibleName(title)  # 7.9 (аудит 2): картка малює текст сама — диктор його не бачив
+        self.setAccessibleDescription(desc)
         self._hover = False
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1677,15 +1759,7 @@ class Ask(QDialog):
         v.addWidget(label(title, "h2", wrap=True))
         body = label(text, "sub", wrap=True)
         body.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        # 7.9 (аудит): довгий перелік — з прокруткою, інакше кнопки вікна опинялися під панеллю завдань
-        room = max(160, self.screen().availableGeometry().height() - 240)
-        body.ensurePolished()
-        if body.heightForWidth(448) > room:
-            sa = scroller(body)
-            sa.setFixedHeight(room)
-            v.addWidget(sa)
-        else:
-            v.addWidget(body)
+        v.addWidget(body)
         v.addSpacing(10)
         h = hbox(spacing=8)
         h.addStretch()
@@ -1695,6 +1769,26 @@ class Ask(QDialog):
         ok_btn.setDefault(True)
         h.addWidget(ok_btn)
         v.addLayout(h)
+        self._fit(v, body)
+
+    def _fit(self, v, body) -> None:
+        """7.9 (аудит 2): висоту рахуємо самі. Новому вікну Qt дає не більше 2/3 екрана, і довгий текст (згода на
+        статистику при 1366×768) утрачав останні рядки без прокрутки. Не влазить на екран — текст із прокруткою."""
+        for w in (self, *self.findChildren(QWidget)):
+            w.ensurePolished()
+        area = self.screen().availableGeometry()
+        width = max(self.minimumWidth(), min(v.totalSizeHint().width(), area.width() * 2 // 3))
+        height, top = v.totalHeightForWidth(width), area.height() - 60  # 60 — заголовок вікна й поля
+        if height > top:
+            m = v.contentsMargins()
+            inner = QWidget()
+            vbox(inner, (0, 0, 8, 0)).addWidget(body, 0, Qt.AlignmentFlag.AlignTop)  # забирає напис із розкладки вікна
+            sa = scroller(inner)
+            v.insertWidget(1, sa, 1)
+            sa.setMinimumHeight(min(160, max(60, top - 200)))
+            sa.setMinimumWidth(width - m.left() - m.right())
+            height = top
+        self.resize(width, height)
 
     def showEvent(self, e):
         dark_titlebar(self)

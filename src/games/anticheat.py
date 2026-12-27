@@ -54,6 +54,10 @@ AC = {
     "xigncode": dict(name="XIGNCODE3", kernel=True, strict=True),
     "denuvo": dict(name="Denuvo Anti-Cheat", kernel=True, strict=True),
     "faceit": dict(name="FACEIT Anti-Cheat", kernel=True, strict=True),
+    # 7.9 (аудит 2): драйвери EagleNT.sys, EQU8_HELPER_NN.sys, BlackCat64.sys
+    "hackshield": dict(name="AhnLab HackShield", kernel=True, strict=True),
+    "equ8": dict(name="EQU8", kernel=True, strict=True),
+    "nexon": dict(name="Nexon Game Security (BlackCipher)", kernel=True, strict=True),
     # EAC і BattlEye: пріоритет і потоки гри змінюють і самі гравці — тут звичайний режим
     "eac": dict(name="Easy Anti-Cheat", kernel=True, strict=False),
     "battleye": dict(name="BattlEye", kernel=True, strict=False),
@@ -74,7 +78,13 @@ NAME_RULES = tuple((re.compile(rx, re.I), ac, kind) for rx, ac, kind in (
     (r"^(ace-[a-z0-9]+\.sys|sguard(64)?\.exe)$", "ace", "file"),
     (r"^(mhyprot\d*\.sys|hoyokprotect\.sys)$", "hoyo", "file"),
     (r"^gameguard$", "gameguard", "dir"),
-    (r"^(gamemon(64)?\.des|npgamemon\.des)$", "gameguard", "file"),
+    (r"^(gameguard|gamemon(64)?|npgamemon)\.des$", "gameguard", "file"),  # GameGuard.des лежить поруч з exe
+    (r"^hshield$", "hackshield", "dir"),
+    (r"^(ehsvc\.dll|hsinst\.dll|eagle(nt|x64)\.sys)$", "hackshield", "file"),
+    (r"^equ8$", "equ8", "dir"),
+    (r"^(equ8_conf\.json|equ8_helper_\d+\.sys)$", "equ8", "file"),
+    (r"^blackcipher$", "nexon", "dir"),
+    (r"^(black(cipher|call)(64)?\.aes|blackcat64\.sys)$", "nexon", "file"),
     (r"^xigncode3?$", "xigncode", "dir"),
     (r"^(xhunter1\.sys|x3\.xem)$", "xigncode", "file"),
     (r"^randgrid\.sys$", "ricochet", "file"),
@@ -112,6 +122,7 @@ SERVICE_RULES = tuple((re.compile(rx, re.I), ac) for rx, ac in (
     (r"^xhunter1$", "xigncode"),
     (r"^(npggsvc|gameguard)$", "gameguard"),
     (r"^(pnkbstr[ab]|pbsvc)$", "punkbuster"),
+    (r"^equ8(_helper)?_\d+$", "equ8"),
     (r"randgrid", "ricochet"),
     (r"^denuvo.*anti.?cheat", "denuvo"),
 ))
@@ -124,7 +135,7 @@ AC_PROCS = frozenset({
     "beservice.exe", "beservice_x64.exe", "sguard64.exe", "sguardsvc64.exe", "ace-tray.exe",
     "eaanticheat.gameservice.exe", "eaanticheat.gameservicelauncher.exe", "gamemon.des", "gamemon64.des",
     "pnkbstra.exe", "pnkbstrb.exe", "vgc.exe", "vgtray.exe", "faceit.exe", "faceitclient.exe", "faceitservice.exe",
-    "neacclient.exe", "xxd-0.xem",
+    "neacclient.exe", "xxd-0.xem", "blackcipher.aes", "blackcipher64.aes",
 })
 
 # (в) відомі ігри: (регулярний вираз по шляхах гри в нижньому регістрі, id, kernel: True — рівня ядра; None — можливо)

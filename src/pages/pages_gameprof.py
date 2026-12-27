@@ -89,6 +89,7 @@ class ProfilePanel(QFrame):
         self.retheme()
         self.save = save
         self.g, self.ac = {}, {}
+        self._new = False  # гра ще без профілю
         self._todo = {}  # ключ -> (гра, профіль): змінено, але ще не записано
         self._now = {}  # те, що записується зараз
         self._timer = QTimer(self)
@@ -107,7 +108,7 @@ class ProfilePanel(QFrame):
         self.sw_on = Switch()
         self.sw_on.setToolTip(tr("gprof.enabled") + "\n" + tr("gprof.enabled_d"))
         self.sw_on.setAccessibleName(tr("gprof.enabled"))
-        self.sw_on.clicked.connect(self._edited)
+        self.sw_on.clicked.connect(self._switched)
         top.addWidget(self.sw_on)
         v.addLayout(top)
         v.addWidget(label(tr("v79.prof_auto"), "desc", wrap=True))
@@ -169,7 +170,8 @@ class ProfilePanel(QFrame):
         """7.9 (аудит): rgba() ui_kit.remap_widget не перефарбовує — після зміни теми наживо тло лишалося старим."""
         c = qc("surf", 150)
         self.setStyleSheet(f"QFrame#profPanel {{ background: rgba({c.red()},{c.green()},{c.blue()},{c.alpha()}); "
-                           f"border: 1px solid {T['line2']}; border-radius: 14px; }}")
+                           f"border: 1px solid {T['line2']}; border-radius: 14px; }}"
+                           f"QFrame#profPanel QLabel#rowTitle:disabled {{ color: {T['mute']}; }}")
 
     # ── будова ──
     def _row(self, v, key: str, title: str, w) -> None:
@@ -201,10 +203,13 @@ class ProfilePanel(QFrame):
         self.g = g
         key = g.get("key")
         held = self._todo.get(key) or self._now.get(key)
-        p = (held[1] if held else GP.profile(g)) or dict(GP.DEFAULT)
+        p = held[1] if held else GP.profiles().get(key)
+        self._new = p is None
+        p = p or dict(GP.DEFAULT)
         for k, (cb, values) in self.boxes.items():
             cb.setCurrentIndex(values.index(p[k]) if p.get(k) in values else 0)
-        self.sw_on.set_quiet(p["enabled"])
+        # 7.9 (аудит 2): профілю ще немає — вимикач вимкнений: увімкнений казав, що щось уже діє
+        self.sw_on.set_quiet(p["enabled"] and not self._new)
         for k, sw in self.sw.items():
             sw.set_quiet(bool(p.get(k)))
         self.delay.blockSignals(True)
@@ -224,7 +229,7 @@ class ProfilePanel(QFrame):
         self._tip("power", power_d)
         self._tip("gpu", gpu_d)
         self.power_note.setText(tr("v79.prof_laptop") if hw.get("laptop") else tr("v79.prof_ryzen")
-                                if hw.get("amd_cpu") else "")
+                                if hw.get("amd_cpu") and "ryzen" in str(hw.get("cpu")).lower() else "")
         self.ac = AC.cautious(g)
         for k in ("prio", "threads"):
             self.boxes[k][0].setEnabled(not self.ac)
@@ -256,6 +261,9 @@ class ProfilePanel(QFrame):
             style_badge(self.state, tr("gprof.badge_on"), "ok")
             self.state.setToolTip(tr("gprof.active_since", when=_when(since)))
         cb, values = self.boxes["power"]
+        # 7.9 (аудит 2): збережений профіль вимкнено — його поля бліді й неактивні: зараз вони нічого не роблять
+        for box in self.rows.values():
+            box.setEnabled(self._new or self.sw_on.isChecked())
         self.power_note.setVisible(bool(self.power_note.text()) and values[cb.currentIndex()] == "ultimate")
         key = self.g.get("key")
         held = self._todo.get(key) or self._now.get(key)
@@ -268,7 +276,14 @@ class ProfilePanel(QFrame):
         return GP.clean(p)
 
     # ── збереження ──
+    def _switched(self, *_a) -> None:
+        self._new = False
+        self._edited()
+
     def _edited(self, *_a) -> None:
+        if self._new:  # перша зміна створює ввімкнений профіль
+            self._new = False
+            self.sw_on.set_quiet(True)
         self._todo[self.g["key"]] = (self.g, self.profile())
         self.sync_state()
         self._timer.start()

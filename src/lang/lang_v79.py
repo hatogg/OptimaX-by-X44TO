@@ -10,9 +10,9 @@ STRINGS = {
     "v79.fps_short": ("Кадри {exe} є лише за {got} с із {s} — гру закрили чи запис обірвався, замір не зараховано",
                       "Only {got} s of {s} s have frames from {exe}: the game closed or recording was cut short, so "
                       "this doesn't count"),
-    "v79.real_low": ("Середній FPS {d}%, 1% low {low}% (розкид {m}%): із профілем гра смикається сильніше, ніж без "
+    "v79.real_low": ("Середній FPS {d}%, 1% low {low}% (похибка ±{m}%): із профілем гра смикається сильніше, ніж без "
                      "нього.",
-                     "Average FPS {d}%, 1% low {low}% (spread {m}%): the game stutters more with the profile than "
+                     "Average FPS {d}%, 1% low {low}% (margin ±{m}%): the game stutters more with the profile than "
                      "without it."),
     # ── переривання для шутерів ──
     "v79.sh_t": ("Переривання для шутерів", "Interrupts for shooters"),
@@ -197,6 +197,13 @@ STRINGS = {
                                                                "game"),
     "v79.vivid_back_fail": ("  ⚠ не вдалося повернути насиченість кольорів — спробую ще раз",
                             "  ⚠ could not restore color vibrance, will try again"),
+    "v79.vivid_wait": ("  · під час гри від'єднали чи додали екран — насиченість кольорів там поверну, щойно екрани "
+                       "будуть ті самі", "  · a display was unplugged or added during the game: color vibrance there "
+                                         "will be restored once the displays are the same again"),
+    "v79.gr_unknown": ("Гру захищає античит, тож її процес OptimaX не читає, а навантаження {gpu} від неї не видно. "
+                       "Яка карта малює — невідомо.",
+                       "The game is protected by anti-cheat, so OptimaX doesn't read its process, and no load from it "
+                       "shows on {gpu}. Which card renders it is unknown."),
     # ── «Бібліотека»: FPS за останні заміри ──
     "v79.fps_avg": ("середній FPS", "average FPS"),
     "v79.fps_low": ("1% low", "1% low"),

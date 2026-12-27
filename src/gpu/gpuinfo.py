@@ -489,10 +489,18 @@ class _MODULEENTRY32W(ctypes.Structure):
                 ("szExePath", ctypes.c_wchar * 260)]
 
 
+def guarded(pid: int) -> bool:
+    """7.9 (аудит 2): процес під суворим античитом (обережний режим, anticheat.py) або такий, що ховає навіть шлях exe,
+    — список його бібліотек не читаємо: саме так на процес дивиться чит."""
+    import anticheat as AC
+    path = E.process_path(pid)
+    return not path or bool(AC.for_exe(path))
+
+
 def process_modules(pid: int) -> list:
     """[(ім'я в нижньому регістрі, повний шлях)] бібліотек процесу — і 32-бітного з 64-бітної OptimaX. Захищені процеси
     (античит) не дають їх прочитати — тоді []."""
-    if not E.IS_WIN:
+    if not E.IS_WIN or guarded(pid):
         return []
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     k32.CreateToolhelp32Snapshot.restype = ctypes.c_void_p
@@ -648,6 +656,12 @@ def check(exe_names: set, mining_luid: str, seconds: int = 5, should_stop=None, 
     finally:
         mon.close()
     res = verdict(samples, mining_luid)
+    if any(guarded(pid) for pid in pids):
+        # 7.9 (аудит 2): драйвер гри не прочитати, а лічильників у вбудованої може не бути — «малює не та карта» було б
+        # вигадкою. Стверджуємо лише те, що видно: 3D-робота на майнінговій карті
+        if res["verdict"] != "mining":
+            res["verdict"] = "unknown"
+        return dict(res, path={}, path_text="", exe=next(iter(sorted(exe_names)), ""))
     # процес гри, що малює: той, у кого завантажено графічний API (лаунчер поруч його не має)
     # 7.9 (аудит): перевіряємо всі процеси — лаунчер з тієї ж папки (менший PID, вбудована) не має вирішувати за гру:
     # спершу той, чиє вікно активне; а якщо хоч один малює на майнінговій і лічильники це бачать — «mining»
@@ -678,4 +692,6 @@ def explain(res: dict, gpu: str) -> str:
         return tr("gr.v.warp")
     if v == "idle":
         return tr("gr.v.idle")
+    if v == "unknown":
+        return tr("v79.gr_unknown", gpu=gpu)
     return tr("gr.v.none")

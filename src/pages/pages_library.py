@@ -31,6 +31,36 @@ from ui_kit import (MONO_CSS, T, label, button, card, vbox, hbox, badge, style_b
                     Ask, Segmented, make_font, tip_text)
 
 TILE_W, TILE_H = 150, 225
+
+
+class NameLabel(QLabel):
+    """7.9 (аудит 2): назва гри заголовком картки: переноситься, а слово, довше за саму картку, скорочується «…» —
+    назва без пробілів розпирала сторінку за правий край вікна."""
+
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("h1")
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setWordWrap(True)
+        self.setMinimumWidth(160)
+        self.full = ""
+
+    def set_name(self, text: str) -> None:
+        self.full = text
+        self._cut()
+
+    def _cut(self) -> None:
+        fm, w = self.fontMetrics(), max(40, self.width() - 2)
+        text = " ".join(fm.elidedText(x, Qt.TextElideMode.ElideRight, w) for x in self.full.split())
+        self.setToolTip(tip_text(self.full) if "…" in text and "…" not in self.full else "")
+        if text != self.text():
+            self.setText(text)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._cut()
+
+
 _COVERS: dict = {}
 
 
@@ -378,7 +408,7 @@ class LibraryPage(QWidget):
         self.det_lay.addWidget(self.det_img, 0, 0, Qt.AlignmentFlag.AlignTop)
         dv = vbox(spacing=8)
         top = hbox(spacing=8)
-        self.det_name = label("", "h1", wrap=True)
+        self.det_name = NameLabel()
         top.addWidget(self.det_name, 1)
         self.det_prof = badge("", "muted")
         top.addWidget(self.det_prof, 0, Qt.AlignmentFlag.AlignTop)
@@ -604,6 +634,10 @@ class LibraryPage(QWidget):
         self._place_profile()
 
     def _place_profile(self) -> None:
+        # 7.9 (аудит 2): select() щойно показав чи сховав кнопки — без перерахунку мінімум ще від попередньої гри, і
+        # панель перестрибувала з-під графіка праворуч лише з другого натискання
+        self.det_main.invalidate()
+        self.det_main.activate()
         # поля сторінки й смуга прокрутки; поля картки, обкладинка й два проміжки; кнопок у різних ігор різна кількість
         room = self.width() - 64 - 12 - 44 - 170 - 44 - PGP.ProfilePanel.WIDTH
         side = room >= max(400, self.det_main.minimumSize().width())
@@ -642,7 +676,7 @@ class LibraryPage(QWidget):
         self.det.set_cover(pm0)
         for t in self.tiles:
             t.set_on(t.g.get("key") == key)
-        self.det_name.setText(g["name"])
+        self.det_name.set_name(g["name"])
         self.det_store.setText(tr(f"mg.store.{g.get('store') or 'other'}"))
         t = LB.play_time(g["exes"])
         last = LB.last_played(g["exes"])

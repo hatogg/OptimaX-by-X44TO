@@ -16,8 +16,9 @@ BANDS_MAX = 10
 KINDS = ("PK", "LS", "HS", "HP", "LP")  # порядок — як dsp::Kind у модулі
 APO = {"PK": "PK", "LS": "LSC", "HS": "HSC", "HP": "HPQ", "LP": "LPQ"}
 EARS = ("both", "left", "right")
-GUID_RE = re.compile(r"^\{[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}$", re.I)
-ID_RE = re.compile(r"^[0-9a-f]{12}$")
+# 7.9 (аудит 2): \Z, а не $ — той пропускає ще й перенос рядка в кінці, а id стає іменем файлу
+GUID_RE = re.compile(r"^\{[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\}\Z", re.I)
+ID_RE = re.compile(r"^[0-9a-f]{12}\Z")
 F_MIN, F_MAX, G_MAX = 20.0, 20000.0, 15.0
 
 # Параметри мікрофона: ім'я -> (номер у модулі, найменше, найбільше, типове). Номери — ті самі, що в chain.rs
@@ -125,6 +126,10 @@ def _name(v, limit: int = 60) -> str:
     return "".join(c for c in v if c.isprintable()).strip()[:limit] if isinstance(v, str) else ""
 
 
+def _id(v) -> bool:
+    return isinstance(v, str) and bool(ID_RE.match(v))  # 7.9 (аудит 2): число з дванадцяти цифр — теж не id
+
+
 def _one(v, options, default: str) -> str:
     return v if isinstance(v, str) and v in options else default
 
@@ -165,7 +170,7 @@ def clean(raw) -> dict:
         s[k] = raw[k].lower() if isinstance(raw.get(k), str) and GUID_RE.match(raw[k]) else ""
     own = []
     for o in raw.get("own") if isinstance(raw.get("own"), list) else []:
-        if isinstance(o, dict) and _name(o.get("name")) and ID_RE.match(str(o.get("id"))):
+        if isinstance(o, dict) and _name(o.get("name")) and _id(o.get("id")):
             t = o.get("tone") if isinstance(o.get("tone"), dict) else {}
             own.append(dict(id=o["id"], name=_name(o["name"], 30), bands=clean_bands(o.get("bands")),
                             tone={k: num(t.get(k), 0, 1, 0) for k in DEFAULT["tone"]}))
@@ -188,7 +193,7 @@ def clean(raw) -> dict:
     s["stop_key"] = clean_key(raw.get("stop_key"))
     board, seen = [], set()
     for x in raw.get("board") if isinstance(raw.get("board"), list) else []:
-        if isinstance(x, dict) and ID_RE.match(str(x.get("id"))) and x["id"] not in seen and _name(x.get("name")):
+        if isinstance(x, dict) and _id(x.get("id")) and x["id"] not in seen and _name(x.get("name")):
             seen.add(x["id"])
             board.append(dict(id=x["id"], name=_name(x["name"]), gain=num(x.get("gain"), 0, 2, 1),
                               sec=num(x.get("sec"), 0, 600, 0), key=clean_key(x.get("key"))))

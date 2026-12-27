@@ -88,6 +88,22 @@
 - **«Звук»:** якщо якийсь пристрій не вдалося повернути, OptimaX так і каже, і вимкнути можна ще раз.
 - **Відкат.** Відкат у програмі після OptimaX-Rescue.cmd не губить початкове значення; вимкнення Windows, поки
   діє режим гри, не міняє схему живлення, яку ви обрали під час гри; видалення OptimaX ще раз пробує повернути те, що не зміг режим гри.
+- **Другий незалежний аудит: відкат.** «Еко» вимикається й тоді, коли схему живлення закріплено; відкат старішої зміни
+  живлення не збиває «Еко» чи профіль гри; порядок відкату не залежить від годинника; зміни з іншого облікового запису
+  Windows не губляться. Стан Windows не прочитався — OptimaX нічого не змінює й каже про це; змінювати нічого — зміна
+  «пропущена», а не «готово». Режим гри нічого не чіпає, якщо не вдалося записати, що повертати.
+- **Чесні цифри.** Картка результату не показує приросту, якого не підтверджує сам тест; «Що реально дало» значно рідше
+  помиляється, коли сесій мало; GPU-тест прогрівається й на настільному ПК, а «швидше» пише лише понад похибку.
+- **Після гри** монітор повертається до своєї частоти, а невдале повернення OptimaX повторює сама; сон ПК не рахується
+  як час гри; «Перезапустити» й «Вихід» посеред гри не чекають на кнопку «Закрити».
+- **Майнінгова карта.** DXVK і Mesa не кладуться в папку з exe обох розрядностей; гра отримала античит з оновленням —
+  підібраний OptimaX DXVK прибирається, а про вибраний вами вона попереджає; зникла бібліотека DXVK — це видно, і режим
+  можна застосувати знову. Розпізнаються GameGuard, HackShield, BlackCipher та EQU8.
+- **«Очищення» питає** перед скиданням мережі, очищенням історії та іншим, чого не повернути, і каже, що саме зникне.
+- **Вікна й доступність.** Довгі запитання не обрізаються на невеликих екранах; «Миша» — з клавіатури й у вузькому вікні;
+  перемикачі мають назви для програм читання з екрана; зіпсований файл налаштувань не заважає запуску.
+- **Безпека.** Запуск з правами адміністратора й очищення тимчасових файлів краще захищені від підміни; імпорт профілю
+  пропускає мережеві шляхи.
 - **Гра з «Моїх ігор» більше не двоїться й зветься так, як у Steam** («ARC Raiders», а не «PioneerGame»): один запис з
   обкладинкою й запуском лаунчера (Steam, Epic, GOG, Ubisoft, Xbox); час гри, FPS і профіль лишаються.
 - **«Звук»: пресети більше не тихіші.** Гучність, яку з'їдав запас від хрипіння, повертається, а піки тримає лімітер.
@@ -304,6 +320,9 @@
 - Library: the game profile now sits right on the game's card instead of a separate window; changes are saved at once.
 - Fairer FPS: a background sample is dropped if the game was minimized or closed, and loading or pauses over a second no
   longer count; a profile is never "better" when its 1% low collapsed.
+- Second independent audit: Eco turns off even with a locked power plan, undo order no longer depends on the clock, changes
+  made from another Windows account are kept, unknown Windows state means nothing is changed. The share card never shows a
+  gain its own test denies. Cleanup asks before irreversible actions. DXVK is removed if a game gets an anti-cheat.
 - Soundboard numpad keys work with Shift held and stay silent while you type numbers outside a game. Undoing in the app
   after OptimaX-Rescue.cmd keeps the original value.
 - DirectX 9–11 now installs from the full Microsoft package (June 2010) instead of the winget web installer, and shows

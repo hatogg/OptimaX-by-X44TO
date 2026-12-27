@@ -143,7 +143,8 @@ def reapply(ids, log, progress=None) -> dict:
 def due(hours: float = 6.0) -> bool:
     """Чи час перевіряти: минуло N годин або змінилася версія Windows."""
     st = F.CFG["guard_state"] or {}
-    return st.get("os") != os_fingerprint() or time.time() - st.get("ts", 0) > hours * 3600
+    # 7.9 (аудит 2): час у майбутньому (годинник переводили назад) — теж пора
+    return st.get("os") != os_fingerprint() or not 0 <= time.time() - st.get("ts", 0) <= hours * 3600
 
 
 # ───────────────────────── пробний режим ─────────────────────────

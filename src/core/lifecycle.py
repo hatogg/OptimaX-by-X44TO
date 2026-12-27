@@ -200,6 +200,12 @@ def uninstall_cleanup(revert: bool, log) -> dict:
             RS.write_rescue()
         except Exception as e:  # noqa: BLE001
             log(f"rescue: {e}")
+    else:
+        try:  # 7.9 (аудит 2): журнал було втрачено — ті зміни пам'ятає лише збережений аварійний відкат
+            import rescue as RS
+            res["left"] = len(RS.kept_copies())
+        except Exception as e:  # noqa: BLE001
+            log(f"rescue: {e}")
     log(tr("lc.cleanup_done", n=res.get("undone", 0)))
     return res
 

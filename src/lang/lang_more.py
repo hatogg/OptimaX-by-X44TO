@@ -25,6 +25,36 @@ EXTRA = {
         "btn.done": "Terminé",
         "btn.next": "Suivant",
         "btn.run": "Lancer",
+        "theme.to_dark": "Thème sombre",
+        "b.relogin": "reconnexion à Windows",
+        "b.long": "prend du temps",
+        "risk.danger": "risqué",
+        "risk.removes": "supprime l'application",
+        "risk.irrev": "irréversible",
+        "risk.xbox": "bloque la connexion aux jeux Xbox",
+        "risk.fps": "peut réduire les FPS",
+        "risk.security": "réduit la sécurité",
+        "cl.ask.fu_net": (
+            "Les réglages réseau de Windows reviennent aux valeurs par défaut. L'adresse IP fixe et les DNS "
+            "saisis à la main sont perdus ; un VPN, un antivirus ou des adaptateurs virtuels devront "
+            "peut-être être reconfigurés.\n\nNotez votre IP et vos DNS si vous les avez saisis : OptimaX ne "
+            "peut pas les rétablir. Prend effet après un redémarrage."),
+        "cl.ask.clean_winsxs": (
+            "Windows supprime définitivement les anciennes versions des composants déjà remplacées par des "
+            "mises à jour. Impossible d'y revenir ensuite.\n\nSur un disque dur, cela prend jusqu'à une "
+            "heure ; vous pouvez arrêter à tout moment."),
+        "cl.ask.fix_wu": (
+            "Windows Update repart de zéro : l'historique et les mises à jour téléchargées mais pas encore "
+            "installées sont perdus, Windows les téléchargera à nouveau. Les mises à jour installées restent."),
+        "cl.ask.clean_registry": (
+            "Les listes de documents récents, de commandes Exécuter et d'adresses saisies disparaissent "
+            "définitivement ; l'affichage et la taille des icônes de chaque dossier reviennent par défaut. "
+            "Rien de cela ne peut être restauré. Vos fichiers ne bougent pas."),
+        "cl.ask.fix_errors": (
+            "Au prochain redémarrage, Windows vérifie le disque système avant l'ouverture de session. Sur un "
+            "grand disque dur, cela peut durer des heures, et le PC est occupé pendant tout ce temps.\n\nLes "
+            "réparations du système de fichiers sont irréversibles : des fichiers endommagés, il ne reste "
+            "parfois que des fragments. Copiez d'abord ce qui est important."),
         "ch.beta": "Bêta",
         "ch.stable": "Stable",
         "ch.title": "Canal de mise à jour",
@@ -1489,9 +1519,9 @@ EXTRA = {
         "gprof.fps_v.better": "Après les changements : {d}% FPS — plus que l'erreur de mesure.",
         "gprof.fps_v.same": "Après les changements : {d}% FPS — dans la marge d'erreur.",
         "gprof.fps_v.worse": "Après les changements : {d}% FPS — moins bien qu'avant.",
-        "gprof.real_v.better": "{d}% FPS en jeu normal — plus que l'écart entre sessions ({m}%).",
-        "gprof.real_v.same": "{d}% FPS — dans l'écart entre sessions ({m}%) : aucune différence visible.",
-        "gprof.real_v.worse": "{d}% FPS en jeu normal — moins bien que sans profil (écart {m}%).",
+        "gprof.real_v.better": "{d}% FPS en jeu normal — plus que la marge d'erreur (±{m}%).",
+        "gprof.real_v.same": "{d}% FPS — dans la marge d'erreur (±{m}%) : aucune différence visible.",
+        "gprof.real_v.worse": "{d}% FPS en jeu normal — moins bien que sans profil (marge ±{m}%).",
         "gprof.real_note": (
             "Les scènes et les cartes varient d'une session à l'autre : c'est du jeu réel, pas un test en "
             "laboratoire."),
@@ -1529,7 +1559,7 @@ EXTRA = {
         "v79.fps_short": (
             "Images de {exe} pour {got} s sur {s} s seulement : jeu fermé ou mesure "
             "interrompue, elle ne compte pas"),
-        "v79.real_low": "FPS moyen {d}%, 1% low {low}% (écart {m}%) : le jeu saccade plus avec le profil que sans.",
+        "v79.real_low": "FPS moyen {d}%, 1% low {low}% (marge ±{m}%) : le jeu saccade plus avec le profil que sans.",
         "snd.audio_back": "  · Le service audio de Windows était arrêté : il a été relancé",
         "snd.off_part": "Certains appareils n'ont pas pu être rétablis, Son y agit encore. Désactivez-le à nouveau.",
     },
@@ -1553,6 +1583,23 @@ EXTRA = {
         "btn.done": "完成",
         "btn.next": "下一步",
         "btn.run": "运行",
+        "theme.to_dark": "深色主题",
+        "b.relogin": "需重新登录",
+        "b.long": "耗时较长",
+        "risk.danger": "有风险",
+        "risk.removes": "会删除应用",
+        "risk.irrev": "不可撤销",
+        "risk.xbox": "会导致 Xbox 游戏无法登录",
+        "risk.fps": "可能降低 FPS",
+        "risk.security": "降低安全性",
+        "cl.ask.fu_net": (
+            "Windows 网络设置将恢复为默认值。手动填写的静态 IP 地址和 DNS 会丢失；VPN、杀毒软件或虚拟网卡可能需要重新设置。\n\n如果 IP 和 DNS "
+            "是您自己填写的，请先记下来：OptimaX 无法恢复它们。重启后生效。"),
+        "cl.ask.clean_winsxs": "Windows 将永久删除已被新更新替换的旧版组件，之后无法再退回到这些版本。\n\n在机械硬盘上最长需要一小时；您可以随时停止。",
+        "cl.ask.fix_wu": "Windows 更新将从头开始：更新历史记录以及已下载但尚未安装的更新会丢失，Windows 会重新下载。已安装的更新会保留。",
+        "cl.ask.clean_registry": "最近文档、“运行”命令和输入过的地址列表将永久消失，每个文件夹的视图和图标大小都会恢复默认。这些无法恢复。您的文件不受影响。",
+        "cl.ask.fix_errors": (
+            "下次重启时，Windows 会在您登录之前检查系统盘。大容量机械硬盘可能需要数小时，期间电脑无法使用。\n\n文件系统的修复无法撤销：损坏的文件有时只能剩下片段。请先备份重要内容。"),
         "ch.beta": "测试版",
         "ch.stable": "稳定版",
         "ch.title": "更新通道",
@@ -2845,9 +2892,9 @@ EXTRA = {
         "gprof.fps_v.better": "更改后：{d}% FPS，超过测量误差。",
         "gprof.fps_v.same": "更改后：{d}% FPS，在测量误差范围内。",
         "gprof.fps_v.worse": "更改后：{d}% FPS，比之前差。",
-        "gprof.real_v.better": "日常游戏中 {d}% FPS，超过各场次之间的波动（{m}%）。",
-        "gprof.real_v.same": "{d}% FPS，在各场次的波动范围内（{m}%）：看不出差别。",
-        "gprof.real_v.worse": "日常游戏中 {d}% FPS，比不使用配置时差（波动 {m}%）。",
+        "gprof.real_v.better": "日常游戏中 {d}% FPS，超过误差范围（±{m}%）。",
+        "gprof.real_v.same": "{d}% FPS，在误差范围内（±{m}%）：看不出差别。",
+        "gprof.real_v.worse": "日常游戏中 {d}% FPS，比不使用配置时差（误差 ±{m}%）。",
         "gprof.real_note": "每场的场景和地图不同：这是真实游戏，不是实验室测试。",
         "gprof.fps_open": "FPS 测试",
         "gprof.remove": "删除配置",
@@ -2871,7 +2918,7 @@ EXTRA = {
         "v79.vivid.keep": "不更改",
         "v79.fps_lost": "后台 FPS 采样已丢弃：{exe} 不再处于前台",
         "v79.fps_short": "{exe} 只有 {got} 秒（共 {s} 秒）有画面：游戏已关闭或记录中断，此次不计入",
-        "v79.real_low": "平均 FPS {d}%，1% low {low}%（波动 {m}%）：使用配置时游戏卡顿更明显。",
+        "v79.real_low": "平均 FPS {d}%，1% low {low}%（误差 ±{m}%）：使用配置时游戏卡顿更明显。",
         "snd.audio_back": "  · Windows 音频服务曾停止，已重新启动",
         "snd.off_part": "部分设备未能恢复，“声音”在这些设备上仍然有效。请再次关闭。",
     },
@@ -2895,6 +2942,34 @@ EXTRA = {
         "btn.done": "हो गया",
         "btn.next": "आगे",
         "btn.run": "चलाएँ",
+        "theme.to_dark": "डार्क थीम",
+        "b.relogin": "दोबारा साइन इन करें",
+        "b.long": "समय लगता है",
+        "risk.danger": "जोखिम भरा",
+        "risk.removes": "ऐप हटाता है",
+        "risk.irrev": "वापस नहीं हो सकता",
+        "risk.xbox": "Xbox गेम में साइन इन बंद हो जाएगा",
+        "risk.fps": "FPS घट सकता है",
+        "risk.security": "सुरक्षा घटाता है",
+        "cl.ask.fu_net": (
+            "Windows की नेटवर्क सेटिंग डिफ़ॉल्ट पर लौट जाएँगी। हाथ से डाला गया स्टैटिक IP पता और DNS मिट "
+            "जाएँगे; VPN, एंटीवायरस या वर्चुअल एडाप्टर को शायद फिर से सेट करना पड़े।\n\nअगर IP और DNS आपने "
+            "ख़ुद डाले थे, तो उन्हें लिख लें: OptimaX उन्हें वापस नहीं ला सकता। रीस्टार्ट के बाद लागू होगा।"),
+        "cl.ask.clean_winsxs": (
+            "Windows कॉम्पोनेंट के वे पुराने संस्करण हमेशा के लिए हटा देगा जिनकी जगह नए अपडेट ले चुके हैं। "
+            "उन पर वापस जाना संभव नहीं होगा।\n\nहार्ड ड्राइव पर इसमें एक घंटा तक लग सकता है; आप इसे कभी भी "
+            "रोक सकते हैं।"),
+        "cl.ask.fix_wu": (
+            "Windows Update नए सिरे से शुरू होगा: अपडेट का इतिहास और डाउनलोड हो चुके पर अभी इंस्टॉल न हुए "
+            "अपडेट मिट जाएँगे, Windows उन्हें फिर से डाउनलोड करेगा। इंस्टॉल हो चुके अपडेट बने रहेंगे।"),
+        "cl.ask.clean_registry": (
+            "हाल के दस्तावेज़, Run कमांड और टाइप किए गए पतों की सूचियाँ हमेशा के लिए मिट जाएँगी, और हर "
+            "फ़ोल्डर का व्यू व आइकन का आकार डिफ़ॉल्ट हो जाएगा। इन्हें वापस नहीं लाया जा सकता। आपकी फ़ाइलें "
+            "अपनी जगह रहेंगी।"),
+        "cl.ask.fix_errors": (
+            "अगले रीस्टार्ट पर Windows साइन इन से पहले सिस्टम ड्राइव की जाँच करेगा। बड़ी हार्ड ड्राइव पर "
+            "इसमें घंटों लग सकते हैं और तब तक PC व्यस्त रहेगा।\n\nफ़ाइल सिस्टम की मरम्मत वापस नहीं हो सकती: "
+            "ख़राब फ़ाइलों के कभी-कभी केवल टुकड़े बचते हैं। ज़रूरी चीज़ें पहले कॉपी कर लें।"),
         "ch.beta": "बीटा",
         "ch.stable": "स्थिर",
         "ch.title": "अपडेट चैनल",
@@ -4309,9 +4384,9 @@ EXTRA = {
         "gprof.fps_v.better": "बदलावों के बाद: {d}% FPS — माप की त्रुटि से ज़्यादा।",
         "gprof.fps_v.same": "बदलावों के बाद: {d}% FPS — माप की त्रुटि के भीतर।",
         "gprof.fps_v.worse": "बदलावों के बाद: {d}% FPS — पहले से खराब।",
-        "gprof.real_v.better": "सामान्य खेल में {d}% FPS — सत्रों के बीच के अंतर ({m}%) से ज़्यादा।",
-        "gprof.real_v.same": "{d}% FPS — सत्रों के बीच के अंतर ({m}%) के भीतर: कोई फ़र्क नहीं दिखता।",
-        "gprof.real_v.worse": "सामान्य खेल में {d}% FPS — बिना प्रोफ़ाइल से खराब (अंतर {m}%)।",
+        "gprof.real_v.better": "सामान्य खेल में {d}% FPS — त्रुटि सीमा (±{m}%) से ज़्यादा।",
+        "gprof.real_v.same": "{d}% FPS — त्रुटि सीमा (±{m}%) के भीतर: कोई फ़र्क नहीं दिखता।",
+        "gprof.real_v.worse": "सामान्य खेल में {d}% FPS — बिना प्रोफ़ाइल से खराब (त्रुटि ±{m}%)।",
         "gprof.real_note": "हर सत्र में दृश्य और मैप अलग होते हैं: यह असली खेल है, प्रयोगशाला का टेस्ट नहीं।",
         "gprof.fps_open": "FPS टेस्ट",
         "gprof.remove": "प्रोफ़ाइल हटाएँ",
@@ -4345,7 +4420,7 @@ EXTRA = {
         "v79.fps_short": (
             "{exe} के फ़्रेम {s} से॰ में से केवल {got} से॰ के हैं: गेम बंद हुआ या "
             "रिकॉर्डिंग रुकी, यह माप नहीं गिना जाएगा"),
-        "v79.real_low": "औसत FPS {d}%, 1% low {low}% (अंतर {m}%): प्रोफ़ाइल के साथ गेम ज़्यादा अटकता है।",
+        "v79.real_low": "औसत FPS {d}%, 1% low {low}% (त्रुटि ±{m}%): प्रोफ़ाइल के साथ गेम ज़्यादा अटकता है।",
         "snd.audio_back": "  · Windows की ऑडियो सेवा रुकी हुई थी, उसे फिर से चालू किया गया",
         "snd.off_part": "कुछ डिवाइस पहले जैसे नहीं हो सके, उन पर «साउंड» अब भी चालू है। इसे फिर से बंद करें।",
     },
@@ -4369,6 +4444,35 @@ EXTRA = {
         "btn.done": "Gotowe",
         "btn.next": "Dalej",
         "btn.run": "Uruchom",
+        "theme.to_dark": "Ciemny motyw",
+        "b.relogin": "ponowne logowanie",
+        "b.long": "trwa długo",
+        "risk.danger": "ryzykowne",
+        "risk.removes": "usuwa aplikację",
+        "risk.irrev": "nieodwracalne",
+        "risk.xbox": "psuje logowanie do gier Xbox",
+        "risk.fps": "może obniżyć FPS",
+        "risk.security": "obniża bezpieczeństwo",
+        "cl.ask.fu_net": (
+            "Ustawienia sieci Windows wrócą do domyślnych. Znikną statyczny adres IP i DNS wpisane ręcznie; "
+            "VPN, antywirusa lub karty wirtualne być może trzeba będzie skonfigurować ponownie.\n\nZapisz "
+            "swoje IP i DNS, jeśli wpisywano je ręcznie: OptimaX ich nie przywróci. Działa po ponownym "
+            "uruchomieniu."),
+        "cl.ask.clean_winsxs": (
+            "Windows trwale usunie stare wersje składników zastąpione przez nowsze aktualizacje. Powrót do "
+            "nich nie będzie możliwy.\n\nNa dysku HDD trwa to do godziny; można przerwać w każdej chwili."),
+        "cl.ask.fix_wu": (
+            "Windows Update zacznie od nowa: znikną historia aktualizacji oraz aktualizacje pobrane, ale "
+            "jeszcze niezainstalowane, a Windows pobierze je ponownie. Zainstalowane aktualizacje zostają."),
+        "cl.ask.clean_registry": (
+            "Listy ostatnich dokumentów, poleceń Uruchom i wpisanych adresów znikną na zawsze, a widok i "
+            "rozmiar ikon w każdym folderze wrócą do domyślnych. Nie da się tego przywrócić. Same pliki "
+            "zostają na miejscu."),
+        "cl.ask.fix_errors": (
+            "Przy następnym uruchomieniu Windows sprawdzi dysk systemowy jeszcze przed logowaniem. Na dużym "
+            "dysku HDD może to trwać godzinami, a komputer będzie przez cały czas zajęty.\n\nNapraw systemu "
+            "plików nie da się cofnąć: z uszkodzonych plików czasem zostają tylko fragmenty. Najpierw "
+            "skopiuj ważne dane."),
         "ch.beta": "Beta",
         "ch.stable": "Stabilny",
         "ch.title": "Kanał aktualizacji",
@@ -5808,9 +5912,9 @@ EXTRA = {
         "gprof.fps_v.better": "Po zmianach: {d}% FPS — więcej niż błąd pomiaru.",
         "gprof.fps_v.same": "Po zmianach: {d}% FPS — w granicach błędu pomiaru.",
         "gprof.fps_v.worse": "Po zmianach: {d}% FPS — gorzej niż przed.",
-        "gprof.real_v.better": "{d}% FPS w zwykłej grze — więcej niż rozrzut między sesjami ({m}%).",
-        "gprof.real_v.same": "{d}% FPS — w granicach rozrzutu między sesjami ({m}%): nie widać różnicy.",
-        "gprof.real_v.worse": "{d}% FPS w zwykłej grze — gorzej niż bez profilu (rozrzut {m}%).",
+        "gprof.real_v.better": "{d}% FPS w zwykłej grze — więcej niż margines błędu (±{m}%).",
+        "gprof.real_v.same": "{d}% FPS — w granicach błędu (±{m}%): nie widać różnicy.",
+        "gprof.real_v.worse": "{d}% FPS w zwykłej grze — gorzej niż bez profilu (błąd ±{m}%).",
         "gprof.real_note": "Sceny i mapy w sesjach są różne: to prawdziwa gra, a nie test laboratoryjny.",
         "gprof.fps_open": "Test FPS",
         "gprof.remove": "Usuń profil",
@@ -5845,7 +5949,7 @@ EXTRA = {
             "Klatki {exe} są tylko dla {got} s z {s} s: gra została zamknięta lub zapis "
             "przerwany, pomiar się nie liczy"),
         "v79.real_low": (
-            "Średni FPS {d}%, 1% low {low}% (rozrzut {m}%): z profilem gra przycina "
+            "Średni FPS {d}%, 1% low {low}% (błąd ±{m}%): z profilem gra przycina "
             "bardziej niż bez niego."),
         "snd.audio_back": "  · Usługa dźwięku Windows była zatrzymana, uruchomiono ją ponownie",
         "snd.off_part": (

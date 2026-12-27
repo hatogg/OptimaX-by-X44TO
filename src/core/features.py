@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import json
 import ntpath
-import math
 import os
 import subprocess
 import sys
@@ -139,12 +138,80 @@ DICT_OR_NONE = {"booster_state", "booster_left", "snapshot", "guard_state", "tri
                 "gpu_probe", "eco_state"}
 
 
+# 7.9 (аудит 2): час, який приймає localtime() і на Windows (там від'ємний чи після 3000 року — виняток)
+TS_MAX = 32_000_000_000
+
+
+def is_num(v, lo: float = -1e12, hi: float = 1e12) -> bool:
+    """Справжнє число в межах (не bool, не nan / inf)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
+
+
+def _ts(v) -> bool:
+    return is_num(v, 0, TS_MAX)
+
+
+# 7.9 (аудит 2): форма збережених результатів перевірок, які сторінки читають як є: список на місці словника чи рядок
+# на місці числа не давав відкрити сторінку, доки перевірку не повторять. Опис: перевірка (функція), тип, [елемент]
+# чи {поле: опис}; «поле!» — обов'язкове, None і відсутність решти — гаразд. Не та форма — результату немов немає,
+# перевірку можна запустити знову. Описано лише поля, на яких сторінки падали.
+_PAIR = lambda v: isinstance(v, list) and len(v) == 2 and isinstance(v[0], str) and isinstance(v[1], dict)  # noqa: E731
+_CARD = {"name": str, "ven": is_num, "dev": is_num, "sub": is_num, "vram_mb": is_num, "shared_mb": is_num,
+         "outputs": is_num, "driver": str}
+_FORM = {
+    "health_last": {"score": is_num, "checks!": [{"id!": str, "st!": str, "head!": _PAIR, "det": [_PAIR],
+                                                  "fixes": [str], "opens": list}], "facts": {"ps": dict}},
+    "crash_last": {"incidents": [{"ts!": _ts, "kind!": str, "code": is_num, "advice": [str], "game": str,
+                                  "game_exe": str, "name": str, "events": list}],
+                   "gpu": {"n": is_num, "last": _ts}, "whea": {"n": is_num, "last": _ts}, "memtest": dict,
+                   "dumps": list},
+    "gpu_probe": {"dxgi": [_CARD], "vulkan": [_CARD]},
+}
+_NET = {"dns": [{"id!": str, "name!": str, "ips!": [str], "ms": is_num, "ok": is_num}],
+        "ping": [{"avg": is_num, "min": is_num, "jitter": is_num, "loss": is_num}],
+        "bb": {"idle": is_num, "loaded": is_num, "increase": is_num, "mbps": is_num, "grade": str}}
+_BENCH_NUM = ("avg", "low1", "low01", "min", "score", "dur", "drop", "temp_max", "power_max", "clock_avg")
+_FPS_NUM = ("avg", "low1", "low01", "stutters_pm", "smooth", "game_avg")
+
+
+def _fits(v, form) -> bool:
+    if isinstance(form, dict):
+        return isinstance(v, dict) and all(
+            _fits(v[n], f) if v.get(n) is not None else not name.endswith("!")
+            for name, f in form.items() for n in (name.rstrip("!"),))
+    if isinstance(form, list):
+        return isinstance(v, list) and all(_fits(x, form[0]) for x in v)
+    return isinstance(v, form) if isinstance(form, type) else form(v)
+
+
+def _numbers(row: dict, fields) -> dict:
+    """Запис історії без показників, які не є числами, — сам запис лишається."""
+    return {k: v for k, v in row.items() if k not in fields or v is None or is_num(v)}
+
+
+def _strings(v) -> list:
+    return [x for x in v if isinstance(x, str)] if isinstance(v, list) else []
+
+
 def _shape(k: str, v):
     if k in DICT_OR_NONE and v is not None and not isinstance(v, dict):
         return None
-    if k in DICT_OR_NONE and isinstance(v, dict) and "ts" in v and \
-            (not isinstance(v["ts"], (int, float)) or isinstance(v["ts"], bool) or not math.isfinite(v["ts"])):
+    if k in DICT_OR_NONE and isinstance(v, dict) and "ts" in v and not _ts(v["ts"]):
         return None  # час — лише числом (datetime.fromtimestamp на рядку валив сторінку)
+    if k in _FORM and v is not None and not _fits(v, _FORM[k]):
+        return None
+    # 7.9 (аудит 2): id змін — лише рядки: список у guard_state.reverted не давав OptimaX запуститися взагалі
+    if k == "guard_state" and v:
+        v = dict(v, reverted=_strings(v.get("reverted")))
+    if k in ("trial", "safety") and v and "ids" in v:
+        v = dict(v, ids=_strings(v["ids"]))
+    if k == "net" and isinstance(v, dict):
+        v = {nk: nv for nk, nv in v.items() if nk not in _NET or _fits(nv, _NET[nk])}
+    if k == "smart_pref" and isinstance(v, dict) and not isinstance(v.get("game"), str):
+        v = dict(v, game=None)
+    if k == "cleaner" and isinstance(v, dict):  # межі — ті самі, що в полях сторінки «Пам'ять»
+        v = {ck: min(max(int(cv), 256), 65536) if ck in ("standby_mb", "free_mb") and is_num(cv) else cv
+             for ck, cv in v.items()}
     if k == "snapshot" and isinstance(v, dict):  # метрики (час завантаження, процеси…) — лише числа
         v = {mk: mv for mk, mv in v.items()
              if mv is None or (isinstance(mv, (int, float)) and not isinstance(mv, bool)) or mk == "ts"}
@@ -164,9 +231,12 @@ def _shape(k: str, v):
             v = {ek: {rk: rv for rk, rv in ev.items() if rk not in ("before", "after") or isinstance(rv, dict)}
                  for ek, ev in v.items()}
         if k == "game_fps":
-            v = {ek: [r for r in ev if isinstance(r, dict)] for ek, ev in v.items()}
+            v = {ek: [_numbers(r, _FPS_NUM) for r in ev if isinstance(r, dict) and _ts(r.get("ts", 0))]
+                 for ek, ev in v.items()}
     elif k in _ITEMS and isinstance(v, list):
-        v = [x for x in v if isinstance(x, dict)]
+        v = [x for x in v if isinstance(x, dict) and (x.get("ts") is None or _ts(x["ts"]))]
+        if k == "bench":
+            v = [_numbers(x, _BENCH_NUM) for x in v]
         if k == "games":
             v = [x for x in v if isinstance(x.get("path"), str)]
         if k == "pm_sessions":
@@ -182,7 +252,7 @@ def _same_type(default, v) -> bool:
     if isinstance(default, bool) or isinstance(v, bool):
         return isinstance(default, bool) and isinstance(v, bool)
     if isinstance(default, (int, float)):
-        return isinstance(v, (int, float))
+        return is_num(v)  # 7.9 (аудит 2): без nan, inf і чисел, які не вміщаються у віджети
     return isinstance(v, type(default))
 
 
@@ -294,6 +364,7 @@ class Config:
                 # 7.1.1: те саме, що вже записано, не переписуємо (запис з fsync — у потоці інтерфейсу). Порівнюємо
                 # зі знімком на диску, а не старе значення з новим: списки й словники часто змінюють на місці
                 if skip_same and text == getattr(self, "_saved_text", None) and os.path.exists(self.path):
+                    self.save_error = None  # на диску саме це — попередня невдача вже нічого не означає
                     return True
                 # 7.3: OptimaX працює з правами адміністратора, а папку налаштувань може підмінити будь-яка програма
                 # користувача: посилання на місці папки чи файлу — і запис/перейменування пішли б у чужий файл
@@ -302,7 +373,10 @@ class Config:
                     raise OSError("settings folder is a link")
                 snap = json.loads(text)
                 tmp = self.path + ".tmp"
-                with open(tmp, "w", encoding="utf-8") as f:
+                # 7.9 (аудит 2): як журнал — чужий .tmp прибираємо, а не дописуємо: жорстке посилання на його місці
+                # is_reparse не бачить, і налаштування лягали б поверх чужого файлу. backslashreplace: половинка
+                # символу в чиїйсь назві (\ud800) стає звичайним записом JSON, а не зриває кожне збереження
+                with E.SF.remove_then_create(tmp, "w", encoding="utf-8", errors="backslashreplace") as f:
                     json.dump(snap, f, ensure_ascii=False, indent=1)
                     f.flush()
                     os.fsync(f.fileno())
@@ -559,10 +633,26 @@ def boost_summary(state) -> dict:
 
 class GameBooster:
     """Тимчасовий режим гри: усе, що змінено, повертається після вимкнення (навіть після збою)."""
+    _unsaved = False  # _kept: стан не записався — режим гри ввімкнено частково
     profile_again = False  # release_plan забрав схему профілю гри — gameprof має ввімкнути її знову
 
     def __init__(self, cfg: Config = CFG):
         self.cfg = cfg
+
+    def _kept(self, state: dict, log) -> bool:
+        """7.9 (аудит 2): стан «що повертати» — на диск ДО зміни. False — не записався (диск повний, файл зайнятий):
+        тоді схему живлення, сповіщення й служби не чіпаємо, бо після аварії їх уже ніщо б не повернуло."""
+        self.cfg["booster_state"] = state
+        if not self.cfg.save_error:
+            return True
+        if not self._unsaved:
+            for i in range(3):  # антивірус на мить тримає файл — як у журналу, це ще не відмова
+                time.sleep(0.15 * (i + 1))
+                if self.cfg.save():
+                    return True
+            self._unsaved = True
+            log(tr("a2.boost_unsaved", err=self.cfg.save_error))
+        return False
 
     @property
     def active(self) -> bool:
@@ -604,8 +694,9 @@ class GameBooster:
         state = {"ts": int(time.time()), "services": [], "onedrive": False, "plan": None, "timer": False,
                  "dnd": None, "profile": boost_profile(game), "game": game or "", "prio": [],
                  "auto": bool(auto), "wu": bool(opt.get("wu_hold"))}  # 7.8: Windows Update на час гри (wuhold.py)
-        self.cfg["booster_state"] = state  # одразу зберігаємо, щоб відновити після аварійного закриття
         log(tr("g.boost_on"))
+        self._unsaved = False
+        self._kept(state, log)  # одразу зберігаємо, щоб відновити після аварійного закриття
         why = boost_power_skip() if opt.get("power") else ""
         if why:  # 7.9: на Ryzen і від батареї «Максимальна продуктивність» лише шкодить — схему не чіпаємо
             opt["power"] = False
@@ -629,13 +720,15 @@ class GameBooster:
             self._heavy(state, heavy, log)
         self._light(state, opt, game, log)
         self.cfg["booster_state"] = state
-        return {"ok": True, "started": True}
+        return {"ok": True, "started": True, **({"partial": 1} if self._unsaved else {})}
 
     def _take_plan(self, state: dict, log) -> None:
         """Схема режиму гри: «Максимальна продуктивність» до кінця гри."""
         old = E.active_scheme()
         if not old:  # 7.9 (аудит): не знаємо, що повертати після гри, — схему не чіпаємо
             log(tr("e.scheme_unread"))
+            return
+        if not self._kept(state, log):  # ще й до створення «Максимальної продуктивності»
             return
         new, created = E.ensure_ultimate(log, known=self.cfg["ult_plan"]) if E.IS_WIN else (E.HIGH_PERF, False)
         if created:  # 7.5.1: на німецькій, польській… Windows назва схеми інша — знаходимо її за GUID наступного разу
@@ -646,7 +739,9 @@ class GameBooster:
         # інакше лишало б «Максимальну продуктивність» назавжди
         state["plan"] = old
         state["plan_set"] = new
-        self.cfg["booster_state"] = state
+        if not self._kept(state, log):
+            state["plan"] = state["plan_set"] = None
+            return
         rc, out = E.run(f"powercfg -setactive {new}", 15, log)
         if rc == 0:  # 7.5.1: не «схему ввімкнено», якщо powercfg відмовив
             log(tr("g.plan"))
@@ -722,16 +817,19 @@ class GameBooster:
             return {"ok": True}
         state.pop("deferred", None)
         self.cfg["booster_state"] = state
+        self._unsaved = False
         self._heavy(state, {k: k != "purge" and d.get(k) is True for k in HEAVY_KEYS}, log)
         self.cfg["booster_state"] = state
-        return {"ok": True}
+        return {"ok": True, **({"partial": 1} if self._unsaved else {})}
 
     def _heavy(self, state: dict, opt: dict, log) -> None:
         if opt.get("services"):
             for s in BOOST_SERVICES:
                 if service_running(s):
                     state["services"].append(s)
-                    self.cfg["booster_state"] = state
+                    if not self._kept(state, log):
+                        state["services"].remove(s)
+                        break
                     # 7.9 (аудит): sc stop, а не net stop /y: залежні служби мовчки не зупиняються — Windows відмовить
                     rc = E.run(f"sc stop {s}", 30, log)[0]
                     if rc not in (0, E.TIMEOUT_RC):
@@ -776,9 +874,11 @@ class GameBooster:
         if opt.get("dnd"):
             cur = E.reg_get(NOTIF_KEY, NOTIF_VAL)
             state["dnd"] = cur[1] if cur else -1
-            self.cfg["booster_state"] = state
-            _set_toasts(0)
-            log(tr("g.dnd"))
+            if self._kept(state, log):
+                _set_toasts(0)
+                log(tr("g.dnd"))
+            else:
+                state["dnd"] = None
         ac = {}
         if opt.get("prio") and game:
             import anticheat as AC
@@ -1467,7 +1567,8 @@ def remember_game_exes(games: list) -> dict:
 
 
 def game_exes_due() -> bool:
-    return time.time() - float((CFG["game_exes"] or {}).get("ts") or 0) >= GAME_EXES_EVERY
+    # 7.9 (аудит 2): час у майбутньому (годинник переводили) — теж пора
+    return not 0 <= time.time() - float((CFG["game_exes"] or {}).get("ts") or 0) < GAME_EXES_EVERY
 
 
 def mark_game_exes() -> None:
@@ -1693,14 +1794,24 @@ def import_profile(path: str) -> dict:
         if isinstance(data.get(k), dict):
             CFG.merge(k, typed(k, data[k]))
     if isinstance(data.get("games"), list):
+        # 7.9 (аудит 2): той самий відбір, що в «Перенесенні»: мережевий шлях із чужого файлу змусив би OptimaX з
+        # правами адміністратора звернутися до того сервера (NTLM-відбиток), а решта полів — лише відомі й свого типу
+        import transfer as TR
         known = {g["path"].lower() for g in CFG["games"]}
-        fresh = []
+        fresh, skipped = [], 0
         for g in data["games"]:
             p = g.get("path") if isinstance(g, dict) else None
-            if isinstance(p, str) and p and p.lower() not in known:
+            if not (isinstance(p, str) and TR._local_exe(p)):
+                skipped += 1
+            elif p.lower() not in known:
                 known.add(p.lower())
-                fresh.append(g)
+                item = {"path": p, "prio": False, "dgpu": False, "fso": False, "boost": True, "cores": False}
+                item.update({k: g[k] for k in item if k != "path" and isinstance(g.get(k), bool)})
+                if g.get("profile") in ("custom", *BOOST_PROFILES):
+                    item["profile"] = g["profile"]
+                fresh.append(item)
         CFG["games"] = CFG["games"] + fresh
+        data["skipped_games"] = skipped
     return data
 
 

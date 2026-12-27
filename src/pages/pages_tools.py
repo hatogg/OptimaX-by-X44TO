@@ -777,7 +777,8 @@ class BuildCheck:
             return
         clear_layout(self.notes)
         for key in ("x3d_dual", "amd_cpu", "hybrid", "xeon", "old", "handheld", "laptop"):
-            if key == "amd_cpu" and hw.get("x3d_dual"):  # у двокристальних X3D своя картка
+            # у двокристальних X3D своя картка; 7.9 (аудит 2): AMD — це ще й FX та Athlon, а картка про Ryzen
+            if key == "amd_cpu" and (hw.get("x3d_dual") or "ryzen" not in str(hw.get("cpu")).lower()):
                 continue
             if key in ("hybrid", "xeon") and hw.get("laptop"):
                 # 7.9: «Ігри на P-ядрах» і агресивний Turbo на ноутбуці забирають вати у відеокарти
@@ -1201,6 +1202,11 @@ def hiberfil_gb() -> float:
         return 0.0
 
 
+# 7.9 (аудит 2): дії без відкату, після яких чогось уже не повернути, — спершу запитати. Питає сама сторінка:
+# очищення за розкладом і решта автоматичних шляхів іде повз неї.
+ASK_FIRST = ("fu_net", "clean_winsxs", "fix_wu", "clean_registry", "fix_errors")
+
+
 class CleanupPage(QWidget):
     def __init__(self, main):
         super().__init__()
@@ -1219,7 +1225,7 @@ class CleanupPage(QWidget):
         for a in E.ACTIONS:
             if a.id == "fu_memory":  # сторінка «Пам'ять»
                 continue
-            row = ActionRow(a.title, a.desc, lambda b, a=a: main.run_action(a, b))
+            row = ActionRow(a.title, a.desc, lambda b, a=a: self._ask(a) and main.run_action(a, b))
             (c1v if a.kind == "clean" else c2v).addWidget(row)
         left.addWidget(c1)
         right.addWidget(c2)
@@ -1238,7 +1244,8 @@ class CleanupPage(QWidget):
         for t in E.TWEAKS:
             # 7.9 (аудит): «Очистити оперативну пам'ять» і «Глибоке очищення сміття» вже є в «Очищенні» ліворуч
             if t.group == "maint" and t.title not in have:
-                c4v.addWidget(ActionRow(t.title, t.desc, lambda b, t=t: main.run_tweak_once(t, b)))
+                c4v.addWidget(ActionRow(t.title, t.desc,
+                                        lambda b, t=t: self._ask(t) and main.run_tweak_once(t, b)))
         right.addWidget(c4)
         left.addStretch()
         right.addStretch()
@@ -1259,6 +1266,9 @@ class CleanupPage(QWidget):
     def set_tab(self, i: int):
         self.seg.select(i)
         self.stack.setCurrentIndex(i)
+
+    def _ask(self, a) -> bool:
+        return a.id not in ASK_FIRST or Ask.ask(self, a.title, tr(f"cl.ask.{a.id}"), tr("btn.run"))
 
     def open_space(self):
         self.main.open_expert()

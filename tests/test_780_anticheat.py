@@ -236,7 +236,8 @@ def test_merge_services_keeps_strict_first():
 
 # ───────────────────────── суворість і дані з settings.json ─────────────────────────
 def test_strict_list():
-    strict = {"vanguard", "ace", "hoyo", "ricochet", "javelin", "netease", "gameguard", "xigncode", "denuvo", "faceit"}
+    strict = {"vanguard", "ace", "hoyo", "ricochet", "javelin", "netease", "gameguard", "xigncode", "denuvo", "faceit",
+              "hackshield", "equ8", "nexon"}
     assert set(AC.STRICT) == strict
 
 

@@ -44,8 +44,8 @@ STRINGS = {
                          "втручанням",
                          "the game has anti-cheat — a foreign d3d9 / d3d11 / opengl32.dll may block it or count as "
                          "tampering"),
-    "mg.why.arch": ("немає exe x64 / x86 з потрібним API",
-                    "no x64 / x86 exe with that API"),
+    "mg.why.arch": ("немає exe x64 / x86 з потрібним API або в папці гри є exe обох розрядностей",
+                    "no x64 / x86 exe with that API, or the game folder has both"),
     "mg.why.no_layer": ("шар не завантажено або в ньому немає потрібних бібліотек (оновіть кнопкою нижче)",
                         "the layer is not downloaded or lacks the needed libraries (update it below)"),
     "mg.why.no_vulkan": ("Vulkan на майнінговій карті не знайдено — DXVK і Zink без нього не працюють",

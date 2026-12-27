@@ -91,12 +91,6 @@ def profile_arg(argv) -> str:
 
 
 # ───────────────────────── схема живлення ─────────────────────────
-def _restore_cmd(old: str) -> str:
-    # 7.6: якщо попередню схему тим часом видалили — «Збалансована», а не запис, що ніколи не відкотиться
-    return (f"powercfg -setactive {old} 2>$null; if($LASTEXITCODE -ne 0){{powercfg -setactive {E.BALANCED}}};"
-            "exit $LASTEXITCODE")
-
-
 def _set(guid: str, setting: str, value: int, log) -> bool:
     ok = True
     for verb in ("-setacvalueindex", "-setdcvalueindex"):
@@ -118,10 +112,12 @@ def f_eco_scheme(ctx) -> None:
         return
     if E.DRY_RUN or not E.IS_WIN:
         log(f"  [dry-run] powercfg: {ECO_NAME} (CPU ≤ {s['cpu_max']}%, turbo {'off' if s['turbo_off'] else 'on'})")
-        ctx.undo.append({"t": "ps", "c": _restore_cmd(old)})
+        ctx.undo.append({"t": "cmd", "c": f"powercfg -setactive {old}"})
         return
     # записи відкату — до змін (LIFO): спершу (під час відкату — останнім) видалити нашу схему, потім повернути стару
-    ctx.undo.append({"t": "ps", "c": f"powercfg -delete {ECO_GUID} 2>$null; exit 0"})
+    # 7.9 (аудит 2): звичайні команди powercfg — їх відкат виконує engine._undo_powercfg: зі схемою, яку тримає політика
+    # («Закріпити схему живлення»), і без «видалено», коли Windows відмовила видаляти активну
+    ctx.undo.append({"t": "cmd", "c": f"powercfg -delete {ECO_GUID}"})
     if ECO_GUID not in {g for g, _n in E.list_schemes()}:
         rc, out = E.run(["powercfg", "-duplicatescheme", E.POWER_SAVER, ECO_GUID], 15, log, stoppable=False)
         if rc != 0:  # «Економії енергії» немає (Modern Standby) — від «Збалансованої»
@@ -136,7 +132,7 @@ def f_eco_scheme(ctx) -> None:
     if not _set(ECO_GUID, "PROCTHROTTLEMAX", s["cpu_max"], log):
         ctx.fail("PROCTHROTTLEMAX")
     _set(ECO_GUID, "PROCTHROTTLEMIN", 5, log)
-    rec = {"t": "ps", "c": _restore_cmd(old)}
+    rec = {"t": "cmd", "c": f"powercfg -setactive {old}"}
     ctx.undo.append(rec)
     pol = E.reg_get(LOCK_KEY, "ActivePowerScheme")
     if pol and str(pol[1]).lower() != ECO_GUID:
@@ -295,6 +291,7 @@ def enable(cfg, log, auto: bool = False) -> dict:
     if s["gpu_limit"]:
         st["gpu"] = _gpu_apply(cfg, log)
         cfg["eco_state"] = st
+    hz_bad = 0
     if s["hz60"]:
         rates = PW.rates()
         cur = PW.current_rate()
@@ -304,7 +301,15 @@ def enable(cfg, log, auto: bool = False) -> dict:
             # без запису, що повертати
             st["hz"] = cur
             cfg["eco_state"] = st
-            if PW.set_rate(target):
+            err = getattr(cfg, "save_error", None)
+            if err:
+                # 7.9 (аудит 2): стара частота не записалася на диск (диск повний, файл зайнятий) — після аварії її
+                # нікому було б повернути, тож екран не чіпаємо
+                log(tr("v78g.hz_mark_fail", err=err))
+                st.pop("hz")
+                cfg["eco_state"] = st
+                hz_bad = 1
+            elif PW.set_rate(target):
                 log(tr("eco.hz", hz=target))
             else:
                 st.pop("hz", None)
@@ -318,6 +323,7 @@ def enable(cfg, log, auto: bool = False) -> dict:
     on = active()
     log(tr("eco.done") if on else tr("eco.fail"))
     out = dict(res if isinstance(res, dict) else {}, eco=on)
+    out["partial"] = int(out.get("partial") or 0) + hz_bad
     if not on:
         out["fail"] = max(1, int(out.get("fail") or 0))
     return out

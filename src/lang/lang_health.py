@@ -435,7 +435,7 @@ STRINGS = {
     "hc.stab.power": ("Раптових вимкнень без синього екрана за {days} днів: {n}",
                       "Sudden shutdowns without a blue screen in {days} days: {n}"),
     "hc.stab.whea": ("Апаратних помилок WHEA: {n}", "WHEA hardware errors: {n}"),
-    "hc.stab.tdr": ("Відеодрайвер перезапускався: {n} разів",
+    "hc.stab.tdr": ("Відеодрайвер перезапускався, разів: {n}",
                     "The graphics driver restarted {n} times"),
     "hc.stab.mem": ("Перевірка пам'яті Windows знайшла помилки",
                     "Windows Memory Diagnostic found errors"),

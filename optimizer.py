@@ -209,6 +209,7 @@ class Main(QWidget):
         self._titled = False
         self.purges = 0
         self.auto_boost = False
+        self._restarting = False  # закриваємось заради нової копії (restart_app)
         self._boost_stopping = 0  # скільки вимкнень режиму гри саме виконується
         GP.MANAGER.others_hold = lambda: bool(self.lib_boost) or self._auto_wants()
         self.lib_boost = None  # {names, new, ts, seen} — режим гри, увімкнений запуском із «Бібліотеки»
@@ -336,7 +337,10 @@ class Main(QWidget):
             self.run_quick(tr("svc.repair_t"), lambda log, p: E.repair_legacy(log),
                            ok_msg=tr("svc.repaired", n=broken))
         self.detect()
-        self.guard_refresh()
+        try:  # 7.9 (аудит 2): банер головної не має зупиняти запуск — інакше OptimaX не відкрилася б ніколи
+            self.guard_refresh()
+        except Exception as e:  # noqa: BLE001
+            LOG.write(f"  banner: {type(e).__name__}: {e}")
         # Оновлення перевіряємо окремо від аналізу заліза (раніше перевірка чекала на нього, а якщо аналіз
         # не вдавався — не відбувалася зовсім) і далі щогодини: програма місяцями живе в треї.
         self.upd_timer = QTimer(self)
@@ -2259,6 +2263,15 @@ class Main(QWidget):
             if Ask.ask(self, tr("vf.fail_t"), tr("vf.fail_d", why=why), tr("fps.open_page")):
                 SF.open_external(info.get("page") or "")
 
+    def _run_auto(self, title: str, job, always: bool = False) -> RunDialog:
+        """Вікно ходу, яке закривається саме: після успіху, а з always — і після збою."""
+        dlg = RunDialog(self, title, job)
+        auto = QTimer(dlg)
+        auto.timeout.connect(lambda: dlg.finished_ok and (always or dlg.outcome == "ok") and dlg.accept())
+        auto.start(100)
+        dlg.exec()
+        return dlg
+
     def _quiet_for_update(self):
         """Зупинити фонові такти, дочекатися дій, вимкнути профілі ігор і режим гри; вікно ходу закривається саме.
         -> зупинені таймери або None (натиснули «Зупинити»)."""
@@ -2279,11 +2292,7 @@ class Main(QWidget):
             if F.BOOSTER.active:
                 F.BOOSTER.stop(log)
             return {"ok": True}
-        dlg = RunDialog(self, tr("upd.title"), job)
-        auto = QTimer(dlg)
-        auto.timeout.connect(lambda: dlg.finished_ok and dlg.accept())
-        auto.start(100)
-        dlg.exec()
+        dlg = self._run_auto(tr("upd.title"), job, always=True)
         if dlg.res.get("ok") and not dlg.worker.cancelled:
             return timers
         self._resume_after_update(timers)
@@ -2356,10 +2365,14 @@ class Main(QWidget):
         self.open_expert()
         expert = self.pages["optimize"].expert
         expert.set_selected(data.get("selected", []))
-        self.toast(tr("bk.imported", n=len(expert.selected())))
+        text, skipped = tr("bk.imported", n=len(expert.selected())), data.get("skipped_games")
+        if skipped:  # 7.9 (аудит 2)
+            text += "\n" + tr("a2.import_skipped", n=skipped)
+        self.toast(text, "warn" if skipped else "ok")
 
     def restart_app(self):
         if E.IS_WIN and relaunch(not E.DRY_RUN and ADMIN, ("--restarted",)):
+            self._restarting = True
             self.quit_app()
         else:
             self.toast(tr("set.restart_manual"), "warn")
@@ -2398,7 +2411,7 @@ class Main(QWidget):
         dialogs = [d.worker for d in self.findChildren(RunDialog) if d.worker.isRunning()]
         if (running or dialogs) and not self._updating and not Ask.ask(self, tr("app.busy_t"), tr("app.busy_d"),
                                                                        tr("btn.close"), "danger"):
-            self.quitting = False
+            self.quitting = self._restarting = False
             e.ignore()
             return
         # 7.8 (аудит): далі — вкладені вікна (RunDialog), у яких таймери далі б'ють: фоновий такт міг знову ввімкнути
@@ -2425,11 +2438,13 @@ class Main(QWidget):
         while restarting is not None and restarting.is_set() and time.monotonic() < until:
             time.sleep(0.05)
         if GP.MANAGER.busy():  # профілі ігор: схема живлення, пріоритети й режим гри, які вони ввімкнули
-            RunDialog(self, tr("gprof.title_short"), lambda log, p: GP.MANAGER.stop_all(log)).exec()
+            # 7.9 (аудит 2): вікно закривається саме — нова копія після «Перезапустити» чекає недовго, а «Закрити» ніхто
+            # не натискав. Щось не повернулося — лишаємо його на екрані, але не під час перезапуску
+            self._run_auto(tr("gprof.title_short"), lambda log, p: GP.MANAGER.stop_all(log), self._restarting)
         if F.BOOSTER.active:
             # 6.17: до 9 × net start по 30 с — не в потоці інтерфейсу (вікно «Не відповідає»), а з видимим ходом
             # 7.2: shutdown_cleanup — E.stop_all() вище скасував усі дії, а повернути режим гри треба
-            RunDialog(self, tr("g.title"), E.shutdown_cleanup(lambda log, p: F.BOOSTER.stop(log))).exec()
+            self._run_auto(tr("g.title"), E.shutdown_cleanup(lambda log, p: F.BOOSTER.stop(log)), self._restarting)
         self.balancer.restore_all(LOG.write)
         try:  # 7.9 (аудит): «60 Гц на батареї» — повернути вашу частоту, без OptimaX її ніхто не поверне
             PW.restore_user_rate(LOG.write)
@@ -2494,6 +2509,37 @@ def maintenance_main() -> int:
     return 0
 
 
+def release_instance() -> None:
+    """Відпустити м'ютекс, узятий L.acquire_instance, — щоб звичайний запуск не бачив «уже працює»."""
+    if E.IS_WIN:
+        k32 = ctypes.windll.kernel32
+        for h in L._handles:
+            k32.ReleaseMutex(ctypes.c_void_p(h))
+            k32.CloseHandle(ctypes.c_void_p(h))
+    L._handles.clear()
+
+
+def check_crash_main() -> bool:
+    """Задача «OptimaX Safety» після входу в Windows. True — запускати вікно (був збій), False — нічого показувати.
+    7.9 (аудит 2): коли OptimaX уже працює, журнал і settings.json — її: тут лише читаємо, а про збій просимо
+    показати її вікно. М'ютекс — тільки на час запису: журнал подій Windows читається довго, і OptimaX, яку саме
+    відкривають, вирішила б, що вона вже запущена."""
+    alone = L.acquire_instance()
+    if alone:
+        RS.sync()
+    release_instance()
+    F.CFG.readonly = True  # поки читали журнал подій, могло відкритися вікно — його налаштувань не перезаписуємо
+    crash = RS.check()
+    F.CFG.readonly = False
+    if alone:
+        return bool(crash or E.JOURNAL.op() or E.JOURNAL.interrupted())
+    if crash:
+        app = QApplication(sys.argv)  # для QLocalSocket
+        app.setApplicationName(E.APP_NAME)
+        L.notify_running()
+    return False
+
+
 def main():
     import selftest
     if selftest.wanted(sys.argv):
@@ -2501,8 +2547,7 @@ def main():
     if "--maintenance" in sys.argv:
         sys.exit(maintenance_main())
     if "--check-crash" in sys.argv:  # задача «OptimaX Safety» після змін: вікно — лише якщо був збій
-        RS.sync()
-        if not RS.check() and not E.JOURNAL.op() and not E.JOURNAL.interrupted():
+        if not check_crash_main():
             sys.exit(0)
     code = L.run_cli(sys.argv)  # службові режими інсталятора: --uninstall, --set-autostart …
     if code is not None:
@@ -2520,7 +2565,8 @@ def main():
     app.setApplicationName(E.APP_NAME)
     app.setQuitOnLastWindowClosed(False)
     profile = ECO.profile_arg(sys.argv)  # 7.6: ярлик «Еко» / «Продуктивність»
-    if not L.acquire_instance(10.0 if "--restarted" in sys.argv else 0.0):
+    # 7.9 (аудит 2): 40, а не 10 с — попередня копія ще повертає режим гри (служби, схема живлення)
+    if not L.acquire_instance(40.0 if "--restarted" in sys.argv else 0.0):
         # OptimaX уже працює — показуємо його вікно. 7.3: і якщо він не відповідає, друга копія НЕ відкривається:
         # два процеси з одним журналом відкату переписали б записи один одного. 7.6: ярлик — лише команда
         if not L.notify_running(msg=f"profile:{profile}".encode() if profile else b"show"):

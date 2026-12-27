@@ -137,6 +137,9 @@ class MiningGameRow(QFrame):
                 color = "warn"
         if st["gl_na"]:
             parts.append(tr("mg.st.gl_na"))
+        if MG.ac_layered(g):  # 7.9 (аудит 2): античит з'явився, коли DXVK / Mesa вже стояли: вибір людини, але ризик бану
+            parts.append("⚠ " + tr("mg.why.anticheat"))
+            color = "warn"
         self.status.setText(" · ".join(parts))
         last = DB.verified(g)
         if last:

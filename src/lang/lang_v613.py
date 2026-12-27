@@ -151,6 +151,8 @@ STRINGS = {
                         "A minute later {kept} stayed free and {back} came back."),
     "mem.toast.rebound": ("Пам'ять: через хвилину втрималося {kept} із {freed}",
                           "Memory: {kept} of {freed} stayed free after a minute"),
+    "mem.res.nothing": ("О {when} звільняти було нічого: пам'ять уже використовувалася розумно.",
+                        "At {when} there was nothing to free: memory was already being used sensibly."),
     "mem.fail": ("Не вдалося звільнити пам'ять — подробиці в журналі",
                  "Couldn't free memory — see the log for details"),
     "mem.log.trimmed": ("  ✓ стиснуто програм, що сплять: {n} (≈{mb} МБ)",

@@ -187,7 +187,8 @@ def test_two_exes_of_one_game_count_once(monkeypatch):
     monkeypatch.setattr(LB, "known_exes", lambda: {"ac.exe": "G", "game.exe": "G"})
     t = LB.Tracker()
     t.tick({"ac.exe"}, now=1000)
-    t.tick({"ac.exe", "game.exe"}, now=1100)
+    for now in range(1100, 4600, 100):  # без пауз: довша за LB.GAP — сон ПК, а не гра
+        t.tick({"ac.exe", "game.exe"}, now=now)
     t.tick(set(), now=4600)
     assert LB.play_time(["ac.exe", "game.exe"]) == 3600 and LB.session_count(["ac.exe", "game.exe"]) == 1
 

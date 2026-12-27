@@ -244,17 +244,54 @@ def _env_values(hive: str, sub: str) -> dict:
     return out
 
 
-def scrub_user_env(env, user, system: dict) -> list:
+# 7.9 (аудит 2): стандартні змінні процесу Windows, яких немає серед системних змінних HKLM, і прапорці, які OptimaX
+# передає своїм процесам (SHIM_MCCOMPAT — gpuselect; решта — перемикачі збірки й тестів, лише 0/1)
+PROCESS_ENV = frozenset((
+    "allusersprofile", "commonprogramfiles", "commonprogramfiles(x86)", "commonprogramw6432", "computername", "comspec",
+    "driverdata", "number_of_processors", "os", "processor_architecture", "processor_architew6432",
+    "processor_identifier", "processor_level", "processor_revision", "programdata", "programfiles", "programfiles(x86)",
+    "programw6432", "psmodulepath", "public", "safeboot_option", "systemdrive", "systemroot", "userdnsdomain", "windir",
+    "nodefaultcurrentdirectoryinexepath", "shim_mccompat", "optimax_native", "optimax_bench_fast"))
+# те, чим завантажувач PyInstaller передає дочірньому процесу розпаковану папку й заставку: без них OptimaX не стартує
+_BOOT_ENV = ("_pyi_", "_meipass")
+# запуск із вихідного коду (розробка, тести, CI): тут середовище й так керує самим Python
+_DEV_ENV = ("python", "optimax_", "fake_", "github_", "runner_", "virtual_env", "coverage")
+
+
+def _bundled(value: str) -> bool:
+    """Усі шляхи — у папці самої програми: QT_PLUGIN_PATH і QML2_IMPORT_PATH задає PyInstaller (pyi_rth_pyqt6) ще до
+    нашого коду, і без них у зібраній OptimaX не відкрилося б жодне вікно. Чужі шляхи сюди не проходять."""
+    base = getattr(sys, "_MEIPASS", "")
+    parts = str(value).split(os.pathsep)
+    return bool(base) and all(os.path.isabs(p) and is_under(p, base) for p in parts)
+
+
+def _env_ok(name: str) -> bool:
+    n = name.lower()
+    if n in USER_ENV_KEEP or n in PROCESS_ENV or n.startswith(_BOOT_ENV):
+        return True
+    return not getattr(sys, "frozen", False) and (n.startswith(_DEV_ENV) or n in ("qt_qpa_platform", "ci"))
+
+
+def scrub_env(env, system: dict) -> list:
     """7.9 (аудит): змінні, які задав собі користувач (HKCU\\Environment), — туди пише будь-яка його програма, а процес з
     правами адміністратора їх успадковує: OPENSSL_CONF, QT_QPA_PLATFORM_PLUGIN_PATH чи COR_PROFILER_PATH завантажили б
-    чужу бібліотеку в OptimaX або в її PowerShell. Лишаємо тільки потрібні, решту — на системне значення або геть."""
+    чужу бібліотеку в OptimaX або в її PowerShell. 7.9 (аудит 2): лишаємо за переліком дозволених, а не прибираємо
+    знайдені в реєстрі: змінні сеансу лежать ще й у підрозділах Volatile Environment, а значення могли вже стерти.
+    Системні (HKLM) — зі значенням HKLM, потрібні й стандартні — як є, решту — геть. -> прибрані чи виправлені."""
     sysval = {n.lower(): v for n, v in system.items()}
     gone = []
-    for name in user:
-        if name.lower() in USER_ENV_KEEP or name not in env:
+    for name in list(env):
+        # «=C:» — поточні папки дисків cmd.exe
+        if name.startswith("=") or name.lower() in USER_ENV_KEEP or _bundled(env[name]):
             continue
         if name.lower() in sysval:
-            env[name] = os.path.expandvars(sysval[name.lower()])
+            val = os.path.expandvars(sysval[name.lower()])
+            if env[name] == val:
+                continue
+            env[name] = val
+        elif _env_ok(name):
+            continue
         else:
             del env[name]
         gone.append(name)
@@ -265,21 +302,19 @@ def pin_environment() -> None:
     """Змінні середовища, які успадкують усі запущені OptimaX процеси, — на справжні системні значення."""
     if not IS_WIN:
         return
-    scrub_user_env(os.environ, {**_env_values("HKEY_CURRENT_USER", "Environment"),
-                                **_env_values("HKEY_CURRENT_USER", "Volatile Environment")},
-                   _env_values("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))
     wd, sd, pd = windows_dir(), system_dir(), program_data()
     env = os.environ
-    env["SystemRoot"] = wd
+    env["SystemRoot"] = wd  # до scrub_env: системні змінні розгортаються через них
     env["windir"] = wd
+    env["SystemDrive"] = os.path.splitdrive(wd)[0] or "C:"
+    scrub_env(env, _env_values("HKEY_LOCAL_MACHINE", r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))
     env["ComSpec"] = os.path.join(sd, "cmd.exe")  # subprocess(shell=True) запускає саме %ComSpec%
     env["ProgramData"] = pd
     env["ALLUSERSPROFILE"] = pd
     env["NoDefaultCurrentDirectoryInExePath"] = "1"  # cmd.exe не шукатиме програми в поточній папці
     env["PSModulePath"] = ps_module_path()
-    # 7.1.1: SystemDrive, Program Files і LOCALAPPDATA теж підставляються в шляхи й команди (chkdsk, cctk.exe,
+    # 7.1.1: SystemDrive (вище), Program Files і LOCALAPPDATA теж підставляються в шляхи й команди (chkdsk, cctk.exe,
     # кеші шейдерів) — їх користувач так само може перевизначити для себе
-    env["SystemDrive"] = os.path.splitdrive(wd)[0] or "C:"
     pf, pf64, pf86 = (_known_folder(n) for n in ("ProgramFiles", "ProgramFilesX64", "ProgramFilesX86"))
     for name, val in (("ProgramFiles", pf), ("ProgramW6432", pf64 or pf), ("ProgramFiles(x86)", pf86),
                       ("CommonProgramFiles", pf and os.path.join(pf, "Common Files")),
@@ -420,6 +455,38 @@ def owner_sid(path: str):
         return None
 
 
+def user_sid() -> str:
+    """7.9 (аудит 2): SID облікового запису, від імені якого працює OptimaX (саме його реєстр — HKCU). "" — невідомо."""
+    if not IS_WIN:
+        return ""
+    if "sid" in _CACHE:
+        return _CACHE["sid"]
+    sid = ""
+    try:
+        adv, k32 = ctypes.WinDLL("advapi32"), ctypes.WinDLL("kernel32")
+        vp, dw = ctypes.c_void_p, ctypes.c_uint32
+        k32.GetCurrentProcess.restype = vp
+        k32.CloseHandle.argtypes = k32.LocalFree.argtypes = [vp]
+        k32.LocalFree.restype = vp
+        adv.OpenProcessToken.argtypes = [vp, dw, ctypes.POINTER(vp)]
+        adv.GetTokenInformation.argtypes = [vp, ctypes.c_int, vp, dw, ctypes.POINTER(dw)]
+        adv.ConvertSidToStringSidW.argtypes = [vp, ctypes.POINTER(vp)]
+        tok, n, buf, s = vp(), dw(), (vp * 32)(), vp()
+        if adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(tok)):  # TOKEN_QUERY
+            try:
+                # TokenUser: перше поле — вказівник на SID (сам він у тому ж буфері, до 68 байтів)
+                if (adv.GetTokenInformation(tok, 1, buf, ctypes.sizeof(buf), ctypes.byref(n))
+                        and adv.ConvertSidToStringSidW(buf[0], ctypes.byref(s)) and s.value):
+                    sid = ctypes.wstring_at(s.value)
+                    k32.LocalFree(s)
+            finally:
+                k32.CloseHandle(tok)
+    except Exception:  # noqa: BLE001 — без SID усе працює, як до 7.9
+        sid = ""
+    _CACHE["sid"] = sid if sid.startswith("S-1-") else ""
+    return _CACHE["sid"]
+
+
 def trusted_owner(path: str) -> bool:
     return owner_sid(path) in TRUSTED_OWNERS
 
@@ -432,6 +499,38 @@ def is_reparse(path: str) -> bool:
         return False
     attrs = getattr(st, "st_file_attributes", 0)
     return bool(attrs & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)) or stat.S_ISLNK(st.st_mode)
+
+
+def hold_dir(path: str):
+    """7.9 (аудит 2): дескриптор папки зі спільним доступом лише на читання й запис: поки він відкритий, папку ніхто
+    не перейменує, не видалить і не підмінить посиланням (як updater._hold для файлу). OSError — не відкрилася, це
+    посилання чи не папка. Поза Windows — None."""
+    if not IS_WIN:
+        return None
+    from ctypes import wintypes
+
+    class Info(ctypes.Structure):  # BY_HANDLE_FILE_INFORMATION
+        _fields_ = [("attrs", wintypes.DWORD), ("rest", wintypes.DWORD * 12)]
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    k32.GetFileInformationByHandle.argtypes = [wintypes.HANDLE, ctypes.c_void_p]
+    # FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES (лише з атрибутами спільний доступ не діє); FILE_SHARE_READ | WRITE;
+    # OPEN_EXISTING; FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT — саме посилання, а не його ціль
+    h = k32.CreateFileW(os.path.abspath(path), 0x81, 0x3, None, 3, 0x02200000, None)
+    if not h or h == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    info = Info()
+    if not k32.GetFileInformationByHandle(h, ctypes.byref(info)) or info.attrs & 0x410 != 0x10:
+        release_dir(h)
+        raise OSError(f"{path}: reparse point")
+    return h
+
+
+def release_dir(h) -> None:
+    if h:
+        ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(h))
 
 
 def _norm(p: str) -> str:

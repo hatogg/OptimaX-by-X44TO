@@ -264,7 +264,9 @@ def test_locked_settings_are_not_replaced_by_backup(monkeypatch, tmp_path):
     assert c["theme"] == "light" and c.problem is None and p.exists()
 
 
-def test_import_profile_takes_only_known_types(cfg, tmp_path):
+def test_import_profile_takes_only_known_types(cfg, tmp_path, monkeypatch):
+    import transfer as TR
+    monkeypatch.setattr(TR, "_local_exe", lambda p: p.lower().endswith(".exe"))  # exe наче є на цьому ПК
     f = tmp_path / "p.json"
     f.write_text(json.dumps({"app": E.APP_NAME, "selected": [["x"], 5], "booster": {"dnd": "yes", "evil": 1,
                  "winkey": True}, "cleaner": {"standby_mb": "багато", "free_mb": 512},

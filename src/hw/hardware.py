@@ -1129,7 +1129,9 @@ def build_check(hw: dict, games=None) -> list:
         add("vbs", "info", ("tweak", "disable_vbs"))
     if hw.get("x3d_dual"):
         add("x3d", "info")
-    if hw.get("amd_cpu"):  # 7.5.1: зміни живлення, що на Ryzen забирають буст, — якщо їх уже застосовано, відкотити
+    # 7.9 (аудит 2): amd_cpu — будь-який процесор AMD; поради про буст — лише для Ryzen (не FX, Phenom, A-серія, Athlon)
+    if hw.get("amd_cpu") and re.search("ryzen", hw.get("cpu") or "", re.I):
+        # 7.5.1: зміни живлення, що на Ryzen забирають буст, — якщо їх уже застосовано, відкотити
         bad = [E.BY_ID[i].title for i in E.RYZEN_HARM if E.JOURNAL.has(i)]
         if bad:
             add("ryzen", "warn", ("page", "backup"), list=", ".join(bad))

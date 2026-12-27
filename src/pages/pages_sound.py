@@ -1222,8 +1222,17 @@ class SoundPage(QWidget):
         x = self._sound(cid)
         if x:
             x.update(kw)
+            self._repaint(cid)
             self.commit()
             self.sync()
+
+    def _repaint(self, cid: str) -> None:
+        # 7.9 (аудит 2): плитка тримає той самий словник — sync() різниці не бачить: стара назва чи клавіша лишалася на
+        # екрані, доки не наведуть мишу, а програма читання з екрана казала стару назву й далі
+        p = self.pads.get(cid)
+        if p is not None:
+            p.setAccessibleName(p.x["name"])
+            p.update()
 
     def _rename(self, cid: str, old: str) -> None:
         name, ok = QInputDialog.getText(self, E.APP_TITLE, tr("snd.sb.rename"), text=old)
@@ -1257,6 +1266,7 @@ class SoundPage(QWidget):
             self.s["stop_key"] = key
         elif self._sound(cid):
             self._sound(cid)["key"] = key
+            self._repaint(cid)
         self.commit()
         self.sync()
         self.rekey()

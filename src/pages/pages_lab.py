@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QPixmap
 from PyQt6.QtWidgets import QWidget, QFrame, QLabel, QGridLayout, QProgressBar, QMenu, QLineEdit, QPlainTextEdit
 
+import abtest
 import adblock as AB
 import benchtools as BT
 import engine as E
@@ -483,7 +484,8 @@ class BenchPage(QWidget):
             self.verdict.setText(tr("gb.v.bench.t", score=num(r.get("score")), preset=preset))
             if r.get("delta") is not None:
                 d = r["delta"]
-                key = "gb.delta_up" if d >= 1 else "gb.delta_down" if d <= -1 else "gb.delta_same"
+                m = abtest.bench_noise(F.CFG["bench"], r)  # 7.9 (аудит 2): понад похибку тесту, а не від ±1 %
+                key = "gb.delta_up" if d >= m else "gb.delta_down" if d <= -m else "gb.delta_same"
                 text = tr(key, d=f"{d:+.1f}")
                 if r.get("changes"):
                     text += " " + tr("gb.delta_changes", n=r["changes"])
@@ -566,8 +568,8 @@ class BenchPage(QWidget):
             else:
                 lay.addWidget(badge(tr(f"gb.vs.{v}"), VERDICT_KIND.get(v, "muted")))
             if h.get("delta") is not None:
-                d = h["delta"]
-                lay.addWidget(badge(f"{d:+.1f}%", "ok" if d >= 1 else "bad" if d <= -1 else "muted"))
+                d, m = h["delta"], abtest.bench_noise(F.CFG["bench"], h)
+                lay.addWidget(badge(f"{d:+.1f}%", "ok" if d >= m else "bad" if d <= -m else "muted"))
             b = button(tr("gb.details"), "ghost")
             b.clicked.connect(lambda _=False, hh=h: self.show_result(hh))
             lay.addWidget(b)

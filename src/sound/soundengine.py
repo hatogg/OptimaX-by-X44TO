@@ -820,14 +820,37 @@ def _attach(devs: list, log) -> tuple:
     return ok, bad
 
 
+def _low(v):
+    return None if v is None or str(v[1]).startswith("!") else str(v[1]).lower()  # «!VALUE» — місце було порожнє
+
+
 def _forget_driver(kind: str, guid: str) -> None:
     """Драйвер оновився й записав свої модулі поверх наших: старі значення в журналі — від попереднього драйвера,
     повертати їх не можна."""
+    # 7.9 (аудит 2): вирішуємо для кожного запису окремо. Було — для всього пристрою: «наших модулів немає — отже,
+    # драйвер оновився». Та їх немає і після обірваного «Вимкнути» чи відмови запису, і друге «Вимкнути» губило решту
+    # модулів виробника; а коли драйвер переписав лише частину, поверх нових модулів вертався старий
     i = _dev_id(kind, guid)
     e = E.JOURNAL.get(i)
-    if e and not _slots(f"{_side(kind)}\\{guid}\\FxProperties"):
-        E.JOURNAL.replace_undo(i, [r for r in e["undo"] if not str(r.get("p", "")).lower().endswith("\\fxproperties")],
-                               partial=False)
+    if not e:
+        return
+    fx, child = f"{_side(kind)}\\{guid}\\FxProperties".lower(), (REG + "\\Child APOs\\" + guid).lower()
+    was = {r["n"]: _low(r.get("old")) for r in e["undo"] if str(r.get("p", "")).lower() == fx}
+    now = {n: _low(E.reg_get(fx, n)) for n in {*was, *FX_VALUES}}
+    # що стояло в місцях, яких ми не чіпали, записано у вкладених — вірити йому можна, поки той запис наш
+    noted = {r["n"] for r in e["undo"] if str(r.get("p", "")).lower() == child}
+    first = {n: was[n] if n in was else _low(E.reg_get(child, n)) for n in FX_VALUES if n in was or n in noted}
+    new = {n for n, v in first.items() if now[n] not in (None, v, *APO_GUIDS)}  # тут уже модуль нового драйвера
+
+    def stale(n: str) -> bool:
+        if n in new or n.startswith(FX_MODES) and FX + n[len(FX_MODES):] in new:
+            return True  # режими нового модуля теж не чіпаємо: без них Windows його не запустить
+        if now[n] is None:  # порожньо і посеред нашого відкату: старе не вертаємо, лише коли є сліди нового драйвера
+            return bool(new)
+        return n not in FX_VALUES and now[n] not in (was[n], str([MODE_DEFAULT]).lower(), "optimax")
+    keep = [r for r in e["undo"] if str(r.get("p", "")).lower() != fx or not stale(r["n"])]
+    if len(keep) != len(e["undo"]):
+        E.JOURNAL.replace_undo(i, keep, partial=False)
 
 
 _WAIT = set()  # щойно під'єднані, на яких уже щось грало: перевірка — згодом
@@ -877,7 +900,10 @@ def adopt(log) -> dict:
 
 def lost() -> list:
     """Під'єднані пристрої, з яких обробку прибрало оновлення драйвера чи Windows."""
-    return [d["name"] for k, d in missing() if E.JOURNAL.has(_dev_id(k, d["id"]))] if status()["active"] else []
+    # 7.9 (аудит 2): крім тих, де її вимикала людина, а Windows відмовила в частині кроків, — драйвер тут ні до чого
+    skip = _skipped()
+    return [d["name"] for k, d in missing()
+            if d["id"] not in skip and E.JOURNAL.has(_dev_id(k, d["id"]))] if status()["active"] else []
 
 
 # ───────────────────────── увімкнути / застосувати ─────────────────────────

@@ -30,6 +30,8 @@ FPS_AFTER = 120         # перший запис FPS — після 2 хвил�
 FPS_EVERY = 15 * 60
 FPS_SECONDS = 60
 LIBRARY_EVERY = 24 * 3600
+# 7.9 (аудит 2): перевірка йде раз на ~12 с; довша пауза — ПК спав або перевели годинник, а не гра
+GAP = 120
 LIBRARY_V = 2  # змінився спосіб пошуку — після оновлення OptimaX список перечитується одразу, а не за добу
 
 
@@ -88,7 +90,7 @@ def _sane(g: dict) -> dict:
 
 def due() -> bool:
     lib = F.CFG["library"] or {}
-    return lib.get("v") != LIBRARY_V or time.time() - float(lib.get("ts") or 0) >= LIBRARY_EVERY
+    return lib.get("v") != LIBRARY_V or not 0 <= time.time() - float(lib.get("ts") or 0) < LIBRARY_EVERY
 
 
 def known_exes() -> dict:
@@ -250,12 +252,12 @@ def _play() -> dict:
     p = dict(F.CFG["play"] or {})
 
     def num(v) -> bool:
-        return isinstance(v, (int, float)) and not isinstance(v, bool)
+        return F.is_num(v, 0, F.TS_MAX)  # 7.9 (аудит 2): без inf і від'ємних — int() і localtime() на них падали
     # аудит 7.9: сесії читаються ще до появи вікна (close_lost) — запис не тієї форми не давав OptimaX запуститися
     ss, tt = p.get("sessions"), p.get("totals")
     p["sessions"] = [s for s in (ss if isinstance(ss, list) else []) if isinstance(s, dict)
                      and isinstance(s.get("exe"), str) and num(s.get("start"))
-                     and all(s.get(k) is None or num(s[k]) for k in ("last", "end"))]
+                     and all(s.get(k) is None or num(s[k]) for k in ("last", "end", "cont"))]
     p["totals"] = {k: v for k, v in (tt if isinstance(tt, dict) else {}).items() if num(v)}
     return p
 
@@ -290,9 +292,10 @@ def _credit(p: dict, s: dict) -> None:
 
 
 def session_count(exe_names) -> int:
-    """Скільки разів грали: сесії exe однієї гри, що накладаються, — одна."""
+    """Скільки разів грали: сесії exe однієї гри, що накладаються, — одна. cont — та сама гра після сну ПК: рахуємо
+    від кінця попередньої частини, щоб вони злилися в один запуск."""
     names = set(exe_names)
-    return len(_union((s["start"], s.get("end") or s.get("last") or s["start"])
+    return len(_union((min(s["start"], s.get("cont") or s["start"]), s.get("end") or s.get("last") or s["start"])
                       for s in sessions() if s["exe"] in names))
 
 
@@ -336,10 +339,20 @@ class Tracker:
                 self.active.pop(exe)
                 continue
             s = p["sessions"][i]
-            if exe in live:
-                s["last"] = now
+            # 7.9 (аудит 2): сон ПК чи переведений годинник — не час гри: сесія закінчилася на останній перевірці. Гра
+            # досі працює — та сама гра далі (cont), без нових «запустилась» і «закрилась»
+            last = max(s["start"], s.get("last") or 0)
+            gap = abs(now - last) > GAP
+            if exe in live and gap:
+                s["end"] = s["last"] = last
+                _credit(p, s)
+                p["sessions"].append(dict(exe=exe, name=s.get("name"), start=now, last=now, end=None, cont=s["end"]))
+                self.active[exe] = len(p["sessions"]) - 1
+                changed = True
+            elif exe in live:
+                s["last"] = max(now, last)
             else:
-                s["end"] = s["last"] = now
+                s["end"] = s["last"] = last if gap else max(now, last)
                 _credit(p, s)
                 self.active.pop(exe)
                 res["ended"].append(exe)
@@ -349,7 +362,7 @@ class Tracker:
             p["sessions"] = p["sessions"][drop:]
             self.active = {e: i - drop for e, i in self.active.items() if i - drop >= 0}
             changed = True
-        if changed or (self.active and now - self.saved >= HEARTBEAT):
+        if changed or (self.active and not 0 <= now - self.saved < HEARTBEAT):
             F.CFG["play"] = p
             self.saved = now
         return res
@@ -403,6 +416,10 @@ def add_fps(exe: str, res: dict, prof: bool = None) -> list:
     row["ts"] = int(time.time())
     # 7.9 (аудит): позначку «з профілем» пишемо в сам запис: інтервалів профілю зберігається менше, ніж записів FPS
     row["prof"] = _profile_on(exe) if prof is None else bool(prof)
+    import gameprof as GP
+    key = GP.game_key(exe)  # 7.9 (аудит 2): hl2.exe є в кількох іграх — чий це запис
+    if key:
+        row["key"] = key
     rows.append(row)
     data[exe] = rows[-FPS_KEEP:]
     F.CFG["game_fps"] = data

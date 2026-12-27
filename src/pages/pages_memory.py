@@ -575,6 +575,8 @@ class MemoryPage(QWidget):
         if self.sheet:
             self.sheet.show_result(res)
         self._show_result(res, None)
+        if gb(res["freed"]) == gb(0):
+            return  # 7.9 (аудит 2): нічого не звільнилося — «втрималося 0.0 із 0.0» нічого не каже
         QTimer.singleShot(MT.REBOUND_AFTER * 1000, lambda r=res: self._rebound(r))
 
     def _sheet_closed(self):
@@ -583,6 +585,10 @@ class MemoryPage(QWidget):
 
     def _show_result(self, res: dict, rb):
         when = time.strftime("%H:%M", time.localtime(res["ts"]))
+        if gb(res["freed"]) == gb(0):
+            self.result_text.setText(tr("mem.res.nothing", when=when))
+            self.result.show()
+            return
         text = tr("mem.res.line", v=gb(res["freed"]), when=when, was=gb(res["before"]["used"]),
                   now=gb(res["after"]["used"]))
         if rb is not None:

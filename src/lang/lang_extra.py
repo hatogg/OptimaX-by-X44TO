@@ -778,9 +778,9 @@ STRINGS = {
     "hint.thermal.d": ("1. Почистіть радіатори й вентилятори від пилу (стиснене повітря).\n2. Замініть термопасту, "
                        "якщо ПК старший за 3–4 роки.\n3. Ноутбук — на тверду поверхню або підставку, не на ковдру.\n"
                        "4. Для ПК — перевірте, що корпусні вентилятори дують у правильному напрямку.\n5. Увімкніть "
-                       "«Холодний режим» на сторінці «Ноутбук» — мінус 10–20 °C.",
+                       "«Холодний режим» на сторінці «Ноутбук»: холодніше, але частота нижча.",
                        "1. Clean heatsinks and fans (compressed air).\n2. Replace the thermal paste if the PC is over "
                        "3–4 years old.\n3. Put a laptop on a hard surface or stand, not a blanket.\n4. On a desktop, "
-                       "check that case fans blow the right way.\n5. Turn on Cool mode on the Laptop page — "
-                       "10–20 °C cooler."),
+                       "check that case fans blow the right way.\n5. Turn on Cool mode on the Laptop page: "
+                       "cooler, but at a lower clock."),
 }

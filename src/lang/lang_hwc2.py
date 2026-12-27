@@ -141,9 +141,9 @@ STRINGS = {
                   "The integrated graphics render the game: {path}."),
     "pd.e.bg": ("Піки фонових процесів збігалися з падіннями FPS: {names}.",
                 "Background process peaks matched FPS drops: {names}."),
-    "pd.e.tdr": ("Відеодрайвер скидався {n} раз за 30 днів.",
+    "pd.e.tdr": ("Скидань відеодрайвера за 30 днів: {n}.",
                  "The graphics driver reset {n} times in 30 days."),
-    "pd.e.stutter": ("{n} фризів за хвилину без очевидної причини в датчиках.",
+    "pd.e.stutter": ("Фризів за хвилину: {n}, без очевидної причини в датчиках.",
                      "{n} stutters per minute with no obvious cause in the sensors."),
     **{f"pd.{k}.{part}": v for k, parts in {
         "gpu": {"t": ("Вузьке місце — відеокарта", "Bottleneck: the GPU"),

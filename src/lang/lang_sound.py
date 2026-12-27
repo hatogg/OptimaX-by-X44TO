@@ -271,10 +271,10 @@ STRINGS = {
     # ── плагіни ──
     "snd.pl.d": ("Свої ефекти VST 2 (64-біт) — після обробки OptimaX. Плагін завантажується в службу звуку "
                  "Windows, тож "
-                 "беріть лише з джерел, яким довіряєте.",
+                 "беріть лише з джерел, яким довіряєте. Вікно плагіна теж працює з правами адміністратора.",
                  "Your own VST 2 (64-bit) effects, applied after OptimaX. A plugin loads into the Windows audio "
                  "service, so "
-                 "only use sources you trust."),
+                 "only use sources you trust. A plugin's window also runs with administrator rights."),
     "snd.pl.add": ("Додати плагін", "Add plugin"), "snd.pl.edit": ("Налаштувати", "Set up"),
     "snd.pl.none": ("Плагінів немає.", "No plugins."),
     "snd.pl.filter": ("Плагін VST 2 (*.dll)", "VST 2 plugin (*.dll)"),
@@ -286,6 +286,13 @@ STRINGS = {
     "snd.pl_noui": ("У цього плагіна немає вікна налаштувань", "This plugin has no settings window"),
     "snd.pl_fail": ("Плагін не відкрився", "The plugin did not open"),
     "snd.pl_dup": ("Такий плагін уже додано", "This plugin is already added"),
+    # 7.9 (аудит 2): режим гри й імпорт профілю
+    "a2.boost_unsaved": ("  ⚠ Не вдалося записати, що повертати після гри ({err}): схему живлення, сповіщення й служби "
+                         "не змінюємо.",
+                         "  ⚠ Could not save what to restore after the game ({err}): the power plan, notifications and "
+                         "services stay unchanged."),
+    "a2.import_skipped": ("Ігор пропущено: {n} (exe немає на цьому ПК або шлях мережевий).",
+                          "Games skipped: {n} (the exe is not on this PC or the path is on a network)."),
     "snd.auto_on": ("Звук: пресет «{name}»", "Sound: “{name}” preset"),
     "wn.790.sound": ("Новий розділ «Звук»: еквалайзер із пресетами під ігри, мікрофон із шумодавом, голосами й "
                      "ефектами, "

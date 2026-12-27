@@ -10,7 +10,7 @@ import time
 from PyQt6.QtCore import (Qt, QTimer, QAbstractNativeEventFilter, QCoreApplication, QRectF, QPointF,
                           QRegularExpression)
 from PyQt6.QtGui import QRegularExpressionValidator, QPainter, QPen, QColor, QPainterPath
-from PyQt6.QtWidgets import (QCheckBox, QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel,
+from PyQt6.QtWidgets import (QDialog, QGridLayout, QSpinBox, QComboBox, QLineEdit, QWidget, QFrame, QLabel,
                              QPlainTextEdit, QSizePolicy)
 
 import engine as E
@@ -20,7 +20,7 @@ import mice as MC
 import mouse_sino as SW
 from i18n import tr
 from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Ring, clear_layout, dot, card,
-                    section_card, Segmented, page_header, scroller, Worker, LOG)
+                    section_card, Segmented, page_header, scroller, Worker, Check, LOG)
 
 
 # ───────────────────────── тест частоти опитування ─────────────────────────
@@ -670,12 +670,35 @@ class DeviceRow(QFrame):
         h.addLayout(col, 1)
         if selected:
             self.setStyleSheet(f"QFrame#row{{border:1px solid {T['acc_line']};background:{T['hover']};}}")
+        # 7.9 (аудит 2): рядок натискався лише мишею, а на цій сторінці мишу якраз і налаштовують
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self.setAccessibleName(title)
+        self.setAccessibleDescription(line)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            QTimer.singleShot(0, self.on_click)
+        else:
+            super().keyPressEvent(e)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        if self.hasFocus():
+            _focus_ring(self)
 
     def mouseReleaseEvent(self, e):
         hit = e.button() == Qt.MouseButton.LeftButton and self.rect().contains(e.position().toPoint())
         super().mouseReleaseEvent(e)
         if hit:  # після обробки події: обробник перебудовує перелік разом із цим рядком
             QTimer.singleShot(0, self.on_click)
+
+
+def _focus_ring(w: QWidget) -> None:
+    p = QPainter(w)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(QPen(QColor(T["acc_h"]), 1.4))
+    p.drawRoundedRect(QRectF(w.rect()).adjusted(1, 1, -1, -1), 10, 10)
+    p.end()
 
 
 def short_hz(hz: int) -> str:
@@ -691,8 +714,31 @@ class RateBars(QWidget):
         self.rates, self.cur, self.on_pick, self.hover = list(rates), current, on_pick, -1
         self.setMinimumHeight(128)
         self.setMouseTracking(True)
+        self.setAccessibleName(tr("mouse.ui.rate"))
+        self.setAccessibleDescription(fmt_hz(current) if current else "")
         if on_pick:
             self.setCursor(Qt.CursorShape.PointingHandCursor)
+            self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+
+    def keyPressEvent(self, e):
+        """7.9 (аудит 2): з клавіатури — стрілками вибрати стовпчик, Enter чи пробілом застосувати."""
+        d = {Qt.Key.Key_Left: -1, Qt.Key.Key_Down: -1, Qt.Key.Key_Right: 1, Qt.Key.Key_Up: 1}.get(e.key())
+        if not self.on_pick or not self.rates:
+            super().keyPressEvent(e)
+        elif d is not None:
+            at = self.hover if self.hover >= 0 else self.rates.index(self.cur) if self.cur in self.rates else -1
+            self.hover = min(len(self.rates) - 1, max(0, at + d))
+            self.setAccessibleDescription(fmt_hz(self.rates[self.hover]))
+            self.update()
+        elif e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            if self.hover >= 0 and self.rates[self.hover] != self.cur:
+                self.on_pick(self.rates[self.hover])
+        else:
+            super().keyPressEvent(e)
+
+    def focusOutEvent(self, e):
+        self.hover = -1
+        super().focusOutEvent(e)
 
     def _slot(self, i: int) -> QRectF:
         w = self.width() / max(1, len(self.rates))
@@ -726,6 +772,8 @@ class RateBars(QWidget):
             p.setPen(QColor(T["text"] if on else T["sub"]))
             p.drawText(QRectF(s.left(), hh - lab, s.width(), lab - 4), Qt.AlignmentFlag.AlignCenter, short_hz(r))
         p.end()
+        if self.hasFocus():
+            _focus_ring(self)
 
     def mouseMoveEvent(self, e):
         i = self._at(e.position().x())
@@ -820,6 +868,8 @@ def show_devices(page) -> None:
     mice = ms.get("devices") or []
     cur = next((m for m in mice if m["key"] == ms.get("open_key")), mice[0] if mice else None)
     ms["open_key"] = cur["key"] if cur else None
+    # 7.9 (аудит 2): вибрали клавіатурою — перелік перебудовано, фокус лишається на вибраному рядку
+    keep = any(r.hasFocus() for r in page.findChildren(DeviceRow))
     clear_layout(ms["dev_box"])
     if not mice:
         ms["dev_box"].addWidget(label(tr("mouse.dev.none"), "desc", wrap=True))
@@ -829,6 +879,8 @@ def show_devices(page) -> None:
         row = DeviceRow(m["name"], line, MouseGlyph(28), m is cur, lambda d=m: open_device(page, d))
         row.setToolTip(tip)
         ms["dev_box"].addWidget(row)
+        if keep and m is cur:
+            row.setFocus(Qt.FocusReason.OtherFocusReason)
     if cur:
         open_device(page, cur)
     else:
@@ -894,8 +946,8 @@ def _hero(page, m: dict) -> QFrame:
     st.addWidget(dot(T["ok"], 8), 0, Qt.AlignmentFlag.AlignVCenter)
     proto = PROTO_NAME.get(m.get("source"))
     via = tr("mouse.ui.via", p=proto) if proto else tr("v79m.via_bt" if m.get("bus") == "bt" else "mouse.ui.via_hid")
-    st.addWidget(label(" · ".join((tr("mouse.ui.connected"), m["vendor"], via)), "sub"))
-    st.addStretch()
+    # 7.9 (аудит 2): довгий рядок стану розпирав сторінку у вузькому вікні — скорочується, як і назва
+    st.addWidget(ElideLabel(" · ".join((tr("mouse.ui.connected"), m["vendor"], via)), "sub"), 1)
     col.addLayout(st)
     col.addSpacing(6)
     stats = hbox(spacing=26)
@@ -1110,13 +1162,22 @@ class FixDialog(QDialog):
             w.setPlaceholderText(tr(hint))
         v.addWidget(self.brand)
         v.addWidget(self.name)
-        self.share = QCheckBox(tr("v79m.share"))
+        # 7.9 (аудит 2): «галочка» OptimaX — системну на темному тлі майже не видно; напис теж перемикає її
+        self.share = Check()
+        self.share.setAccessibleName(tr("v79m.share"))
+        self.share_row = QWidget()
+        sh = hbox(self.share_row, spacing=10)
+        sh.addWidget(self.share, 0, Qt.AlignmentFlag.AlignTop)
+        text = label(tr("v79m.share"), wrap=True)
+        text.setCursor(Qt.CursorShape.PointingHandCursor)
+        text.mouseReleaseEvent = lambda e: self.share.click() if e.button() == Qt.MouseButton.LeftButton else None
+        sh.addWidget(text, 1)
         self.what = QPlainTextEdit()  # з прокруткою: у миші буває й 16 інтерфейсів
         self.what.setObjectName("log")
         self.what.setReadOnly(True)
         self.what.setFixedHeight(190)
         self.what.hide()
-        v.addWidget(self.share)
+        v.addWidget(self.share_row)
         v.addWidget(self.what)
         h = hbox(spacing=8)
         self.auto = button(tr("v79m.auto"), "ghost", self._auto)
@@ -1153,7 +1214,7 @@ class FixDialog(QDialog):
 
     def _sync(self) -> None:
         import telemetry as TM
-        self.share.setVisible(TM.enabled())
+        self.share_row.setVisible(TM.enabled())
         self.what.setVisible(self.share.isChecked())
         if self.share.isChecked():
             self.what.setPlainText(TM.preview(self._payload()))
@@ -1282,8 +1343,7 @@ def _build_win(page, v) -> None:
     for key in ("speed", "accel"):
         row = vbox(margins=(14, 4, 14, 4), spacing=2)
         h = hbox(spacing=10)
-        h.addWidget(label(tr(f"mouse.win.{key}"), "rowTitle"))
-        h.addStretch()
+        h.addWidget(label(tr(f"mouse.win.{key}"), "rowTitle", wrap=True), 1)
         ms[f"{key}_v"] = label("", "mono")
         h.addWidget(ms[f"{key}_v"])
         ms[f"{key}_b"] = badge("", "muted")
@@ -1319,11 +1379,14 @@ def _build_conv(page, v) -> None:
     for cb in (ms["from"], ms["to"]):
         for gid, (name, _yaw) in MT.GAMES.items():
             cb.addItem(name, gid)
+        # 7.9 (аудит 2): ширина за колонкою, а не за найдовшою назвою гри — інакше сторінка ширша за вікно
+        cb.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        cb.setMinimumContentsLength(8)
     ms["to"].setCurrentIndex(list(MT.GAMES).index("valorant"))
     for i, (key, w) in enumerate((("dpi", ms["dpi"]), ("sens", ms["sens"]), ("from", ms["from"]),
                                   ("to", ms["to"]))):
         r, cc = divmod(i, 2)
-        g.addWidget(label(tr(f"mouse.conv.{key}"), "muted"), r, cc * 2)
+        g.addWidget(label(tr(f"mouse.conv.{key}"), "muted", wrap=True), r, cc * 2)
         g.addWidget(w, r, cc * 2 + 1)
     cv.addLayout(g)
     ms["conv_out"] = label("", "h3")
@@ -1357,6 +1420,11 @@ class MousePage(QWidget):
         build(self, v)
         v.addStretch()
         outer.addWidget(scroller(body), 1)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        for k in ("speed_v", "accel_v"):  # 7.9 (аудит 2): у вузькому вікні значення — у два рядки, а не за край
+            self.ms[k].setWordWrap(self.width() < 1000)
 
     def section(self, v, title: str, sub: str = None, icon: str = None):
         c, cv = section_card(title, sub, icon)
