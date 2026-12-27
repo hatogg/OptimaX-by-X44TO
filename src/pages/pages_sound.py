@@ -1158,10 +1158,11 @@ class SoundPage(QWidget):
         mic = not only_me and self.st["active"] and self.s["mic_on"] and self._mic_ok()
         if not only_me and not mic:
             self.main.toast(tr("snd.sb.no_mic"), "warn")
-        if self.player.play(cid, x["gain"], mic=mic, own=only_me or self.s["hear"] or not mic) and cid in self.pads:
+        ok = self.player.play(cid, x["gain"], mic=mic, own=only_me or self.s["hear"] or not mic)
+        if ok and cid in self.pads:
             self.pads[cid].t0 = time.monotonic()
             self.pads[cid].update()
-        if mic and (m := SE.meter()):
+        if ok and mic and (m := SE.meter()):
             QTimer.singleShot(600, lambda: self._heard(m[0]))
 
     def _heard(self, was: int) -> None:

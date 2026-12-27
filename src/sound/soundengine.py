@@ -776,7 +776,7 @@ def _to_raw() -> list:
     """Мікрофони, де модуль стоїть по-старому (SFX) і «сирий» Discord його обходить, а нове місце ще не пробували. Нове
     Windows бере лише після перезапуску служби звуку, тож — коли ніщо не грає й мікрофони вільні."""
     r = [("mic", d) for d in devices("mic") if d["on"] and not _raw_safe(d["id"]) and E.JOURNAL.has(_dev_id("mic", d["id"]))
-            and not _mode("mic", d["id"]) and _first_mode("mic", d["id"]) == "mid"]
+         and (_mode("mic", d["id"]) or _first_mode("mic", d["id"])) in ("mid", "end")]
     return [] if r and any(_busy(k, d["id"]) for k in ("out", "mic") for d in devices(k)) else r
 
 
@@ -913,14 +913,17 @@ def _forget_driver(kind: str, guid: str) -> None:
 
 
 _WAIT = set()  # щойно під'єднані, на яких уже щось грало: перевірка — згодом
+_FRESH = set()  # щойно під'єднані мікрофони, де модуль ще не запускався: перевірка — з перезапуском, коли все стихне
 
 
 @E._serial
-def adopt(log) -> dict:
+def adopt(log, game: bool = False) -> dict:
     """Щойно під'єднані навушники й мікрофони (радіо, Bluetooth, USB) — без кнопок і без перезапуску служби: Windows
-    читає налаштування пристрою, коли відкриває на ньому перший потік. Не прийняв — лишаємо, як був, до кнопки."""
+    читає налаштування пристрою, коли відкриває на ньому перший потік. Не прийняв — лишаємо, як був, до кнопки.
+    game — йде гра: службу звуку під нею не перезапускаємо, навіть коли вона саме мовчить (завантаження, пауза)."""
     if not is_on():
         _WAIT.clear()
+        _FRESH.clear()
         return {"new": [], "bad": []}
     skip = _skipped()
     # «Вимкнути всі покращення» у Windows і відкат у «Змінах» — вибір людини: повертає лише кнопка на сторінці
@@ -929,20 +932,32 @@ def adopt(log) -> dict:
     # музика вже грала, коли під'єднали: перевіряємо, щойно пристрій замовкне
     late = [(k, d) for k in ("out", "mic") for d in devices(k)
             if d["on"] and d["id"] in _WAIT and not _busy(k, d["id"])] if _WAIT else []
-    move = _to_raw()
+    move = [] if game else _to_raw()
+    dropped = []
     if not devs and not late and not move:
         return {"new": [], "bad": []}
     if move:
         for k, d in move:
-            E.undo_one(_dev_id(k, d["id"]), log)
-        lost_ids = [d["id"] for _k, d in _attach(move, log)[1]]  # не пішло ніде — на старе місце, де він працював
-        for k, d in move:
-            if d["id"] in lost_ids:
-                E.apply_tweaks([_dev_tweak(k, d, "efx")], log, header=False)
-                F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], d["id"]: "efx"}.items())[-50:])
+            _undo_dev(_dev_id(k, d["id"]), log)  # драйвер міг оновитися: старих модулів поверх нових не пишемо
+        try:
+            fail = _attach(move, log)[1]
+        except OSError as e:  # перевірити не вдалося: неперевірене місце не лишаємо
+            log(f"  ⚠ {type(e).__name__}: {e}")
+            fail = move
+            for k, d in move:
+                E.undo_one(_dev_id(k, d["id"]), log)
+        for k, d in fail:
+            if d["id"] in _FRESH:  # не працював ніде й ніколи — лишаємо, як був, до кнопки
+                dropped.append(d)
+                continue
+            E.apply_tweaks([_dev_tweak(k, d, "efx")], log, header=False)  # на старе місце, де він працював
+            F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], d["id"]: "efx"}.items())[-50:])
+        _FRESH.difference_update(d["id"] for _k, d in move)
+        if dropped:
+            _skip(d["id"] for d in dropped)
         apply(effective(state()), log)
         if not devs and not late:
-            return {"new": [], "bad": []}
+            return {"new": [], "bad": [d["name"] for d in dropped]}
     for k, d in devs:
         _forget_driver(k, d["id"])
     if devs:
@@ -954,15 +969,15 @@ def adopt(log) -> dict:
         bad = []
     wait = [x for x in bad if _busy(x[0], x[1]["id"])]
     bad = [x for x in bad if x not in wait]
-    # на новому місці Windows модуль ще не запустила — старе, теж без перезапуску служби. Не запам'ятовуємо: коли все
-    # стихне, _to_raw() спробує нове ще раз, уже з перезапуском
+    # на новому місці Windows модуль не запустила — старе. Перевіряти його зараз марно: без перезапуску служби Windows
+    # тримає модуль на попередньому місці. Не запам'ятовуємо: коли все стихне, _to_raw() перевірить уже з перезапуском
     back = [(k, d) for k, d in bad if k == "mic" and _raw_safe(d["id"])]
     if back:
         for k, d in back:
             E.undo_one(_dev_id(k, d["id"]), log)
         E.apply_tweaks([_dev_tweak(k, d, "efx") for k, d in back], log, header=False)
-        still = _probe(back, log, restart=False)[1]
-        bad = [x for x in bad if x not in back] + still
+        _FRESH.update(d["id"] for k, d in back if not _mode(k, d["id"]))
+        bad = [x for x in bad if x not in back]
     _WAIT.difference_update(d["id"] for _k, d in devs + late)
     _WAIT.update(d["id"] for _k, d in wait)
     for k, d in bad:
@@ -975,7 +990,7 @@ def adopt(log) -> dict:
     def names(items):  # вибрано інший пристрій — на цьому обробки й не має бути
         return [d["name"] for k, d in items if s[f"{k}_dev"] in ("", d["id"])]
     return {"new": names(x for x in devs + late if x not in bad and x not in wait),
-            "wait": names(x for x in wait if x in devs), "bad": [d["name"] for _k, d in bad]}
+            "wait": names(x for x in wait if x in devs), "bad": [d["name"] for d in dropped + [d for _k, d in bad]]}
 
 
 def lost() -> list:

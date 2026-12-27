@@ -268,9 +268,9 @@ STRINGS = {
     "snd.sb.key_taken": ("Ця клавіша вже зайнята.", "That key is already taken."),
     "snd.sb.discord": (
         "Не чують у Discord? Налаштування → «Голос і відео»: той самий мікрофон, профіль введення «Власний», "
-        "шумозаглушення вимкнено, а в розширених налаштуваннях вимкнено Bypass System Audio Input Processing.",
-        "Not heard in Discord? Settings → Voice & Video: the same microphone, input profile Custom, noise suppression "
-        "off and, under advanced settings, Bypass System Audio Input Processing off."),
+        "шумозаглушення вимкнено (воно може прибрати звук як шум).",
+        "Not heard in Discord? Settings → Voice & Video: the same microphone, input profile Custom and noise "
+        "suppression off (it may remove the sound as noise)."),
     "snd.sb.un_bypass": (
         "Звук не пішов: програма слухає «{name}» повз обробку Windows. У Discord вимкніть Bypass System Audio Input "
         "Processing (Голос і відео → розширені налаштування) і перезайдіть у канал.",

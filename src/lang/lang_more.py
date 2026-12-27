@@ -6976,13 +6976,12 @@ _MORE = {
         "ucięta."),
     "snd.sb.discord": (
         "On ne vous entend pas sur Discord ? Paramètres → Voix et vidéo : le même micro, profil d'entrée Personnalisé, "
-        "suppression du bruit désactivée et, dans les paramètres avancés, Bypass System Audio Input Processing désactivé.",
-        "Discord 里听不到？设置 → 语音和视频：选择同一个麦克风，输入配置选“自定义”，关闭噪音抑制，并在高级设置中关闭 "
-        "Bypass System Audio Input Processing。",
-        "Discord में सुनाई नहीं देता? सेटिंग → वॉइस और वीडियो: वही माइक्रोफ़ोन, इनपुट प्रोफ़ाइल कस्टम, नॉइज़ सप्रेशन बंद, और एडवांस्ड "
-        "सेटिंग में Bypass System Audio Input Processing बंद।",
+        "suppression du bruit désactivée (elle peut prendre le son pour du bruit).",
+        "Discord 里听不到？设置 → 语音和视频：选择同一个麦克风，输入配置选“自定义”，并关闭噪音抑制（它可能把声音当作噪音去掉）。",
+        "Discord में सुनाई नहीं देता? सेटिंग → वॉइस और वीडियो: वही माइक्रोफ़ोन, इनपुट प्रोफ़ाइल कस्टम, नॉइज़ सप्रेशन बंद (वह आवाज़ को शोर "
+        "समझकर हटा सकता है)।",
         "Nie słychać na Discordzie? Ustawienia → Głos i wideo: ten sam mikrofon, profil wejścia Niestandardowy, "
-        "wyłączone tłumienie szumów, a w ustawieniach zaawansowanych wyłączone Bypass System Audio Input Processing."),
+        "wyłączone tłumienie szumów (może usunąć dźwięk jako szum)."),
     "snd.sb.un_bypass": (
         "Le son n'est pas parti : une app utilise « {name} » sans le traitement de Windows. Dans Discord, désactivez "
         "Bypass System Audio Input Processing (Voix et vidéo → avancé) et rejoignez à nouveau le salon.",

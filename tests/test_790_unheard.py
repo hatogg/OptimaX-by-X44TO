@@ -163,3 +163,84 @@ def test_driver_check_knows_our_list_of_modes(monkeypatch):
     monkeypatch.setattr(E.JOURNAL, "replace_undo", lambda *a, **kw: kept.append(a))
     SE._forget_driver("mic", G)
     assert not kept
+
+
+def _move_env(monkeypatch, probe, mode="efx", on=True):
+    """Один мікрофон; журнал, місце модуля й перевірка — свої. -> (місця {id: режим}, виклики)."""
+    import engine as E
+    import features as F
+    at, calls = ({SE._dev_id("mic", G): mode} if on else {}), []
+    dev = dict(id=G, name="Мікрофон", on=on, default=True, link="usb")
+
+    def undo(i, log):
+        calls.append("undo")
+        dev["on"] = False
+        return at.pop(i, None) is not None
+
+    def put(ts, log, **kw):
+        for m in ts:
+            at[SE._dev_id("mic", G)] = m
+            dev["on"] = True
+    monkeypatch.setattr(F, "CFG", {"sound_mode": {}, "sound_skip": [], "sound": SE.state()})
+    monkeypatch.setattr(SE, "_WAIT", set())
+    monkeypatch.setattr(SE, "_FRESH", set(), raising=False)
+    monkeypatch.setattr(SE, "is_on", lambda: True)
+    monkeypatch.setattr(SE, "devices", lambda k, away=False: [dict(dev)] if k == "mic" else [])
+    monkeypatch.setattr(SE, "_busy", lambda k, g: False)
+    monkeypatch.setattr(SE, "_raw_safe", lambda g: at.get(SE._dev_id("mic", G)) in ("mid", "end"))
+    monkeypatch.setattr(SE, "_first_mode", lambda k, g: "mid")
+    monkeypatch.setattr(SE, "missing", lambda: [("mic", dict(dev))] if not dev["on"] else [])
+    monkeypatch.setattr(SE, "_forget_driver", lambda *a: calls.append("driver"))
+    monkeypatch.setattr(SE, "restart_audio", lambda log: True)
+    monkeypatch.setattr(SE, "apply", lambda *a, **kw: calls.append("apply"))
+    monkeypatch.setattr(SE, "_dev_tweak", lambda k, d, m="": m or "mid")
+    monkeypatch.setattr(SE, "_undo_dev", lambda i, log: (calls.append("driver"), undo(i, log))[1])
+    monkeypatch.setattr(E, "reg_get", lambda p, n: None)
+    monkeypatch.setattr(E.JOURNAL, "has", lambda i: i in at)
+    monkeypatch.setattr(E, "undo_one", undo)
+    monkeypatch.setattr(E, "apply_tweaks", put)
+    monkeypatch.setattr(SE, "_probe", lambda ds, log, restart=True: probe(ds, at.get(SE._dev_id("mic", G)), restart))
+    return at, calls
+
+
+def test_audio_service_is_not_restarted_during_a_game(monkeypatch):
+    """Гра без звуку саме зараз (завантаження, вимкнений звук) — не привід перезапускати під нею службу звуку."""
+    at, calls = _move_env(monkeypatch, lambda ds, m, r: (True, []))
+    SE.adopt(lambda *_: None, game=True)
+    assert list(at.values()) == ["efx"] and not calls
+    SE.adopt(lambda *_: None)
+    assert list(at.values()) == ["mid"]
+
+
+def test_failed_check_returns_the_working_place(monkeypatch):
+    """Перевірка впала — модуль не лишається на місці, якого ніхто не перевірив."""
+    def boom(ds, m, r):
+        raise OSError("pipe")
+    at, calls = _move_env(monkeypatch, boom)
+    SE.adopt(lambda *_: None)
+    assert list(at.values()) == ["efx"] and SE._to_raw() == [] and "apply" in calls
+
+
+def test_move_asks_whether_the_driver_was_updated(monkeypatch):
+    at, calls = _move_env(monkeypatch, lambda ds, m, r: (True, []))
+    SE.adopt(lambda *_: None)
+    assert calls.index("driver") < calls.index("undo"), "інакше поверх нового драйвера ляже модуль старого"
+
+
+@pytest.mark.parametrize("works,end,skipped", [(("mid",), "mid", False), (("efx",), "efx", False), ((), None, True)])
+def test_new_microphone_is_not_dropped_before_a_restart(monkeypatch, works, end, skipped):
+    """Без перезапуску служби Windows тримає модуль на попередньому місці: невдача там ще нічого не означає."""
+    at, calls = _move_env(monkeypatch, lambda ds, m, r: (True, [] if r and m in works else ds), on=False)
+    SE.adopt(lambda *_: None)
+    assert list(at.values()) == ["efx"] and not SE._skipped(), "лишили до перевірки з перезапуском"
+    r = SE.adopt(lambda *_: None)
+    assert at.get(SE._dev_id("mic", G)) == end and bool(SE._skipped()) == skipped and bool(r["bad"]) == skipped
+
+
+def test_remembered_place_is_tried_again(monkeypatch):
+    import features as F
+    at, calls = _move_env(monkeypatch, lambda ds, m, r: (True, []))
+    F.CFG["sound_mode"] = {G: "end"}
+    assert [d["id"] for _k, d in SE._to_raw()] == [G]
+    F.CFG["sound_mode"] = {G: "efx"}
+    assert SE._to_raw() == []
