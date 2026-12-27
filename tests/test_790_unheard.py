@@ -90,6 +90,8 @@ def _adopt(monkeypatch, works, mode="efx", busy=False):
     import features as F
     reg, slot = _registry(monkeypatch)
     dev = dict(id=G, name="Мікрофон", on=True, default=True, link="usb")
+    for n in ("_WAIT", "_FRESH", "_TRIED"):
+        monkeypatch.setattr(SE, n, set())
     applied = {SE._dev_id("mic", G): mode}
 
     def put(m):
@@ -183,7 +185,8 @@ def _move_env(monkeypatch, probe, mode="efx", on=True):
             dev["on"] = True
     monkeypatch.setattr(F, "CFG", {"sound_mode": {}, "sound_skip": [], "sound": SE.state()})
     monkeypatch.setattr(SE, "_WAIT", set())
-    monkeypatch.setattr(SE, "_FRESH", set(), raising=False)
+    monkeypatch.setattr(SE, "_FRESH", set())
+    monkeypatch.setattr(SE, "_TRIED", set())
     monkeypatch.setattr(SE, "is_on", lambda: True)
     monkeypatch.setattr(SE, "devices", lambda k, away=False: [dict(dev)] if k == "mic" else [])
     monkeypatch.setattr(SE, "_busy", lambda k, g: False)
@@ -194,7 +197,7 @@ def _move_env(monkeypatch, probe, mode="efx", on=True):
     monkeypatch.setattr(SE, "restart_audio", lambda log: True)
     monkeypatch.setattr(SE, "apply", lambda *a, **kw: calls.append("apply"))
     monkeypatch.setattr(SE, "_dev_tweak", lambda k, d, m="": m or "mid")
-    monkeypatch.setattr(SE, "_undo_dev", lambda i, log: (calls.append("driver"), undo(i, log))[1])
+    monkeypatch.setattr(SE, "_undo_dev", lambda i, log: (calls.append("driver"), i in at and undo(i, log))[1])
     monkeypatch.setattr(E, "reg_get", lambda p, n: None)
     monkeypatch.setattr(E.JOURNAL, "has", lambda i: i in at)
     monkeypatch.setattr(E, "undo_one", undo)
@@ -206,7 +209,7 @@ def _move_env(monkeypatch, probe, mode="efx", on=True):
 def test_audio_service_is_not_restarted_during_a_game(monkeypatch):
     """Гра без звуку саме зараз (завантаження, вимкнений звук) — не привід перезапускати під нею службу звуку."""
     at, calls = _move_env(monkeypatch, lambda ds, m, r: (True, []))
-    SE.adopt(lambda *_: None, game=True)
+    SE.adopt(lambda *_: None, game=lambda: True)
     assert list(at.values()) == ["efx"] and not calls
     SE.adopt(lambda *_: None)
     assert list(at.values()) == ["mid"]
@@ -244,3 +247,77 @@ def test_remembered_place_is_tried_again(monkeypatch):
     assert [d["id"] for _k, d in SE._to_raw()] == [G]
     F.CFG["sound_mode"] = {G: "efx"}
     assert SE._to_raw() == []
+
+
+SIM_MIC = r"""
+def cap(g, **fx):
+    b = SE.MMDEV + "\\Capture\\" + g
+    put(b, "DeviceState", 1, 4); put(b + "\\FxProperties", "x", "1")
+    for i, v in fx.items(): put(b + "\\FxProperties", SE.FX + i[1:], v)
+def slots(g):
+    f = SE.MMDEV + "\\Capture\\" + g + "\\FxProperties"
+    v = {str(i): E.reg_get(f, SE.FX + str(i)) for i in (1, 2, 5, 6, 7)}
+    return {i: "ours" if x[1].lower() in SE.APO_GUIDS else x[1] for i, x in v.items() if x}
+F, playing, works, held, hook = SE.F, set(), {}, {}, [None]
+SE._busy = lambda k, g: g in playing
+def restart(log=None):
+    cmds.append("RESTART"); held.update({g: {i for i, v in slots(g).items() if v == "ours"} for g in (G, H)})
+    if hook[0]: hook[0]()
+    return True
+def probe(devs, log, restart=True):  # Windows бере нове місце модуля лише після перезапуску служби
+    if restart: SE.restart_audio(log)
+    return True, [(k, d) for k, d in devs if not {i for i, v in slots(d["id"]).items() if v == "ours"}
+                  & held.get(d["id"], set()) & works.get(d["id"], {"1", "5", "6", "7"})]
+SE.restart_audio, SE._probe, mode = restart, probe, F.CFG
+def start(**kw):
+    fresh(); hook[0] = None; E._SHUTDOWN.clear()
+    for x in (playing, works, held, SE._WAIT, SE._FRESH, SE._TRIED, SE._OWED): x.clear()
+    F.CFG["sound_skip"], F.CFG["sound_mode"] = [], {}
+    put(SE.REG, "ConfigPath", SE.path("config")); E.JOURNAL.data["applied"][SE.TWEAK] = {"undo": []}
+    for g in kw.get("mics", [G]):
+        cap(g, _5="{V5}")
+        E.apply_tweaks([SE._dev_tweak("mic", dict(id=g, name="M"), "efx")], log, header=False)
+    restart(); cmds.clear()
+def off(): SE.disable(log); return slots(G)
+R = {}; X = SE.MMDEV + "\\Capture\\" + G + "\\FxProperties"
+start(); SE.adopt(log); R["move"] = [slots(G), len(cmds)]; SE.adopt(log); R["move"] += [len(cmds), off()]
+start(); put(X, SE.FX_OFF, 1, 4); SE.enable(log)
+R["twice"] = [slots(G), off()]
+start(); O = SE.MMDEV + "\\Render\\" + G; put(O, "DeviceState", 1, 4)
+for i in "12": put(O + "\\FxProperties", SE.FX + i, "{V" + i + "}")
+F.CFG["sound_mode"] = {G: "efx"}; SE.enable(log); put(O + "\\FxProperties", SE.FX_OFF, 1, 4); SE.enable(log)
+R["nested"] = [E.reg_get(SE.REG + "\\Child APOs\\" + G, x)[1] for x in ("PreMixChild", "PostMixChild")]
+start(); SE._skip([G]); SE.adopt(log); R["skip"] = [slots(G), len(cmds)]
+start(); hook[0] = E._SHUTDOWN.set; works[G] = {"5"}; r = SE.adopt(log); E._SHUTDOWN.clear()
+R["cancel"] = [slots(G), r["bad"], F.CFG["sound_mode"], F.CFG["sound_skip"]]; hook[0] = None; R["cancel"] += [off()]
+start(); E._SHUTDOWN.set(); SE.adopt(log); E._SHUTDOWN.clear(); R["closing"] = [slots(G), len(cmds)]
+start(mics=[G, H]); works[H] = {"5"}; hook[0] = lambda: playing.add(G); SE.adopt(log)
+R["music"] = [slots(G), slots(H), len(cmds), F.CFG["sound_mode"]]
+SE.adopt(log); R["music"] += [len(cmds)]; hook[0] = None; playing.clear(); SE.adopt(log); SE.adopt(log)
+R["music"] += [len(cmds), sorted(held[H])]
+start(); game = []; works[G] = {"5"}; hook[0] = lambda: game.append(1); SE.adopt(log, lambda: bool(game))
+R["game"] = [slots(G), len(cmds), F.CFG["sound_mode"]]
+start(); works[G] = {"5"}; SE.adopt(log); R["none"] = [slots(G), F.CFG["sound_mode"]]; n = len(cmds); SE.adopt(log); R["none"] += [len(cmds) - n]
+works.clear(); SE.disable(log); SE.enable(log); R["button"] = slots(G)
+start(); SE._UNSURE.clear(); works[G] = {"5"}; hook[0] = lambda: SE._UNSURE.add(G); SE.adopt(log)
+n = len(cmds); SE.adopt(log); R["vague"] = [slots(G), F.CFG["sound_mode"], len(cmds) - n]
+print("RESULT " + json.dumps(R))
+"""
+
+
+def test_moves_with_the_real_journal():
+    from test_790_sound import SIM, _run
+    r = _run(SIM[:SIM.index("R = {}")] + SIM_MIC, "--real")
+    was, new, old = {"5": "{V5}"}, {"5": "{V5}", "6": "ours"}, {"5": "ours"}
+    assert r["move"] == [new, 1, 1, was], "один перезапуск, вдруге — жодного, «Вимкнути» повертає все"
+    assert r["nested"] == ["{V1}", "{V2}"], "повторне ввімкнення не губить модулів виробника"
+    assert r["twice"] == [new, was], "модуль на двох місцях обробляв би голос двічі"
+    assert r["skip"] == [old, 0], "вимкнене людиною саме не вмикається"
+    assert r["cancel"] == [old, [], {}, [], was] and r["closing"] == [old, 0], "закрили OptimaX посеред переїзду"
+    h = r["music"][1]
+    assert r["music"][:5] == [new, h, 1, {}, 1] and h == old, "заграла музика — більше не перезапускаємо"
+    assert r["music"][5:] == [2, ["5"]], "стихло — один перезапуск, щоб Windows узяла модуль зі старого місця"
+    assert r["game"] == [old, 1, {}]
+    assert r["none"] == [old, {"{11111111-1111-1111-1111-111111111111}": "efx"}, 0], "місце не підійшло — не мучимо"
+    assert r["button"] == new, "«Вимкнути» й «Увімкнути» шукають краще місце знову"
+    assert r["vague"] == [old, {}, 0]

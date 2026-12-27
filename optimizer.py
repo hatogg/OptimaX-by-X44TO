@@ -828,7 +828,6 @@ class Main(QWidget):
         if self.tracker.active and (GSV.weak_cpu() or self._ticks % 4):
             return
         self._snd_busy = True
-        game = bool(self.tracker.active)
 
         def done(r):
             self._snd_busy = False
@@ -842,7 +841,8 @@ class Main(QWidget):
                 self.toast(tr("snd.joined_wait", names=", ".join(r["wait"])))
             else:
                 self.toast(tr("snd.dev_bad", names=", ".join(r["bad"])), "warn")
-        self.run_quick(tr("nav.sound"), lambda log, p: SE.adopt(log, game), silent=True, quiet=True, on_done=done)
+        self.run_quick(tr("nav.sound"), lambda log, p: SE.adopt(log, lambda: bool(self.tracker.active)), silent=True,
+                       quiet=True, on_done=done)
 
     def _sound_start(self):
         """Після запуску: модуль міг оновитися разом з OptimaX, а минулого разу міг лишитися пресет гри."""

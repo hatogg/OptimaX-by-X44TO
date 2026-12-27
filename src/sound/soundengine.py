@@ -489,6 +489,7 @@ def restart_audio(log) -> bool:
     if demo():
         log("  [dry-run] net stop/start Audiosrv")
         return True
+    _OWED.clear()
     RESTARTING.set()
     try:
         if _quick_restart():
@@ -615,6 +616,10 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
         new = _modes(n, not out, was)
         if pre != 1 and (not was or new != list(was[1])):
             ops.append(E.R(fx, FX_MODES + str(n), new, "multi"))
+    put = {o[2] for o in ops if o[1] == fx}
+    for i in (1, 2, 5, 6, 7):  # 7.9 (рев'ю): модуль лишився на іншому місці — обробка йшла б двічі, а модуля виробника не було б
+        if FX + str(i) not in put and str((E.reg_get(fx, FX + str(i)) or (0, ""))[1]).lower() in APO_GUIDS:
+            ops.append(E.R(fx, FX + str(i), cur[i], "sz") if i in cur else E.RD(fx, FX + str(i)))
     if E.reg_get(fx, FX_OFF):
         ops.append(E.RD(fx, FX_OFF))
     return ops
@@ -694,12 +699,14 @@ class _Pipe:
 # служба ще прокидається після перезапуску: варто спробувати ще; решта відмов (зайнято, заборонено) за мить не минуть
 _SOON = {0x88890004, 0x8889000F, 0x88890010, 0x800706BA, 0x80070490}
 IN_USE = 0x8889000A
+NO_RAW = 0x88890027  # AUDCLNT_E_RAW_MODE_UNSUPPORTED
 _HR = {}  # {пристрій: чому не відкрився}
+_UNSURE = set()  # не відкрилися, та місце модуля тут могло бути й ні до чого (служба ще прокидається, від'єднали)
 
 
-def _open_stream(kind: str, guid: str, raw: bool = False) -> bool:
+def _open_stream(kind: str, guid: str, raw: bool = False):
     """Короткий беззвучний потік: саме під час його створення Windows завантажує модулі пристрою. raw — «сирий», як у
-    Discord."""
+    Discord; None — такого режиму пристрій не має."""
     _HR.pop(guid, None)
     try:
         with _Com() as c:
@@ -714,7 +721,7 @@ def _open_stream(kind: str, guid: str, raw: bool = False) -> bool:
                 hr = _call(a, 16, [ctypes.c_void_p], (ctypes.c_uint32 * 4)(16, 0, 3, 1))
                 if hr < 0:
                     _HR[guid] = hr & 0xFFFFFFFF
-                    return False
+                    return None
             if _call(a, 8, [ctypes.c_void_p], ctypes.byref(f)) < 0 or not f:
                 return False
             hr = _call(a, 3, [ctypes.c_int, ctypes.c_uint32, ctypes.c_int64, ctypes.c_int64, ctypes.c_void_p,
@@ -722,7 +729,7 @@ def _open_stream(kind: str, guid: str, raw: bool = False) -> bool:
             c.ole.CoTaskMemFree(f)
             if hr < 0:
                 _HR[guid] = hr & 0xFFFFFFFF
-                return False
+                return None if raw and _HR[guid] == NO_RAW else False
             _call(a, 10, [])
             time.sleep(0.15)
             _call(a, 11, [])
@@ -775,9 +782,15 @@ def _raw_safe(guid: str) -> bool:
 def _to_raw() -> list:
     """Мікрофони, де модуль стоїть по-старому (SFX) і «сирий» Discord його обходить, а нове місце ще не пробували. Нове
     Windows бере лише після перезапуску служби звуку, тож — коли ніщо не грає й мікрофони вільні."""
-    r = [("mic", d) for d in devices("mic") if d["on"] and not _raw_safe(d["id"]) and E.JOURNAL.has(_dev_id("mic", d["id"]))
-         and (_mode("mic", d["id"]) or _first_mode("mic", d["id"])) in ("mid", "end")]
-    return [] if r and any(_busy(k, d["id"]) for k in ("out", "mic") for d in devices(k)) else r
+    no = _skipped() | _TRIED
+    r = [("mic", d) for d in devices("mic") if d["on"] and d["id"] not in no and not _raw_safe(d["id"]) and
+         E.JOURNAL.has(_dev_id("mic", d["id"])) and (_mode("mic", d["id"]) or _first_mode("mic", d["id"])) in ("mid", "end")]
+    return r if r and _idle() else []
+
+
+def _idle() -> bool:
+    """Ніщо не грає й мікрофони вільні: службу звуку можна перезапустити."""
+    return not any(_busy(k, d["id"]) for k in ("out", "mic") for d in devices(k))
 
 
 def _needs_post(kind: str, guid: str) -> bool:
@@ -806,7 +819,9 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                 opened, end = False, kind == "mic" and _raw_safe(d["id"])
                 for i in range(6):
                     # місце — заради «сирих» потоків: таким і перевіряємо; пристрій його не вміє — звичайним
-                    opened = end and _open_stream(kind, d["id"], True) or _open_stream(kind, d["id"])
+                    opened = _open_stream(kind, d["id"], True) if end else None
+                    if opened is None:
+                        opened = _open_stream(kind, d["id"])
                     if opened or _HR.get(d["id"], 0x88890004) not in _SOON:
                         break
                     time.sleep(0.15)
@@ -822,6 +837,8 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                     time.sleep(0.02)
                 # не відкрився — пристрій зайнятий чи мікрофон закрито: не судимо; та в новому місці це міг зробити і модуль
                 broken = end and not opened and _HR.get(d["id"]) not in (IN_USE, 0x80070005)
+                if broken and _HR.get(d["id"], 0x88890004) in _SOON:
+                    _UNSURE.add(d["id"])
                 if broken or opened and want not in p.got:
                     bad.append((kind, d))
             from concurrent.futures import ThreadPoolExecutor
@@ -842,15 +859,28 @@ def _mode(kind: str, guid: str) -> str:
     return m if m in MODES[kind] else ""
 
 
-def _attach(devs: list, log) -> tuple:
+@E.shutdown_cleanup
+def _home(devs: list, log) -> None:
+    """Мікрофони — на старе місце, де вони працювали. І тоді, коли OptimaX саме закривають: інакше — без обробки."""
+    E.apply_tweaks([_dev_tweak(k, d, "efx") for k, d in devs], log, header=False)
+
+
+def _remember(modes: dict) -> None:
+    if modes:
+        F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], **modes}.items())[-50:])
+
+
+def _attach(devs: list, log, move: bool = False, free=lambda: True) -> tuple:
     """Поставити модуль на пристрої; де Windows його не запустила — спробувати інше місце. -> (служба працює, [ті, що
-    не вдалися: їх повернуто, як були])."""
+    не вдалися: їх повернуто, як були]). move — переїзд мікрофонів, що вже працюють: їх повертаємо на старе місце.
+    free — чи можна ще раз перезапустити службу звуку; ні — далі не шукаємо."""
     tried = {}
-    for k, d in devs:
-        _forget_driver(k, d["id"])
+    _UNSURE.difference_update(d["id"] for _k, d in devs)
+    for k, d in devs:  # стоїть, але обходиться («Вимкнути всі покращення»): поверх себе модуль виробника загубився б
+        _undo_dev(_dev_id(k, d["id"]), log)
     E.apply_tweaks([_dev_tweak(k, d, _mode(k, d["id"])) for k, d in devs], log, header=False)
     ok, bad = _probe(devs, log)
-    while ok and bad and not E.CANCEL.is_set():
+    while ok and bad and not E.CANCEL.is_set() and free():
         again = []
         for k, d in bad:
             E.undo_one(_dev_id(k, d["id"]), log)
@@ -864,14 +894,24 @@ def _attach(devs: list, log) -> tuple:
             break
         ok, still = _probe(again, log)
         bad = [x for x in bad if x not in again] + still
+    else:
+        if bad:  # обірвали на півдорозі: про місця це ще нічого не каже
+            _TRIED.update(d["id"] for _k, d in bad)
     lost_ids = {d["id"] for _k, d in bad}
     good = {g: seen[-1] for g, seen in tried.items() if g not in lost_ids}
-    if ok and good:
-        F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], **good}.items())[-50:])
+    # 7.9 (рев'ю): нове місце відкинуто через мить без служби чи від'єднаний мікрофон — назавжди старе не запам'ятовуємо
+    vague = {g for g, m in good.items() if g in _UNSURE and m in ("efx", "lfx")}
+    _TRIED.update(vague | lost_ids & _UNSURE)
+    _remember({g: m for g, m in good.items() if g not in vague} if ok else {})
     for k, d in bad:
         E.undo_one(_dev_id(k, d["id"]), log)
+    if move and bad:
+        _home([x for x in bad if x[1]["id"] in _TRIED or x[1]["id"] not in _FRESH], log)
     if bad and ok:  # служба ще тримає місця, які ми щойно повернули
-        ok = restart_audio(log)
+        if free():
+            ok = restart_audio(log)
+        else:
+            _OWED.set()
     return ok, bad
 
 
@@ -914,17 +954,24 @@ def _forget_driver(kind: str, guid: str) -> None:
 
 _WAIT = set()  # щойно під'єднані, на яких уже щось грало: перевірка — згодом
 _FRESH = set()  # щойно під'єднані мікрофони, де модуль ще не запускався: перевірка — з перезапуском, коли все стихне
+_OWED = threading.Event()  # модуль повернуто на старе місце, а перезапуск служби відкладено: заграла музика чи гра
+_TRIED = set()  # переїзд обірвався, і чи підходить нове місце, невідомо: до наступного запуску чи кнопки не чіпаємо
 
 
 @E._serial
-def adopt(log, game: bool = False) -> dict:
+def adopt(log, game=lambda: False) -> dict:
     """Щойно під'єднані навушники й мікрофони (радіо, Bluetooth, USB) — без кнопок і без перезапуску служби: Windows
     читає налаштування пристрою, коли відкриває на ньому перший потік. Не прийняв — лишаємо, як був, до кнопки.
-    game — йде гра: службу звуку під нею не перезапускаємо, навіть коли вона саме мовчить (завантаження, пауза)."""
+    game() — чи йде гра: службу звуку під нею не перезапускаємо, навіть коли вона саме мовчить (завантаження, пауза)."""
     if not is_on():
-        _WAIT.clear()
-        _FRESH.clear()
+        for x in (_WAIT, _FRESH, _TRIED, _OWED):
+            x.clear()
         return {"new": [], "bad": []}
+    if E.CANCEL.is_set():  # OptimaX закривається
+        return {"new": [], "bad": []}
+    if _OWED.is_set() and _idle() and not game():  # доти мікрофон лишався без обробки
+        _OWED.clear()
+        restart_audio(log)
     skip = _skipped()
     # «Вимкнути всі покращення» у Windows і відкат у «Змінах» — вибір людини: повертає лише кнопка на сторінці
     devs = [(k, d) for k, d in missing() if d["id"] not in skip and
@@ -932,32 +979,48 @@ def adopt(log, game: bool = False) -> dict:
     # музика вже грала, коли під'єднали: перевіряємо, щойно пристрій замовкне
     late = [(k, d) for k in ("out", "mic") for d in devices(k)
             if d["on"] and d["id"] in _WAIT and not _busy(k, d["id"])] if _WAIT else []
-    move = [] if game else _to_raw()
-    dropped = []
+    move = [] if game() else _to_raw()
     if not devs and not late and not move:
         return {"new": [], "bad": []}
+    new, wait, bad = [], [], []
     if move:
-        for k, d in move:
-            _undo_dev(_dev_id(k, d["id"]), log)  # драйвер міг оновитися: старих модулів поверх нових не пишемо
-        try:
-            fail = _attach(move, log)[1]
-        except OSError as e:  # перевірити не вдалося: неперевірене місце не лишаємо
-            log(f"  ⚠ {type(e).__name__}: {e}")
-            fail = move
-            for k, d in move:
-                E.undo_one(_dev_id(k, d["id"]), log)
-        for k, d in fail:
-            if d["id"] in _FRESH:  # не працював ніде й ніколи — лишаємо, як був, до кнопки
-                dropped.append(d)
-                continue
-            E.apply_tweaks([_dev_tweak(k, d, "efx")], log, header=False)  # на старе місце, де він працював
-            F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], d["id"]: "efx"}.items())[-50:])
-        _FRESH.difference_update(d["id"] for _k, d in move)
-        if dropped:
-            _skip(d["id"] for d in dropped)
-        apply(effective(state()), log)
-        if not devs and not late:
-            return {"new": [], "bad": [d["name"] for d in dropped]}
+        new, bad = _move(move, log, lambda: _idle() and not game())
+    if devs or late:
+        n, wait, b = _join(devs, late, log)
+        new, bad = new + n, bad + b
+    if bad and not E.CANCEL.is_set():
+        _skip(d["id"] for _k, d in bad)
+    s = state()
+    apply(effective(s), log)
+
+    def names(items):  # вибрано інший пристрій — на цьому обробки й не має бути
+        return [d["name"] for k, d in items if s[f"{k}_dev"] in ("", d["id"])]
+    return {"new": names(new), "wait": names(x for x in wait if x in devs), "bad": [d["name"] for _k, d in bad]}
+
+
+def _move(devs: list, log, free) -> tuple:
+    """Мікрофони зі старого місця — туди, де їх чує й «сирий» Discord. -> ([щойно під'єднані, що запрацювали], [ті, що
+    не працюють ніде])."""
+    ids = {d["id"] for _k, d in devs}
+    try:
+        fail = _attach(devs, log, True, free)[1]
+    except OSError as e:  # перевірити не вдалося: неперевірене місце не лишаємо
+        log(f"  ⚠ {type(e).__name__}: {e}")
+        fail = devs
+        _TRIED.update(ids)
+        for k, d in devs:
+            E.undo_one(_dev_id(k, d["id"]), log)
+        _home(devs, log)
+        _OWED.set()
+    bad = [x for x in fail if x[1]["id"] in _FRESH and x[1]["id"] not in _TRIED]  # не працював ніде й ніколи
+    _remember({d["id"]: "efx" for _k, d in fail if d["id"] not in _TRIED | _FRESH})
+    new = [x for x in devs if x[1]["id"] in _FRESH and x not in fail]
+    _FRESH.difference_update(ids - _TRIED)
+    return new, bad
+
+
+def _join(devs: list, late: list, log) -> tuple:
+    """Щойно під'єднані (devs) і ті, що чекали паузи (late). -> ([працюють], [зайняті], [не прийняли])."""
     for k, d in devs:
         _forget_driver(k, d["id"])
     if devs:
@@ -975,22 +1038,14 @@ def adopt(log, game: bool = False) -> dict:
     if back:
         for k, d in back:
             E.undo_one(_dev_id(k, d["id"]), log)
-        E.apply_tweaks([_dev_tweak(k, d, "efx") for k, d in back], log, header=False)
+        _home(back, log)
         _FRESH.update(d["id"] for k, d in back if not _mode(k, d["id"]))
         bad = [x for x in bad if x not in back]
     _WAIT.difference_update(d["id"] for _k, d in devs + late)
     _WAIT.update(d["id"] for _k, d in wait)
     for k, d in bad:
         E.undo_one(_dev_id(k, d["id"]), log)
-    if bad:
-        _skip(d["id"] for _k, d in bad)
-    s = state()
-    apply(effective(s), log)
-
-    def names(items):  # вибрано інший пристрій — на цьому обробки й не має бути
-        return [d["name"] for k, d in items if s[f"{k}_dev"] in ("", d["id"])]
-    return {"new": names(x for x in devs + late if x not in bad and x not in wait),
-            "wait": names(x for x in wait if x in devs), "bad": [d["name"] for d in dropped + [d for _k, d in bad]]}
+    return [x for x in devs + late if x not in bad and x not in wait and x not in back], wait, bad
 
 
 def lost() -> list:
@@ -1019,6 +1074,9 @@ def enable(log) -> dict:
             disable(log)
             return {"ok": False, "error": tr("snd.fail")}
     devs = missing()
+    _TRIED.clear()
+    old = {d["id"] for k, d in devs if k == "mic"}  # старе місце мікрофона — не назавжди: кнопка шукає краще знову
+    F.CFG["sound_mode"] = {g: m for g, m in F.CFG["sound_mode"].items() if g not in old or m not in ("efx", "lfx")}
     try:
         ok, bad = _attach(devs, log) if devs else (restart_audio(log), [])
         apply(effective(state()), log)  # тепер відомо, на яких пристроях стоїть обробка
