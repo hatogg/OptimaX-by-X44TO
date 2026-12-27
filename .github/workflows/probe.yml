@@ -1,0 +1,28 @@
+name: Probe
+on:
+  push:
+    branches: [claude-probe]
+permissions:
+  contents: read
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -r requirements.txt pytest cryptography markdown==3.10 pyyaml
+      - run: cargo build --release --locked --manifest-path native/sound/Cargo.toml
+      - run: python packaging/release.py soundengine packaging/soundengine
+      - uses: LABSN/sound-ci-helpers@19599c3a177e6420c061a473b5aa63d1bc73c925
+      - name: loop
+        shell: pwsh
+        run: |
+          foreach ($i in 1..5) { python -m pytest tests/test_790_sound.py -k "whole_chain" -q -p no:cacheprovider --tb=short; "ITER $i exit $LASTEXITCODE" }
+          exit 0

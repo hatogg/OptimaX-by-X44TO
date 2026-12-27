@@ -366,6 +366,7 @@ def test_real_equalizer_apo():
 
 
 REAL = r"""
+import faulthandler; faulthandler.dump_traceback_later(150, exit=True)
 import json, os, subprocess, sys, time, math, tempfile, urllib.request, zipfile, io, struct, threading
 from array import array
 import optimax_path
