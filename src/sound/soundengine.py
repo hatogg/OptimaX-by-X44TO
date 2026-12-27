@@ -845,8 +845,10 @@ def _forget_driver(kind: str, guid: str) -> None:
     def stale(n: str) -> bool:
         if n in new or n.startswith(FX_MODES) and FX + n[len(FX_MODES):] in new:
             return True  # режими нового модуля теж не чіпаємо: без них Windows його не запустить
-        if now[n] is None:  # порожньо і посеред нашого відкату: старе не вертаємо, лише коли є сліди нового драйвера
-            return bool(new)
+        if now[n] is None:
+            # порожньо: поки поруч ще наші модулі або «Вимкнути» обірвалося (partial) — це ми, старе повертаємо; інакше
+            # місце звільнив драйвер, і його старого модуля, можливо, вже немає
+            return bool(new) or not (e.get("partial") or set(now.values()) & set(APO_GUIDS))
         return n not in FX_VALUES and now[n] not in (was[n], str([MODE_DEFAULT]).lower(), "optimax")
     keep = [r for r in e["undo"] if str(r.get("p", "")).lower() != fx or not stale(r["n"])]
     if len(keep) != len(e["undo"]):
@@ -950,6 +952,8 @@ def _undo_dev(tid: str, log):
             E.JOURNAL.pop(tid)  # Windows уже забула цей пристрій: повертати нічого
             return True
         _forget_driver(kind, "{%s}" % guid)
+        if E.JOURNAL.has(tid):  # позначка — до змін: якщо OptimaX зніметься посеред відкату, він продовжиться, де став
+            E.JOURNAL.replace_undo(tid, E.JOURNAL.get(tid)["undo"])
     return E.undo_one(tid, log)
 
 

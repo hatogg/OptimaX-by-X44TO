@@ -35,8 +35,8 @@ def run(body, screen="1366x768", lang="uk", tmp=None, demo="gaming"):
     cfg = tmp / f"s{screen}.json"
     cfg.write_text(json.dumps({"screens": [{"name": "s", "x": 0, "y": 0, "width": w, "height": h, "logicalDpi": 96,
                                             "logicalBaseDpi": 96, "dpr": 1}]}))
-    env = dict(os.environ, QT_QPA_PLATFORM=f"offscreen:configfile={cfg}", OPTIMAX_DEMO=demo)
-    r = subprocess.run([sys.executable, "-c", f"ROOT={str(ROOT)!r}; LANG={lang!r}\n" + HEAD + body], env=env, text=True,
+    env = dict(os.environ, QT_QPA_PLATFORM=f"offscreen:configfile={cfg.name}", OPTIMAX_DEMO=demo)
+    r = subprocess.run([sys.executable, "-c", f"ROOT={str(ROOT)!r}; LANG={lang!r}\n" + HEAD + body], env=env, text=True, cwd=tmp,
                        capture_output=True, timeout=100, encoding="utf-8")
     m = re.search(r"^RESULT (.*)$", r.stdout, re.M)
     assert m, r.stdout[-1500:] + r.stderr[-3000:]

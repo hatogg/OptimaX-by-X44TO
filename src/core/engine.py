@@ -819,7 +819,22 @@ def foreign(rec: dict) -> bool:
     """Запис зробив інший обліковий запис Windows. Записи без власника (до 7.9) і невідомий SID — як раніше."""
     sid = rec.get("sid")
     me = SF.user_sid() if sid else ""
-    return bool(sid and me and sid != me)
+    return bool(sid and me and sid != me) and _account_exists(sid)
+
+
+def _account_exists(sid: str) -> bool:
+    """Обліковий запис видалено чи профіль перенесено на новий SID — увійти «в той» уже не можна: запис повертаємо, як
+    до 7.9, інакше він лишався б у журналі назавжди. Не прочиталося — вважаємо, що існує."""
+    if not winreg:
+        return True
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList" "\\" + sid,
+                            0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY):
+            return True
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
 
 
 def _own(undo: list) -> list:
@@ -1456,7 +1471,9 @@ def _cmd_pre(pre) -> str:
             return "unknown"
         if re.search(pre[2], out or "", re.I):
             return "already"
-        # 7.9 (аудит 2): параметр є, але слово незнайоме («Ja», «Oui», «Nein» — bcdedit їх перекладає): чи вже
+        if re.search(pre[2].split("\\s")[0] + r"\s+(no|ні|нет|nein|non|nie|nej|não|nee)\s*$", out or "", re.I | re.M):
+            return ""  # явно вимкнено: вмикаємо, а відкат поверне типове «вимкнено»
+        # 7.9 (аудит 2): параметр є, але слово незнайоме («Ja», «Oui» — bcdedit їх перекладає): чи вже
         # ввімкнено, невідомо, а відкат «deletevalue» стер би те, що задали ще до OptimaX
         return "unknown" if re.search(pre[2].split("\\s")[0] + r"\s", out or "", re.I) else ""
     if kind == "fn":  # 7.8 (аудит): перевірка без виводу команд (він перекладений)

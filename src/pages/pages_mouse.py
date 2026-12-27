@@ -993,6 +993,7 @@ def _sens_card(page, m: dict, can: dict) -> QFrame:
     spin = QSpinBox()
     spin.setRange(lo, hi)
     spin.setSuffix(" DPI")
+    spin.setAccessibleName("DPI")
     spin.setValue(m["dpi"])
     spin.setKeyboardTracking(False)  # застосовуємо після Enter / виходу з поля, а не на кожну цифру
     spin.setFixedWidth(140)

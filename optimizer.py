@@ -127,7 +127,7 @@ def relaunch(admin: bool = True, extra=()) -> bool:
     """Перезапуск програми (з UAC, якщо admin=True)."""
     if not E.IS_WIN:
         return False
-    keep = [a for a in sys.argv[1:] if not a.startswith("--lang=") and a not in ("--restarted", "--trial")]
+    keep = [a for a in sys.argv[1:] if not a.startswith("--lang=") and a not in ("--restarted", "--trial", "--check-crash")]
     if getattr(sys, "frozen", False):
         exe, args = sys.executable, keep
     else:

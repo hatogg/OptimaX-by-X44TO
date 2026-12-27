@@ -71,6 +71,7 @@ def win(monkeypatch):
     monkeypatch.setattr(E, "reg_set", lambda p, n, v, t: st.reg.__setitem__((p, n), (4, v)))
     monkeypatch.setattr(E, "reg_del_value", lambda p, n: st.reg.pop((p, n), None))
     monkeypatch.setattr(SF, "user_sid", lambda: st.sid, raising=False)
+    monkeypatch.setattr(E, "_account_exists", lambda sid: True)
     return st
 
 
@@ -149,7 +150,8 @@ def test_clock_set_back_keeps_the_undo_order(journal, win, monkeypatch):
 # ───────── 5. стан до команди невідомий ─────────
 @pytest.mark.parametrize("rc,out,want", [
     (1, "Access is denied", "unknown"), (0, "disabledynamictick      Ja", "unknown"), (0, "nx   OptIn", ""),
-    (0, "disabledynamictick      Yes", "already")])
+    (0, "disabledynamictick      Yes", "already"), (0, "disabledynamictick      No", ""),
+    (0, "disabledynamictick      Nein", "")])
 def test_bcd_state(win, monkeypatch, rc, out, want):
     op = E.BY_ID["dynamic_tick"].ops[0]
     monkeypatch.setattr(E, "run", lambda *a, **k: (rc, out))
@@ -357,6 +359,7 @@ def test_clean_dir_holds_every_folder_while_deleting(tmp_path, monkeypatch):
     def drop(d, **k):
         assert d not in held and os.path.dirname(d) in held
         rmdir(d, **k)
+    monkeypatch.setattr(SF, "data_root", lambda: "")  # на CI тимчасова папка — у захищеній папці OptimaX
     monkeypatch.setattr(SF, "hold_dir", hold)
     monkeypatch.setattr(SF, "release_dir", lambda d: held.remove(d))
     monkeypatch.setattr(os, "remove", remove)
@@ -364,6 +367,24 @@ def test_clean_dir_holds_every_folder_while_deleting(tmp_path, monkeypatch):
     assert E.clean_dir(str(root)) == 15 and not held
     monkeypatch.undo()
     assert os.listdir(root) == ["locked"] and os.listdir(root / "locked") == ["f"]
+
+
+def test_records_of_a_deleted_account_can_still_be_undone(monkeypatch):
+    monkeypatch.setattr(SF, "user_sid", lambda: "S-1-5-21-1-2-3-1001", raising=False)
+    rec = {"t": "reg", "p": "HKCU\\X", "n": "u", "old": [4, 1], "sid": "S-1-5-21-1-2-3-1002"}
+    monkeypatch.setattr(E, "_account_exists", lambda sid: True)
+    assert E.foreign(rec)
+    monkeypatch.setattr(E, "_account_exists", lambda sid: False)
+    assert not E.foreign(rec)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows")
+def test_clean_dir_really_deletes_on_windows(tmp_path, monkeypatch):
+    monkeypatch.setattr(SF, "data_root", lambda: "")
+    (tmp_path / "t" / "a" / "b").mkdir(parents=True)
+    for p in ("f", "a/f", "a/b/f"):
+        (tmp_path / "t" / p).write_text("12345")
+    assert E.clean_dir(str(tmp_path / "t")) == 15 and os.listdir(tmp_path / "t") == []
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows")
@@ -380,6 +401,7 @@ def test_windows_dir_handle_and_sid(tmp_path):
         SF.hold_dir(str(d))
     out = subprocess.run(["whoami", "/user"], capture_output=True, text=True).stdout
     assert SF.user_sid().startswith("S-1-") and SF.user_sid() in out
+    assert E._account_exists(SF.user_sid()) and not E._account_exists("S-1-5-21-1-2-3-4999")
 
 
 # ───────── 13 і видалення ─────────

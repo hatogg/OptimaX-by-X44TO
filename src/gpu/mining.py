@@ -193,12 +193,22 @@ ENGINE_DIRS = ("", "bin", os.path.join("bin", "x64"), os.path.join("bin", "win64
 def engine_dlls(folder: str) -> tuple:
     """Бібліотеки рушія поруч з exe і в його bin\\ (так лежать ігри на Source: hl2.exe, csgo.exe, left4dead2.exe)."""
     out = []
+    # 7.9 (аудит 2): бібліотека DXVK / Mesa, яку поклала сама OptimaX, — не ознака гри: з нею сусідній допоміжний exe
+    # «ставав» DirectX 9 іншої розрядності, і шар то ставився, то знімався під час кожного пошуку
+    ours = _laid(folder)
     for sub in ENGINE_DIRS:
         try:
-            out += [f for f in os.listdir(os.path.join(folder, sub)) if f.lower().endswith(".dll")]
+            out += [f for f in os.listdir(os.path.join(folder, sub)) if f.lower().endswith(".dll")
+                    and (sub or f.lower() not in ours)]
         except OSError:
             pass
     return tuple(out)
+
+
+def _laid(folder: str) -> set:
+    """Бібліотеки в папці, які поклала OptimaX там, де в гри їх не було."""
+    return {_base(r["p"]).lower() for kind in LAYERS for r in (E.JOURNAL.get(layer_id(kind, folder)) or {}).get("undo", [])
+            if r.get("t") == "file" and r.get("p") and not os.path.lexists(str(r.get("bak") or ""))}
 
 
 ENGINE_LIBS = ("UnityPlayer.dll",)  # exe Unity — лише заглушка, графічні API імпортує ця бібліотека
@@ -584,6 +594,10 @@ def _move_profile(old: str, new: str) -> None:
         if old in hist:
             hist[new] = sorted(hist.pop(old) + hist.get(new, []))[-GP.HIST_KEEP:]
             F.CFG[GP.HIST_KEY] = hist
+        # 7.9 (аудит 2): записи FPS теж пам'ятають свою гру (row["key"])
+        fps = F.CFG["game_fps"]
+        if isinstance(fps, dict) and any(r.get("key") == old for v in fps.values() for r in v):
+            F.CFG["game_fps"] = {e: [dict(r, key=new) if r.get("key") == old else r for r in v] for e, v in fps.items()}
 
 
 def _shelf(d: str, exes: list) -> bool:
@@ -1138,17 +1152,36 @@ def layer_targets(g: dict, kind: str, apis: tuple = None) -> list:
         # ця бібліотека не влаштовує, не запуститься взагалі — тож такій папці шару не даємо. Лаунчер — не гра
         own = [x for x in users if not LAUNCHER_RE.search(_base(x["path"]))] or users
         arch = own[0]["arch"]
-        if all(x["arch"] == arch for x in own) and not _other_arch(g, kind, own):
+        if any(x["arch"] != arch for x in own) or _other_arch(g, kind, own):
+            arch = _sure_arch(g, kind, own)
+        if arch:
             out.append((_dir(own[0]["path"]), arch))
     return out
+
+
+def _layer_dlls(kind: str, own: list) -> set:
+    apis = {x["api"] for x in own}
+    if apis & {"dx10", "dx11"}:
+        apis |= {"dx10", "dx11", "dx12"}  # dxgi.dll у них спільна
+    return {n for a in apis for n in DXVK_SETS.get(a, ())} if kind == "dxvk" else {"opengl32.dll"}
+
+
+def _sure_arch(g: dict, kind: str, own: list) -> str:
+    """Поруч exe обох розрядностей: чия бібліотека потрібна напевно — хто імпортує її сам або грає на UnityPlayer тієї ж
+    розрядності. Допоміжний config.exe, API якого лише припущено за сусідніми файлами, грі не заважає. "" — не ясно."""
+    dlls, folder = _layer_dlls(kind, own), _dir(own[0]["path"])
+    unity = {pe_info(os.path.join(folder, n))[0] for n in ENGINE_LIBS if os.path.isfile(os.path.join(folder, n))}
+    sure = {x["arch"] for x in g["exes"] if x.get("arch") in MESA_ARCHES and _dir(x["path"]).lower() == folder.lower()
+            and (pe_imports(x["path"]) & dlls or x["arch"] in unity)}
+    return sure.pop() if len(sure) == 1 and sure <= {x["arch"] for x in own} else ""
 
 
 def _other_arch(g: dict, kind: str, own: list) -> bool:
     """Чи є поруч exe іншої розрядності, який візьме ті самі бібліотеки. Лаунчер заважає, лише якщо імпортує їх сам."""
     apis = {x["api"] for x in own}
     if apis & {"dx10", "dx11"}:
-        apis |= {"dx10", "dx11", "dx12"}  # dxgi.dll у них спільна
-    dlls = {n for a in apis for n in DXVK_SETS.get(a, ())} if kind == "dxvk" else {"opengl32.dll"}
+        apis |= {"dx10", "dx11", "dx12"}
+    dlls = _layer_dlls(kind, own)
     folder, arch = _dir(own[0]["path"]).lower(), own[0]["arch"]
     for x in g["exes"]:
         if (x.get("arch") not in MESA_ARCHES or x["arch"] == arch or _dir(x["path"]).lower() != folder

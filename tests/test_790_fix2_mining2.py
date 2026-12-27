@@ -105,6 +105,19 @@ for n in ("Dual9", "Source", "DualGL", "Mixed11", "Launcher", "LauncherDx", "Mix
                         rec=MG.recommend(g)["mode"], added=sorted(set(dlls(n)) - set(before)))
 MG.revert(log)
 
+# 1а. допоміжний exe іншої розрядності: шар стоїть і після наступних пошуків, а не то з'являється, то зникає
+game("Tool", [("game.exe", D9, True), ("tool64.exe", N, False)])
+game("Tool11", [("game.exe", D11, False), ("config.exe", N, True)], ["d3dx9_43.dll"])
+R["tool"] = []
+for _ in range(4):
+    MG.autopick(scan("Tool"), log, hw)
+    R["tool"].append(dlls("Tool"))
+R["tool11"] = MG.layer_targets(scan("Tool11"), "dxvk", MG.DX_APIS)[0][1:]
+MG.revert(log)
+F.CFG["game_fps"] = {"a.exe": [{"avg": 60, "key": "c:\\old"}, {"avg": 61}]}
+MG._move_profile("c:\\old", "c:\\new")
+R["fps"] = F.CFG["game_fps"]["a.exe"]
+
 # 2. античит з'явився після DXVK
 R["ac"] = {}
 for n in ("Auto", "User", "Running"):
@@ -245,6 +258,13 @@ def test_no_layer_where_both_architectures_share_a_folder():
     for n in ("Launcher", "Mixed"):
         assert r[n]["targets"] == [[".", "x86"]] and r[n]["added"] == ["d3d8.dll", "d3d9.dll"], (n, r[n])
     assert r["Two"]["targets"] == [["x64", "x64"], ["x86", "x86"]] and len(r["Two"]["added"]) == 4
+
+
+def test_helper_of_other_bitness_does_not_flip_the_layer():
+    r = fake()
+    assert r["tool"] == [["d3d8.dll", "d3d9.dll"]] * 4, r["tool"]
+    assert r["tool11"] == ["x64"]
+    assert [x.get("key") for x in r["fps"]] == ["c:\\new", None]
 
 
 def test_anticheat_that_came_with_an_update():

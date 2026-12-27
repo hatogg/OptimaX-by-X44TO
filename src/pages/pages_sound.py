@@ -617,6 +617,7 @@ class SoundPage(QWidget):
     def _device_row(self, kind: str):
         h = hbox(spacing=12)
         cb = QComboBox()
+        cb.setAccessibleName(tr("snd.t.out" if kind == "out" else "snd.t.mic"))
         cb.setMinimumWidth(300)
         cb.currentIndexChanged.connect(lambda i: self._pick_device(kind, cb.itemData(i)))
         h.addWidget(cb, 1)

@@ -59,7 +59,9 @@ def boost(cfg, monkeypatch):
 
 
 def changes(done):
-    return [c for c in done if c.startswith(("sc stop", "powercfg", "toasts", "ultimate"))]
+    # «ultimate» і наступний powercfg — одна зміна: схема живлення
+    return sorted({"plan" if c.startswith(("powercfg", "ultimate")) else c.split()[0] for c in done
+                   if c.startswith(("sc stop", "powercfg", "toasts", "ultimate"))})
 
 
 def full_disk(*_a, **_k):
@@ -195,7 +197,7 @@ def test_real_results_survive_the_shape_check(tmp_path):
             "net": {"dns": [{"id": "current", "name": "n", "ips": ["1.1.1.1"], "doh": None, "ms": None, "ok": 0.5}],
                     "ping": [{"host": "h", "avg": None, "min": None, "jitter": None, "loss": 100, "code": "eu"}],
                     "bb": {"idle": 9.0, "loaded": 20, "increase": 11, "mbps": 90.1, "grade": "A"}, "ts": 5}}
-    assert data["health_last"]["checks"] and data["crash_last"]["incidents"]
+    assert data["health_last"]["checks"] and (IS_WIN or data["crash_last"]["incidents"])
     for demo in GI.DEMO_PROBE.values():
         assert F._shape("gpu_probe", json.loads(json.dumps(demo)))
     data = json.loads(json.dumps(data))

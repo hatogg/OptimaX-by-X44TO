@@ -119,7 +119,7 @@ sys.argv = ["x", "--lang=uk", "--dry-run"]
 import optimax_path
 import optimizer as O
 import features as F
-root = sys.argv[-1] if False else os.environ["OXG_ROOT"]
+root = sys.argv[-1] if False else os.environ["FAKE_OXG_ROOT"]
 ran = []
 def run_quick(title, job, silent=False, on_done=None):  # як у вікні, але одразу: робота — у «фоні», підсумок — потім
     ran.append(title)
@@ -146,7 +146,7 @@ def test_flip_learn_remembers_only_game_folders():
     невідома карта — ні."""
     root = tempfile.mkdtemp(prefix="oxg_")
     _tree(root)
-    p = subprocess.run([sys.executable, "-c", CODE_LEARN], cwd=ROOT, env=env_for("mining", OXG_ROOT=root),
+    p = subprocess.run([sys.executable, "-c", CODE_LEARN], cwd=ROOT, env=env_for("mining", FAKE_OXG_ROOT=root),
                        capture_output=True, timeout=120)
     out = (p.stdout + p.stderr).decode("utf-8", "replace")
     line = next((x for x in reversed(out.splitlines()) if x.startswith("RESULT ")), None)

@@ -68,6 +68,18 @@ for w, fx in enumerate(MAKERS):
     assert not r.get("wrong") and not r.get("lied") and r["runs"] > 500, (r["runs"], str(r)[:1500])
 
 
+def test_driver_update_that_wiped_the_slots_is_not_undone_with_old_modules():
+    r = _sim("""
+SE._mode = lambda kind, g: ""
+for name, left in (("wiped", {}), ("kept_one", {5: "{V5}"})):
+    f, a = world(MAKERS[0]); SE.enable(log)
+    for i in (1, 2, 5, 6, 7): REG[k(f)].pop(F_(i), None); REG[k(f)].pop(M_(i), None)
+    for i, v in left.items(): rs(f, F_(i), v)
+    R[name] = [SE.disable(log)["ok"], sorted(v for v in fxs(f).values() if isinstance(v, str) and v.startswith("{"))]
+""")
+    assert r == {"wiped": [True, []], "kept_one": [True, ["{V5}"]]}, r
+
+
 def test_enable_after_an_interrupted_disable_still_restores_everything():
     r = _sim("""
 SE._mode = lambda kind, g: ""

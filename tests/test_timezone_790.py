@@ -38,5 +38,6 @@ def test_time_follows_the_windows_clock(mode):
     assert line, tail(p)
     want, before, after, ok, again = line.split()[1:]
     print(line)
-    assert before != want, "перевірка нічого не доводить: зсув і так збігався"
+    # 7.9 (аудит 2): чужу TZ прибирає вже захист середовища (secfs.scrub_env)
+    assert mode == "env" or before != want, "перевірка нічого не доводить: зсув і так збігався"
     assert after == want and ok == again == "True", line

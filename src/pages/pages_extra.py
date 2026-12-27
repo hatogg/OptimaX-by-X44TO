@@ -606,6 +606,7 @@ class NetworkPage(QWidget):
         self.btn_dns = button(tr("net.dns.test"), "primary", self.test_dns)
         r.addWidget(self.btn_dns)
         self.sw_doh = Switch()
+        self.sw_doh.setAccessibleName(tr("net.dns.doh"))
         self.sw_doh.set_quiet(True)
         r.addWidget(self.sw_doh)
         r.addWidget(label(tr("net.dns.doh"), "desc", wrap=True), 1)
