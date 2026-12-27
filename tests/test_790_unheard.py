@@ -84,7 +84,7 @@ def _registry(monkeypatch, **fx):
     return reg, slot
 
 
-def _adopt(monkeypatch, works, mode="efx"):
+def _adopt(monkeypatch, works, mode="efx", busy=False):
     """adopt() для мікрофона, де модуль стоїть по-старому; works — місця, на яких Windows його запускає."""
     import engine as E
     import features as F
@@ -93,15 +93,16 @@ def _adopt(monkeypatch, works, mode="efx"):
     applied = {SE._dev_id("mic", G): mode}
 
     def put(m):
-        for i in "567":
+        for i in "1567":
             reg.pop((SE.MMDEV.lower() + "\\capture\\" + G + "\\fxproperties", SE.FX + i), None)
         if m:
             E.reg_set(SE.MMDEV + "\\Capture\\" + G + "\\FxProperties",
-                      SE.FX + {"efx": "5", "mid": "6", "end": "7"}[m], SE.APO_GUIDS[0])
+                      SE.FX + {"efx": "5", "mid": "6", "end": "7", "lfx": "1"}[m], SE.APO_GUIDS[0])
     put(mode)
     monkeypatch.setattr(SE, "is_on", lambda: True)
     monkeypatch.setattr(SE, "devices", lambda k, away=False: [dev] if k == "mic" else [])
-    monkeypatch.setattr(SE, "_busy", lambda k, g: False)
+    monkeypatch.setattr(SE, "_busy", lambda k, g: busy)
+    monkeypatch.setattr(SE, "restart_audio", lambda log: True)
     monkeypatch.setattr(SE, "missing", lambda: [])
     monkeypatch.setattr(SE, "_forget_driver", lambda *a: None)
     monkeypatch.setattr(SE, "apply", lambda *a, **kw: None)
@@ -130,6 +131,16 @@ def test_old_place_is_replaced_quietly(monkeypatch):
 def test_old_place_returns_when_the_new_one_does_not_start(monkeypatch):
     r, mode, slot, again = _adopt(monkeypatch, ("efx",))
     assert mode == "efx" and slot(5) == SE.APO_GUIDS[0] and not r["bad"] and again == []
+
+
+def test_nothing_moves_while_sound_is_in_use(monkeypatch):
+    r, mode, slot, again = _adopt(monkeypatch, ("mid",), busy=True)
+    assert mode == "efx" and slot(5) == SE.APO_GUIDS[0] and not slot(6), "розмову чи музику не обриваємо"
+
+
+def test_microphone_stays_processed_when_no_place_answers(monkeypatch):
+    r, mode, slot, again = _adopt(monkeypatch, ())
+    assert mode == "efx" and slot(5) == SE.APO_GUIDS[0] and again == []
 
 
 def test_all_microphone_modes_are_named_and_the_makers_are_kept():

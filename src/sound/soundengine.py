@@ -773,9 +773,11 @@ def _raw_safe(guid: str) -> bool:
 
 
 def _to_raw() -> list:
-    """Мікрофони, де модуль стоїть по-старому (SFX) і «сирого» Discord не чує, а нове місце ще не пробували."""
-    return [("mic", d) for d in devices("mic") if d["on"] and not _raw_safe(d["id"]) and E.JOURNAL.has(_dev_id("mic", d["id"]))
-            and not _mode("mic", d["id"]) and _first_mode("mic", d["id"]) == "mid" and not _busy("mic", d["id"])]
+    """Мікрофони, де модуль стоїть по-старому (SFX) і «сирий» Discord його обходить, а нове місце ще не пробували. Нове
+    Windows бере лише після перезапуску служби звуку, тож — коли ніщо не грає й мікрофони вільні."""
+    r = [("mic", d) for d in devices("mic") if d["on"] and not _raw_safe(d["id"]) and E.JOURNAL.has(_dev_id("mic", d["id"]))
+            and not _mode("mic", d["id"]) and _first_mode("mic", d["id"]) == "mid"]
+    return [] if r and any(_busy(k, d["id"]) for k in ("out", "mic") for d in devices(k)) else r
 
 
 def _needs_post(kind: str, guid: str) -> bool:
@@ -930,9 +932,17 @@ def adopt(log) -> dict:
     move = _to_raw()
     if not devs and not late and not move:
         return {"new": [], "bad": []}
-    for k, d in move:
-        E.undo_one(_dev_id(k, d["id"]), log)
-    devs += move
+    if move:
+        for k, d in move:
+            E.undo_one(_dev_id(k, d["id"]), log)
+        lost_ids = [d["id"] for _k, d in _attach(move, log)[1]]  # не пішло ніде — на старе місце, де він працював
+        for k, d in move:
+            if d["id"] in lost_ids:
+                E.apply_tweaks([_dev_tweak(k, d, "efx")], log, header=False)
+                F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], d["id"]: "efx"}.items())[-50:])
+        apply(effective(state()), log)
+        if not devs and not late:
+            return {"new": [], "bad": []}
     for k, d in devs:
         _forget_driver(k, d["id"])
     if devs:
@@ -944,7 +954,8 @@ def adopt(log) -> dict:
         bad = []
     wait = [x for x in bad if _busy(x[0], x[1]["id"])]
     bad = [x for x in bad if x not in wait]
-    # на новому місці Windows модуль не запустила — старе, теж без перезапуску служби
+    # на новому місці Windows модуль ще не запустила — старе, теж без перезапуску служби. Не запам'ятовуємо: коли все
+    # стихне, _to_raw() спробує нове ще раз, уже з перезапуском
     back = [(k, d) for k, d in bad if k == "mic" and _raw_safe(d["id"])]
     if back:
         for k, d in back:
@@ -952,7 +963,6 @@ def adopt(log) -> dict:
         E.apply_tweaks([_dev_tweak(k, d, "efx") for k, d in back], log, header=False)
         still = _probe(back, log, restart=False)[1]
         bad = [x for x in bad if x not in back] + still
-        F.CFG["sound_mode"] = dict(list({**F.CFG["sound_mode"], **{d["id"]: "efx" for _k, d in back}}.items())[-50:])
     _WAIT.difference_update(d["id"] for _k, d in devs + late)
     _WAIT.update(d["id"] for _k, d in wait)
     for k, d in bad:
@@ -964,7 +974,7 @@ def adopt(log) -> dict:
 
     def names(items):  # вибрано інший пристрій — на цьому обробки й не має бути
         return [d["name"] for k, d in items if s[f"{k}_dev"] in ("", d["id"])]
-    return {"new": names(x for x in devs + late if x not in bad and x not in wait and x not in move),
+    return {"new": names(x for x in devs + late if x not in bad and x not in wait),
             "wait": names(x for x in wait if x in devs), "bad": [d["name"] for _k, d in bad]}
 
 
