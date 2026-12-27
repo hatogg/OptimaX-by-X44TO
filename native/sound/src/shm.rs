@@ -1,15 +1,13 @@
-//! Файли, спільні для OptimaX і модуля в audiodg.exe: параметри, рівні, звуки саундпада. Файл, а не іменована
+//! Файли, спільні для OptimaX і модуля в audiodg.exe: параметри й рівні. Файл, а не іменована
 //! пам'ять: налаштування лишаються й тоді, коли OptimaX закрита, а доступ визначає захищена папка.
 use std::path::Path;
 
-use std::sync::atomic::{fence, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{fence, AtomicU32, Ordering};
 
 pub const MAGIC: u32 = 0x4E53_584F; // "OXSN"
 pub const PARAMS: usize = 80;
 pub const PARAMS_LEN: usize = 16 + PARAMS * 4;
 pub const METER_LEN: usize = 64;
-pub const RING: usize = 1 << 17; // 2.7 с при 48 кГц
-pub const BOARD_LEN: usize = 64 + RING * 4;
 
 pub struct Map {
     p: *mut u8,
@@ -77,10 +75,6 @@ impl Map {
         debug_assert!(off + 4 <= self.len);
         unsafe { &*(self.p.add(off) as *const AtomicU32) }
     }
-    fn u64(&self, off: usize) -> &AtomicU64 {
-        debug_assert!(off + 8 <= self.len);
-        unsafe { &*(self.p.add(off) as *const AtomicU64) }
-    }
 }
 
 impl Drop for Map {
@@ -140,33 +134,6 @@ impl Meter {
             self.0.u32(4 + i * 4).store(v.to_bits(), Ordering::Relaxed);
         }
         self.0.u32(0).fetch_add(1, Ordering::Release);
-    }
-}
-
-/// board.bin: кільце моно 48 кГц. Пише лише optimax-sound.exe; читачів скільки завгодно, у кожного своя позиція
-pub struct Board(Map);
-
-impl Board {
-    pub fn open(path: &Path, write: bool) -> Option<Board> {
-        let m = Map::open(path, BOARD_LEN, write)?;
-        if m.u32(0).load(Ordering::Relaxed) == MAGIC { Some(Board(m)) } else { None }
-    }
-    pub fn head(&self) -> u64 {
-        self.0.u64(8).load(Ordering::Acquire)
-    }
-    fn at(&self, pos: u64) -> &AtomicU32 {
-        self.0.u32(64 + (pos as usize & (RING - 1)) * 4)
-    }
-    pub fn get(&self, pos: u64) -> f32 {
-        let f = f32::from_bits(self.at(pos).load(Ordering::Relaxed));
-        if f.is_finite() { f.clamp(-2.0, 2.0) } else { 0.0 }
-    }
-    pub fn write(&self, data: &[f32]) {
-        let h = self.0.u64(8).load(Ordering::Relaxed);
-        for (i, x) in data.iter().enumerate() {
-            self.at(h + i as u64).store(x.to_bits(), Ordering::Relaxed);
-        }
-        self.0.u64(8).store(h + data.len() as u64, Ordering::Release);
     }
 }
 

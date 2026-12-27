@@ -1,4 +1,4 @@
-"""7.9: «Звук» — стан, пресети, конфігурація Equalizer APO, саундпад, сторінка; на Windows — справжній Equalizer APO."""
+"""7.9: «Звук» — стан, пресети, конфігурація Equalizer APO, сторінка; на Windows — справжній Equalizer APO."""
 import json
 import math
 import os
@@ -24,14 +24,12 @@ def test_state_survives_garbage():
     evil = {"on": "yes", "out_dev": 'x" ; Include: C:\\evil.txt', "preset": "../../x", "bands": {"both": [
         ["PK", float("nan"), 999, 0], ["XX", 1, 1, 1], "a", ["LS", 50, 3, 1], [1, 2]] + [["PK", 100, 1, 1]] * 50},
         "tone": {"bass": 99}, "own": [{"id": "zz", "name": "x"}, {"id": "a" * 12, "name": "A\nB\0"}],
-        "mic": {"ns": "1", "gate": -5000}, "effect": [], "voice": None, "mine": 5,
-        "board": [{"id": "../../../etc", "name": "x"}, {"id": "b" * 12, "name": "ok", "gain": 1e9, "key": [0, 13]}, 7]}
+        "mic": {"ns": "1", "gate": -5000}, "effect": [], "voice": None, "mine": 5, "board": [1], "stop_key": 7}
     s = SC.clean(evil)
     assert s["out_dev"] == "" and s["preset"] == "game" and len(s["bands"]["both"]) == SC.BANDS_MAX
     assert s["tone"]["bass"] == 1 and s["mic"]["ns"] == 0 and s["mic"]["gate"] == -100
     assert s["own"] == [{"id": "a" * 12, "name": "AB", "bands": [], "tone": SC.DEFAULT["tone"]}]
-    assert len(s["board"]) == 1 and s["board"][0]["gain"] == 2
-    assert s["board"][0]["key"] is None, "Enter — не можна"
+    assert set(s) == set(d), "саундпад тестових збірок не лишається"
     json.dumps(s)
     for bad in (None, [], "x", 5):
         assert SC.clean(bad) == d
@@ -91,6 +89,19 @@ def test_params_file_is_updated_in_place():
     assert SC.mic_values(s, raw=True)[0] == 0
 
 
+def test_soundboard_leftovers_are_removed(monkeypatch, tmp_path):
+    """Саундпад був лише в тестових збірках: підготовлені копії звуків не лишаються на диску."""
+    import soundengine as SE
+    (tmp_path / "clips").mkdir()
+    (tmp_path / "live").mkdir()
+    for n in ("clips/a.oxs", "live/board.bin", "live/mic.bin"):
+        (tmp_path / n).write_bytes(b"x")
+    monkeypatch.setattr(SE, "path", lambda *a: str(tmp_path.joinpath(*a)))
+    SE.drop_clips()
+    SE.drop_clips()
+    assert [p.name for p in tmp_path.rglob("*")] == ["live", "mic.bin"]
+
+
 def test_my_voice_rules():
     assert SC.my_voice({"spoken": 1, "speech": -20}) == {}, "мовчали — не вигадуємо"
     quiet = SC.my_voice(dict(noise=-75, speech=-24, low=0, mud=-4, presence=-8, sib=-20, spoken=9))
@@ -98,119 +109,6 @@ def test_my_voice_rules():
     assert noisy["mic"]["ns"] > quiet["mic"]["ns"] and noisy["mic"]["gate"] > -100 == quiet["mic"]["gate"]
     assert noisy["mic"]["deess"] > quiet["mic"]["deess"]
     assert [b[2] > 0 for b in noisy["eq"]] == [True, False, True] and quiet["eq"] == []
-
-
-def test_hotkeys():
-    import soundboard as SB
-    assert SC.clean_key([0, 0x70]) and SC.clean_key([2, ord("Q")]) and SC.clean_key([0, 0x61])
-    # 7.9: вистачає однієї клавіші — літера, цифра, знак, Insert…
-    for one in ([0, 65], [4, 65], [0, ord("1")], [0, 0xC0], [0, 0x2D]):
-        assert SC.clean_key(one) == one, one
-    assert SB.key_text([0, 0xC0]) == "`" and SB.key_text([0, 0x2D]) == "Insert" and SB.key_text([0, 65]) == "A"
-    assert SC.is_typing([0, 65]) and SC.is_typing([4, 0xC0]) and not SC.is_typing([0, 0x70]) and not SC.is_typing([1, 65])
-    for bad in ([1, 0x73], [2, ord("C")], [2, ord("V")], [0, 0x20], [0, 0x0D], [0, 0x3A], [2, 0x1B], [8, 65], [True, 65], ["2", 65], [2]):
-        assert SC.clean_key(bad) is None, bad
-    s = SC.clean({"stop_key": [0, 0x71], "board": [
-        dict(id="a" * 12, name="A", key=[0, 0x70]), dict(id="b" * 12, name="B", key=[0, 0x70]),
-        dict(id="c" * 12, name="C", key=[3, ord("G")])]})
-    t = SB.table(s)
-    assert [x[0] for x in t.values()] == ["stop", "a" * 12], "повтор і Ctrl+Alt+G (режим гри) — не беремо"
-    assert SB.key_text([3, ord("1")]) == "Ctrl+Alt+1" and SB.taken(s, [0, 0x71]) and not SB.taken(s, [0, 0x71], "stop")
-
-
-def test_one_key_works_with_shift_held_and_does_not_repeat():
-    """Клавіша спрацьовує раз на натискання, і коли затиснуто Shift / Ctrl (біг, присід); точніше сполучення — перше."""
-    import hotkeys as HK
-    w = HK.Watcher(None, {1: ("k", 0, ord("K"), ""), 2: ("ck", 2, ord("K"), ""), 3: ("g", 0, ord("G"), "")})
-
-    def press(*vks):
-        w.step(lambda vk: False)
-        return w.step(lambda vk: vk in vks)
-    K, G, CTRL, ALT, SHIFT, WIN = ord("K"), ord("G"), 0x11, 0x12, 0x10, 0x5B
-    assert press(K) == ["k"] and w.step(lambda vk: vk == K) == [], "утримування — не повтор"
-    assert press(K, SHIFT) == ["k"] and press(K, CTRL) == ["ck"] and press(K, CTRL, SHIFT) == ["ck"]
-    assert press(G, CTRL) == ["g"] and press(G, CTRL, ALT) == [], "Ctrl+Alt+G — режим гри"
-    assert press(G, WIN) == [] and sorted(press(K, G)) == ["g", "k"]
-
-
-def test_key_is_assigned_from_the_tile_and_typing_does_not_play():
-    if not has_qt():
-        skip("PyQt6 is not installed")
-    r = _run("""
-import json, optimax_path
-import engine as E
-from PyQt6.QtCore import Qt
-from PyQt6.QtTest import QTest
-from PyQt6.QtWidgets import QApplication
-app = QApplication([])
-import pages_sound as PS, winkey as WK
-class Main:
-    hw, pages = {}, {}
-    def __getattr__(self, n): return lambda *a, **k: None
-pg = PS.SoundPage(Main())
-pg.s["board"] = [dict(id=c * 12, name=c, gain=1.0, sec=2, key=k) for c, k in (("a", [0, 75]), ("b", [0, 0x70]))]
-pg.sync()
-played, asked, game = [], [], [False]
-pg.play = lambda c, *a: played.append(c[0])
-pg._assign = lambda c, n: asked.append(c[0])
-t = pg.pads["a" * 12]
-t.grab()
-QTest.mouseClick(t, Qt.MouseButton.LeftButton, pos=t.chip.center().toPoint())
-first = [list(asked), list(played)]
-WK.game_in_front = lambda: game[0]
-for game[0] in (False, True):  # браузер, потім гра
-    pg._on_key("a" * 12); pg._on_key("b" * 12)
-print("RESULT " + json.dumps([first, played]))
-""")
-    assert r == [[["a"], []], ["b", "a", "b"]], r
-
-
-def test_one_key_on_real_windows():
-    import ctypes
-    import time
-    import engine as E
-    import hotkeys as HK
-    if not E.IS_WIN:
-        skip("Windows only")
-    got, u = [], ctypes.windll.user32
-    w = HK.Watcher(got.append, {1: ("x", 0, 0x86, "F23")})
-    w.start()
-    try:
-        time.sleep(0.2)
-        for vk, up in ((0x10, 0), (0x86, 0), (0x86, 2), (0x10, 2)):  # Shift утримується
-            u.keybd_event(vk, 0, up, 0)
-            time.sleep(0.08)
-        if not got:
-            skip("no interactive desktop")
-        assert got == ["x"]
-    finally:
-        w.stop()
-
-
-def test_numpad_key_with_shift_on_real_windows():
-    """Shift + Num 1 — за скан-кодом, як від справжньої клавіатури: Windows сама вирішує, Num 1 це чи End."""
-    import ctypes
-    import time
-    import engine as E
-    import hotkeys as HK
-    if not E.IS_WIN:
-        skip("Windows only")
-    got, u = [], ctypes.windll.user32
-    w = HK.Watcher(got.append, {1: ("n", 0, 0x61, "Num 1")})
-    seen = set()
-    w.start()
-    try:
-        time.sleep(0.2)
-        for scan, up in ((0x2A, 0), (0x4F, 0), (0x4F, 2), (0x2A, 2)):
-            u.keybd_event(0, scan, 8 | up, 0)  # KEYEVENTF_SCANCODE
-            for _ in range(8):
-                seen |= {vk for vk in (0x10, 0x23, 0x61) if u.GetAsyncKeyState(vk) & 0x8000}
-                time.sleep(0.01)
-        if not seen & {0x23, 0x61}:
-            skip("scan codes do not reach this session")
-        assert got == ["n"], seen
-    finally:
-        w.stop()
 
 
 def _run(code: str, *args) -> dict:
@@ -471,7 +369,7 @@ REAL = r"""
 import json, os, subprocess, sys, time, math, tempfile, urllib.request, zipfile, io, struct, threading
 from array import array
 import optimax_path
-import engine as E, features as F, secfs as SF, soundcfg as SC, soundengine as SE, soundboard as SB
+import engine as E, features as F, secfs as SF, soundcfg as SC, soundengine as SE
 R, d = {}, tempfile.mkdtemp()
 def done(**k):
     R.update(k); print("RESULT " + json.dumps(R)); sys.stdout.flush(); os._exit(0)
@@ -487,7 +385,7 @@ outs, mics = SE.devices("out"), SE.devices("mic")
 R["devs"] = [outs, mics]
 if not (outs and mics):
     done(skip="no virtual audio device")
-out = SE.default_device("out") or outs[0]["id"]  # саме на ньому грає саундпад «собі»
+out = SE.default_device("out") or outs[0]["id"]  # саме на ньому грає Player
 R["out"] = [x["name"] for x in outs if x["id"] == out]
 mic = next((x for x in mics if "CABLE" in x["name"]), mics[0])["id"]
 R["vol"] = [SE.volume("out", out, 1.0), SE.volume("mic", mic, 1.0)]
@@ -550,18 +448,15 @@ def lev(x, f, w=2400):
     return round(sorted(v)[len(v) // 2], 1) if v else -200.0
 def put(**k):
     st = dict(SE.state(), **k); SE.save(SC.clean(st)); SE.apply(SE.state()); time.sleep(1.0)
-pl = SB.Player()
-t1, t2 = tone(1000, 30), tone(700, 6)
-R["play"] = pl.play("a" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
+pl = SE.Player()
+t1 = tone(1000, 30)
+R["play"] = pl.play(t1); time.sleep(1)
 r, x = rec(); R["base"] = [r, lev(x, 1000)]
 m0 = SE.meter(); r, x = rec(1); R["meter"] = [m0, SE.meter()]
 put(mic_eq=[SC.P(1000, 9, 1)]); R["mic_eq"] = lev(rec()[1], 1000)
 put(mic_eq=[], bands={"both": [SC.P(1000, -9, 1)], "left": [], "right": []}); R["out_eq"] = lev(rec()[1], 1000)
 put(bands={"both": [], "left": [], "right": []})
-pl.stop(); time.sleep(0.5)
-R["quiet"] = lev(rec(1)[1], 700)
-pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
-R["board"] = lev(rec()[1], 700)
+put(mic_eq=[SC.P(1000, 9, 1)])
 # «сирий» потік, як у Discord з Bypass System Audio Input Processing: спершу старе місце модуля, тоді нове
 import ctypes
 def raw(sec=1.5):
@@ -586,7 +481,7 @@ def raw(sec=1.5):
                 SE._call(g, 4, [U], n.value)
             time.sleep(0.01)
         SE._call(a, 11, [])
-    return [ch, sr, len(x)], lev([v for v in x[sr // 2:]] if sr == 48000 else [], 700)
+    return [ch, sr, len(x)], lev([v for v in x[sr // 2:]] if sr == 48000 else [], 1000)
 def place(m):
     E.undo_one(SE._dev_id("mic", mic), lambda x: None)
     if m:
@@ -595,29 +490,30 @@ def place(m):
     SE.restart_audio(lambda x: None)  # без цього Windows ще тримає модуль на попередньому місці
     time.sleep(1.5)
 R["end"] = SE._raw_safe(mic)
-pl.play("b" * 12, 1.0, mic=True, own=False, file=tone(700, 40)); time.sleep(0.5); R["raw_new"] = raw()
-place("efx"); R["raw_old"] = raw(); R["old_heard"] = lev(rec()[1], 700)
-pl.stop(); pl.close(); time.sleep(1)
+def go():
+    pl.play(t1); time.sleep(1)
+go(); R["raw_new"] = raw(); pl.stop()
+place("efx"); go(); R["raw_old"] = raw(); R["old_heard"] = lev(rec()[1], 1000)
+pl.stop(); time.sleep(1.5)
 R["move"] = [SE.adopt(lambda x: None), SE._raw_safe(mic)]; time.sleep(1)
-pl = SB.Player(); pl.play("b" * 12, 1.0, mic=True, own=False, file=t2); time.sleep(0.5)
-R["raw_moved"], R["moved"] = raw(), lev(rec()[1], 700)
-pl.close()
+go(); R["raw_moved"], R["moved"] = raw(), lev(rec()[1], 1000)
+pl.stop(); put(mic_eq=[])
 # навушники під'єднали згодом: обробка — без перезапуску служби звуку
 import sounddev as SD
 R["links"] = [x["link"] for x in SE.devices("out") + SE.devices("mic")]
 E.undo_one(SE._dev_id("out", out), lambda x: None)
 put(bands={"both": [SC.P(1000, -9, 1)], "left": [], "right": []})
 R["adopt"] = [SE.adopt(lambda x: None), SE._ours("out", out)]; time.sleep(1)
-pl = SB.Player(); pl.play("c" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
-R["adopted_eq"] = lev(rec()[1], 1000); pl.close()
+pl.play(t1); time.sleep(1)
+R["adopted_eq"] = lev(rec()[1], 1000); pl.stop()
 # те саме, коли на них уже грає музика: не відкидаємо, а чекаємо паузи
 time.sleep(1); E.undo_one(SE._dev_id("out", out), lambda x: None); time.sleep(1)
-pl = SB.Player(); pl.play("d" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1.5)
+pl.play(t1); time.sleep(1.5)
 R["busy"] = [SE._busy("out", out), SE.adopt(lambda x: None), SE._ours("out", out), SE.F.CFG["sound_skip"]]
-pl.close(); time.sleep(2)
+pl.stop(); time.sleep(2)
 R["idle"] = [SE._busy("out", out), SE.adopt(lambda x: None), sorted(SE._WAIT)]; time.sleep(1)
-pl = SB.Player(); pl.play("e" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
-R["busy_eq"] = lev(rec()[1], 1000); pl.close()
+pl.play(t1); time.sleep(1)
+R["busy_eq"] = lev(rec()[1], 1000); pl.stop()
 R["problems"] = SD.problems()
 said = []; R["find"] = SD.find(said.append); R["find_log"] = said[-6:]
 T.clear(); R["disable"] = SE.disable(lambda x: None); SE.settle(); lap("disable"); time.sleep(1)
@@ -632,8 +528,8 @@ R["apo_log"] = open(tl, errors="replace").read()[-900:] if os.path.isfile(tl) el
 if R["disable"]["ok"]:
     R["again"] = SE.enable(lambda x: None); lap("again")
     SE.disable(lambda x: None); T.clear()
-    pl = SB.Player(); pl.play("f" * 12, 1.0, mic=False, own=True, file=t1); time.sleep(1)
-    R["again2"] = SE.enable(lambda x: None); SE.settle(); lap("enable, music"); pl.close()
+    pl.play(t1); time.sleep(1)
+    R["again2"] = SE.enable(lambda x: None); SE.settle(); lap("enable, music"); pl.stop()
     dll = os.path.join(d, "EqualizerAPO.dll"); open(dll, "wb").write(b"x")
     for g in SE.APO_GUIDS:
         E.reg_set(SE.CLSID % g, "", dll, "sz")
@@ -646,7 +542,7 @@ done()
 
 
 def test_whole_chain_inside_windows_audio():
-    """Служба звуку Windows, двигун із нашого інсталятора, наш журнал, файли, права, модуль і саундпад: тон грає на
+    """Служба звуку Windows, двигун із нашого інсталятора, наш журнал, файли, права, модуль: тон грає на
     віртуальну карту, а запис із її мікрофона проходить усю обробку."""
     if not IS_WIN or not os.environ.get("CI"):
         skip("only on the Windows CI runner")
@@ -667,10 +563,10 @@ def test_whole_chain_inside_windows_audio():
     assert abs(r["mic_eq"] - r["base"][1] - 9) < 1.5, r
     assert r["out_eq"] - r["base"][1] < -7.5, r
     assert r["meter"][0] and r["meter"][1][0] > r["meter"][0][0], ("рівні мають оновлюватися", r)
-    assert r["quiet"] < -60 and r["board"] > -30, ("саундпад у мікрофоні", r)
-    assert r["end"] and r["raw_new"][1] > -30, ("Discord бере мікрофон «сирим»: саундпад має бути й там", r)
-    assert r["old_heard"] > -30 and r["raw_old"][1] < -60, ("старе місце «сирий» потік обходив — тож і перенесли", r)
-    assert not r["move"][0]["bad"] and r["move"][1] and r["raw_moved"][1] > -30 and r["moved"] > -30, ("переїзд", r)
+    b = r["base"][1]
+    assert r["end"] and abs(r["raw_new"][1] - b - 9) < 1.5, ("Discord бере мікрофон «сирим»: обробка має бути й там", r)
+    assert abs(r["old_heard"] - b - 9) < 1.5 and abs(r["raw_old"][1] - b) < 1.5, ("старе місце «сирий» потік обходив", r)
+    assert not r["move"][0]["bad"] and r["move"][1] and abs(r["raw_moved"][1] - b - 9) < 1.5 and abs(r["moved"] - b - 9) < 1.5, r
     assert r["disable"]["ok"] and not r["left"] and not r["clsid"] and not r["jr"], r
     assert r["adopt"][1] and r["adopt"][0]["new"] and r["adopted_eq"] - r["base"][1] < -7.5, r
     assert r["busy"][0] and not r["busy"][1]["bad"] and r["busy"][2] and not r["busy"][3], r

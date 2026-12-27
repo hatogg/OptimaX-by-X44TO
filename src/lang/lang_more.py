@@ -233,13 +233,11 @@ EXTRA = {
         "snd.p.warzone": "Warzone",
         "snd.pre": "Marge",
         "snd.q": "Largeur (Q)",
-        "snd.r.board": "Sons",
         "snd.r.mic": "Microphone",
         "snd.r.out": "Casque",
         "snd.reset_band": "Supprimer le point",
         "snd.s.eq": "Égaliseur",
         "snd.s.voice": "Voix",
-        "snd.t.board": "Soundboard",
         "snd.t.mic": "Microphone",
         "snd.t.out": "Casque",
         "snd.t.plug": "Extensions",
@@ -646,7 +644,7 @@ EXTRA = {
         "tools.d.reports": "Rapports de vérification enregistrés",
         "tools.d.overview": "Votre PC en un coup d'œil",
         "mouse.page.title": "Souris",
-        "snd.sub": "Égaliseur, micro et soundboard pour toutes les applis et tous les jeux à la fois.",
+        "snd.sub": "Égaliseur et micro pour toutes les applis et tous les jeux à la fois.",
         "snd.fd.tip": (
             "Recherche à nouveau casque, récepteur sans fil ou Bluetooth et, si un pilote ne marche pas, "
             "installe le pilote universel de Windows. Les appareils qui marchent ne sont pas touchés."),
@@ -661,7 +659,7 @@ EXTRA = {
             "Glissez les points. Double-clic pour ajouter ou retirer, molette pour la largeur. Clavier : "
             "flèches, Page préc. / suiv., Suppr."),
         "snd.h.off_d": (
-            "Un bouton et l'égaliseur, le micro et le soundboard marchent sur tous vos appareils. Le son "
+            "Un bouton : l'égaliseur et le micro marchent sur tous vos appareils. Le son "
             "s'arrête 2 à 3 secondes ; il faudra peut-être relancer Discord ou le jeu. Tant que Son est activé, "
             "Windows accepte des modules audio sans signature Microsoft et certains services vidéo protégés "
             "(DRM) peuvent ne pas lire. « Désactiver » remet tout en place."),
@@ -861,7 +859,7 @@ EXTRA = {
         "v79m.save": "Enregistrer",
         "nvp.v.latency.on": "Activé",
         "nvp.v.vsync.on": "Activé",
-        "snd.sb.del": "Supprimer",
+        "snd.del": "Supprimer",
         "toast.done": "{what} : terminé",
         "toast.failed": "{what} : échec",
         "toast.preview": "(aperçu)",
@@ -1154,7 +1152,7 @@ EXTRA = {
         "snd.vc.mine": "Ma voix",
         "snd.vc.mine_d": "Se règle sur un enregistrement de 15 secondes.",
         "snd.vc.raw": "Sans traitement",
-        "snd.vc.raw_d": "Votre voix telle quelle. Le soundboard marche toujours.",
+        "snd.vc.raw_d": "Votre voix telle quelle.",
         "snd.x.ns": "Réduction de bruit",
         "snd.x.ns_d": "Réseau de neurones RNNoise, +10 ms de délai",
         "snd.x.gate": "Silence dans les pauses",
@@ -1191,18 +1189,9 @@ EXTRA = {
         "snd.fx.echo_d": "Répétitions qui s'estompent",
         "snd.fx.demon": "Démon",
         "snd.fx.demon_d": "Très grave, avec réverbération",
-        "snd.sb.keys": "Les touches marchent en jeu tant qu'OptimaX tourne, même réduit.",
-        "snd.sb.add": "Ajouter des sons",
-        "snd.sb.stop": "Tout arrêter",
-        "snd.sb.stop_key": "Touche « Tout arrêter »",
-        "snd.sb.find": "Chercher un son",
-        "snd.sb.hear": "Je l'entends aussi",
-        "snd.sb.gain": "Volume dans le micro",
-        "snd.sb.empty_t": "Aucun son pour l'instant",
         "snd.pl.add": "Ajouter un plugin",
         "snd.dev_all": "Tous les appareils",
         "snd.l.wire": "filaire",
-        "snd.sb.key_none": "+ touche",
         "cl.tab.disk": "Ce qui prend de la place",
         "disk.title": "Ce qui prend de la place",
         "cl.tab.drivers": "Anciens pilotes",
@@ -1778,13 +1767,11 @@ EXTRA = {
         "snd.p.warzone": "Warzone",
         "snd.pre": "余量",
         "snd.q": "带宽 (Q)",
-        "snd.r.board": "音效",
         "snd.r.mic": "麦克风",
         "snd.r.out": "耳机",
         "snd.reset_band": "删除控制点",
         "snd.s.eq": "均衡器",
         "snd.s.voice": "人声",
-        "snd.t.board": "音效板",
         "snd.t.mic": "麦克风",
         "snd.t.out": "耳机",
         "snd.t.plug": "插件",
@@ -2074,14 +2061,14 @@ EXTRA = {
         "tools.d.reports": "已保存的检查报告",
         "tools.d.overview": "电脑概览",
         "mouse.page.title": "鼠标",
-        "snd.sub": "均衡器、麦克风和音效板，同时作用于所有应用和游戏。",
+        "snd.sub": "均衡器和麦克风，同时作用于所有应用和游戏。",
         "snd.fd.tip": "重新查找耳机、无线接收器或蓝牙；如果驱动不工作，则安装 Windows 通用驱动。正常的设备保持不变。",
         "snd.note_eq": "均衡器无法添加游戏没有播放的声音，它只是去掉掩盖它们的部分。",
         "snd.o.auto_d": "启动 CS2 或 Warzone 时自动启用对应预设，关闭后恢复你的预设。游戏必须在游戏库中。",
         "snd.ear_tip": "单耳设置叠加在共用设置上，适合两耳听力不同的情况。",
         "snd.eq_tip": "拖动控制点。双击添加或删除，滚轮调整宽度。键盘：方向键、Page Up / Down、Delete。",
         "snd.h.off_d": (
-            "一键让均衡器、麦克风和音效板在所有设备上生效。声音会中断 2–3 秒，可能需要重启 Discord 或游戏。开启“声音”期间，Windows 接受没有微软签名的音频模块，部分受 DRM "
+            "一键让均衡器和麦克风在所有设备上生效。声音会中断 2–3 秒，可能需要重启 Discord 或游戏。开启“声音”期间，Windows 接受没有微软签名的音频模块，部分受 DRM "
             "保护的视频服务可能无法播放。“关闭”会恢复一切。"),
         "snd.d.game": "通用射击预设：减少低频轰鸣，突出脚步声。",
         "ph.card": "连接",
@@ -2236,7 +2223,7 @@ EXTRA = {
         "v79m.save": "保存",
         "nvp.v.latency.on": "开",
         "nvp.v.vsync.on": "开",
-        "snd.sb.del": "删除",
+        "snd.del": "删除",
         "toast.done": "{what}：完成",
         "toast.failed": "{what}：失败",
         "toast.preview": "（预览）",
@@ -2527,7 +2514,7 @@ EXTRA = {
         "snd.vc.mine": "我的声音",
         "snd.vc.mine_d": "根据 15 秒录音自动调节。",
         "snd.vc.raw": "未处理",
-        "snd.vc.raw_d": "原声。音效板仍可用。",
+        "snd.vc.raw_d": "原声。",
         "snd.x.ns": "降噪",
         "snd.x.ns_d": "RNNoise 神经网络，延迟 +10 毫秒",
         "snd.x.gate": "停顿静音",
@@ -2564,18 +2551,9 @@ EXTRA = {
         "snd.fx.echo_d": "逐渐减弱的重复",
         "snd.fx.demon": "恶魔",
         "snd.fx.demon_d": "极低沉，带混响",
-        "snd.sb.keys": "OptimaX 运行时（含托盘）热键在游戏中有效。",
-        "snd.sb.add": "添加音效",
-        "snd.sb.stop": "全部停止",
-        "snd.sb.stop_key": "“全部停止”热键",
-        "snd.sb.find": "查找音效",
-        "snd.sb.hear": "我也能听到",
-        "snd.sb.gain": "麦克风中的音量",
-        "snd.sb.empty_t": "还没有音效",
         "snd.pl.add": "添加插件",
         "snd.dev_all": "所有设备",
         "snd.l.wire": "有线",
-        "snd.sb.key_none": "+ 热键",
         "cl.tab.disk": "空间占用",
         "disk.title": "空间占用",
         "cl.tab.drivers": "旧驱动",
@@ -3148,13 +3126,11 @@ EXTRA = {
         "snd.p.warzone": "Warzone",
         "snd.pre": "हेडरूम",
         "snd.q": "चौड़ाई (Q)",
-        "snd.r.board": "साउंड्स",
         "snd.r.mic": "माइक्रोफ़ोन",
         "snd.r.out": "हेडफ़ोन",
         "snd.reset_band": "पॉइंट हटाएँ",
         "snd.s.eq": "इक्वलाइज़र",
         "snd.s.voice": "आवाज़",
-        "snd.t.board": "साउंडबोर्ड",
         "snd.t.mic": "माइक्रोफ़ोन",
         "snd.t.out": "हेडफ़ोन",
         "snd.t.plug": "प्लगइन्स",
@@ -3528,7 +3504,7 @@ EXTRA = {
         "tools.d.reports": "सहेजी गई जाँच रिपोर्टें",
         "tools.d.overview": "एक नज़र में आपका PC",
         "mouse.page.title": "माउस",
-        "snd.sub": "सभी ऐप्स और गेम के लिए एक साथ इक्वलाइज़र, माइक्रोफ़ोन और साउंडबोर्ड।",
+        "snd.sub": "सभी ऐप्स और गेम के लिए एक साथ इक्वलाइज़र और माइक्रोफ़ोन।",
         "snd.fd.tip": (
             "हेडफ़ोन, वायरलेस रिसीवर या Bluetooth फिर खोजता है और ड्राइवर काम न करे तो Windows का यूनिवर्सल "
             "ड्राइवर इंस्टॉल करता है। चलते डिवाइस वैसे ही रहते हैं।"),
@@ -3541,7 +3517,7 @@ EXTRA = {
             "पॉइंट खींचें। डबल-क्लिक से जोड़ें या हटाएँ, व्हील से चौड़ाई बदलें। कीबोर्ड: तीर, Page Up / Down, "
             "Delete।"),
         "snd.h.off_d": (
-            "एक बटन और इक्वलाइज़र, माइक्रोफ़ोन और साउंडबोर्ड सभी डिवाइस पर काम करते हैं। आवाज़ 2–3 सेकंड रुकती "
+            "एक बटन और इक्वलाइज़र व माइक्रोफ़ोन सभी डिवाइस पर काम करते हैं। आवाज़ 2–3 सेकंड रुकती "
             "है; Discord या गेम रीस्टार्ट करना पड़ सकता है। साउंड चालू रहने तक Windows बिना Microsoft सिग्नेचर "
             "वाले ऑडियो मॉड्यूल स्वीकार करता है, और कुछ DRM वीडियो सेवाएँ शायद न चलें। “बंद करें” सब पहले जैसा "
             "कर देता है।"),
@@ -3726,7 +3702,7 @@ EXTRA = {
         "v79m.save": "सहेजें",
         "nvp.v.latency.on": "चालू",
         "nvp.v.vsync.on": "चालू",
-        "snd.sb.del": "हटाएँ",
+        "snd.del": "हटाएँ",
         "toast.done": "{what}: हो गया",
         "toast.failed": "{what}: विफल",
         "toast.preview": "(प्रीव्यू)",
@@ -4019,7 +3995,7 @@ EXTRA = {
         "snd.vc.mine": "मेरी आवाज़",
         "snd.vc.mine_d": "15 सेकंड की रिकॉर्डिंग से खुद ढलता है।",
         "snd.vc.raw": "बिना प्रोसेसिंग",
-        "snd.vc.raw_d": "आवाज़ जैसी है वैसी। साउंडबोर्ड फिर भी चलता है।",
+        "snd.vc.raw_d": "आवाज़ जैसी है वैसी।",
         "snd.x.ns": "शोर कम करना",
         "snd.x.ns_d": "RNNoise न्यूरल नेटवर्क, +10 ms देरी",
         "snd.x.gate": "रुकने पर शांति",
@@ -4056,18 +4032,9 @@ EXTRA = {
         "snd.fx.echo_d": "धीमी पड़ती गूँज",
         "snd.fx.demon": "दानव",
         "snd.fx.demon_d": "बहुत भारी, हॉल के साथ",
-        "snd.sb.keys": "OptimaX चलते समय कुंजियाँ गेम में काम करती हैं, ट्रे में हो तब भी।",
-        "snd.sb.add": "साउंड जोड़ें",
-        "snd.sb.stop": "सब रोकें",
-        "snd.sb.stop_key": "“सब रोकें” कुंजी",
-        "snd.sb.find": "साउंड खोजें",
-        "snd.sb.hear": "मुझे भी सुनाई दे",
-        "snd.sb.gain": "माइक्रोफ़ोन में वॉल्यूम",
-        "snd.sb.empty_t": "अभी कोई साउंड नहीं",
         "snd.pl.add": "प्लगइन जोड़ें",
         "snd.dev_all": "सभी डिवाइस",
         "snd.l.wire": "तार वाला",
-        "snd.sb.key_none": "+ कुंजी",
         "cl.tab.disk": "जगह कौन ले रहा है",
         "disk.title": "जगह कौन ले रहा है",
         "cl.tab.drivers": "पुराने ड्राइवर",
@@ -4651,13 +4618,11 @@ EXTRA = {
         "snd.p.warzone": "Warzone",
         "snd.pre": "Zapas",
         "snd.q": "Szerokość (Q)",
-        "snd.r.board": "Dźwięki",
         "snd.r.mic": "Mikrofon",
         "snd.r.out": "Słuchawki",
         "snd.reset_band": "Usuń punkt",
         "snd.s.eq": "Korektor",
         "snd.s.voice": "Głos",
-        "snd.t.board": "Soundboard",
         "snd.t.mic": "Mikrofon",
         "snd.t.out": "Słuchawki",
         "snd.t.plug": "Wtyczki",
@@ -5047,7 +5012,7 @@ EXTRA = {
         "tools.d.reports": "Zapisane raporty",
         "tools.d.overview": "Twój PC w skrócie",
         "mouse.page.title": "Mysz",
-        "snd.sub": "Korektor, mikrofon i soundboard dla wszystkich aplikacji i gier naraz.",
+        "snd.sub": "Korektor i mikrofon dla wszystkich aplikacji i gier naraz.",
         "snd.fd.tip": (
             "Ponownie szuka słuchawek, odbiornika lub Bluetooth, a jeśli sterownik nie działa, instaluje "
             "uniwersalny z Windows. Działające urządzenia zostają bez zmian."),
@@ -5060,7 +5025,7 @@ EXTRA = {
             "Przeciągaj punkty. Dwuklik dodaje lub usuwa, kółko zmienia szerokość. Klawiatura: strzałki, Page "
             "Up / Down, Delete."),
         "snd.h.off_d": (
-            "Jeden przycisk i korektor, mikrofon oraz soundboard działają na wszystkich urządzeniach. Dźwięk "
+            "Jeden przycisk i korektor oraz mikrofon działają na wszystkich urządzeniach. Dźwięk "
             "zniknie na 2–3 sekundy; może być potrzebny restart Discorda lub gry. Gdy Dźwięk jest włączony, "
             "Windows przyjmuje moduły audio bez podpisu Microsoftu, a niektóre serwisy wideo z DRM mogą nie "
             "działać. „Wyłącz” przywraca wszystko."),
@@ -5255,7 +5220,7 @@ EXTRA = {
         "v79m.save": "Zapisz",
         "nvp.v.latency.on": "Wł.",
         "nvp.v.vsync.on": "Wł.",
-        "snd.sb.del": "Usuń",
+        "snd.del": "Usuń",
         "toast.done": "{what}: gotowe",
         "toast.failed": "{what}: niepowodzenie",
         "toast.preview": "(podgląd)",
@@ -5547,7 +5512,7 @@ EXTRA = {
         "snd.vc.mine": "Mój głos",
         "snd.vc.mine_d": "Dostraja się do 15-sekundowego nagrania.",
         "snd.vc.raw": "Bez obróbki",
-        "snd.vc.raw_d": "Głos bez zmian. Soundboard nadal działa.",
+        "snd.vc.raw_d": "Głos bez zmian.",
         "snd.x.ns": "Redukcja szumów",
         "snd.x.ns_d": "Sieć neuronowa RNNoise, +10 ms opóźnienia",
         "snd.x.gate": "Cisza w pauzach",
@@ -5584,18 +5549,9 @@ EXTRA = {
         "snd.fx.echo_d": "Zanikające powtórzenia",
         "snd.fx.demon": "Demon",
         "snd.fx.demon_d": "Bardzo niski, z pogłosem",
-        "snd.sb.keys": "Klawisze działają w grach, gdy OptimaX jest uruchomiony, także w zasobniku.",
-        "snd.sb.add": "Dodaj dźwięki",
-        "snd.sb.stop": "Zatrzymaj wszystko",
-        "snd.sb.stop_key": "Klawisz „Zatrzymaj wszystko”",
-        "snd.sb.find": "Znajdź dźwięk",
-        "snd.sb.hear": "Ja też słyszę",
-        "snd.sb.gain": "Głośność w mikrofonie",
-        "snd.sb.empty_t": "Brak dźwięków",
         "snd.pl.add": "Dodaj wtyczkę",
         "snd.dev_all": "Wszystkie urządzenia",
         "snd.l.wire": "przewodowe",
-        "snd.sb.key_none": "+ klawisz",
         "cl.tab.disk": "Co zajmuje miejsce",
         "disk.title": "Co zajmuje miejsce",
         "cl.tab.drivers": "Stare sterowniki",
@@ -6783,10 +6739,10 @@ _MORE = {
         "इस बिल्ड में साउंड फ़ाइलें नहीं हैं। OptimaX फिर से इंस्टॉल करें।",
         "W tej wersji brakuje plików dźwięku. Zainstaluj OptimaX ponownie."),
     "snd.no_tool": (
-        "Module audio OptimaX absent de cette version : micro et soundboard indisponibles.",
-        "此版本缺少 OptimaX 声音模块：麦克风和音效板不可用。",
-        "इस बिल्ड में OptimaX साउंड मॉड्यूल नहीं है: माइक्रोफ़ोन और साउंडबोर्ड उपलब्ध नहीं।",
-        "W tej wersji brakuje modułu dźwięku OptimaX: mikrofon i soundboard są niedostępne."),
+        "Module audio OptimaX absent de cette version : micro indisponible.",
+        "此版本缺少 OptimaX 声音模块：麦克风不可用。",
+        "इस बिल्ड में OptimaX साउंड मॉड्यूल नहीं है: माइक्रोफ़ोन उपलब्ध नहीं।",
+        "W tej wersji brakuje modułu dźwięku OptimaX: mikrofon jest niedostępny."),
     "snd.dev_off": (
         "{name} : pas encore ajouté",
         "{name}——尚未添加",
@@ -6960,78 +6916,7 @@ _MORE = {
         "无法录音：请在 Windows 隐私设置中检查应用是否可以使用麦克风。",
         "रिकॉर्ड नहीं हो सका: Windows प्राइवेसी सेटिंग्स में देखें कि ऐप्स माइक्रोफ़ोन इस्तेमाल कर सकते हैं।",
         "Nie udało się nagrać: sprawdź w ustawieniach prywatności Windows, czy aplikacje mogą używać mikrofonu."),
-    # ── «Звук»: саундпад ──
-    "snd.sb.how": (
-        "Clic : dans le micro ; Maj + clic : pour vous seul. Clic droit : volume, nom, suppression.",
-        "单击播放到麦克风，Shift + 单击仅自己听到。右键可调整音量、名称或删除。",
-        "क्लिक से माइक्रोफ़ोन में बजता है, Shift + क्लिक से केवल आपको। वॉल्यूम, नाम और हटाने के लिए राइट-क्लिक।",
-        "Klik odtwarza do mikrofonu, Shift + klik tylko dla Ciebie. Prawy przycisk: głośność, nazwa, usuwanie."),
-    "snd.sb.empty_d": (
-        "Déposez ici des fichiers ou un dossier : mp3, wav, ogg, flac, m4a. Le volume est égalisé et le silence du "
-        "début coupé.",
-        "将文件或文件夹拖到这里：mp3、wav、ogg、flac、m4a。会自动平衡音量并剪掉开头的静音。",
-        "फ़ाइलें या फ़ोल्डर यहाँ छोड़ें: mp3, wav, ogg, flac, m4a। वॉल्यूम बराबर होता है और शुरू की ख़ामोशी कटती "
-        "है।",
-        "Upuść tu pliki lub folder: mp3, wav, ogg, flac, m4a. Głośność zostanie wyrównana, a cisza na początku "
-        "ucięta."),
-    "snd.sb.discord": (
-        "On ne vous entend pas sur Discord ? Paramètres → Voix et vidéo : le même micro, profil d'entrée Personnalisé, "
-        "suppression du bruit désactivée (elle peut prendre le son pour du bruit).",
-        "Discord 里听不到？设置 → 语音和视频：选择同一个麦克风，输入配置选“自定义”，并关闭噪音抑制（它可能把声音当作噪音去掉）。",
-        "Discord में सुनाई नहीं देता? सेटिंग → वॉइस और वीडियो: वही माइक्रोफ़ोन, इनपुट प्रोफ़ाइल कस्टम, नॉइज़ सप्रेशन बंद (वह आवाज़ को शोर "
-        "समझकर हटा सकता है)।",
-        "Nie słychać na Discordzie? Ustawienia → Głos i wideo: ten sam mikrofon, profil wejścia Niestandardowy, "
-        "wyłączone tłumienie szumów (może usunąć dźwięk jako szum)."),
-    "snd.sb.un_bypass": (
-        "Le son n'est pas parti : une app utilise « {name} » sans le traitement de Windows. Dans Discord, désactivez "
-        "Bypass System Audio Input Processing (Voix et vidéo → avancé) et rejoignez à nouveau le salon.",
-        "声音没有发出：有程序绕过 Windows 处理使用“{name}”。请在 Discord 中关闭 Bypass System Audio Input Processing"
-        "（语音和视频 → 高级设置），然后重新加入频道。",
-        "आवाज़ नहीं गई: कोई ऐप Windows प्रोसेसिंग को छोड़कर “{name}” इस्तेमाल कर रहा है। Discord में Bypass System Audio Input "
-        "Processing बंद करें (वॉइस और वीडियो → एडवांस्ड) और चैनल में फिर से जुड़ें।",
-        "Dźwięk nie poszedł: aplikacja używa „{name}” z pominięciem przetwarzania Windows. W Discordzie wyłącz Bypass "
-        "System Audio Input Processing (Głos i wideo → zaawansowane) i dołącz ponownie do kanału."),
-    "snd.sb.un_other": (
-        "Le son n'est pas parti : une app utilise un autre micro, « {name} ». Choisissez-y le même que dans OptimaX.",
-        "声音没有发出：有程序正在使用另一个麦克风“{name}”。请在其中选择与 OptimaX 相同的麦克风。",
-        "आवाज़ नहीं गई: कोई ऐप दूसरा माइक्रोफ़ोन “{name}” इस्तेमाल कर रहा है। उसमें वही चुनें जो OptimaX में है।",
-        "Dźwięk nie poszedł: aplikacja używa innego mikrofonu — „{name}”. Wybierz w niej ten sam co w OptimaX."),
-    "snd.sb.un_none": (
-        "Aucune app n'utilise le micro : rejoignez un salon vocal ou activez le micro dans le jeu.",
-        "目前没有程序使用麦克风：请加入语音频道，或在游戏中开启麦克风。",
-        "अभी माइक्रोफ़ोन कोई इस्तेमाल नहीं कर रहा: वॉइस चैनल में जुड़ें या गेम में माइक्रोफ़ोन चालू करें।",
-        "Nikt teraz nie używa mikrofonu: dołącz do kanału głosowego albo włącz mikrofon w grze."),
-    "snd.sb.no_mic": (
-        "Pour que les autres l'entendent, activez Son avec le bouton en haut de la page",
-        "要让别人听到，请用页面顶部的按钮开启声音",
-        "दूसरों को सुनाने के लिए पेज के ऊपर वाले बटन से साउंड चालू करें",
-        "Aby inni to słyszeli, włącz Dźwięk przyciskiem u góry strony"),
-    "snd.sb.none": (
-        "Utilisez mp3, wav, ogg, flac ou m4a",
-        "请使用 mp3、wav、ogg、flac 或 m4a",
-        "mp3, wav, ogg, flac या m4a इस्तेमाल करें",
-        "Użyj mp3, wav, ogg, flac lub m4a"),
-    "snd.sb.added": ("Sons ajoutés : {n}", "已添加音效：{n}", "जोड़े गए साउंड: {n}", "Dodano dźwięki: {n}"),
-    "snd.sb.fail": (
-        "Impossible d'ajouter les sons",
-        "无法添加音效",
-        "साउंड जोड़े नहीं जा सके",
-        "Nie udało się dodać dźwięków"),
-    "snd.sb.key": ("Attribuer une touche…", "设置热键…", "कुंजी तय करें…", "Przypisz klawisz…"),
-    "snd.sb.key_t": ("Touche pour « {name} »", "“{name}”的热键", "“{name}” के लिए कुंजी", "Klawisz dla „{name}”"),
-    "snd.sb.key_off": ("Retirer la touche", "移除热键", "कुंजी हटाएँ", "Usuń klawisz"),
-    "snd.sb.key_bad": (
-        "Cette touche ne convient pas : elle commande Windows ou les applis.",
-        "该键不可用：它用于控制 Windows 或应用。",
-        "यह कुंजी नहीं चलेगी: इससे Windows या ऐप्स चलते हैं।",
-        "Ten klawisz się nie nadaje: steruje Windows lub aplikacjami."),
-    "snd.sb.key_taken": (
-        "Cette touche est déjà prise.",
-        "该键已被占用。",
-        "यह कुंजी पहले से इस्तेमाल में है।",
-        "Ten klawisz jest już zajęty."),
-    "snd.sb.self": ("Jouer pour moi seul", "仅自己听到", "केवल मुझे सुनाएँ", "Odtwórz tylko dla mnie"),
-    "snd.sb.rename": ("Renommer…", "重命名…", "नाम बदलें…", "Zmień nazwę…"),
+    # ── «Звук» ──
     # ── «Звук»: плагіни ──
     "snd.pl.d": (
         "Vos propres effets VST 2 (64 bits), appliqués après OptimaX. Un plugin se charge dans le service audio de "
@@ -7045,14 +6930,6 @@ _MORE = {
     "snd.pl.up": ("Monter", "上移", "ऊपर ले जाएँ", "W górę"),
     "snd.pl_fail": ("Le plugin ne s'est pas ouvert", "插件未能打开", "प्लगइन नहीं खुला", "Wtyczka się nie otworzyła"),
     # ── діалоги «Звуку» й магазини ──
-    "snd.sb.key_d": (
-        "Appuyez sur une touche, une seule suffit. Le jeu la reçoit aussi : prenez-en une qu'il n'utilise pas. "
-        "Lettres, chiffres et symboles ne marchent qu'en jeu et dans OptimaX, pour ne pas gêner la saisie.",
-        "按任意一个键即可。游戏也会收到该按键，请选择游戏不用的键。字母、数字和符号仅在游戏和 OptimaX 中有效，不影响打字。",
-        "कोई भी एक कुंजी दबाएँ। गेम को भी यह मिलती है, इसलिए वह चुनें जो गेम में काम न आती हो। अक्षर, अंक और चिह्न "
-        "केवल गेम और OptimaX में काम करते हैं, ताकि टाइपिंग में बाधा न हो।",
-        "Naciśnij dowolny klawisz, wystarczy jeden. Gra też go odbiera, więc wybierz taki, którego nie używa. "
-        "Litery, cyfry i symbole działają tylko w grach i w OptimaX, żeby nie przeszkadzać w pisaniu."),
     "snd.save_name": ("Nom du préréglage", "预设名称", "प्रीसेट का नाम", "Nazwa presetu"),
     "snd.del_t": ("Supprimer « {name} » ?", "删除“{name}”？", "“{name}” हटाएँ?", "Usunąć „{name}”?"),
     "mg.store.auto": ("Vu en cours d'exécution", "运行时发现", "चलते हुए मिला", "Wykryta podczas działania"),

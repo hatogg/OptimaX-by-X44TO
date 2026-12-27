@@ -1,4 +1,4 @@
-//! OptimaX sound: обробка мікрофона «для всіх програм одразу» всередині Equalizer APO і саундпад.
+//! OptimaX sound: обробка мікрофона «для всіх програм одразу» всередині Equalizer APO.
 pub mod chain;
 pub mod dsp;
 pub mod media;

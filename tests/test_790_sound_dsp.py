@@ -8,8 +8,6 @@ import random
 import struct
 import subprocess
 import tempfile
-import wave
-from array import array
 
 from _util import IS_WIN, ROOT, skip
 
@@ -18,8 +16,8 @@ DLL = os.path.join(REL, "optimax_sound.dll" if IS_WIN else "liboptimax_sound.so"
 EXE = os.path.join(REL, "optimax-sound.exe" if IS_WIN else "optimax-sound")
 SR = 48000
 N = 80
-(ON, IN_GAIN, NS, GATE, AGC, AGC_T, DEESS, COMP, WARM, LOWCUT, OUT_GAIN, PITCH, ROBOT, RADIO, ECHO, REVERB, DRIVE,
- BOARD) = range(18)
+(ON, IN_GAIN, NS, GATE, AGC, AGC_T, DEESS, COMP, WARM, LOWCUT, OUT_GAIN, PITCH, ROBOT, RADIO, ECHO, REVERB,
+ DRIVE) = range(17)
 PP = ctypes.POINTER(ctypes.POINTER(ctypes.c_float))
 MASTER = ctypes.CFUNCTYPE(ctypes.c_ssize_t, ctypes.c_void_p, ctypes.c_int32, ctypes.c_int32, ctypes.c_ssize_t,
                           ctypes.c_void_p, ctypes.c_float)
@@ -267,72 +265,6 @@ def test_makeup_restores_loudness_without_clipping():
     o2 = h2.run(loud, loud)
     h2.close()
     assert max(abs(v) for v in o2[0][24000:48000]) <= 0.92, "лімітер тримає пік нижче повної шкали"
-
-
-def _wav(path, sig, sr):
-    with wave.open(path, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(sr)
-        w.writeframes(array("h", [int(max(-1, min(1, v)) * 32767) for v in sig]).tobytes())
-
-
-def _oxs(path):
-    a = array("f")
-    with open(path, "rb") as f:
-        a.frombytes(f.read())
-    return list(a[::2])
-
-
-def test_decode_trims_levels_and_rejects_garbage():
-    need()
-    d = tempfile.mkdtemp()
-    out = os.path.join(d, "o.oxs")
-    lv = []
-    for amp in (0.02, 0.6):
-        _wav(os.path.join(d, "a.wav"), [0.0] * 44100 + sine(500, 1, amp, 44100) + [0.0] * 44100, 44100)
-        r = json.loads(subprocess.run([EXE, "decode", os.path.join(d, "a.wav"), out], capture_output=True).stdout)
-        assert r["ok"] and 0.95 < r["seconds"] < 1.2, "тишу по краях зрізано"
-        lv.append(rms(_oxs(out)[4800:40000]))
-    assert abs(dbr(*lv)) < 1, "гучність вирівняно"
-    assert abs(tone(_oxs(out)[4800:43200], 500) / max(1e-9, tone(_oxs(out)[4800:43200], 544))) > 20, "частота та сама"
-    for data in (b"", b"MZ" + os.urandom(5000), b"RIFF\xff\xff\xff\xffWAVEfmt "):
-        with open(os.path.join(d, "bad.mp3"), "wb") as f:
-            f.write(data)
-        p = subprocess.run([EXE, "decode", os.path.join(d, "bad.mp3"), out], capture_output=True, timeout=30)
-        assert json.loads(p.stdout)["ok"] is False, data[:4]
-
-
-def test_soundboard_reaches_the_microphone():
-    """Окремий процес грає звук у кільце, а модуль у «мікрофоні» домішує його до голосу."""
-    import time
-    h = Host(ON=0, BOARD=0)
-    clip = os.path.join(h.root, "c.oxs")
-    with open(clip, "wb") as f:
-        f.write(array("f", [v for s in sine(700, 0.6, 0.3) for v in (s, s)]).tobytes())
-    p = subprocess.Popen([EXE, "board", h.live], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    try:
-        got = h.run([0.0] * 4800)[0]
-        assert rms(got) == 0
-        p.stdin.write(f"play s1 1.0 1 0 {clip}\n")
-        p.stdin.flush()
-        t0, y, n = time.time(), [], 0
-        while time.time() - t0 < 1.2:  # у темпі справжнього часу
-            while n < (time.time() - t0) * SR:
-                y += h.run([0.0] * 480)[0]
-                n += 480
-            time.sleep(0.004)
-        assert json.loads(p.stdout.readline())["ended"] == "s1"
-    finally:
-        p.stdin.write("quit\n")
-        p.stdin.close()
-        p.wait(5)
-        h.close()
-    on = [i for i, v in enumerate(y) if abs(v) > 0.05]
-    assert on and on[0] < 0.25 * SR, "звук почався одразу"
-    assert 0.5 < (on[-1] - on[0]) / SR < 0.7, "і дограв до кінця"
-    mid = y[on[0] + 4800:on[0] + 19200]
-    assert abs(dbr(rms(mid), rms(sine(700, 1, 0.3)))) < 1, "без розривів"
 
 
 def test_mixed_noise_suppression_has_no_echo():

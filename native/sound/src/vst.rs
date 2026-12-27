@@ -1,7 +1,7 @@
 //! Мінімальний інтерфейс VST 2.4 для Equalizer APO (своїми описами, без SDK). Кожен вхід захищено від паніки:
 //! збій обробки — звук іде без змін, audiodg.exe живе далі.
 use crate::chain::{Mic, Night};
-use crate::shm::{Board, Meter, Params};
+use crate::shm::{Meter, Params};
 use std::ffi::{c_char, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -53,7 +53,6 @@ struct Plugin {
     sr: f32,
     mode: Vec<u8>, // "mic" або "out" — з ChunkData конфігурації
     params: Option<Params>,
-    board: Option<Board>,
     meter: Option<Meter>,
     mic: Option<Box<Mic>>,
     night: Option<Night>,
@@ -101,14 +100,12 @@ impl Plugin {
             return;
         }
         self.params = Params::open(&d.join("mic.bin"));
-        self.board = Board::open(&d.join("board.bin"), false);
         self.meter = Meter::open(&d.join("meter.bin"));
         self.mono = vec![0.0; 16384];
         let pin = (self.master)(self.fx, PIN_CONNECTED, 1, 0, std::ptr::null_mut(), 0.0);
         self.stereo = pin == 0; // мікрофон часто моно: другий вхід порожній, і середнє двох дало б −6 дБ
         if let Some(p) = &self.params {
-            let head = self.board.as_ref().map(|b| b.head()).unwrap_or(0);
-            self.mic = Some(Box::new(Mic::new(self.sr, &p.v, head)));
+            self.mic = Some(Box::new(Mic::new(self.sr, &p.v)));
         }
     }
 
@@ -141,7 +138,7 @@ impl Plugin {
                 mono[i] = l[i] * self.wl + r[i] * (1.0 - self.wl);
             }
         }
-        m.run(mono, self.board.as_ref());
+        m.run(mono);
         l.copy_from_slice(mono);
         r.copy_from_slice(mono);
         self.count += n;
@@ -307,7 +304,6 @@ pub extern "C" fn VSTPluginMain(master: Master) -> *mut AEffect {
         sr: 48000.0,
         mode: b"mic".to_vec(),
         params: None,
-        board: None,
         meter: None,
         mic: None,
         night: None,

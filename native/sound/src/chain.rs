@@ -1,6 +1,6 @@
 //! Ланцюжки: мікрофон (моно всередині) і навушники («Ніч»: тихіше гучне, чутніше тихе).
 use crate::dsp::*;
-use crate::shm::{Board, Params, PARAMS, RING};
+use crate::shm::{Params, PARAMS};
 use nnnoiseless::DenoiseState;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -23,13 +23,12 @@ pub const RADIO: usize = 13;
 pub const ECHO: usize = 14;
 pub const REVERB: usize = 15;
 pub const DRIVE: usize = 16;
-pub const BOARD_GAIN: usize = 17;
 pub const BANDS: usize = 19;
 pub const BAND0: usize = 20;
 pub const MAX_BANDS: usize = 12;
 
 /// Кількості, які ведемо до цілі плавно (15 мс): стрибок посеред слова клацав би
-const AMOUNTS: [usize; 9] = [DEESS, COMP, WARMTH, ROBOT, RADIO, ECHO, REVERB, DRIVE, BOARD_GAIN];
+const AMOUNTS: [usize; 8] = [DEESS, COMP, WARMTH, ROBOT, RADIO, ECHO, REVERB, DRIVE];
 
 /// Остання автогучність. Двигун створює модуль наново після кожної зміни конфігурації (навіть еквалайзера навушників) —
 /// без цього голос щоразу стихав би й секунду повертався
@@ -136,65 +135,6 @@ impl Denoise {
     }
 }
 
-/// Читач кільця саундпада з власною позицією. Почав грати — тримаємось за записом, скінчилось — мовчимо
-struct BoardReader {
-    pos: f64,
-    on: bool,
-    seen: u64,
-    step: f64,
-    lp: [Biquad; 2], // мікрофон із нижчою частотою, ніж 48 кГц (Bluetooth): верхи зрізаємо до перетворення
-    next: u64,
-    last: [f32; 2],
-}
-
-impl BoardReader {
-    fn new(sr: f32, head: u64) -> BoardReader {
-        let f = Biquad::new(Kind::LowPass, sr * 0.42, 0.0, 0.7, 48000.0);
-        BoardReader { pos: 0.0, on: false, seen: head, step: 48000.0 / sr as f64, lp: [f; 2], next: 0, last: [0.0; 2] }
-    }
-
-    fn run(&mut self, b: &Board, head: u64) -> f32 {
-        // мікрофон стояв на паузі (програма закрила запис): того, що вже відзвучало, не догравати
-        const LAG: u64 = 9600;
-        if !self.on && head > self.seen + LAG {
-            self.seen = head;
-        }
-        if self.on && head as f64 - self.pos > LAG as f64 {
-            self.pos = (head - 3840) as f64;
-        }
-        if !self.on {
-            if head != self.seen && head > self.seen + 2400 {
-                self.pos = self.seen.max(head.saturating_sub(RING as u64 / 2)) as f64;
-                self.on = true;
-            } else {
-                return 0.0;
-            }
-        }
-        if self.pos + 2.0 > head as f64 || head as f64 - self.pos > (RING - 4800) as f64 {
-            self.on = false;
-            self.seen = head;
-            return 0.0;
-        }
-        let i = self.pos as u64;
-        let f = (self.pos - i as f64) as f32;
-        let (a, c) = if self.step > 1.0 {
-            if self.next > i + 1 || self.next + 64 < i {
-                self.next = i;
-            }
-            while self.next <= i + 1 {
-                let y = self.lp[0].run(b.get(self.next));
-                self.last = [self.last[1], self.lp[1].run(y)];
-                self.next += 1;
-            }
-            (self.last[0], self.last[1])
-        } else {
-            (b.get(i), b.get(i + 1))
-        };
-        self.pos += self.step;
-        a + (c - a) * f
-    }
-}
-
 fn shifted(semitones: f32) -> bool {
     semitones.abs() > 0.05
 }
@@ -243,13 +183,12 @@ pub struct Mic {
     g_in: Smooth,
     g_out: Smooth,
     mix: Smooth,
-    board: BoardReader,
     pub peak_in: f32,
     pub peak_out: f32,
 }
 
 impl Mic {
-    pub fn new(sr: f32, p: &[f32; PARAMS], board_head: u64) -> Mic {
+    pub fn new(sr: f32, p: &[f32; PARAMS]) -> Mic {
         let mut m = Mic {
             sr,
             p: *p,
@@ -284,7 +223,6 @@ impl Mic {
             g_in: Smooth::new(db(p[IN_GAIN].clamp(-30.0, 30.0)), sr),
             g_out: Smooth::new(db(p[OUT_GAIN].clamp(-30.0, 30.0)), sr),
             mix: Smooth::new(p[NS].clamp(0.0, 1.0), sr),
-            board: BoardReader::new(sr, board_head),
             peak_in: 0.0,
             peak_out: 0.0,
         };
@@ -327,10 +265,10 @@ impl Mic {
         }
     }
 
-    pub fn run(&mut self, buf: &mut [f32], board: Option<&Board>) {
+    pub fn run(&mut self, buf: &mut [f32]) {
         for c in buf.chunks_mut(32) {
             self.glide(c.len());
-            self.part(c, board);
+            self.part(c);
         }
         if self.p[AGC] > 0.5 {
             LAST_AGC.store(self.agc.gain().to_bits(), Relaxed);
@@ -365,7 +303,7 @@ impl Mic {
         }
     }
 
-    fn part(&mut self, buf: &mut [f32], board: Option<&Board>) {
+    fn part(&mut self, buf: &mut [f32]) {
         let p = self.p;
         let ramp = if self.switch { -1.0 } else { 1.0 } / (0.005 * self.sr);
         let on = p[ON] > 0.5;
@@ -373,8 +311,6 @@ impl Mic {
         let gate = (p[GATE] > -90.0).then(|| db(p[GATE]));
         let target = db(p[AGC_TARGET].clamp(-40.0, -6.0));
         let ratio = 2f32.powf(p[PITCH].clamp(-12.0, 12.0) / 12.0);
-        let bg = db(p[BOARD_GAIN].clamp(-60.0, 12.0));
-        let head = board.map(|b| b.head()).unwrap_or(0);
         for s in buf.iter_mut() {
             // один хибний відлік (NaN) отруїв би фільтри, і мікрофон мовчав би до перезапуску
             let mut x = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
@@ -424,10 +360,7 @@ impl Mic {
             if self.fade < 1.0 {
                 x *= self.fade;
             }
-            if let Some(b) = board {
-                x += self.board.run(b, head) * bg;
-            }
-            if on || self.board.on {
+            if on {
                 x *= self.lim.gain(x.abs());
             }
             if !x.is_finite() {

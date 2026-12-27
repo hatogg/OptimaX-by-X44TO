@@ -137,7 +137,7 @@ def tool_run(args: list, timeout: int = 60) -> dict:
 
 def _dirs(log) -> None:
     import mining as MG
-    for d in ("", "bin", "live", "config", "plugins", "clips"):
+    for d in ("", "bin", "live", "config", "plugins"):
         MG._secure(path(d) if d else root(), log)
 
 
@@ -222,6 +222,46 @@ def drop_records() -> None:
             pass
 
 
+def drop_clips() -> None:
+    """Тестові збірки 7.9 мали саундпад: його підготовлені копії звуків більше не потрібні."""
+    shutil.rmtree(path("clips"), ignore_errors=True)
+    try:
+        os.remove(path("live", "board.bin"))
+    except OSError:
+        pass  # немає або старий модуль ще тримає
+
+
+class Player:
+    """Один запис на типовому пристрої («Перевірити голос»). on_end викликається з потоку очікування."""
+
+    def __init__(self, on_end=lambda: None):
+        self.on_end, self.p = on_end, None
+
+    def play(self, file: str) -> bool:
+        self.stop()
+        exe = tool()
+        if not exe or not os.path.isfile(file):
+            return False
+        try:
+            p = self.p = subprocess.Popen([exe, "play", file], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.DEVNULL,
+                                          creationflags=subprocess.CREATE_NO_WINDOW if E.IS_WIN else 0)
+        except OSError:
+            return False
+        E.bind_child(p)
+        threading.Thread(target=lambda: (p.wait(), self.on_end()), name="sound play", daemon=True).start()
+        return True
+
+    def stop(self) -> None:
+        p, self.p = self.p, None
+        if p is not None and p.poll() is None:
+            try:
+                p.kill()
+                p.wait(2)
+            except (OSError, subprocess.SubprocessError):
+                pass
+
+
 # ───────────────────────── пристрої ─────────────────────────
 DEMO = {"out": [dict(id="{11111111-1111-1111-1111-111111111111}", name="Навушники (USB Audio)", on=True, default=True,
                      link="radio"),
@@ -244,16 +284,6 @@ def _ours(kind: str, guid: str) -> bool:
 
 def _slots(fx: str) -> bool:
     return any(str((E.reg_get(fx, v) or (0, ""))[1]).lower() in APO_GUIDS for v in FX_VALUES)
-
-
-def attached(kind: str) -> list:
-    """Id під'єднаних пристроїв, де наш модуль діє. Лише реєстр (частки мілісекунди на пристрій), тож можна й з потоку
-    вікна: devices() ще питає в служби звуку типовий пристрій, а та під час перезапуску відповідає не одразу."""
-    if demo():
-        return [d["id"] for d in devices(kind) if d["on"]]
-    base = _side(kind)
-    return [g.lower() for g in E.reg_subkeys(base) if SC.GUID_RE.match(g) and
-            (E.reg_get(f"{base}\\{g}", "DeviceState") or (0, 0))[1] == 1 and _ours(kind, g)]
 
 
 def devices(kind: str, away: bool = False) -> list:
@@ -561,8 +591,8 @@ def _first_mode(kind: str, guid: str) -> str:
         return "lfx"  # «сирих» потоків такий пристрій не відкриває взагалі — обійти модуль нікому
     # Bluetooth у Windows 11 може бути спільним пристроєм: EFX там не діє
     comb = E.reg_get(key + "\\Properties", "{b3f8fa53-0004-438e-9003-51a46e139bfc},41")
-    # 7.9: Discord відкриває мікрофон «сирим», а SFX у такому потоці Windows не запускає — ні саундпада, ні обробки голосу
-    # там не було. MFX запускає, якщо «сирий» режим названо. Мікрофон Bluetooth перевірити не можна — лишаємо SFX
+    # 7.9: Discord відкриває мікрофон «сирим», а SFX у такому потоці Windows не запускає — обробки голосу там не було.
+    # MFX запускає, якщо «сирий» режим названо. Мікрофон Bluetooth перевірити не можна — лишаємо SFX
     if kind == "mic" and not comb and not SD.link(key + "\\Properties", "").startswith("bt"):
         return "mid"
     return "mfx" if comb and kind == "out" else "efx"
@@ -602,7 +632,6 @@ def device_ops(kind: str, guid: str, mode: str = "") -> list:
     else:
         a, b = cur.get(pre, ""), cur.get(post, "")
     ops = [E.R(child, "PreMixChild", a, "sz"), E.R(child, "PostMixChild", b if out and post else "", "sz"),
-           # тиша в мікрофоні — не привід мовчати саундпаду
            E.R(child, "AllowSilentBufferModification", "false" if out else "true", "sz"),
            E.R(child, "Version", "2", "sz"),
            # що було на пристрої — і для програми видалення самого Equalizer APO, якщо людина поставить його згодом
@@ -762,15 +791,6 @@ def _busy(kind: str, guid: str) -> bool:
     except OSError:
         pass
     return False
-
-
-def why_unheard(cur: str = "") -> tuple:
-    """Звук саундпада пішов, а модуль мовчить (лічильник рівнів стоїть): чому. cur — вибраний мікрофон ("" — усі).
-    -> ("bypass", мікрофон) — його слухають повз обробку Windows («сирий» чи монопольний режим: SFX там не діє);
-    ("other", мікрофон) — слухають інший, без модуля; ("none", "") — ніхто не слухає."""
-    busy = [d for d in devices("mic") if _busy("mic", d["id"])]
-    ours = [d for d in busy if d["on"] and cur in ("", d["id"])]
-    return ("bypass", ours[0]["name"]) if ours else ("other", busy[0]["name"]) if busy else ("none", "")
 
 
 def _raw_safe(guid: str) -> bool:

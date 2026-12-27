@@ -1,7 +1,5 @@
-"""7.9 (аудит 2) «Звук»: «Вимкнути» після обриву, відмови чи часткового оновлення драйвера; межі даних; плитки."""
-import json
+"""7.9 (аудит 2) «Звук»: «Вимкнути» після обриву, відмови чи часткового оновлення драйвера; межі даних."""
 
-from _util import has_qt, skip
 from test_790_sound import SIM, _run
 
 import soundcfg as SC
@@ -146,34 +144,8 @@ b = fxs(f); R["on"] = SE.enable(log)["ok"] and SE._ours("out", G); SE.disable(lo
 def test_ids_are_text_of_exactly_twelve_signs():
     g = "{11111111-1111-1111-1111-111111111111}"
     for bad in (123456789012, "0123456789ab\n", "0123456789a", ["a" * 12], None):
-        s = SC.clean({"board": [{"id": bad, "name": "x"}], "own": [{"id": bad, "name": "x"}]})
-        assert s["board"] == [] and s["own"] == [], repr(bad)
+        s = SC.clean({"own": [{"id": bad, "name": "x"}]})
+        assert s["own"] == [], repr(bad)
     assert SC.clean({"out_dev": g + "\n", "mic_dev": g})["out_dev"] == "" and SC.clean({"mic_dev": g})["mic_dev"] == g
     assert "Device" not in SC.config_text(SC.clean({"on": True}), [g + "\n"], [], "")
-    assert len(SC.clean({"board": [{"id": "0123456789ab", "name": "x"}]})["board"]) == 1
-
-
-def test_tile_shows_a_new_key_and_name_at_once():
-    if not has_qt():
-        skip("PyQt6 is not installed")
-    r = _run("""
-import json, optimax_path
-from PyQt6.QtWidgets import QApplication
-app = QApplication([])
-import pages_sound as PS
-class Main:
-    hw, pages = {}, {}
-    def __getattr__(self, n): return lambda *a, **k: None
-pg = PS.SoundPage(Main())
-cid = "a" * 12
-pg.s["board"] = [dict(id=cid, name="old", gain=1.0, sec=1, key=None)]
-pg.rekey = lambda: None
-pg.sync(); r = []
-for act in (lambda: pg.set_key(cid, [0, 0x70]), lambda: pg._edit(cid, name="new")):
-    pg._fill_board(); n, p = [], pg.pads[cid]
-    p.update = lambda *a: n.append(1)
-    act(); now = pg.pads[cid]
-    r.append([bool(n) or now is not p, now.x["key"], now.accessibleName()])
-print("RESULT " + json.dumps(r))
-""")
-    assert r == [[True, [0, 0x70], "old"], [True, [0, 0x70], "new"]], json.dumps(r)
+    assert len(SC.clean({"own": [{"id": "0123456789ab", "name": "x"}]})["own"]) == 1

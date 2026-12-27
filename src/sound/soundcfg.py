@@ -99,7 +99,7 @@ DEFAULT = {"on": False, "auto": False, "mic_on": False, "out_dev": "", "mic_dev"
            "bands": {"both": GAMES["game"], "left": [], "right": []},
            "tone": {"bass": 0.0, "voice": 0.0, "wide": 0.0, "night": 0.0}, "own": [],
            "voice": "clean", "mic": dict(VOICES["clean"]), "mic_eq": VOICE_EQ["clean"], "mine": None,
-           "effect": "none", "fx": {}, "board": [], "board_gain": 0.0, "hear": True, "stop_key": None}
+           "effect": "none", "fx": {}}
 
 
 def num(v, lo, hi, default):
@@ -134,38 +134,9 @@ def _one(v, options, default: str) -> str:
     return v if isinstance(v, str) and v in options else default
 
 
-SIGNS = {0xBA: ";", 0xBB: "=", 0xBC: ",", 0xBD: "-", 0xBE: ".", 0xBF: "/", 0xC0: "`", 0xDB: "[", 0xDC: "\\",
-         0xDD: "]", 0xDE: "'", 0xE2: "\\"}  # клавіші знаків — за написом на клавіатурі
-EXTRA_KEYS = {0x13: "Pause", 0x21: "Page Up", 0x22: "Page Down", 0x23: "End", 0x24: "Home", 0x2D: "Insert",
-              0x2E: "Delete", 0x91: "Scroll Lock"}
-
-
-def is_typing(key) -> bool:
-    """Клавіша, якою набирають і правлять текст (сама чи із Shift). 7.9 (аудит): і цифровий блок, Delete, Home, End,
-    Page Up / Down — звук ішов у мікрофон, поки людина вводила числа в таблицю. F-клавіші, Insert, Pause і Scroll Lock
-    для письма не потрібні: діють скрізь."""
-    return bool(key) and not key[0] & 3 and (0x30 <= key[1] <= 0x5A or 0x60 <= key[1] <= 0x6F or key[1] in SIGNS or
-                                             key[1] in (0x21, 0x22, 0x23, 0x24, 0x2E))
-
-
-def clean_key(v):
-    """Гаряча клавіша звуку: [модифікатори, код] — будь-яка одна клавіша, крім керівних (Enter, пробіл, Tab…), і
-    сполучення з Ctrl / Alt / Shift."""
-    if not (isinstance(v, (list, tuple)) and len(v) == 2 and all(type(x) is int for x in v)):
-        return None
-    mods, vk = v
-    known = (0x60 <= vk <= 0x87 and vk != 0x6C or 0x30 <= vk <= 0x39 or 0x41 <= vk <= 0x5A or vk in SIGNS or
-             vk in EXTRA_KEYS)
-    if not (0 <= mods <= 7 and known):
-        return None
-    if (mods == 1 and vk == 0x73) or (mods == 2 and 0x41 <= vk <= 0x5A and chr(vk) in "ACFNOPSTVWXYZ"):
-        return None  # Alt+F4, Ctrl+C / V / Z… — звичайні команди, звук грав би за кожної
-    return [mods, vk]
-
-
 def clean(raw) -> dict:
     raw = raw if isinstance(raw, dict) else {}
-    s = {k: bool(raw.get(k, DEFAULT[k])) for k in ("on", "auto", "mic_on", "hear")}
+    s = {k: bool(raw.get(k, DEFAULT[k])) for k in ("on", "auto", "mic_on")}
     for k in ("out_dev", "mic_dev"):
         s[k] = raw[k].lower() if isinstance(raw.get(k), str) and GUID_RE.match(raw[k]) else ""
     own = []
@@ -189,15 +160,6 @@ def clean(raw) -> dict:
     s["mine"] = dict(mic=_pick(m.get("mic"), MIC), eq=clean_bands(m.get("eq"))) if isinstance(m, dict) else None
     s["effect"] = _one(raw.get("effect"), EFFECTS, "none")
     s["fx"] = _pick(EFFECTS[s["effect"]], FX)
-    s["board_gain"] = num(raw.get("board_gain"), -30, 12, 0)
-    s["stop_key"] = clean_key(raw.get("stop_key"))
-    board, seen = [], set()
-    for x in raw.get("board") if isinstance(raw.get("board"), list) else []:
-        if isinstance(x, dict) and _id(x.get("id")) and x["id"] not in seen and _name(x.get("name")):
-            seen.add(x["id"])
-            board.append(dict(id=x["id"], name=_name(x["name"]), gain=num(x.get("gain"), 0, 2, 1),
-                              sec=num(x.get("sec"), 0, 600, 0), key=clean_key(x.get("key"))))
-    s["board"] = board[:200]
     return s
 
 
@@ -366,13 +328,12 @@ def _pack(v: list, seq: int) -> bytes:
 
 
 def mic_values(s: dict, raw: bool = False) -> list:
-    """raw — обробку на хвилинку вимкнено (запис для «Мій голос»), саундпад працює далі."""
+    """raw — обробку на хвилинку вимкнено (запис для «Мій голос»)."""
     v = [0.0] * PARAMS
     v[0] = 0.0 if raw else 1.0
     for table, vals in ((MIC, s["mic"]), (FX, s["fx"])):
         for k, (i, *_r) in table.items():
             v[i] = float(vals[k])
-    v[17] = s["board_gain"]
     v[19] = float(len(s["mic_eq"]))
     for i, (k, f, g, q) in enumerate(s["mic_eq"]):
         v[20 + i * 4:24 + i * 4] = [float(KINDS.index(k)), f, g, q]

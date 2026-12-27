@@ -39,7 +39,7 @@ $rescueLnk = Join-Path $menu ("OptimaX $dash Emergency rollback.lnk")
 # 1. silent install (English, so the shortcut name is predictable)
 $p = Start-Process -FilePath $Setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/LANG=en", "/LOG=`"$Out\install.log`"" -Wait -PassThru
 Check "installer exit code" ($p.ExitCode -eq 0) "($($p.ExitCode))"
-# 7.9: the Sound page needs its Rust module, the soundboard helper and the engine files - the build may only warn
+# 7.9: the Sound page needs its Rust module, the voice recorder and the engine files - the build may only warn
 foreach ($f in "OptimaX.exe", "OptimaX-Rescue.cmd", "unins000.exe", "optimax-native.exe", "optimax_sound.dll",
          "optimax-sound.exe", "soundengine\EqualizerAPO.dll", "soundengine\LICENSE.txt") {
     Check "installed $f" (Test-Path (Join-Path $app $f))

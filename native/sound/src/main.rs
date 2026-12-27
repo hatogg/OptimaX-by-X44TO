@@ -1,17 +1,14 @@
-//! optimax-sound.exe — робота зі звуковими файлами й саундпад. Кожна команда друкує один рядок JSON.
-//!   decode <файл> <вихід.oxs>      підготувати звук для саундпада
+//! optimax-sound.exe — запис і розбір голосу. Кожна команда друкує один рядок JSON.
 //!   voice <файл.oxs>               розбір запису голосу («Мій голос»)
 //!   record <с> <вихід.oxs> [GUID]  запис із мікрофона, без GUID — з типового (лише Windows)
 //!   render <папка live> <вхід.oxs> <вихід.oxs>  прогнати запис через обробку мікрофона — без Windows
-//!   blank <папка live>             створити порожні board.bin і meter.bin
+//!   blank <папка live>             створити порожній meter.bin
 //!   vst <плагін.dll> <файл налаштувань> <заголовок>  вікно плагіна VST 2; нові налаштування — у той самий файл
-//!   board <папка live>             саундпад: команди — рядками зі stdin (див. board())
+//!   play <файл.oxs>                програти на типовому пристрої (лише Windows); закрився stdin — тиша
 mod host;
 use optimax_sound::{chain::Mic, media, shm};
-use std::io::{BufRead, Write};
-use std::path::{Path, PathBuf};
-use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::io::{Read, Write};
+use std::path::PathBuf;
 
 fn say(s: String) {
     let mut o = std::io::stdout().lock();
@@ -28,12 +25,6 @@ fn main() {
     let a: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let cmd = a.first().and_then(|c| c.to_str()).unwrap_or("").to_string();
     match (cmd.as_str(), a.len()) {
-        ("decode", 3) => {
-            let r = media::decode(&a[1]).and_then(media::prepare);
-            let s = r.unwrap_or_else(|e| fail(&e));
-            media::save(&a[2], &s).unwrap_or_else(|_| fail("write"));
-            say(format!("{{\"ok\":true,\"seconds\":{:.2}}}", s.len() as f32 / media::SR));
-        }
         ("voice", 2) => {
             let s = media::load(&a[1]).unwrap_or_else(|_| fail("open"));
             let v = media::voice(&s);
@@ -53,21 +44,19 @@ fn main() {
         ("render", 4) => {
             let p = shm::Params::open(&a[1].join("mic.bin")).unwrap_or_else(|| fail("params"));
             let mut s = media::load(&a[2]).unwrap_or_else(|_| fail("open"));
-            let mut m = Mic::new(media::SR, &p.v, 0);
+            let mut m = Mic::new(media::SR, &p.v);
             let mut mono: Vec<f32> = s.iter().map(|x| (x[0] + x[1]) * 0.5).collect();
             for c in mono.chunks_mut(480) {
-                m.run(c, None);
+                m.run(c);
             }
             s.iter_mut().zip(&mono).for_each(|(x, y)| *x = [*y, *y]);
             media::save(&a[3], &s).unwrap_or_else(|_| fail("write"));
             say("{\"ok\":true}".into());
         }
         ("blank", 2) => {
-            for (n, l) in [("board.bin", shm::BOARD_LEN), ("meter.bin", shm::METER_LEN)] {
-                let p = a[1].join(n);
-                if std::fs::metadata(&p).map(|m| m.len() as usize != l).unwrap_or(true) {
-                    shm::blank(&p, l).unwrap_or_else(|_| fail("write"));
-                }
+            let (p, l) = (a[1].join("meter.bin"), shm::METER_LEN);
+            if std::fs::metadata(&p).map(|m| m.len() as usize != l).unwrap_or(true) {
+                shm::blank(&p, l).unwrap_or_else(|_| fail("write"));
             }
             say("{\"ok\":true}".into());
         }
@@ -77,164 +66,37 @@ fn main() {
             host::edit(&a[1], &old, a[3].to_str().unwrap_or("VST"), save).unwrap_or_else(|e| fail(&e));
             say("{\"ok\":true}".into());
         }
-        ("board", 2) => board(&a[1]),
+        ("play", 2) => play(&media::load(&a[1]).unwrap_or_else(|_| fail("open"))),
         _ => fail("usage"),
     }
 }
 
-struct Voice {
-    id: String,
-    pcm: Vec<[f32; 2]>,
-    gain: f32,
-    mic: usize, // позиції відтворення; usize::MAX — не грає сюди
-    own: usize,
-}
-
-enum Cmd {
-    Play(Voice),
-    Stop(String),
-    Quit,
-}
-
-/// Команди: play <id> <гучність 0…2> <у мікрофон 0|1> <собі 0|1> <файл.oxs> · stop [id] · quit.
-/// Відповіді: {"ended":"id"}. Тиша — потік спить і нічого не рахує.
-fn board(dir: &Path) {
-    wave::hurry(); // гра на 100 % процесора не має рвати звук; роботи тут — частки відсотка
-    let mut lim = optimax_sound::dsp::Limiter::new(48000.0);
-    let ring = shm::Board::open(&dir.join("board.bin"), true).unwrap_or_else(|| fail("board"));
-    let (tx, rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            let mut it = line.splitn(6, ' ');
-            let cmd = match (it.next(), it.next(), it.next(), it.next(), it.next(), it.next()) {
-                (Some("play"), Some(id), Some(g), Some(m), Some(s), Some(path)) => match media::load(Path::new(path)) {
-                    Ok(pcm) => Cmd::Play(Voice {
-                        id: id.into(),
-                        pcm,
-                        gain: g.parse::<f32>().unwrap_or(1.0).clamp(0.0, 2.0),
-                        mic: if m == "1" { 0 } else { usize::MAX },
-                        own: if s == "1" { 0 } else { usize::MAX },
-                    }),
-                    Err(_) => {
-                        say(format!("{{\"ended\":\"{id}\",\"err\":\"open\"}}"));
-                        continue;
-                    }
-                },
-                (Some("stop"), id, ..) => Cmd::Stop(id.unwrap_or("").into()),
-                (Some("quit"), ..) => break,
-                _ => continue,
-            };
-            if tx.send(cmd).is_err() {
-                return;
-            }
-        }
-        let _ = tx.send(Cmd::Quit); // OptimaX закрилася — і ми теж
+/// «Перевірити голос» і тести: один запис до кінця
+fn play(pcm: &[[f32; 2]]) {
+    wave::hurry(); // гра на 100 % процесора не має рвати звук
+    std::thread::spawn(|| {
+        let _ = std::io::stdin().read(&mut [0; 1]); // OptimaX закрилася — і ми теж
+        std::process::exit(0)
     });
-    let mut voices: Vec<Voice> = Vec::new();
-    let mut out: Option<wave::Out> = None;
-    let mut clock: Option<(Instant, u64)> = None; // коли почали писати в кільце і скільки записали
-    let mut tail = 0usize;
-    loop {
-        let cmd = if voices.is_empty() && clock.is_none() && out.is_none() {
-            rx.recv().ok()
-        } else {
-            rx.recv_timeout(Duration::from_millis(5)).ok()
-        };
-        match cmd {
-            Some(Cmd::Play(v)) => {
-                voices.retain(|x| x.id != v.id); // те саме ще раз — спочатку
-                if v.own == 0 && out.is_none() {
-                    out = wave::Out::open();
-                }
-                voices.push(v);
-            }
-            Some(Cmd::Stop(id)) => voices.retain(|v| {
-                let keep = !id.is_empty() && v.id != id;
-                if !keep {
-                    say(format!("{{\"ended\":\"{}\"}}", v.id));
-                }
-                keep
-            }),
-            Some(Cmd::Quit) => return,
-            None => {}
-        }
-        // у мікрофон: тримаємо 80 мс запасу попереду часу
-        if voices.iter().any(|v| v.mic < v.pcm.len()) {
-            tail = 9600; // після кінця — 200 мс тиші, щоб читачі дограли все до кінця
-            clock.get_or_insert((Instant::now(), 0));
-        }
-        if let Some((t0, done)) = &mut clock {
-            let need = ((t0.elapsed().as_secs_f64() + 0.08) * 48000.0) as u64;
-            while *done < need {
-                let mut b = [0f32; 480];
-                let mut any = false;
-                for v in &mut voices {
-                    if v.mic < v.pcm.len() {
-                        any = true;
-                        let n = (v.pcm.len() - v.mic).min(480);
-                        for (x, s) in b.iter_mut().zip(&v.pcm[v.mic..v.mic + n]) {
-                            *x += (s[0] + s[1]) * 0.5 * v.gain;
-                        }
-                        v.mic += n;
-                    }
-                }
-                ring.write(&b);
-                *done += 480;
-                if !any {
-                    tail = tail.saturating_sub(480);
-                }
-                if tail == 0 {
-                    break;
-                }
-            }
-            if tail == 0 {
-                clock = None;
-            }
-        }
-        if let Some(o) = &mut out {
-            while let Some(buf) = o.free() {
-                let mut any = false;
+    let mut out = wave::Out::open().unwrap_or_else(|| fail("device"));
+    let mut lim = optimax_sound::dsp::Limiter::new(media::SR);
+    let mut at = 0;
+    while at < pcm.len() || !out.idle() {
+        if at < pcm.len() {
+            if let Some(buf) = out.free() {
                 buf.iter_mut().for_each(|s| *s = [0; 2]);
-                for (i, s) in buf.iter_mut().enumerate() {
-                    let mut m = [0f32; 2];
-                    for v in &voices {
-                        if let Some(x) = v.own.checked_add(i).and_then(|k| v.pcm.get(k)) {
-                            any = true;
-                            m[0] += x[0] * v.gain;
-                            m[1] += x[1] * v.gain;
-                        }
-                    }
-                    let g = lim.gain(m[0].abs().max(m[1].abs()));
-                    *s = m.map(|x| ((x * g).clamp(-1.0, 1.0) * 32767.0) as i16);
+                for (s, x) in buf.iter_mut().zip(&pcm[at..]) {
+                    let g = lim.gain(x[0].abs().max(x[1].abs()));
+                    *s = x.map(|x| ((x * g).clamp(-1.0, 1.0) * 32767.0) as i16);
                 }
-                let n = buf.len();
-                for v in &mut voices {
-                    if v.own < v.pcm.len() {
-                        v.own = (v.own + n).min(v.pcm.len());
-                    }
-                }
-                if !any {
-                    break;
-                }
-                o.send();
-            }
-        } else {
-            for v in &mut voices {
-                v.own = usize::MAX; // пристрою виведення немає
+                at += buf.len();
+                out.send();
+                continue;
             }
         }
-        voices.retain(|v| {
-            let keep = v.mic < v.pcm.len() || v.own < v.pcm.len();
-            if !keep {
-                say(format!("{{\"ended\":\"{}\"}}", v.id));
-            }
-            keep
-        });
-        if !voices.iter().any(|v| v.own < v.pcm.len()) && out.as_ref().is_some_and(|o| o.idle()) {
-            out = None;
-        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    say("{\"ok\":true}".into());
 }
 
 /// Відтворення й запис через winmm: типові пристрої Windows, без COM

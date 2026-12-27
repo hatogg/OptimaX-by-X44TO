@@ -97,7 +97,7 @@ DEFAULTS = {
     "bg_rules": {},  # 7.9: «Тихіший фон» по іграх (bgrules.py): {exe гри: {програма: low | keep}}
     "sound_mode": {},  # «Звук»: {пристрій: місце модуля, яке спрацювало} (soundengine.MODES)
     "sound_skip": [],  # 7.9: звукові пристрої, які «Звук» сам не підхоплює: відкотили вручну чи драйвер не пустив
-    "sound": {},  # 7.9: сторінка «Звук» (soundcfg.clean): еквалайзер, мікрофон, саундпад
+    "sound": {},  # 7.9: сторінка «Звук» (soundcfg.clean): еквалайзер, мікрофон
     "game_reports": [],  # 7.9: звіти після гри (gamereport.py), останні 20
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,

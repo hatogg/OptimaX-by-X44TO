@@ -2,29 +2,28 @@
 
 STRINGS = {
     "nav.sound": ("Звук", "Sound"),
-    "snd.sub": ("Еквалайзер, мікрофон і саундпад — одразу для всіх програм та ігор.",
-                "Equalizer, microphone and soundboard for every app and game at once."),
+    "snd.sub": ("Еквалайзер і мікрофон — одразу для всіх програм та ігор.",
+                "Equalizer and microphone for every app and game at once."),
     "snd.tweak": ("Звук: обробка для всіх програм", "Sound: processing for every app"),
     "snd.tweak_dev": ("Звук: {name}", "Sound: {name}"),
     "snd.t.out": ("Навушники", "Headphones"), "snd.t.mic": ("Мікрофон", "Microphone"),
-    "snd.t.board": ("Саундпад", "Soundboard"), "snd.t.plug": ("Плагіни", "Plugins"),
+    "snd.t.plug": ("Плагіни", "Plugins"),
     # ── двигун ──
     "snd.h.on": ("Обробка звуку працює", "Sound processing is on"),
     "snd.h.off": ("Обробку звуку вимкнено", "Sound processing is off"),
     "snd.h.on_d": ("Зміни чути одразу, і вони лишаються, навіть коли OptimaX закрита.",
                    "Changes are heard at once and stay even when OptimaX is closed."),
-    "snd.h.off_d": ("Одна кнопка — і еквалайзер, мікрофон та саундпад діють на всіх ваших пристроях. Звук пропаде на "
+    "snd.h.off_d": ("Одна кнопка — і еквалайзер та мікрофон діють на всіх ваших пристроях. Звук пропаде на "
                     "2–3 секунди; Discord чи гру, можливо, доведеться перезапустити. Поки «Звук» увімкнено, Windows "
                     "приймає звукові модулі без підпису Microsoft, а деякі відеосервіси із захистом DRM можуть не грати. "
                     "«Вимкнути» повертає все, як було.",
-                    "One button and the equalizer, microphone and soundboard work on all your devices. Sound stops for "
+                    "One button and the equalizer and microphone work on all your devices. Sound stops for "
                     "2–3 seconds; you may have to restart Discord or the game. While Sound is on, Windows accepts audio "
                     "modules without a Microsoft signature, and some DRM-protected video services may not play. “Turn "
                     "off” puts everything back."),
     "snd.b.on": ("Увімкнути", "Turn on"), "snd.b.off": ("Вимкнути", "Turn off"),
     "snd.b.devs": ("Додати нові пристрої", "Add new devices"),
     "snd.r.out": ("Навушники", "Headphones"), "snd.r.mic": ("Мікрофон", "Microphone"),
-    "snd.r.board": ("Звуків", "Sounds"),
     "snd.v.on": ("увімк.", "on"), "snd.v.off": ("вимк.", "off"),
     "snd.no_engine": ("У цій збірці немає звукових файлів. Перевстановіть OptimaX.",
                       "This build has no sound files. Reinstall OptimaX."),
@@ -37,8 +36,8 @@ STRINGS = {
                        "  · The Windows audio service was stopped and has been started again"),
     "snd.off_part": ("Не всі пристрої вдалося повернути, тож «Звук» на них ще діє. Вимкніть його ще раз.",
                      "Some devices couldn't be restored, so Sound still works on them. Turn it off again."),
-    "snd.no_tool": ("У цій збірці немає звукового модуля OptimaX: мікрофон і саундпад недоступні.",
-                    "This build has no OptimaX sound module: the microphone and soundboard are unavailable."),
+    "snd.no_tool": ("У цій збірці немає звукового модуля OptimaX: мікрофон недоступний.",
+                    "This build has no OptimaX sound module: the microphone is unavailable."),
     "snd.toast_on": ("Звук увімкнено", "Sound is on"),
     "snd.toast_devs": ("Пристрої додано", "Devices added"),
     "snd.toast_off": ("Звук — як був до OptimaX", "Sound is back to how it was"),
@@ -168,7 +167,7 @@ STRINGS = {
     "snd.s.voice": ("Голос", "Voice"), "snd.s.proc": ("Обробка", "Processing"), "snd.s.eq": ("Еквалайзер", "Equalizer"),
     "snd.s.fx": ("Ефекти", "Effects"),
     "snd.vc.raw": ("Без обробки", "Unprocessed"),
-    "snd.vc.raw_d": ("Голос як є. Саундпад працює.", "Your voice as is. The soundboard still works."),
+    "snd.vc.raw_d": ("Голос як є.", "Your voice as is."),
     "snd.vc.clean": ("Чистий", "Clean"), "snd.vc.clean_d": ("Прибирає шум і вирівнює гучність, голос лишається вашим.",
                                                             "Removes noise and evens the volume; still your voice."),
     "snd.vc.team": ("Команда", "Team"), "snd.vc.team_d": ("Вас чути поверх пострілів, а клавіатуру — ні.",
@@ -223,67 +222,7 @@ STRINGS = {
     "snd.fx.cave": ("Печера", "Cave"), "snd.fx.cave_d": ("Великий кам'яний зал", "A big stone hall"),
     "snd.fx.echo": ("Луна", "Echo"), "snd.fx.echo_d": ("Повтори, що згасають", "Fading repeats"),
     "snd.fx.demon": ("Демон", "Demon"), "snd.fx.demon_d": ("Дуже низько, із залом", "Very low, with a hall"),
-    # ── саундпад ──
-    "snd.sb.add": ("Додати звуки", "Add sounds"), "snd.sb.find": ("Знайти звук", "Find a sound"),
-    "snd.sb.stop": ("Зупинити все", "Stop all"),
-    "snd.sb.empty_t": ("Поки що жодного звуку", "No sounds yet"),
-    "snd.sb.empty_d": ("Перетягніть сюди файли або папку: mp3, wav, ogg, flac, m4a. Гучність вирівняється, тиша на "
-                       "початку зникне.",
-                       "Drop files or a folder here: mp3, wav, ogg, flac, m4a. Volume is evened out and leading "
-                       "silence "
-                       "is cut."),
-    "snd.sb.how": ("Натискання — у мікрофон, Shift + натискання — лише собі. Права кнопка — гучність, назва, видалення.",
-                   "Click plays into the microphone, Shift + click only to you. Right-click for volume, name and delete."),
-    "snd.sb.keys": ("Клавіші працюють у грі, поки OptimaX запущена, хоч і в треї.",
-                    "Keys work in games while OptimaX is running, even in the tray."),
-    "snd.sb.hear": ("Чути й мені", "I hear it too"),
-    "snd.sb.gain": ("Гучність у мікрофоні", "Volume in the microphone"),
-    "snd.sb.filter": ("Звуки (*.mp3 *.wav *.ogg *.flac *.m4a *.aac)", "Sounds (*.mp3 *.wav *.ogg *.flac *.m4a *.aac)"),
-    "snd.sb.added": ("Додано звуків: {n}", "Sounds added: {n}"),
-    "snd.sb.bad": ("Не вдалося додати «{name}»: {why}", "Couldn't add “{name}”: {why}"),
-    "snd.sb.w.format": ("формат не підтримується", "unsupported format"),
-    "snd.sb.w.big": ("більший за 200 МБ", "larger than 200 MB"),
-    "snd.sb.none": ("Підходять mp3, wav, ogg, flac і m4a", "Use mp3, wav, ogg, flac or m4a"),
-    "snd.sb.fail": ("Не вдалося додати звуки", "Couldn't add the sounds"),
-    "snd.sb.over": ("Додано звуків: {n}. Більше 200 саундпад не тримає.",
-                    "Sounds added: {n}. The soundboard holds 200 at most."),
-    "snd.sb.w.long": ("довший за 10 хвилин", "longer than 10 minutes"),
-    "snd.sb.w.silent": ("там тиша", "it is silent"), "snd.sb.w.empty": ("файл порожній", "the file is empty"),
-    "snd.sb.w.tool": ("немає звукового модуля", "the sound module is missing"),
-    "snd.sb.key_none": ("+ клавіша", "+ key"),
-    "snd.sb.key": ("Призначити клавішу…", "Assign a key…"), "snd.sb.key_off": ("Прибрати клавішу", "Remove the key"),
-    "snd.sb.stop_key": ("Клавіша «Зупинити все»", "“Stop all” key"),
-    "snd.sb.rename": ("Перейменувати…", "Rename…"), "snd.sb.del": ("Видалити", "Delete"),
-    "snd.sb.louder": ("Гучніше", "Louder"), "snd.sb.quieter": ("Тихіше", "Quieter"),
-    "snd.sb.self": ("Послухати самому", "Play only to me"),
-    "snd.sb.key_t": ("Клавіша для «{name}»", "Key for “{name}”"),
-    "snd.sb.key_d": ("Натисніть будь-яку клавішу — вистачить однієї. Гра теж її отримає, тож беріть ту, що в ній "
-                     "вільна. F-клавіші, Insert, Pause і Scroll Lock діють скрізь; літери, цифри, знаки, цифровий "
-                     "блок, Delete, Home, End і Page Up / Down — лише в грі та в OptimaX, щоб не заважати писати.",
-                     "Press any key, one is enough. The game receives it too, so pick one it doesn't use. F keys, "
-                     "Insert, Pause and Scroll Lock work everywhere; letters, digits, symbols, the numpad, Delete, "
-                     "Home, End and Page Up / Down work only in games and in OptimaX, so typing isn't disturbed."),
-    "snd.sb.key_bad": ("Ця клавіша не підходить: вона керує Windows або програмами.",
-                       "That key won't do: it controls Windows or apps."),
-    "snd.sb.key_taken": ("Ця клавіша вже зайнята.", "That key is already taken."),
-    "snd.sb.discord": (
-        "Не чують у Discord? Налаштування → «Голос і відео»: той самий мікрофон, профіль введення «Власний», "
-        "шумозаглушення вимкнено (воно може прибрати звук як шум).",
-        "Not heard in Discord? Settings → Voice & Video: the same microphone, input profile Custom and noise "
-        "suppression off (it may remove the sound as noise)."),
-    "snd.sb.un_bypass": (
-        "Звук не пішов: програма слухає «{name}» повз обробку Windows. У Discord вимкніть Bypass System Audio Input "
-        "Processing (Голос і відео → розширені налаштування) і перезайдіть у канал.",
-        "The sound didn't go out: an app is using “{name}” past Windows processing. In Discord, turn off Bypass System "
-        "Audio Input Processing (Voice & Video → advanced settings) and rejoin the channel."),
-    "snd.sb.un_other": (
-        "Звук не пішов: програма слухає інший мікрофон — «{name}». Виберіть у ній той самий, що й в OptimaX.",
-        "The sound didn't go out: an app is using another microphone, “{name}”. Pick the same one there as in OptimaX."),
-    "snd.sb.un_none": (
-        "Мікрофон зараз ніхто не слухає: зайдіть у голосовий канал або ввімкніть мікрофон у грі.",
-        "Nothing is using the microphone now: join a voice channel or turn the microphone on in the game."),
-    "snd.sb.no_mic": ("Щоб звук чули інші, увімкніть «Звук»: кнопка вгорі сторінки",
-                      "For others to hear it, turn Sound on with the button at the top of the page"),
+    "snd.del": ("Видалити", "Delete"),
     # ── плагіни ──
     "snd.pl.d": ("Свої ефекти VST 2 (64-біт) — після обробки OptimaX. Плагін завантажується в службу звуку "
                  "Windows, тож "
@@ -311,8 +250,8 @@ STRINGS = {
                           "Games skipped: {n} (the exe is not on this PC or the path is on a network)."),
     "snd.auto_on": ("Звук: пресет «{name}»", "Sound: “{name}” preset"),
     "wn.790.sound": ("Новий розділ «Звук»: еквалайзер із пресетами під ігри, мікрофон із шумодавом, голосами й "
-                     "ефектами, "
-                     "саундпад із клавішами та плагіни VST. Діє для всіх програм одразу.",
+                     "ефектами "
+                     "та плагіни VST. Діє для всіх програм одразу.",
                      "New Sound section: an equalizer with game presets, a microphone with noise reduction, voices and "
-                     "effects, a soundboard with hotkeys and VST plugins. Works for every app at once."),
+                     "effects, and VST plugins. Works for every app at once."),
 }

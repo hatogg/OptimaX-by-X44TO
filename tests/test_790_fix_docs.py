@@ -119,7 +119,7 @@ def test_notices_name_every_crate_we_link():
     not_linked = {"optimax-sound", "autocfg", "rustversion", "proc-macro2", "quote", "syn", "unicode-ident",
                   "serde_derive", "redox_syscall", "libc"}  # макроси; останні два — не для Windows
     for name, ver in re.findall(r'name = "(.+?)"\nversion = "(.+?)"', read("native", "sound", "Cargo.lock")):
-        if name not in not_linked and not name.startswith("symphonia") and (name, ver[0]) != ("bitflags", "2"):
+        if name not in not_linked and (name, ver[0]) != ("bitflags", "2"):
             assert f"{name} {ver}" in notes, f"{name} {ver}"
 
 

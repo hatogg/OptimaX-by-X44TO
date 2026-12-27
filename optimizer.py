@@ -849,11 +849,9 @@ class Main(QWidget):
         import soundengine as SE
         if self.quitting:
             return
-        s = SE.state()
-        if s["stop_key"] or any(x["key"] for x in s["board"]):
-            self.pages["sound"]  # клавіші саундпада реєструє сторінка, а в треї її ніхто не відкривав
 
         def job(log, _p):
+            SE.drop_clips()
             if not SE.status()["active"]:
                 SE.drop_records()
                 return []

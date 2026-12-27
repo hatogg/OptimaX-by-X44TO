@@ -11,8 +11,6 @@
     пресети; «Пресет під гру» вмикає потрібний сам і повертає ваш після гри.
   - *Мікрофон:* шумодав RNNoise, тиша в паузах, автогучність, м'які «с», компресор; готові голоси, ефекти (робот, рація,
     велетень…), «Мій голос» за записом 15 секунд і «Перевірити голос».
-  - *Саундпад:* mp3, wav, ogg, flac, m4a — у мікрофон чи лише собі; на звук вистачає однієї будь-якої клавіші, і вона
-    працює й тоді, коли затиснуто Shift чи Ctrl; гучність вирівнюється сама.
   - *Плагіни:* свої VST 2.
   - *Радіо- й Bluetooth-навушники:* видно, як під'єднано кожен пристрій; щойно ввімкнені підхоплюються самі. «Не бачить?»
     шукає пристрої ще раз і ставить універсальний драйвер Windows туди, де драйвер не працює.
@@ -83,10 +81,7 @@
 - **Чесніший FPS.** Фоновий запис відкидається, якщо гру згорнули чи закрили, і не рахує завантажень і пауз понад
   секунду: одна така пауза давала «1% low 5» на всю хвилину. «Що реально дало» більше не хвалить профіль, з яким 1% low
   провалився, і рахує ігрові сесії, а не окремі записи. Фоновий запис більше не обриває ручний тест.
-- **Саундпад:** клавіші цифрового блока працюють і з затиснутим Shift, а поза грою мовчать, поки ви вводите числа;
-  мікрофон, увімкнений пізніше, чути й тоді, коли OptimaX у треї. Мікрофон, саундпад і обробку голосу чути й у
-  програмах, які беруть його повз обробку Windows (Discord). Якщо звук усе ж не дійшов, OptimaX каже
-  чому: програма бере мікрофон повз обробку Windows, слухає інший мікрофон або не слухає жодного.
+- **Мікрофон:** обробка голосу діє й у програмах, які беруть його повз звичайну обробку Windows (Discord).
 - **«Звук»:** якщо якийсь пристрій не вдалося повернути, OptimaX так і каже, і вимкнути можна ще раз.
 - **Відкат.** Відкат у програмі після OptimaX-Rescue.cmd не губить початкове значення; вимкнення Windows, поки
   діє режим гри, не міняє схему живлення, яку ви обрали під час гри; видалення OptimaX ще раз пробує повернути те, що не зміг режим гри.
@@ -325,8 +320,8 @@
 - Second independent audit: Eco turns off even with a locked power plan, undo order no longer depends on the clock, changes
   made from another Windows account are kept, unknown Windows state means nothing is changed. The share card never shows a
   gain its own test denies. Cleanup asks before irreversible actions. DXVK is removed if a game gets an anti-cheat.
-- Soundboard numpad keys work with Shift held and stay silent while you type numbers outside a game. Undoing in the app
-  after OptimaX-Rescue.cmd keeps the original value.
+- Microphone processing also works in apps that bypass the usual Windows processing (Discord). Undoing in the app after
+  OptimaX-Rescue.cmd keeps the original value.
 - DirectX 9–11 now installs from the full Microsoft package (June 2010) instead of the winget web installer, and shows
   the reason if it fails.
 - Interrupts for shooters and MSI mode, now in Games: the graphics card and mouse controller each get their own core with
@@ -379,8 +374,8 @@
   variables cannot load foreign libraries into OptimaX, updates trust only machine certificates, foreign text is always
   plain text. Updates install while game mode is on; quitting from the tray no longer cuts off a running change.
 - **New Sound section** for every app and game at once: a headphone equalizer with game presets, per-ear tuning and night
-  mode; a microphone with RNNoise noise reduction, ready voices, effects and a 15-second "My voice" setup; a soundboard with
-  single-key hotkeys; VST 2 plugins. Everything is in the installer: one button turns it on, one puts it all back.
+  mode; a microphone with RNNoise noise reduction, ready voices, effects and a 15-second "My voice" setup;
+  VST 2 plugins. Everything is in the installer: one button turns it on, one puts it all back.
   While Sound is on, Windows accepts audio modules without a Microsoft signature and some DRM-protected video may not play.
 - **After-game report** (Games → Last game): FPS, 1% low, stutters, who loaded the CPU and what game mode did, with a
   "Quiet it" / "Leave it" choice for every app in that game.

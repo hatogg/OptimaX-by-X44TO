@@ -108,11 +108,11 @@ OptimaX/
 │   │     adblock gameserver netlab netpath phonemon
 │   ├── programs/      ← programs: winget, Repair winget, third-party benchmarks
 │   │     apps benchtools dxruntime wingetfix
-│   ├── sound/         ← Sound: settings, engine and devices, soundboard
-│   │     soundboard soundcfg sounddev soundengine
+│   ├── sound/         ← Sound: settings, engine and devices
+│   │     soundcfg sounddev soundengine
 ├── assets/            ← icon.ico, icon.png, bench.png (GPU test scene preview)
 ├── native/            ← optimax-native Rust helper (Cargo), built by build_installer.bat
-│   └── sound/         ← optimax_sound.dll (microphone processing) and optimax-sound.exe (soundboard)
+│   └── sound/         ← optimax_sound.dll (microphone processing) and optimax-sound.exe (voice recording)
 ├── pawnio/            ← PawnIO modules (put there by CI)
 ├── packaging/         ← build_installer.bat (installer), OptimaX.iss, OptimaX-Rescue.cmd, release.py, version_info.txt
 ├── tests/             ← tests (pytest), tests/windows/ — real-Windows checks for CI
