@@ -592,7 +592,8 @@ def place(m):
     if m:
         E.apply_tweaks([SE._dev_tweak("mic", dict(id=mic, name="M"), m)], lambda x: None, header=False)
         put()
-    time.sleep(1)
+    SE.restart_audio(lambda x: None)  # без цього Windows ще тримає модуль на попередньому місці
+    time.sleep(1.5)
 R["end"] = SE._raw_safe(mic)
 pl.play("b" * 12, 1.0, mic=True, own=False, file=tone(700, 40)); time.sleep(0.5); R["raw_new"] = raw()
 place("efx"); R["raw_old"] = raw(); R["old_heard"] = lev(rec()[1], 700)
