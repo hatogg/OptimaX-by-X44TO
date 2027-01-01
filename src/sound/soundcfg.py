@@ -95,11 +95,16 @@ EFFECTS = {
     "radio": dict(radio=1), "megaphone": dict(radio=0.7, drive=0.5), "cave": dict(reverb=0.75, echo=0.25),
     "echo": dict(echo=0.8), "demon": dict(pitch=-8, reverb=0.3, drive=0.12),
 }
+# 7.10: перехресна подача для навушників (crossfeed, як у bs2b): зріз, Гц, і рівень, дБ — менше дБ, сильніше.
+# Рахує модуль (native/sound, chain::Feed); ChunkData — "xf1".."xf3", числа там ті самі
+FEED = (None, (650, 9.5), (700, 6.0), (700, 4.5))
+FEED_CHUNK = ("", "eGYx", "eGYy", "eGYz")
+HP = {"dev": "", "name": "", "src": "", "bands": [], "feed": 0}  # корекція й crossfeed — лише для одного пристрою
 DEFAULT = {"on": False, "auto": False, "mic_on": False, "out_dev": "", "mic_dev": "", "preset": "game", "ear": "both",
            "bands": {"both": GAMES["game"], "left": [], "right": []},
            "tone": {"bass": 0.0, "voice": 0.0, "wide": 0.0, "night": 0.0}, "own": [],
            "voice": "clean", "mic": dict(VOICES["clean"]), "mic_eq": VOICE_EQ["clean"], "mine": None,
-           "effect": "none", "fx": {}}
+           "effect": "none", "fx": {}, "hp": HP}
 
 
 def num(v, lo, hi, default):
@@ -108,12 +113,12 @@ def num(v, lo, hi, default):
     return float(min(hi, max(lo, v)))
 
 
-def clean_bands(raw) -> list:
+def clean_bands(raw, g_max: float = G_MAX, q_min: float = 0.2, q_max: float = 10) -> list:
     out = []
     for b in raw if isinstance(raw, (list, tuple)) else []:
         if isinstance(b, (list, tuple)) and len(b) == 4 and _one(b[0], KINDS, ""):
-            out.append([b[0], round(num(b[1], F_MIN, F_MAX, 1000), 1), round(num(b[2], -G_MAX, G_MAX, 0), 1),
-                        round(num(b[3], 0.2, 10, 1), 2)])
+            out.append([b[0], round(num(b[1], F_MIN, F_MAX, 1000), 1), round(num(b[2], -g_max, g_max, 0), 1),
+                        round(num(b[3], q_min, q_max, 1), 2)])
     return out[:BANDS_MAX]
 
 
@@ -160,6 +165,13 @@ def clean(raw) -> dict:
     s["mine"] = dict(mic=_pick(m.get("mic"), MIC), eq=clean_bands(m.get("eq"))) if isinstance(m, dict) else None
     s["effect"] = _one(raw.get("effect"), EFFECTS, "none")
     s["fx"] = _pick(EFFECTS[s["effect"]], FX)
+    h = raw.get("hp") if isinstance(raw.get("hp"), dict) else {}
+    dev = h["dev"].lower() if isinstance(h.get("dev"), str) and GUID_RE.match(h["dev"]) else ""
+    s["hp"] = dict(dev=dev, name=_name(h.get("name"), 90), src=_name(h.get("src"), 40),
+                   bands=clean_bands(h.get("bands"), 20, 0.1, 20),  # у профілів AutoEq межі ширші за повзунки
+                   feed=int(num(h.get("feed"), 0, len(FEED) - 1, 0)))
+    if not s["hp"]["name"]:
+        s["hp"]["bands"] = []
     return s
 
 
@@ -276,15 +288,53 @@ def makeup(s: dict) -> float:
     return max(0.0, min(7.0, round(want, 1)))
 
 
-def preamp(s: dict) -> float:
-    """На скільки притишити все, щоб підсилені частоти не хрипіли: з інфразвуком і вузькими точками, які сітка графіка
+def preamp(s: dict, extra: list = ()) -> float:
+    """extra — ще й корекція навушників. На скільки притишити все, щоб підсилені частоти не хрипіли: з інфразвуком і вузькими точками, які сітка графіка
     могла б проминути, і для найгіршого випадку «Простору» — протилежних каналів."""
     top = 0.0
     for e in ("left", "right"):
-        bands = ear_bands(s, e)
+        bands = ear_bands(s, e) + list(extra)
         freqs = _WIDE + tuple(b[1] * k for b in bands for k in (0.94, 1, 1.06) if b[1] * k < 21000)
         top = max(top, max(response(bands, freqs)), max(response(bands, freqs[60:], 44100.0)))
     return -math.ceil((top + 20 * math.log10(1 + 0.5 * s["tone"]["wide"])) * 10 - 1e-6) / 10
+
+
+# ───────────────────────── корекція навушників, crossfeed, A/B ─────────────────────────
+def feed_response(level: int, freqs=GRID) -> list:
+    """Гучність спільного для обох каналів звуку після crossfeed, дБ: низ лишається, верх трохи тихішає."""
+    if not level:
+        return [0.0] * len(freqs)
+    fc, db = FEED[level]
+    lo, hi = 10 ** ((-db * 5 / 6 - 3) / 20), 1 - 10 ** ((db / 6 - 3) / 20)
+    fh = fc * 2 ** ((20 * math.log10(lo) - 20 * math.log10(hi)) / 12)
+    k = 1 / (1 - hi + lo)
+    return [20 * math.log10(abs(k * (lo / (1 + 1j * f / fc) + 1 - hi / (1 + 1j * f / fh)))) for f in freqs]
+
+
+def hp_bands(s: dict, guid: str) -> list:
+    return s["hp"]["bands"] if guid and guid == s["hp"]["dev"] else []
+
+
+def _loud(s: dict, guid: str, pre: float) -> float:
+    """Гучність обробленого звуку відносно початкового, дБ (pre — увесь Preamp цього пристрою)."""
+    resp = response(ear_bands(s, "both") + hp_bands(s, guid))
+    if guid and guid == s["hp"]["dev"]:
+        resp = [a + b for a, b in zip(resp, feed_response(s["hp"]["feed"]))]
+    return 10 * math.log10(sum(10 ** (d / 10.0) for d in resp) / len(resp)) + pre + makeup(s)
+
+
+def hp_preamp(s: dict) -> float:
+    """Запас корекції навушників понад preamp(s): обидва еквалайзери разом не хрипнуть і не гучніші за початковий звук
+    (makeup рахували для пресета без корекції)."""
+    full = preamp(s, s["hp"]["bands"])
+    return round(full - preamp(s) - max(0.0, _loud(s, s["hp"]["dev"], full)), 1)
+
+
+def matched(s: dict, guid: str) -> float:
+    """A/B: на скільки притишити звук без обробки, щоб він був такий самий гучний, як з обробкою. Гучніше завжди здається
+    кращим, тож без цього порівняння нечесне. shortcut: «Ніч» і плагіни VST не враховано — їхня гучність залежить від
+    музики; треба буде точніше — міряти рівень у модулі."""
+    return min(0.0, round(_loud(s, guid, preamp(s) + (hp_preamp(s) if hp_bands(s, guid) else 0.0)), 1))
 
 
 # ───────────────────────── Equalizer APO ─────────────────────────
@@ -298,12 +348,17 @@ def _filters(bands) -> list:
     return out
 
 
-def config_text(s: dict, outs: list, mics: list, dll: str) -> str:
-    """config.txt для Equalizer APO. outs / mics — GUID пристроїв; порожній список — цього напряму не чіпаємо."""
+def config_text(s: dict, outs: list, mics: list, dll: str, bypass: bool = False) -> str:
+    """config.txt для Equalizer APO. outs / mics — GUID пристроїв; порожній список — цього напряму не чіпаємо.
+    bypass — порівняння A/B: навушники без обробки, але тієї самої гучності."""
     lines = ["# OptimaX — створено автоматично, зміни тут будуть перезаписані"]
     outs = [g for g in outs if GUID_RE.match(g)]
     mics = [g for g in mics if GUID_RE.match(g)]
-    if s["on"] and outs:
+    hp = s["hp"]
+    if s["on"] and outs and bypass:
+        for g in outs:
+            lines += [f"Device: {g}", f"Preamp: {matched(s, g):.1f} dB"]
+    elif s["on"] and outs:
         lines += ["Device: " + "; ".join(outs), f"Preamp: {preamp(s):.1f} dB"]
         lines += _filters(s["bands"]["both"] + tone_bands(s["tone"]))
         for ear, ch in (("left", "L"), ("right", "R")):
@@ -315,6 +370,14 @@ def config_text(s: dict, outs: list, mics: list, dll: str) -> str:
             a, b = 1 + 0.18 * w, -0.32 * w
             lines.append(f"Copy: L={a:.3f}*L+{b:.3f}*R R={b:.3f}*L+{a:.3f}*R")
         lines.append("Include: plugins_out.txt")
+        feed = hp["feed"] if dll else 0
+        if hp["dev"] in outs and (hp["bands"] or feed):  # лише ці навушники: колонкам чужа корекція зіпсувала б звук
+            lines += [f"Device: {hp['dev']}", "Channel: all"]
+            if hp["bands"]:  # запас — на обидва еквалайзери разом, без уже знятого вище
+                lines += [f"Preamp: {hp_preamp(s):.1f} dB"] + _filters(hp["bands"])
+            if feed:
+                lines.append(f'VSTPlugin: Library "{dll}" ChunkData "{FEED_CHUNK[feed]}"')
+            lines.append("Device: " + "; ".join(outs))
         if dll and (s["tone"]["night"] > 0.01 or makeup(s) > 0.05):  # «Ніч» або повернення гучності (makeup)
             lines.append(f'VSTPlugin: Library "{dll}" ChunkData "b3V0"')  # base64("out")
     if s["mic_on"] and mics and dll:

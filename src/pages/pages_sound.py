@@ -12,7 +12,8 @@ import uuid
 
 from PyQt6.QtCore import QPointF, QRectF, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QComboBox, QFileDialog, QFrame, QInputDialog, QSizePolicy, QSlider, QWidget
+from PyQt6.QtWidgets import (QComboBox, QDialog, QFileDialog, QFrame, QInputDialog, QLineEdit, QListWidget, QSizePolicy,
+                             QSlider, QWidget)
 
 import engine as E
 import soundcfg as SC
@@ -21,7 +22,7 @@ import soundengine as SE
 from game_ui import HeroCard, Readout
 from i18n import tr
 from pages_toolhub import Tile, TileGrid
-from ui_kit import (T, Ask, FlowLayout, Segmented, Switch, button, chip, clear_layout, hbox, label, make_font,
+from ui_kit import (T, Ask, FlowLayout, Segmented, Switch, button, chip, clear_layout, dark_titlebar, hbox, label, make_font,
                     page_header, qc, scroller, section_card, vbox)
 
 TABS = ("out", "mic", "plug")
@@ -377,6 +378,56 @@ class BandPanel(QWidget):
             self.q.set(q)
 
 
+class ModelDialog(QDialog):
+    """Вибір моделі навушників. -> self.model: [назва, чиї заміри, смуги] або None."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setWindowTitle(tr("snd.hp.pick"))
+        self.setMinimumSize(520, 460)
+        self.model, self.found = None, []
+        v = vbox(self, (20, 18, 20, 16), 10)
+        self.find = QLineEdit()
+        self.find.setPlaceholderText(tr("snd.hp.find"))
+        self.find.setAccessibleName(tr("snd.hp.find"))
+        v.addWidget(self.find)
+        self.state = label("", "desc", wrap=True)
+        v.addWidget(self.state)
+        self.list = QListWidget()
+        v.addWidget(self.list, 1)
+        h = hbox(spacing=8)
+        h.addStretch()
+        h.addWidget(button(tr("btn.cancel"), None, self.reject))
+        self.ok = button(tr("snd.hp.use"), "primary", self._take)
+        self.ok.setDefault(True)
+        h.addWidget(self.ok)
+        v.addLayout(h)
+        self.find.textChanged.connect(self._search)
+        self.list.itemDoubleClicked.connect(lambda _i: self._take())
+        self.list.currentRowChanged.connect(lambda i: self.ok.setEnabled(i >= 0))
+        self._search("")
+
+    def showEvent(self, e):
+        dark_titlebar(self)
+        super().showEvent(e)
+
+    def _search(self, text: str) -> None:
+        self.found = SE.find_models(text)
+        self.list.clear()
+        self.list.addItems([f"{n}  ·  {src}" for n, src, _b in self.found])
+        if self.found:
+            self.list.setCurrentRow(0)
+        self.ok.setEnabled(bool(self.found))
+        self.state.setText(tr("snd.hp.many" if len(self.found) >= 200 else "snd.hp.none") if text.strip() and
+                           (not self.found or len(self.found) >= 200) else tr("snd.hp.base", n=len(SE.models())))
+
+    def _take(self) -> None:
+        i = self.list.currentRow()
+        if 0 <= i < len(self.found):
+            self.model = self.found[i]
+            self.accept()
+
+
 class SoundPage(QWidget):
     ended = pyqtSignal()
 
@@ -581,6 +632,7 @@ class SoundPage(QWidget):
         self.s[f"{kind}_dev"] = guid or ""
         self.commit()
         self._device_state(kind)
+        self._sync_hp()
 
     def _switch(self, text: str, key: str, desc: str = ""):
         h = hbox(spacing=12)
@@ -618,6 +670,8 @@ class SoundPage(QWidget):
         box.addLayout(sw)
         cv.addLayout(box)
         v.addWidget(c)
+
+        v.addWidget(self._audiophile())
 
         self.chips = {}
         self.grp = Segmented([tr(f"snd.g.{g}") for g in (*SC.GROUPS, "own")])
@@ -675,6 +729,76 @@ class SoundPage(QWidget):
         cv.addLayout(box)
         v.addWidget(c)
 
+    # ── для аудіофілів: корекція навушників, crossfeed, A/B ──
+    def _audiophile(self):
+        c, cv = section_card(tr("snd.hp.t"), tr("snd.hp.d"), "wand")
+        box = vbox(margins=(14, 0, 14, 10), spacing=12)
+
+        def row(title: str, desc: str, *widgets):
+            h = hbox(spacing=12)
+            t = vbox(spacing=2)
+            t.addWidget(label(title, "rowTitle"))
+            d = label(desc, "desc", wrap=True)
+            t.addWidget(d)
+            h.addLayout(t, 1)
+            for w in widgets:
+                h.addWidget(w, 0, Qt.AlignmentFlag.AlignVCenter)
+            box.addLayout(h)
+            return d
+        self.b_hp_del = button(tr("snd.hp.del"), "ghost", lambda: self._set_hp(name="", src="", bands=[]))
+        self.b_hp = button(tr("snd.hp.pick"), None, self._pick_model)
+        self.hp_d = row(tr("snd.hp.eq"), "", self.b_hp_del, self.b_hp)
+        self.feed = Segmented([tr(f"snd.xf.{i}") for i in range(len(SC.FEED))])
+        self.feed.changed.connect(lambda i: self._set_hp(feed=i))
+        row(tr("snd.xf.t"), tr("snd.xf.d"), self.feed)
+        self.ab = Segmented([tr("snd.ab.on"), tr("snd.ab.off")])
+        self.ab.changed.connect(lambda i: self._set_ab(i == 1))
+        row(tr("snd.ab.t"), tr("snd.ab.d"), self.ab)
+        self.hp_warn = label("", "warnNote", wrap=True)
+        box.addWidget(self.hp_warn)
+        cv.addLayout(box)
+        return c
+
+    def _cur_out(self) -> str:
+        """Навушники, для яких зараз міняють корекцію: вибрані, а для «Усі пристрої» — типові в Windows."""
+        return self.s["out_dev"] or next((d["id"] for d in self.devs["out"] if d["default"]), "")
+
+    def _pick_model(self) -> None:
+        d = ModelDialog(self)
+        if d.exec() and d.model:
+            self._set_hp(name=d.model[0], src=d.model[1], bands=d.model[2])
+
+    def _set_hp(self, **kw) -> None:
+        dev = self._cur_out()
+        if not dev:
+            self.main.toast(tr("snd.no_devs"), "warn")
+            self.sync()
+            return
+        self.s["hp"] = dict(self.s["hp"], dev=dev, **kw)
+        self.s["on"] = True
+        self.commit()
+        self.sync()
+
+    def _set_ab(self, off: bool) -> None:
+        SE.BYPASS[0] = off
+        self.commit()
+        self._sync_hp()
+
+    def _sync_hp(self) -> None:
+        hp, on = self.s["hp"], self.s["on"] and self.st["active"]
+        self.hp_d.setText(tr("snd.hp.cur", name=hp["name"], src=hp["src"]) if hp["name"] else tr("snd.hp.eq_d"))
+        self.b_hp_del.setVisible(bool(hp["name"]))
+        self.b_hp.setEnabled(bool(SE.models()))
+        self.feed.select(hp["feed"])
+        self.feed.setEnabled(self.st["tool"])
+        self.ab.select(int(SE.BYPASS[0]))
+        self.ab.setEnabled(bool(on) or SE.BYPASS[0])
+        used = bool(hp["name"] or hp["feed"])
+        other = used and hp["dev"] != self._cur_out()
+        name = next((d["name"] for d in SE.devices("out", True) if d["id"] == hp["dev"]), "—") if other else ""
+        self.hp_warn.setText(tr("snd.ab.now") if SE.BYPASS[0] else tr("snd.hp.other", name=name) if other else "")
+        self.hp_warn.setVisible(SE.BYPASS[0] or other)
+
     def _chip(self, name: str, text: str):
         b = chip(text)
         b.clicked.connect(lambda _=False: self._preset(name))
@@ -716,7 +840,8 @@ class SoundPage(QWidget):
     def _tone(self, k: str, x: float) -> None:
         self.s["tone"][k] = x
         self.commit()
-        self.r_pre.set(fmt_db(SC.preamp(self.s)))
+        hp = SC.hp_preamp(self.s) if SC.hp_bands(self.s, self._cur_out()) else 0.0
+        self.r_pre.set(fmt_db(SC.preamp(self.s) + hp))
 
     def _save_own(self) -> None:
         name, ok = QInputDialog.getText(self, E.APP_TITLE, tr("snd.save_name"))
@@ -752,7 +877,8 @@ class SoundPage(QWidget):
         self.p_d.setText(tr("snd.d.own") if own else tr(f"snd.d.{name}"))
         self.b_del.setVisible(bool(own))
         self.b_save.setVisible(name == "custom")
-        self.r_pre.set(fmt_db(SC.preamp(self.s)))
+        hp = SC.hp_preamp(self.s) if SC.hp_bands(self.s, self._cur_out()) else 0.0
+        self.r_pre.set(fmt_db(SC.preamp(self.s) + hp))
 
     # ── мікрофон ──
     def _tab_mic(self, v):
@@ -1066,6 +1192,8 @@ class SoundPage(QWidget):
         super().hideEvent(e)
         self.tick.stop()
         self.dev_t.stop()
+        if SE.BYPASS[0]:  # пішли зі сторінки посеред порівняння — обробка повертається
+            self._set_ab(False)
 
     def on_show(self) -> None:
         if self._busy:  # служба звуку саме перезапускається: читати пристрої зарано
@@ -1102,6 +1230,7 @@ class SoundPage(QWidget):
         for k, w in self.tone.items():
             w.set(s["tone"][k])
         self._sync_preset()
+        self._sync_hp()
         groups = (*SC.GROUPS, "own")
         if not getattr(self, "_grp_set", False):  # першого разу — група вибраного пресета, далі її вибирає людина
             self._grp_set = True
@@ -1125,7 +1254,8 @@ class SoundPage(QWidget):
     def close_sound(self) -> None:
         for t in (self.dev_t, self.vol_t, self.tick):
             t.stop()
-        late, game = self.save_t.isActive() or self._learning, bool(SE.GAME)
+        late, game = self.save_t.isActive() or self._learning or SE.BYPASS[0], bool(SE.GAME)
+        SE.BYPASS[0] = False
         self.save_t.stop()
         SE.GAME = ""  # OptimaX закривається посеред гри — далі звучить вибір людини, а не гри
         if late:  # остання зміна — не чекаючи таймера

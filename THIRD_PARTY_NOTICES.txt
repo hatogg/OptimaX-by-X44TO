@@ -234,7 +234,15 @@ Separate downloads from the OptimaX release (only when the user asks for them)
 
    - This notice may not be removed or altered from any source distribution.
 
-11. Mesa 26.2.0 — https://mesa3d.org, built by https://github.com/pal1000/mesa-dist-win (OptimaX-Mesa-*.zip: unchanged
+11. AutoEq — https://github.com/jaakkopasanen/AutoEq (assets/autoeq.json.xz: computed parametric EQ filters, one per
+   headphone model, selected by tools/autoeq.py; no measurement data is included). The measurements behind them were made
+   by oratory1990, crinacle, Rtings, Innerfidelity and others; the name is shown next to each profile. License: MIT
+   (the text below). Copyright (c) 2018-2022 Jaakko Pasanen
+
+12. Crossfeed in native/sound/src/chain.rs follows the formulas of bs2b (Bauer stereophonic-to-binaural DSP),
+   https://sourceforge.net/projects/bs2b/, License: MIT (the text below). Copyright (c) 2005 Boris Mikhaylov
+
+13. Mesa 26.2.0 — https://mesa3d.org, built by https://github.com/pal1000/mesa-dist-win (OptimaX-Mesa-*.zip: unchanged
    libraries). License: MIT (the same text is in LICENSE.txt inside the archive); parts of Mesa have their own authors
    and compatible licenses: https://docs.mesa3d.org/license.html
    dxil.dll in the same archive is part of the Microsoft DirectX Shader Compiler, (c) Microsoft Corporation:

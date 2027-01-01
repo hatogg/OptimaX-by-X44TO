@@ -15,8 +15,10 @@ https://sourceforge.net/projects/equalizerapo/): файли з офіційно�
 from __future__ import annotations
 
 import ctypes
+import functools
 import glob
 import json
+import lzma
 import os
 import re
 import shutil
@@ -1188,7 +1190,7 @@ def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
             return
         SC.write_params(path("live", "mic.bin"), SC.mic_values(s, raw or RAW[0]))
         dll, out, v = dll_path(), path("live", "out.bin"), SC.out_values(s)
-        text = SC.config_text(s, *targets(s), dll if dll and os.path.isfile(dll) else "")
+        text = SC.config_text(s, *targets(s), dll if dll and os.path.isfile(dll) else "", BYPASS[0])
         # 7.9 (аудит): гучність (makeup) повертає втрату від config.txt. Якщо той замінити не вдалося, звук не має стати
         # гучнішим (було до +7 дБ): тихіше — спершу модуль, гучніше — спершу config.txt
         louder = v[2] > SC.read_gain(out)
@@ -1199,6 +1201,7 @@ def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
             SC.write_params(out, v)
 
 
+BYPASS = [False]  # A/B на сторінці «Звук»: навушники саме звучать без обробки. Не зберігається
 RAW = [False]  # іде запис «Мого голосу»: гра чи нові навушники не мають увімкнути обробку посеред нього
 
 
@@ -1217,6 +1220,31 @@ def meter():
         a = abs(((t * 7) % 40) / 40 - 0.5) * 0.5 + random.random() * 0.05
         return t, a, min(0.85, a * 1.8), 1.8, 1.0
     return SC.read_meter(path("live", "meter.bin"))
+
+
+# ───────────────────────── корекція навушників ─────────────────────────
+@functools.lru_cache(1)
+def models() -> list:
+    """[[модель, чиї заміри, смуги]] — профілі AutoEq (tools/autoeq.py). Немає файлу чи зіпсований — порожньо."""
+    from ui_kit import asset
+    try:
+        with lzma.open(asset("autoeq.json.xz") or "", "rt", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError, lzma.LZMAError, EOFError):
+        return []
+
+
+def find_models(text: str, limit: int = 200) -> list:
+    """Кожне слово запиту — десь у назві, у будь-якому порядку. Дефіси й пробіли не важать: «wh1000» знаходить WH-1000."""
+    def flat(t):
+        return re.sub(r"[\W_]+", "", t.casefold())
+    words = [w for w in map(flat, text.split()) if w]
+    out = []
+    for m in models() if words else ():
+        name = flat(m[0])
+        if all(w in name for w in words):
+            out.append(m)
+    return sorted(out, key=lambda m: len(m[0]))[:limit]  # коротша назва — сама модель, довші — її варіанти
 
 
 # ───────────────────────── плагіни ─────────────────────────

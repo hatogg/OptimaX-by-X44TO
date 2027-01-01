@@ -325,13 +325,13 @@ def test_real_equalizer_apo():
         winreg.SetValueEx(k, "ConfigPath", 0, winreg.REG_SZ, os.path.join(d, "config"))
         winreg.SetValueEx(k, "EnableTrace", 0, winreg.REG_SZ, "true")
 
-    def go(s, guid, sig, sr=48000):
+    def go(s, guid, sig, sr=48000, bypass=False):
         SC.write_params(os.path.join(d, "live", "mic.bin"), SC.mic_values(s))
         SC.write_params(os.path.join(d, "live", "out.bin"), SC.out_values(s))
         for n in ("plugins_out.txt", "plugins_mic.txt"):
             open(os.path.join(d, "config", n), "w").write("# OptimaX\r\n#off VSTPlugin: Library \"x.dll\"\r\n")
         with open(os.path.join(d, "config", "config.txt"), "w", encoding="utf-8", newline="") as f:
-            f.write(SC.config_text(s, [G1], [G2], dll))
+            f.write(SC.config_text(s, [G1], [G2], dll, bypass))
         _wav(os.path.join(d, "in.wav"), sig, sr)
         p = subprocess.run([bench, "--nopause", "-v", "--guid", guid, "--batchsize", "480", "-i",
                             os.path.join(d, "in.wav"), "-o", os.path.join(d, "out.wav")], cwd=app, capture_output=True,
@@ -359,7 +359,23 @@ def test_real_equalizer_apo():
     s = dict(SC.choose_voice(s, "raw"), mic_eq=[SC.P(1000, 6, 1)])
     out, log = go(s, G2, [0.1 * math.sin(2 * math.pi * 1000 * i / 48000) for i in range(96000)])
     assert abs(_level(out[0], 1000) - 20 * math.log10(0.1) - 6) < 0.3, log[-1500:]
-    s = SC.choose_preset(s, "night")
+    # 7.10: корекція навушників поверх пресета, crossfeed і A/B — усе в справжньому двигуні
+    s = SC.choose_preset(SC.clean({"on": True}), "bass")
+    s["hp"] = dict(dev=G1, name="x", src="y", bands=[SC.P(100, 6, 0.7, "LS"), SC.P(3900, -7, 2.4)], feed=0)
+    out, log = go(s, G1, sig)
+    hp = s["hp"]["bands"]
+    want = SC.response(SC.ear_bands(s, "both") + hp, freqs)
+    got = [_level(out[0], f) - 20 * math.log10(0.05) - SC.preamp(s) - SC.hp_preamp(s) - SC.makeup(s) for f in freqs]
+    assert all(abs(a - b) < 0.4 for a, b in zip(want, got)), (want, got, log[-1500:])
+    s["hp"]["feed"] = 3
+    fed, log = go(s, G1, sig)
+    want = SC.feed_response(3, freqs)
+    got = [_level(fed[0], f) - _level(out[0], f) for f in freqs]
+    assert all(abs(a - b) < 0.4 for a, b in zip(want, got)), (want, got, log[-1500:])
+    off, log = go(s, G1, sig, bypass=True)
+    got = [_level(off[0], f) - 20 * math.log10(0.05) for f in freqs]
+    assert all(abs(x - SC.matched(s, G1)) < 0.2 for x in got), (SC.matched(s, G1), got, log[-1500:])
+    s = SC.choose_preset(SC.clean({"on": True}), "night")
     out, log = go(s, G1, [0.7 * math.sin(2 * math.pi * 1000 * i / 48000) for i in range(96000)])
     eq = SC.response(SC.ear_bands(s, "both"), [1000])[0] + SC.preamp(s) + SC.makeup(s)
     assert _level(out[0], 1000) - 20 * math.log10(0.7) - eq < -2, "«Ніч» стискає гучне: " + log[-1500:]

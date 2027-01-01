@@ -89,7 +89,7 @@ for %%F in (LICENSE THIRD_PARTY_NOTICES.txt) do (
     if exist "%%F" set "ARGS=!ARGS! --add-data "%%F;.""
 )
 rem 7.5.3: pictures live in assets\ (ui_kit.asset looks there)
-for %%F in (icon.png bench.png msi.png restore.png spin-up.png spin-down.png) do (
+for %%F in (icon.png bench.png msi.png restore.png spin-up.png spin-down.png autoeq.json.xz) do (
     if exist "assets\%%F" set "ARGS=!ARGS! --add-data "assets\%%F;assets""
 )
 

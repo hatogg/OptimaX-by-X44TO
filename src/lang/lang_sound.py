@@ -49,6 +49,41 @@ STRINGS = {
     "snd.dev_away": ("{name} — не під'єднано", "{name} — not connected"),
     "snd.dev_away_d": ("Обробка чекає саме на цей пристрій. Під'єднайте його або виберіть інший.",
                        "Processing waits for this device only. Connect it or choose another one."),
+    # ── для аудіофілів ──
+    "snd.hp.t": ("Для аудіофілів", "For audiophiles"),
+    "snd.hp.d": ("Рівний звук саме ваших навушників. Діє лише на вибраному пристрої, тож колонок не зіпсує.",
+                 "Even sound for your own headphones. Works on the selected device only, so speakers are left alone."),
+    "snd.hp.eq": ("Корекція під вашу модель", "Correction for your model"),
+    "snd.hp.eq_d": ("Виправляє те, що навушники самі додають до звуку. Фільтри пораховано за замірами цієї моделі (AutoEq). "
+                    "Стане трохи тихіше: це запас, щоб не хрипіло.",
+                    "Fixes what the headphones themselves add to the sound. The filters are computed from measurements of "
+                    "this model (AutoEq). It gets a little quieter: that headroom prevents distortion."),
+    "snd.hp.cur": ("{name} · заміри: {src}. Пресет нижче додається поверх; для чистого звуку виберіть «Рівно».",
+                   "{name} · measured by {src}. The preset below is added on top; for a pure sound choose “Flat”."),
+    "snd.hp.pick": ("Вибрати модель", "Choose a model"), "snd.hp.use": ("Застосувати", "Apply"),
+    "snd.hp.del": ("Прибрати", "Remove"),
+    "snd.hp.find": ("Модель, наприклад HD 650", "Model, e.g. HD 650"),
+    "snd.hp.base": ("У базі {n} моделей. Введіть частину назви.", "{n} models in the database. Type part of the name."),
+    "snd.hp.none": ("Такої моделі немає. Корекція від іншої моделі зробить гірше, тож краще лишити без неї.",
+                    "No such model. A correction made for another model makes things worse, so it's better to go without."),
+    "snd.hp.many": ("Показано перші 200. Уточніть назву.", "Showing the first 200. Narrow the name down."),
+    "snd.hp.other": ("Корекція й Crossfeed налаштовані для іншого пристрою: {name}. Зміна тут перенесе їх на цей.",
+                     "Correction and crossfeed are set for another device: {name}. Changing them here moves them to this one."),
+    "snd.xf.t": ("Crossfeed", "Crossfeed"),
+    "snd.xf.d": ("Трохи змішує канали, як від колонок: музика не «розірвана» між вухами. Для ігор вимкніть — напрям кроків "
+                 "стане менш чітким.",
+                 "Blends the channels slightly, as speakers do, so music isn't split between your ears. Turn it off for "
+                 "games: footstep direction gets less precise."),
+    "snd.xf.0": ("Вимк.", "Off"), "snd.xf.1": ("М'яко", "Soft"), "snd.xf.2": ("Середньо", "Medium"),
+    "snd.xf.3": ("Сильно", "Strong"),
+    "snd.ab.t": ("Порівняння A/B", "A/B comparison"),
+    "snd.ab.d": ("Гучність вирівняно, тож чути саме різницю, а не «голосніше — отже, краще». «Ніч» і плагіни можуть трохи "
+                 "збити рівень.",
+                 "Loudness is matched, so you hear the real difference and not “louder is better”. Night mode and plugins "
+                 "may shift the level slightly."),
+    "snd.ab.on": ("З обробкою", "Processed"), "snd.ab.off": ("Без обробки", "Original"),
+    "snd.ab.now": ("Зараз звучить без обробки. Вона повернеться, щойно підете з цієї сторінки.",
+                   "You're hearing the original sound. Processing returns as soon as you leave this page."),
     # ── під'єднання ──
     "snd.l.bt": ("Bluetooth", "Bluetooth"), "snd.l.bt_call": ("Bluetooth, режим дзвінка", "Bluetooth, call mode"),
     "snd.l.radio": ("радіо", "wireless"), "snd.l.usb": ("USB", "USB"), "snd.l.display": ("монітор", "display"),

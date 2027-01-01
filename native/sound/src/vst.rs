@@ -1,6 +1,6 @@
 //! Мінімальний інтерфейс VST 2.4 для Equalizer APO (своїми описами, без SDK). Кожен вхід захищено від паніки:
 //! збій обробки — звук іде без змін, audiodg.exe живе далі.
-use crate::chain::{Mic, Night};
+use crate::chain::{Feed, Mic, Night};
 use crate::shm::{Meter, Params};
 use std::ffi::{c_char, c_void};
 use std::panic::{catch_unwind, AssertUnwindSafe};
@@ -51,11 +51,12 @@ struct Plugin {
     master: Master,
     fx: *mut AEffect,
     sr: f32,
-    mode: Vec<u8>, // "mic" або "out" — з ChunkData конфігурації
+    mode: Vec<u8>, // "mic", "out" або "xf1".."xf3" — з ChunkData конфігурації
     params: Option<Params>,
     meter: Option<Meter>,
     mic: Option<Box<Mic>>,
     night: Option<Night>,
+    feed: Option<Feed>,
     mono: Vec<f32>,
     stereo: bool,
     left: f32, // ціль і поточна частка лівого каналу
@@ -94,6 +95,11 @@ impl Plugin {
         self.dead = false;
         self.mic = None;
         self.night = None;
+        self.feed = None;
+        if let [b'x', b'f', n @ b'1'..=b'3'] = self.mode[..] {
+            self.feed = Some(Feed::new(n - b'0', self.sr)); // параметрів у файлі не має: рівень — у самій конфігурації
+            return;
+        }
         if self.mode == b"out" {
             self.params = Params::open(&d.join("out.bin"));
             self.night = Some(Night::new(self.sr));
@@ -110,6 +116,10 @@ impl Plugin {
     }
 
     fn block(&mut self, l: &mut [f32], r: &mut [f32]) {
+        if let Some(f) = &mut self.feed {
+            f.run(l, r);
+            return;
+        }
         let Some(p) = &mut self.params else { return };
         let changed = p.poll();
         if let Some(n) = &mut self.night {
@@ -307,6 +317,7 @@ pub extern "C" fn VSTPluginMain(master: Master) -> *mut AEffect {
         meter: None,
         mic: None,
         night: None,
+        feed: None,
         mono: Vec::new(),
         stereo: true,
         left: 0.5,

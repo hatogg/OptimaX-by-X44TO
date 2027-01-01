@@ -459,6 +459,45 @@ impl Night {
     }
 }
 
+/// Crossfeed для навушників: низ одного каналу трохи чути й в іншому, як від колонок. Формули — Bauer stereophonic-to-
+/// binaural (bs2b, MIT); тут свій запис. Підсилення ніде не перевищує 1, тож запас гучності не потрібен.
+pub struct Feed {
+    lo: [f32; 2],         // a0, b1
+    hi: [f32; 3],         // a0, a1, b1
+    k: f32,
+    z: [[f32; 3]; 2],     // на канал: вихід низу, попередній вхід, вихід верху
+}
+
+impl Feed {
+    /// Ті самі рівні, що soundcfg.FEED
+    pub fn new(level: u8, sr: f32) -> Feed {
+        let (fc, db) = match level {
+            1 => (650.0f32, 9.5f32),
+            2 => (700.0, 6.0),
+            _ => (700.0, 4.5),
+        };
+        let gl = 10f32.powf((-db * 5.0 / 6.0 - 3.0) / 20.0);
+        let gh = 1.0 - 10f32.powf((db / 6.0 - 3.0) / 20.0);
+        let fh = fc * 2f32.powf((20.0 * gl.log10() - 20.0 * gh.log10()) / 12.0);
+        let x = (-2.0 * std::f32::consts::PI * fc / sr).exp();
+        let y = (-2.0 * std::f32::consts::PI * fh / sr).exp();
+        Feed { lo: [gl * (1.0 - x), x], hi: [1.0 - gh * (1.0 - y), -y, y], k: 1.0 / (1.0 - gh + gl), z: [[0.0; 3]; 2] }
+    }
+
+    pub fn run(&mut self, l: &mut [f32], r: &mut [f32]) {
+        for (x, y) in l.iter_mut().zip(r.iter_mut()) {
+            for (s, z) in [*x, *y].into_iter().zip(self.z.iter_mut()) {
+                let s = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
+                z[0] = self.lo[0] * s + self.lo[1] * z[0];
+                z[2] = self.hi[0] * s + self.hi[1] * z[1] + self.hi[2] * z[2];
+                z[1] = s;
+            }
+            *x = (self.z[0][2] + self.z[1][0]) * self.k;
+            *y = (self.z[1][2] + self.z[0][0]) * self.k;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,10 +510,10 @@ mod tests {
             (p[ON], p[NS], p[GATE]) = (1.0, 0.5, -100.0);
             let good = p;
             p[i] = bad;
-            let mut m = Mic::new(48000.0, &p, 0);
+            let mut m = Mic::new(48000.0, &p);
             let go = |m: &mut Mic| {
                 let mut b: Vec<f32> = (0..48000).map(|n| 0.2 * (n as f32 * 0.05).sin()).collect();
-                m.run(&mut b, None);
+                m.run(&mut b);
                 assert!(b.iter().all(|x| x.is_finite()));
                 (b[24000..].iter().map(|x| x * x).sum::<f32>() / 24000.0).sqrt()
             };
@@ -482,6 +521,29 @@ mod tests {
             m.set(&good);
             go(&mut m);
             assert!(go(&mut m) > 0.03, "param {i} = {bad}");
+        }
+    }
+
+    /// Низ моно лишається, жоден сигнал не стає гучнішим, а крайнє ліве чути й справа
+    #[test]
+    fn crossfeed_never_gets_louder() {
+        for level in 1..=3 {
+            for (sr, f) in [(48000.0, 60.0), (48000.0, 1000.0), (44100.0, 9000.0), (192000.0, 300.0)] {
+                for side in [1.0f32, 0.0, -1.0] {
+                    let mut c = Feed::new(level, sr);
+                    let mut l: Vec<f32> = (0..sr as usize).map(|n| (n as f32 * 6.283_185_5 * f / sr).sin()).collect();
+                    let mut r: Vec<f32> = l.iter().map(|x| x * side).collect();
+                    c.run(&mut l, &mut r);
+                    let top = |v: &[f32]| v[v.len() / 2..].iter().fold(0f32, |a, x| a.max(x.abs()));
+                    assert!(top(&l) <= 1.001 && top(&r) <= 1.001, "{level} {sr} {f} {side}");
+                    if f < 100.0 && side == 1.0 {
+                        assert!(top(&l) > 0.97);
+                    }
+                    if f < 100.0 && side == 0.0 {
+                        assert!(top(&r) > 0.15, "{}", top(&r));
+                    }
+                }
+            }
         }
     }
 

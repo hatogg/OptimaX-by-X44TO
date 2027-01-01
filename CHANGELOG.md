@@ -6,6 +6,12 @@
 
 ### Додано
 
+- **«Звук» → «Для аудіофілів».**
+  - *Корекція під вашу модель навушників:* понад 6000 моделей із бази AutoEq (MIT), пошук за частиною назви, видно, чиї
+    заміри. Діє лише на вибраному пристрої, тож колонок не псує.
+  - *Crossfeed:* трохи змішує канали, як від колонок, — музика не «розірвана» між вухами.
+  - *Порівняння A/B:* «З обробкою» / «Без обробки» на однаковій гучності, щоб чути різницю, а не «голосніше».
+
 - **Плашка «Відмова від відповідальності» на головній** — до кнопки «Зрозуміло»: програма постачається «як є», а OptimaX
   не порушує законодавства України. Той самий текст завжди є в самому низу «Налаштувань».
 
@@ -17,6 +23,8 @@
 <details>
 <summary>English</summary>
 
+- **Sound → For audiophiles:** correction for your headphone model (6000+ models from AutoEq, MIT), crossfeed, and an
+  A/B comparison at matched loudness. Applies to the selected device only.
 - **A “Disclaimer” notice on the home page** until you press “Got it”: the program is provided “as is”, and OptimaX does
   not violate the laws of Ukraine. The same text is always available at the bottom of Settings.
 - **More honest safety promises:** “Nothing will break” is now “Changes can be undone”, with irreversible actions, restore
