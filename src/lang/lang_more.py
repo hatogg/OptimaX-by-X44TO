@@ -827,6 +827,17 @@ EXTRA = {
         "tr.export": "Enregistrer dans un fichier",
         "tr.import": "Charger depuis un fichier",
         "lc.portable": "portable",
+        "legal.t": "Clause de non-responsabilité",
+        "legal.d": (
+            "OptimaX modifie les réglages de Windows et est fourni « en l'état », sans garantie. C'est vous "
+            "qui décidez d'appliquer les changements ; dans les limites permises par la loi, l'auteur n'est "
+            "donc pas responsable des conséquences : plantages, perte de données ou panne matérielle. "
+            "Sauvegardez vos fichiers importants avant toute modification."),
+        "legal.ua": (
+            "OptimaX n'enfreint pas la législation ukrainienne : c'est un logiciel gratuit et open source, "
+            "qui ne pirate ni les licences ni les protections d'autres programmes et n'envoie rien à "
+            "l'auteur sans votre accord."),
+        "legal.ok": "Compris",
         "set.license": (
             "© X44TO. OptimaX est un logiciel libre sous licence GNU AGPL-3.0-or-later, fourni sans garantie. "
             "Le code source, la licence complète et les licences tierces (OpenMouse, libratbag, PawnIO, Qt) "
@@ -2192,6 +2203,13 @@ EXTRA = {
         "tr.export": "保存到文件",
         "tr.import": "从文件加载",
         "lc.portable": "便携版",
+        "legal.t": "免责声明",
+        "legal.d": (
+            "OptimaX 会更改 Windows "
+            "设置，按“原样”提供，不作任何担保。是否应用更改由您决定，因此在法律允许的范围内，作者不对由此产生的后果负责：系统崩溃、数据丢失或硬件故障。更改前请备份重要文件。"),
+        "legal.ua": (
+            "OptimaX 不违反乌克兰法律：它是免费的开源软件，不破解其他程序的许可证或保护措施，未经您同意不会向作者发送任何内容。"),
+        "legal.ok": "知道了",
         "set.license": (
             "© X44TO。OptimaX 是基于 GNU AGPL-3.0-or-later "
             "的自由软件，不提供任何担保。源代码、完整许可和第三方许可（OpenMouse、libratbag、PawnIO、Qt）见代码仓库。"),
@@ -3671,6 +3689,17 @@ EXTRA = {
         "tr.export": "फ़ाइल में सहेजें",
         "tr.import": "फ़ाइल से लोड करें",
         "lc.portable": "पोर्टेबल",
+        "legal.t": "अस्वीकरण",
+        "legal.d": (
+            "OptimaX Windows की सेटिंग्स बदलता है और बिना किसी वारंटी के “जैसा है” वैसा ही दिया जाता है। "
+            "बदलाव लागू करना आपका निर्णय है, इसलिए कानून द्वारा अनुमत सीमा तक लेखक परिणामों के लिए "
+            "ज़िम्मेदार नहीं है: क्रैश, डेटा की हानि या हार्डवेयर की खराबी। बदलाव से पहले ज़रूरी फ़ाइलों का "
+            "बैकअप लें।"),
+        "legal.ua": (
+            "OptimaX यूक्रेन के कानूनों का उल्लंघन नहीं करता: यह मुफ़्त, ओपन-सोर्स सॉफ़्टवेयर है, जो दूसरे "
+            "प्रोग्रामों के लाइसेंस या सुरक्षा को क्रैक नहीं करता और आपकी सहमति के बिना लेखक को कुछ नहीं "
+            "भेजता।"),
+        "legal.ok": "समझ गया",
         "set.license": (
             "© X44TO. OptimaX GNU AGPL-3.0-or-later के तहत मुक्त सॉफ़्टवेयर है, बिना किसी वारंटी के। सोर्स, "
             "पूरा लाइसेंस और तृतीय-पक्ष लाइसेंस (OpenMouse, libratbag, PawnIO, Qt) रिपॉज़िटरी में हैं।"),
@@ -5188,6 +5217,16 @@ EXTRA = {
         "tr.export": "Zapisz do pliku",
         "tr.import": "Wczytaj z pliku",
         "lc.portable": "przenośna",
+        "legal.t": "Wyłączenie odpowiedzialności",
+        "legal.d": (
+            "OptimaX zmienia ustawienia Windows i jest dostarczany „tak jak jest”, bez gwarancji. O "
+            "zastosowaniu zmian decydujesz Ty, dlatego w zakresie dozwolonym przez prawo autor nie "
+            "odpowiada za skutki: awarie, utratę danych ani uszkodzenie sprzętu. Przed zmianami zrób kopię "
+            "ważnych plików."),
+        "legal.ua": (
+            "OptimaX nie narusza prawa Ukrainy: to darmowy program o otwartym kodzie, który nie łamie "
+            "licencji ani zabezpieczeń innych programów i niczego nie wysyła autorowi bez Twojej zgody."),
+        "legal.ok": "Rozumiem",
         "set.license": (
             "© X44TO. OptimaX to wolne oprogramowanie na licencji GNU AGPL-3.0-or-later, bez żadnej gwarancji. "
             "Kod źródłowy, pełna licencja i licencje innych projektów (OpenMouse, libratbag, PawnIO, Qt) są w "

@@ -1083,6 +1083,21 @@ class HomePage(QWidget):
         self.banner_b2.clicked.connect(lambda _=False: self._b2 and self._b2())
         v.addWidget(self.banner)
 
+        # відмова від відповідальності — окремо від self.banner, щоб не заступала сповіщень про збій чи відкат.
+        # Показуємо всім (і після оновлення), доки не натиснуть «Зрозуміло»; далі текст — у «Налаштуваннях»
+        self.legal = QFrame()
+        self.legal.setObjectName("bannerInfo")
+        lh = hbox(self.legal, (18, 12, 18, 12), 12)
+        lgv = vbox(spacing=3)
+        lgv.addWidget(label(tr("legal.t"), "h3"))
+        lgv.addWidget(label(tr("legal.d"), "desc", wrap=True))
+        lgv.addWidget(label(tr("legal.ua"), "desc", wrap=True))
+        lh.addLayout(lgv, 1)
+        self.legal_ok = button(tr("legal.ok"), None, self.accept_legal)
+        lh.addWidget(self.legal_ok, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.legal.setVisible(not F.CFG["disclaimer_ok"])
+        v.addWidget(self.legal)
+
         # простий вигляд: оцінка, одна кнопка і проблеми з «Виправити»
         self.simple = HeroCard()
         sv = vbox(self.simple, (24, 20, 24, 20), 14)
@@ -1409,6 +1424,10 @@ class HomePage(QWidget):
                 b.clicked.connect(lambda _=False, k=kind, vv=val, bb=b: self.main.do_fix(k, vv, bb))
                 h.addWidget(b, 0, Qt.AlignmentFlag.AlignVCenter)
             self.s_box.addWidget(r)
+
+    def accept_legal(self):
+        F.CFG["disclaimer_ok"] = True
+        self.legal.hide()
 
     def set_banner(self, kind=None, title="", text="", b1=None, b2=None):
         """kind: None — сховати; trial | guard. b1/b2: (підпис, дія)."""

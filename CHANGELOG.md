@@ -2,6 +2,21 @@
 
 Формат — за [Keep a Changelog](https://keepachangelog.com/uk/1.1.0/), версії — `VERSION` в `engine.py`.
 
+## [Не випущено]
+
+### Додано
+
+- **Плашка «Відмова від відповідальності» на головній** — до кнопки «Зрозуміло»: програма постачається «як є», а OptimaX
+  не порушує законодавства України. Той самий текст завжди є в самому низу «Налаштувань».
+
+<details>
+<summary>English</summary>
+
+- **A “Disclaimer” notice on the home page** until you press “Got it”: the program is provided “as is”, and OptimaX does
+  not violate the laws of Ukraine. The same text is always available at the bottom of Settings.
+
+</details>
+
 ## [7.9.0] — 2026-12-28
 
 ### Додано

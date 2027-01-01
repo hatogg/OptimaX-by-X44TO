@@ -100,6 +100,10 @@ R["home"] = {"title": home.h_title.text(), "next": home.s_next.isVisible(), "saf
              "tiles": home.s_tiles.count(), "live": home.live_box.isVisible(), "bottom": home.bottom.isVisible(),
              "reanalyze": home.btn_an.isVisible(), "btn": home.s_btn.text()}
 shot(w, "onboard-home")
+# плашка про відповідальність: новачок бачить, «Зрозуміло» ховає назавжди (і в повному вигляді)
+R["legal"] = [home.legal.isVisible(), F.CFG["disclaimer_ok"]]
+home.legal_ok.click()
+R["legal"] += [home.legal.isVisible(), F.CFG["disclaimer_ok"]]
 # повний вигляд — усе повертається
 w.apply_simple(False)
 pump(timeout=0.2)

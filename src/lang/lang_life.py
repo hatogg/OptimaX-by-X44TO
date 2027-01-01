@@ -351,6 +351,18 @@ STRINGS = {
     "home.s.problems": ("Що варто виправити", "Worth fixing"),
     "home.s.no_problems": ("Проблем не знайдено ✓", "No problems found ✓"),
     "set.more": ("Вигляд і допомога", "View and help"),
+    "legal.t": ("Відмова від відповідальності", "Disclaimer"),
+    "legal.d": ("OptimaX змінює налаштування Windows і постачається «як є», без гарантій. Застосовувати зміни чи ні, "
+                "вирішуєте ви, тож у межах, дозволених законом, автор не відповідає за наслідки: збої, втрату даних "
+                "чи несправність обладнання. Перед змінами збережіть копію важливих файлів.",
+                "OptimaX changes Windows settings and is provided “as is”, without warranty. Whether to apply changes "
+                "is your decision, so to the extent permitted by law the author is not liable for the consequences: "
+                "crashes, data loss or hardware failure. Back up important files before making changes."),
+    "legal.ua": ("OptimaX не порушує законодавства України: це безкоштовна програма з відкритим кодом, вона не зламує "
+                 "ліцензій і захисту інших програм та нічого не надсилає автору без вашої згоди.",
+                 "OptimaX does not violate the laws of Ukraine: it is free, open-source software that doesn't crack "
+                 "licenses or the protection of other programs and sends nothing to the author without your consent."),
+    "legal.ok": ("Зрозуміло", "Got it"),
     "set.license": ("© X44TO. OptimaX — вільна програма за ліцензією GNU AGPL-3.0-or-later і поставляється без "
                     "жодних гарантій. Сирці, повний текст ліцензії й ліцензії сторонніх компонентів (OpenMouse, "
                     "libratbag, PawnIO, Qt) — у репозиторії.",

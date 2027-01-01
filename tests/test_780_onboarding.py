@@ -35,6 +35,7 @@ def test_first_run_welcome_then_simple_home(lang):
     h = r["home"]
     assert h["next"] and h["safe"] and h["tiles"] == 3 and not h["live"] and not h["bottom"] and not h["reanalyze"]
     assert h["title"] == r["nav_home"]
+    assert r["legal"] == [True, False, False, True], r["legal"]
     f = r["full"]
     assert f["live"] and f["bottom"] and not f["next"] and f["library"] and f["nav_home"] != r["nav_home"]
     assert r["again"] == {"first_run_after": False, "dialogs": 1}

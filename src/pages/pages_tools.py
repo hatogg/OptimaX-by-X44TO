@@ -1915,6 +1915,9 @@ class SettingsPage(QWidget):
         av.addWidget(label(mode, "desc"))
         # 7.4: AGPL-3.0 — помітне повідомлення про ліцензію, відсутність гарантій і де взяти сирці
         av.addWidget(label(tr("set.license"), "desc", wrap=True))
+        av.addWidget(label(tr("legal.t"), "rowTitle"))
+        av.addWidget(label(tr("legal.d"), "desc", wrap=True))
+        av.addWidget(label(tr("legal.ua"), "desc", wrap=True))
         ah = hbox(spacing=8)
         ah.addWidget(button(tr("set.data"), None, self.open_data))
         ah.addWidget(button(tr("set.source"), None, lambda: SF.open_external(SOURCE_URL)))
