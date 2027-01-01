@@ -24,7 +24,7 @@ def test_first_run_welcome_then_simple_home(lang):
     assert d["step1"][4] == "mix" and d["step1"][2] == "games" and d["step1"][5] == ["games"]  # за залізом
     assert d["kept"] == "work"  # вибір людини аналіз не перебиває
     assert d["step2"][1] == ["simple", "full"] and d["step2"][2] == "simple"
-    assert d["step3"][2] and d["step3"][3] == 4  # «Пізніше» і чотири пункти «нічого не зламається»
+    assert d["step3"][2] and d["step3"][3] == 4  # «Пізніше» і чотири пункти «зміни можна повернути»
     assert d["result"] == {"purpose": "work", "simple": True, "start": True}
     # відповіді збережено: простий вигляд, меню з підписами, обережний план у перегляді змін
     assert r["expect_mode"] in ("safe", "lowend")

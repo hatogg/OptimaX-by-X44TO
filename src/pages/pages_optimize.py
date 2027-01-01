@@ -1127,7 +1127,7 @@ class HomePage(QWidget):
         self.simple.hide()
         v.addWidget(self.simple)
 
-        # 7.8: проста головна — що ще можна зробити (три великі плитки) і чому нічого не зламається
+        # 7.8: проста головна — що ще можна зробити (три великі плитки) і як повернути зміни
         self.s_next = QWidget()
         nv = vbox(self.s_next, spacing=10)
         nv.addWidget(GroupHead(tr("home.s.next")))
@@ -1364,7 +1364,7 @@ class HomePage(QWidget):
 
     def set_simple(self, on: bool):
         self.simple.setVisible(on)
-        # 7.8: проста головна — своя шапка, плитки «що ще можна зробити», «нічого не зламається»; без живих
+        # 7.8: проста головна — своя шапка, плитки «що ще можна зробити», «зміни можна повернути»; без живих
         # відсотків, «Оновити аналіз» і нижньої панелі, що дублювала кнопки
         self.h_title.setText(tr("home.s.head") if on else tr("dash.title"))
         self.h_sub.setText(tr("home.s.head_d") if on else tr("dash.sub"))

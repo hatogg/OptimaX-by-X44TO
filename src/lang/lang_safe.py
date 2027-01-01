@@ -301,8 +301,8 @@ STRINGS = {
     "sc.t.ping_d": ("джитер {j} мс", "jitter {j} ms"),
     "sc.t.tweaks": ("Змін OptimaX", "OptimaX changes"),
     "sc.t.tweaks_d": ("усі можна повернути", "all reversible"),
-    "sc.footer": ("Перевірено замірами · кожну зміну можна повернути одним кліком",
-                  "Verified by measurements · every change can be undone in one click"),
+    "sc.footer": ("Перевірено замірами · зміни можна повернути",
+                  "Verified by measurements · changes can be undone"),
     # ── 7.1.1: аварійний відкат повертає й DNS фільтра реклами ──
     "rs.cmd_audio": ("Звук: Windows не дала змінити налаштування пристроїв звідси. Відкрийте OptimaX, «Резервні копії», і "
                      "поверніть ці зміни там.",

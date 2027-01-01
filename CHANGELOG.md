@@ -9,11 +9,18 @@
 - **Плашка «Відмова від відповідальності» на головній** — до кнопки «Зрозуміло»: програма постачається «як є», а OptimaX
   не порушує законодавства України. Той самий текст завжди є в самому низу «Налаштувань».
 
+### Змінено
+
+- **Чесніші обіцянки про безпеку.** «Нічого не зламається» → «Зміни можна повернути»; сказано, що незворотні дії
+  позначено, точка відновлення створюється, якщо система дозволяє, а програми видаляються лише після підтвердження.
+
 <details>
 <summary>English</summary>
 
 - **A “Disclaimer” notice on the home page** until you press “Got it”: the program is provided “as is”, and OptimaX does
   not violate the laws of Ukraine. The same text is always available at the bottom of Settings.
+- **More honest safety promises:** “Nothing will break” is now “Changes can be undone”, with irreversible actions, restore
+  points and program removal described as they really work.
 
 </details>
 
