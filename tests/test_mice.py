@@ -29,6 +29,7 @@ class FakeMouse:
         self.mode_v = MC.ONBOARD
         self.dpi_list = bytes([0, 200 >> 8, 200 & 0xFF, 0xE0, 50, 8000 >> 8, 8000 & 0xFF, 0, 0])
         self.rate_mask = 0b10001011
+        self.battery = 42
 
     def write(self, data: bytes) -> None:
         assert len(data) == MC.LONG_LEN and data[0] == MC.REPORT_LONG
@@ -52,6 +53,9 @@ class FakeMouse:
             out = self.name[p[0]:p[0] + 16]
         elif feat == self.features.get(MC.F_NAME) and fn == 2:
             out = bytes([self.kind])
+        elif feat == self.features.get(MC.F_BATTERY) and fn == 1 or \
+                feat == self.features.get(MC.F_BATTERY_OLD) and fn == 0:
+            out = bytes([self.battery, 1, 0])
         elif feat == self.features.get(MC.F_DPI) and fn == 1:
             out = self.dpi_list
         elif feat == self.features.get(MC.F_DPI) and fn == 2:
@@ -344,3 +348,21 @@ def test_openmouse_target_needs_chromium():
     assert MC.OPENMOUSE_URL == "https://control.openmouse.app/"
     src = open(src_path("pages_mouse.py"), encoding="utf-8").read()
     assert 'tr("mouse.om.open")' in src and "SF.open_external(target)" in src
+
+
+def test_logitech_battery():
+    """7.10: заряд бездротової Logitech — обидві функції HID++; 0 і дротова миша — «не знаємо»."""
+    for fid in (MC.F_BATTERY, MC.F_BATTERY_OLD):
+        m = FakeMouse(features={**FEATURES, fid: 6})
+        assert MC.read_hidpp(m)["battery"] == 42
+        m.battery = 0
+        assert MC.read_hidpp(m)["battery"] is None
+    assert MC.read_hidpp(FakeMouse())["battery"] is None
+
+
+def test_every_logitech_field_reaches_the_card():
+    """Прочитане з миші не губиться дорогою до списку: так ледь не загубився заряд."""
+    import inspect
+    body = inspect.getsource(MC._scan_windows)
+    for k in MC.read_hidpp(FakeMouse()):
+        assert f'r["{k}"]' in body or f'r.get("{k}")' in body, k

@@ -54,6 +54,7 @@ EXE, DLL = "optimax-sound.exe", "optimax_sound.dll"
 _LOCK = threading.RLock()
 RESTARTING = threading.Event()  # 7.9 (аудит): Audiosrv зупинила сама OptimaX — це не збій служби, решта програми чекає
 GAME = ""  # пресет запущеної гри («Пресет під гру»); збережений вибір людини не змінюється
+PLAYING = [False]  # 7.10: запущено будь-яку гру з «Бібліотеки», навіть без свого пресета
 
 
 def demo() -> bool:
@@ -67,8 +68,11 @@ def state() -> dict:
 
 
 def effective(s: dict) -> dict:
-    """Те, що має звучати зараз: стан людини або, на час гри, пресет гри."""
-    return SC.choose_preset(s, GAME) if GAME and s["on"] and s["auto"] else s
+    """Те, що має звучати зараз: стан людини або, на час гри, пресет гри. Crossfeed у грі вимкнено (розмиває напрям
+    кроків), а захист від вибухів, навпаки, діє лише в грі: музиці він зіпсував би динаміку."""
+    if GAME and s["on"] and s["auto"]:
+        s = SC.choose_preset(s, GAME)
+    return dict(s, guard=s["guard"] and PLAYING[0], hp=dict(s["hp"], feed=0) if PLAYING[0] else s["hp"])
 
 
 def save(s: dict) -> None:
@@ -1208,9 +1212,10 @@ RAW = [False]  # іде запис «Мого голосу»: гра чи нов
 def leave_game() -> None:
     """OptimaX закривається посеред гри: далі звучить вибір людини, а не гри."""
     global GAME
-    was, GAME = GAME, ""
+    was = GAME or PLAYING[0]
+    GAME, PLAYING[0] = "", False
     if was and is_on():
-        apply(state())
+        apply(effective(state()))
 
 
 def meter():

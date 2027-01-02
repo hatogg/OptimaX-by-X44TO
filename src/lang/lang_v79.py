@@ -399,6 +399,9 @@ STRINGS = {
                        "«Неправильно визначило?» → «Надіслати автору».",
                        "The mouse's protocol is known, but its firmware's DPI table isn't, so no DPI is made up. "
                        "Help add it: “Detected wrong?” → “Send to the author”."),
+    "mouse.low": ("{name}: лишилося {n} % заряду", "{name}: {n}% battery left"),
+    "mouse.low_after": ("{name}: лишилося {n} % заряду. Саме час поставити на зарядку.",
+                        "{name}: {n}% battery left. A good moment to charge it."),
     "v79m.wrong": ("Неправильно визначило?", "Detected wrong?"),
     "v79m.fix_d": ("Виберіть пристрій і вкажіть, що це насправді. OptimaX запам'ятає для цього коду USB.",
                    "Pick the device and say what it really is. OptimaX remembers it for this USB id."),

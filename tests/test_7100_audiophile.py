@@ -66,6 +66,31 @@ def test_ab_is_equally_loud():
     assert SC.matched(SC.clean({"on": True, "preset": "flat", "bands": {}}), G1) == 0
 
 
+def test_in_a_game():
+    """У грі crossfeed вимкнено, захист від вибухів діє; поза грою — навпаки. Вибір людини не змінюється."""
+    s = SC.clean(dict(state(bands=[SC.P(100, 6)], feed=2), guard=True))
+    assert SE.PLAYING == [False]
+    out = SE.effective(s)
+    assert out["hp"]["feed"] == 2 and not out["guard"] and SC.out_values(out)[3] == 0
+    try:
+        SE.PLAYING[0] = True
+        game = SE.effective(s)
+        assert game["hp"]["feed"] == 0 and game["hp"]["bands"] and SC.out_values(game)[3] == 1
+        t = SC.config_text(game, [G1], [], DLL)
+        assert SC.FEED_CHUNK[2] not in t and "b3V0" in t
+        assert not SE.effective(dict(s, guard=False))["guard"]
+    finally:
+        SE.PLAYING[0] = False
+    assert s["hp"]["feed"] == 2 and s["guard"]
+
+
+def test_low_mouse_battery(monkeypatch):
+    import mice as MC
+    ms = [dict(name=n, battery=b) for n, b in (("A", 15), ("B", None), ("C", 16), ("D", 3))]
+    monkeypatch.setattr(MC, "scan_all", lambda: {"mice": ms, "keyboards": []})
+    assert MC.low_batteries() == [("D", 3), ("A", 15)]
+
+
 def test_page():
     rc, out, r = run_script("audiophile_ui.py", timeout=300)
     assert rc == 0 and r, tail(out)

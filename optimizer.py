@@ -711,6 +711,8 @@ class Main(QWidget):
             GS.WATCH.ensure(exe)
         if res["started"]:
             self._hz_check()
+        if res["started"] and not GSV.weak_cpu() or res["ended"] and not self.tracker.active:
+            self._mouse_battery(again=not res["started"])
         if res["ended"]:
             self._mguard_ended(res["ended"])
             import gamereport as GR
@@ -807,16 +809,18 @@ class Main(QWidget):
         import soundcfg as SC
         import soundengine as SE
         name = next((SC.EXES[e] for e in self.tracker.active if e in SC.EXES), "")
-        if name == SE.GAME:
+        playing = bool(self.tracker.active)
+        if name == SE.GAME and playing == SE.PLAYING[0]:
             return
         s, old = SE.state(), SE.GAME
-        SE.GAME = name
-        if not (s["on"] and s["auto"] and SE.is_on()):
+        was = SE.effective(s)
+        SE.GAME, SE.PLAYING[0] = name, playing
+        if not s["on"] or SE.effective(s) == was or not SE.is_on():
             return
         self.run_quick(tr("nav.sound"), lambda log, p: SE.apply(SE.effective(SE.state()), log), silent=True)
         if self.pages.built("sound"):
             self.pages["sound"].show_game()
-        if name and name != old:
+        if name and name != old and s["auto"]:
             self.toast(tr("snd.auto_on", name=tr(f"snd.p.{name}")))
 
     def _sound_devices(self):
@@ -1667,6 +1671,29 @@ class Main(QWidget):
                 self.toast(msg, "warn")
             F.CFG["hz_warned"] = w
         self.run_quick("display", job, silent=True, on_done=done)
+
+    def _mouse_battery(self, again: bool = False):
+        """7.10: гра запустилась чи закрилась — чи не сідає бездротова миша. На старті — не частіше разу на 6 годин;
+        після гри (again) — ще раз: саме тоді є час поставити її на зарядку."""
+        now = time.time()
+        if getattr(self, "_bat_busy", False) or not again and now - getattr(self, "_bat_told", 0) < 6 * 3600:
+            return
+        self._bat_busy = True
+
+        def done(r):
+            self._bat_busy = False
+            if isinstance(r, list) and r:
+                self._bat_told = now
+                text = tr("mouse.low_after" if again else "mouse.low", name=r[0][0], n=r[0][1])
+                if not self.isActiveWindow() and self.tray.isVisible():  # на передньому плані гра, а не OptimaX
+                    self.tray.showMessage(E.APP_TITLE, text, QSystemTrayIcon.MessageIcon.Warning, 5000)
+                else:
+                    self.toast(text, "warn")
+
+        def job(_log, _p):
+            import mice as MC
+            return MC.low_batteries()
+        self.run_quick("mouse", job, silent=True, on_done=done)
 
     def gameprof_tick(self, force: bool = False, procs=None):
         """Профілі ігор: дешева перевірка в потоці інтерфейсу, зміни — у фоні й лише тоді, коли щось змінилося.

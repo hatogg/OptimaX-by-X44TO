@@ -430,17 +430,18 @@ impl Mic {
     }
 }
 
-/// Навушники: вихідний тракт. «Ніч» (p[1]) стискає гучне, makeup (p[2], дБ) повертає гучність, яку з'їв запас
-/// Preamp еквалайзера, а лімітер утримує рідкі піки підсиленої смуги від хрипу. Обидва канали — однаково.
+/// Навушники: вихідний тракт. «Ніч» (p[1]) стискає гучне, захист від вибухів — p[3], makeup (p[2], дБ)
+/// повертає гучність, яку з'їв запас Preamp еквалайзера, а лімітер утримує рідкі піки підсиленої смуги від хрипу. Обидва канали — однаково.
 pub struct Night {
     comp: Comp,
     lim: Limiter,
+    guard: Guard,
     g: Smooth,
 }
 
 impl Night {
     pub fn new(sr: f32) -> Night {
-        Night { comp: Comp::new(sr), lim: Limiter::new(sr), g: Smooth::new(1.0, sr) }
+        Night { comp: Comp::new(sr), lim: Limiter::new(sr), guard: Guard::new(sr), g: Smooth::new(1.0, sr) }
     }
     pub fn run(&mut self, l: &mut [f32], r: &mut [f32], p: &Params) {
         let a = p.v[1].clamp(0.0, 1.0);
@@ -451,7 +452,8 @@ impl Night {
             }
             let peak = x.abs().max(y.abs());
             let c = if p.v[0] > 0.5 && a > 0.0 { self.comp.gain(peak, a) } else { 1.0 };
-            let g = self.g.to(c * mk);
+            let b = if p.v[0] > 0.5 && p.v[3] > 0.5 { self.guard.gain(peak) } else { 1.0 };
+            let g = self.g.to(c * mk) * b; // вибух — одразу, без згладжування повзунків
             let g = g * self.lim.gain(peak * g);
             *x *= g;
             *y *= g;
@@ -544,6 +546,27 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// Кроки після тиші й рівна стрілянина — без змін; вибух одразу після тихої сцени — помітно тихіший
+    #[test]
+    fn guard_tames_only_explosions() {
+        for sr in [44100.0f32, 48000.0, 192000.0] {
+            let mut g = crate::dsp::Guard::new(sr);
+            let mut go = |amp: f32, sec: f32| -> f32 {
+                let mut low = 1f32;
+                for n in 0..(sec * sr) as usize {
+                    low = low.min(g.gain((amp * (n as f32 * 6283.0 / sr).sin()).abs()));
+                }
+                low
+            };
+            assert_eq!(go(0.0, 2.0), 1.0);
+            assert_eq!(go(0.045, 1.0), 1.0, "footsteps");
+            let boom = go(0.9, 0.3);
+            assert!((0.19..0.45).contains(&boom), "{boom}");
+            go(0.045, 1.0);
+            assert_eq!(go(0.045, 0.5), 1.0, "footsteps after the explosion");
         }
     }
 

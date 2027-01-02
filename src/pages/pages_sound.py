@@ -668,6 +668,8 @@ class SoundPage(QWidget):
         sw.addLayout(a, 1)
         sw.addLayout(b, 1)
         box.addLayout(sw)
+        g, self.sw_guard = self._switch(tr("snd.guard"), "guard", tr("snd.guard_d"))
+        box.addLayout(g)
         cv.addLayout(box)
         v.addWidget(c)
 
@@ -791,6 +793,7 @@ class SoundPage(QWidget):
         self.b_hp.setEnabled(bool(SE.models()))
         self.feed.select(hp["feed"])
         self.feed.setEnabled(self.st["tool"])
+        self.sw_guard.setEnabled(self.st["tool"])
         self.ab.select(int(SE.BYPASS[0]))
         self.ab.setEnabled(bool(on) or SE.BYPASS[0])
         used = bool(hp["name"] or hp["feed"])
@@ -1220,7 +1223,7 @@ class SoundPage(QWidget):
         self.h_warn.setVisible(not (st["tool"] and st["engine"]))
         for k, f in (("out", "on"), ("mic", "mic_on")):
             self.r[k].set(tr("snd.v.on" if st["active"] and s[f] else "snd.v.off"))
-        for sw, k in ((self.sw_on, "on"), (self.sw_auto, "auto"), (self.sw_mic, "mic_on")):
+        for sw, k in ((self.sw_on, "on"), (self.sw_auto, "auto"), (self.sw_guard, "guard"), (self.sw_mic, "mic_on")):
             sw.set_quiet(s[k])
         # навушники
         self._fill_own()
@@ -1254,13 +1257,13 @@ class SoundPage(QWidget):
     def close_sound(self) -> None:
         for t in (self.dev_t, self.vol_t, self.tick):
             t.stop()
-        late, game = self.save_t.isActive() or self._learning or SE.BYPASS[0], bool(SE.GAME)
+        late, game = self.save_t.isActive() or self._learning or SE.BYPASS[0], bool(SE.GAME or SE.PLAYING[0])
         SE.BYPASS[0] = False
         self.save_t.stop()
-        SE.GAME = ""  # OptimaX закривається посеред гри — далі звучить вибір людини, а не гри
+        SE.GAME, SE.PLAYING[0] = "", False  # OptimaX закривається посеред гри — далі звучить вибір людини, а не гри
         if late:  # остання зміна — не чекаючи таймера
             SE.save(self.s)
         if (late or game) and self.st["active"]:
-            SE.apply(SC.clean(self.s))
+            SE.apply(SE.effective(SC.clean(self.s)))
         self.player.stop()
         SE.stop_record()

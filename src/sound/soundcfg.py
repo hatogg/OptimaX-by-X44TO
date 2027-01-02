@@ -100,7 +100,8 @@ EFFECTS = {
 FEED = (None, (650, 9.5), (700, 6.0), (700, 4.5))
 FEED_CHUNK = ("", "eGYx", "eGYy", "eGYz")
 HP = {"dev": "", "name": "", "src": "", "bands": [], "feed": 0}  # корекція й crossfeed — лише для одного пристрою
-DEFAULT = {"on": False, "auto": False, "mic_on": False, "out_dev": "", "mic_dev": "", "preset": "game", "ear": "both",
+DEFAULT = {"on": False, "auto": False, "guard": False, "mic_on": False, "out_dev": "", "mic_dev": "",
+           "preset": "game", "ear": "both",
            "bands": {"both": GAMES["game"], "left": [], "right": []},
            "tone": {"bass": 0.0, "voice": 0.0, "wide": 0.0, "night": 0.0}, "own": [],
            "voice": "clean", "mic": dict(VOICES["clean"]), "mic_eq": VOICE_EQ["clean"], "mine": None,
@@ -141,7 +142,7 @@ def _one(v, options, default: str) -> str:
 
 def clean(raw) -> dict:
     raw = raw if isinstance(raw, dict) else {}
-    s = {k: bool(raw.get(k, DEFAULT[k])) for k in ("on", "auto", "mic_on")}
+    s = {k: bool(raw.get(k, DEFAULT[k])) for k in ("on", "auto", "guard", "mic_on")}
     for k in ("out_dev", "mic_dev"):
         s[k] = raw[k].lower() if isinstance(raw.get(k), str) and GUID_RE.match(raw[k]) else ""
     own = []
@@ -378,7 +379,7 @@ def config_text(s: dict, outs: list, mics: list, dll: str, bypass: bool = False)
             if feed:
                 lines.append(f'VSTPlugin: Library "{dll}" ChunkData "{FEED_CHUNK[feed]}"')
             lines.append("Device: " + "; ".join(outs))
-        if dll and (s["tone"]["night"] > 0.01 or makeup(s) > 0.05):  # «Ніч» або повернення гучності (makeup)
+        if dll and (s["tone"]["night"] > 0.01 or makeup(s) > 0.05 or s["guard"]):  # або повернення гучності
             lines.append(f'VSTPlugin: Library "{dll}" ChunkData "b3V0"')  # base64("out")
     if s["mic_on"] and mics and dll:
         lines += ["Device: " + "; ".join(mics), "Channel: all", f'VSTPlugin: Library "{dll}" ChunkData "bWlj"',
@@ -404,7 +405,7 @@ def mic_values(s: dict, raw: bool = False) -> list:
 
 
 def out_values(s: dict) -> list:
-    return [1.0, s["tone"]["night"], makeup(s)] + [0.0] * (PARAMS - 3)
+    return [1.0, s["tone"]["night"], makeup(s), float(s["guard"])] + [0.0] * (PARAMS - 4)
 
 
 def write_params(path: str, values: list) -> None:

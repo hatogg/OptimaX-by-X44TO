@@ -66,6 +66,8 @@ LONG_LEN = 20
 SW_ID = 0x0A  # «хто питає» в HID++: відповідь із тим самим номером — наша
 WIRED = 0xFF  # індекс пристрою, підключеного кабелем; через приймач — 1…6
 F_ROOT, F_NAME, F_DPI, F_RATE, F_ONBOARD = 0x0000, 0x0005, 0x2201, 0x8060, 0x8100
+F_BATTERY, F_BATTERY_OLD = 0x1004, 0x1000  # 7.10: UnifiedBattery і давніший BatteryUnifiedLevelStatus
+LOW_BATTERY = 15  # %
 ONBOARD, HOST = 1, 2  # OnboardProfiles: профіль із пам'яті миші / налаштування від програми
 DPI_MIN, DPI_MAX = 50, 64000
 TIMEOUT = 0.25  # с на одну відповідь HID++
@@ -160,6 +162,15 @@ class Hidpp:
         ms = self.call(idx, 1)[0]  # getReportRate -> мс між звітами
         return ms if 1 <= ms <= 8 else None
 
+    def battery(self):
+        """Заряд, %. None — миша дротова, не повідомляє або каже 0 (відповідь тих, що знають лише «мало / досить»)."""
+        for fid, fn in ((F_BATTERY, 1), (F_BATTERY_OLD, 0)):  # getStatus / getBatteryLevelStatus -> [%, …]
+            idx = self.feature(fid)
+            if idx:
+                v = self.call(idx, fn)[0]
+                return v if 1 <= v <= 100 else None
+        return None
+
     # ── 7.4: що можна поставити й запис ──
     def dpi_list(self) -> list:
         """getSensorDpiList: значення або діапазони «від, 0xE000|крок, до». -> [(від, до, крок)]."""
@@ -227,8 +238,9 @@ def read_hidpp(transport, indexes=(WIRED, 1, 2, 3, 4, 5, 6)) -> dict:
         if not name:
             continue
         out = {"name": name, "dpi": None, "hz": None, "index": index, "type": None, "mode": None, "dpis": [],
-               "rates": []}
+               "rates": [], "battery": None}
         for key, fn in (("type", h.device_type), ("dpi", h.dpi), ("hz", h.rate_hz), ("mode", h.mode),
+                        ("battery", h.battery),
                         ("dpis", h.dpi_list), ("rates", lambda: sorted(1000 // m for m in h.rates_ms()))):
             try:
                 out[key] = fn()
@@ -630,7 +642,7 @@ def _scan_windows() -> dict:
                 t.close()
             if r:
                 d.update(name=r["name"] or d["name"], dpi=r["dpi"], hz=r["hz"], source="hidpp", index=r["index"],
-                         mode=r["mode"], dpis=r["dpis"], rates=r["rates"])
+                         mode=r["mode"], dpis=r["dpis"], rates=r["rates"], battery=r["battery"])
                 kind = r.get("type")
                 break
         d.pop("hidpp", None)
@@ -910,6 +922,12 @@ def _scan_demo() -> dict:
             "keyboards": [_finish(dict(key="1038:1622", vid=0x1038, pid=0x1622, name="Apex 3 TKL"), "keyboard"),
                           _finish(dict(key="ps2:acpi\\ven_msft&dev_0001", name="Standard PS/2 Keyboard",
                                        vendor="Standard keyboards", source="ps2", bus="ps2"), "keyboard")]}
+
+
+def low_batteries() -> list:
+    """[(назва, %)] мишей, яким час на зарядку, найменший заряд — перший. Повільно (HID) — не в потоці інтерфейсу."""
+    return sorted(((m["name"], m["battery"]) for m in scan_all()["mice"]
+                   if m.get("battery") is not None and m["battery"] <= LOW_BATTERY), key=lambda x: x[1])
 
 
 def has_battery() -> bool:

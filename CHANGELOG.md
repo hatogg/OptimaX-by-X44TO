@@ -11,6 +11,9 @@
     заміри. Діє лише на вибраному пристрої, тож колонок не псує.
   - *Crossfeed:* трохи змішує канали, як від колонок, — музика не «розірвана» між вухами.
   - *Порівняння A/B:* «З обробкою» / «Без обробки» на однаковій гучності, щоб чути різницю, а не «голосніше».
+- **«Звук» у грі.** «Захист від вибухів»: різкі постріли й вибухи тихішають, а кроки лишаються як є. Crossfeed у грі
+  вимикається сам і повертається після неї.
+- **Миша сідає — OptimaX нагадає** на старті гри й після неї (15 % і менше). Заряд тепер видно й у бездротових Logitech.
 
 - **Плашка «Відмова від відповідальності» на головній** — до кнопки «Зрозуміло»: програма постачається «як є», а OptimaX
   не порушує законодавства України. Той самий текст завжди є в самому низу «Налаштувань».
@@ -25,6 +28,8 @@
 
 - **Sound → For audiophiles:** correction for your headphone model (6000+ models from AutoEq, MIT), crossfeed, and an
   A/B comparison at matched loudness. Applies to the selected device only.
+- **Sound in games:** explosion guard (sudden loud sounds get quieter, footsteps stay), crossfeed turns off in games.
+- **Low mouse battery reminder** when a game starts and after it (15% or less); wireless Logitech battery is now read.
 - **A “Disclaimer” notice on the home page** until you press “Got it”: the program is provided “as is”, and OptimaX does
   not violate the laws of Ukraine. The same text is always available at the bottom of Settings.
 - **More honest safety promises:** “Nothing will break” is now “Changes can be undone”, with irreversible actions, restore

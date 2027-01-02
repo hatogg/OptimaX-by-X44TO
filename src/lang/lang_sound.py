@@ -49,6 +49,11 @@ STRINGS = {
     "snd.dev_away": ("{name} — не під'єднано", "{name} — not connected"),
     "snd.dev_away_d": ("Обробка чекає саме на цей пристрій. Під'єднайте його або виберіть інший.",
                        "Processing waits for this device only. Connect it or choose another one."),
+    "snd.guard": ("Захист від вибухів", "Explosion guard"),
+    "snd.guard_d": ("У грі різкі постріли й вибухи тихішають, а кроки лишаються як є. Діє лише поки запущено гру з "
+                    "«Бібліотеки», тож музику не змінює.",
+                    "In a game, sudden shots and explosions get quieter while footsteps stay as they are. Works only "
+                    "while a game from Library is running, so music isn't changed."),
     # ── для аудіофілів ──
     "snd.hp.t": ("Для аудіофілів", "For audiophiles"),
     "snd.hp.d": ("Рівний звук саме ваших навушників. Діє лише на вибраному пристрої, тож колонок не зіпсує.",
@@ -70,10 +75,10 @@ STRINGS = {
     "snd.hp.other": ("Корекція й Crossfeed налаштовані для іншого пристрою: {name}. Зміна тут перенесе їх на цей.",
                      "Correction and crossfeed are set for another device: {name}. Changing them here moves them to this one."),
     "snd.xf.t": ("Crossfeed", "Crossfeed"),
-    "snd.xf.d": ("Трохи змішує канали, як від колонок: музика не «розірвана» між вухами. Для ігор вимкніть — напрям кроків "
-                 "стане менш чітким.",
-                 "Blends the channels slightly, as speakers do, so music isn't split between your ears. Turn it off for "
-                 "games: footstep direction gets less precise."),
+    "snd.xf.d": ("Трохи змішує канали, як від колонок: музика не «розірвана» між вухами. У грі вимикається "
+                 "сам, щоб напрям кроків був точним.",
+                 "Blends the channels slightly, as speakers do, so music isn't split between your ears. It turns "
+                 "itself off in games to keep footstep direction precise."),
     "snd.xf.0": ("Вимк.", "Off"), "snd.xf.1": ("М'яко", "Soft"), "snd.xf.2": ("Середньо", "Medium"),
     "snd.xf.3": ("Сильно", "Strong"),
     "snd.ab.t": ("Порівняння A/B", "A/B comparison"),

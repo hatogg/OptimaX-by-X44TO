@@ -269,6 +269,29 @@ impl DeEss {
     }
 }
 
+/// Захист від вибухів: різкий сплеск, значно гучніший за останні секунди, тихішає — не більш як на 14 дБ.
+/// Тихе не чіпає взагалі: поріг не буває нижчим за −26 дБ, тож кроки після тиші лишаються як є.
+pub struct Guard {
+    env: Env,
+    avg: f32, // середня гучність, дБ
+    k: f32,
+}
+
+impl Guard {
+    pub fn new(sr: f32) -> Guard {
+        Guard { env: Env::new(0.0008, 0.18, sr), avg: -40.0, k: coef(3.0, sr) }
+    }
+    #[inline]
+    pub fn gain(&mut self, peak: f32) -> f32 {
+        let e = to_db(self.env.run(peak)).max(-60.0);
+        let over = e - (self.avg + 9.0).clamp(-26.0, -8.0);
+        // сам вибух середню майже не піднімає: рахуємо вже притишений рівень
+        let red = if over > 0.0 { (over * 0.75).min(14.0) } else { 0.0 };
+        self.avg = (e - red) + (self.avg - (e - red)) * self.k;
+        db(-red)
+    }
+}
+
 /// Не дає сигналу перевищити −1 дБ: миттєво вниз, плавно назад
 pub struct Limiter {
     g: f32,
