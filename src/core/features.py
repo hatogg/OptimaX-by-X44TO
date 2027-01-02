@@ -55,6 +55,7 @@ DEFAULTS = {
     "safety": None,  # останній пакет змін для перевірки стабільності {ts, ids, kind, boot, checked}
     "smart": None,  # незавершена розумна оптимізація (продовжується після перезавантаження)
     "smart_last": None,  # підсумок останньої розумної оптимізації
+    "mem_check": None,  # 7.10: заміри «до» нової пам'яті чи XMP {ts, ram: [МГц, планок], runs}
     "first_skip": [],  # 7.10: «Спершу головне» — знахідки, які людина вирішила не виправляти (їх id)
     "smart_pref": {"provider": "gpu", "game": None},
     "tweak_evidence": {},  # що розумна оптимізація довела на цьому ПК: {id: {harm, solo, pack, none, ts}}
@@ -138,7 +139,7 @@ _ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_s
 # підкинутого чи зіпсованого settings.json валило фоновий такт, головну сторінку, банер оновлення.
 DICT_OR_NONE = {"booster_state", "booster_left", "snapshot", "guard_state", "trial", "maint_last", "charge_limit", "diag_last",
                 "safety", "smart", "smart_last", "game_exes", "crash_last", "health_last", "ac_last", "gameready_last",
-                "gpu_probe", "eco_state"}
+                "gpu_probe", "eco_state", "mem_check"}
 
 
 # 7.9 (аудит 2): час, який приймає localtime() і на Windows (там від'ємний чи після 3000 року — виняток)

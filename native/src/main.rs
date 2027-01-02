@@ -5,10 +5,12 @@
 //!   optimax-native --self-test                                  — {"ok": true, "version": …, "tests": […]}
 //!   optimax-native --hw-test=latency_stall --out=<json> --seconds=60
 //!   optimax-native --hw-test=latency_etw --out=<json> --seconds=60 [--purpose=irq --own=gpu|usb --pin=N]
+//!   optimax-native --hw-test=gamecpu --out=<json> --seconds=10   — «ігровий» тест процесора й пам'яті
 //!   optimax-native --etw-replay=<події> --out=<json>             — перевірка обчислень DPC/ISR на будь-якій ОС
 
 mod etw;
 mod etwwin;
+mod gamecpu;
 mod json;
 mod stall;
 mod win;
@@ -19,9 +21,9 @@ use std::time::Instant;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(windows)]
-const TESTS: [&str; 2] = ["latency_stall", "latency_etw"];
+const TESTS: [&str; 3] = ["latency_stall", "latency_etw", "gamecpu"];
 #[cfg(not(windows))]
-const TESTS: [&str; 1] = ["latency_stall"];
+const TESTS: [&str; 2] = ["latency_stall", "gamecpu"];
 
 fn args() -> HashMap<String, String> {
     let mut out = HashMap::new();
@@ -91,6 +93,14 @@ fn main() {
                 .filter(|s| *s > 0.0 && *s <= 86_400.0)
                 .unwrap_or(60.0);
             stall::run(seconds, &out);
+        }
+        "gamecpu" => {
+            let seconds = a
+                .get("seconds")
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|s| *s >= 1.0 && *s <= 600.0)
+                .unwrap_or(10.0);
+            gamecpu::run(seconds, &out);
         }
         "latency_etw" => {
             let seconds = a

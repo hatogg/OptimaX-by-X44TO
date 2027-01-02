@@ -121,7 +121,8 @@ def payload(kind: str, hw: dict, data: dict):
     p["kind"] = kind
     if kind == "smart":
         before, after = _metric(data.get("base")), _metric(data.get("final"))
-        p.update(game=_game(data.get("game")), mode=_name(data.get("mode"), 16), before=before, after=after,
+        mode = _name(data.get("mode"), 12) + ("_cpu" if data.get("provider") == "cpu" else "")
+        p.update(game=_game(data.get("game")), mode=mode, before=before, after=after,
                  pct=_pct(before, after), margin=_num(data.get("margin")),
                  mlow=_num(data.get("margin_low1")), chk=_metric(data.get("check")),
                  chkres=data.get("check_res") if data.get("check_res") in ("back", "low", "unclear") else "",

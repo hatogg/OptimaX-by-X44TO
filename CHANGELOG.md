@@ -25,6 +25,10 @@
 
 - **Розумна оптимізація: «Спершу головне».** Вимкнений XMP, одна планка пам'яті, монітор не в тій відеокарті — про це
   OptimaX каже до змін Windows, з типовою оцінкою приросту й кнопкою «Як виправити».
+- **Процесорний тест.** Кадр, як у грі, яку обмежує процесор: пам'ять, ядра, пробудження потоків. Його можна вибрати для
+  розумної оптимізації замість GPU-тесту, який змін Windows майже не бачить.
+- **XMP і друга планка — з доказом.** «Заміряти й виправити» міряє до, а коли пам'ять стане іншою, OptimaX сам
+  запропонує замір «після» й покаже різницю.
 - **Контрольний замір після відкату:** якщо FPS не повернувся, винні не відкочені зміни, а нагрів, фон чи решта, — і так
   сказано.
 
@@ -50,6 +54,8 @@
 - **Click → screen latency** in the FPS test, before and after changes.
 - **Smart optimization:** shows what really holds the PC back first (XMP, single memory stick, wrong GPU), re-measures
   after an automatic rollback, and uses a lighter scene on very weak graphics.
+- **CPU test:** frames like in a CPU-bound game; can be used for smart optimization, and measures XMP or a second memory
+  stick before and after.
 - **Borderless window** in the game profile: lifts the exclusive-fullscreen 60 FPS cap on a P106.
 - **Low mouse battery reminder** when a game starts and after it (15% or less); wireless Logitech battery is now read.
 - **A “Disclaimer” notice on the home page** until you press “Got it”: the program is provided “as is”, and OptimaX does

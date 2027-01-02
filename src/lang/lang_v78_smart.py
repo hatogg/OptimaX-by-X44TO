@@ -41,6 +41,86 @@ STRINGS = {
                       "Usually +{gain}% FPS in games. A typical estimate, not a promise."),
     "sm.first_fix": ("Як виправити", "How to fix"),
     "sm.first_go": ("Продовжити без цього", "Continue without it"),
+    # 7.10: процесорний тест і замір «до / після» нової пам'яті
+    "sm.by_cpu": (
+        "Процесорний тест (сам)",
+        "CPU test (automatic)"),
+    "sm.how_cpu": (
+        "Кожен замір — 10 секунд процесорного тесту: як у грі, яку обмежує процесор. Не користуйтеся "
+        "ПК під час замірів.",
+        "Each measurement is 10 seconds of the CPU test, like a CPU-bound game. Don't use the PC "
+        "during measurements."),
+    "sm.cpu_hint": (
+        "Процесорний тест навантажує процесор і пам'ять — саме туди діє більшість змін Windows. Його "
+        "кадри — не FPS у вашій грі.",
+        "The CPU test loads the processor and memory, which is where most Windows changes act. Its "
+        "frames aren't the FPS in your game."),
+    "sm.cpu_note": (
+        "Це кадри процесорного тесту, а не FPS у грі: у грі різницю видно там, де її обмежує "
+        "процесор.",
+        "These are CPU test frames, not game FPS: in a game you'll see the difference where the CPU "
+        "is the limit."),
+    "sm.cpu_none": (
+        "У цій збірці немає процесорного тесту. Перевстановіть OptimaX.",
+        "This build has no CPU test. Reinstall OptimaX."),
+    "sm.mem_offer": (
+        "OptimaX заміряє зараз (~1 хвилина), а коли пам'ять стане іншою, запропонує замір ще раз і "
+        "покаже різницю.",
+        "OptimaX measures now (about 1 minute), and once the memory changes it offers to measure "
+        "again and shows the difference."),
+    "sm.mem_first": (
+        "Заміряти й виправити",
+        "Measure and fix"),
+    "sm.mem_t": (
+        "Процесорний тест",
+        "CPU test"),
+    "sm.mem_d": (
+        "Міряємо процесор і пам'ять. Не користуйтеся ПК близько хвилини.",
+        "Measuring the processor and memory. Don't use the PC for about a minute."),
+    "sm.mem_warm": (
+        "Прогрів…",
+        "Warming up…"),
+    "sm.mem_run": (
+        "Замір {n} з {of}",
+        "Measurement {n} of {of}"),
+    "sm.mem_ram": (
+        "{mhz} МГц, планок: {n}",
+        "{mhz} MHz, modules: {n}"),
+    "sm.mem_res": (
+        "Процесорний тест: {a} → {b} кадрів/с ({d}%), 1% low {low}%. Похибка ±{m}%.",
+        "CPU test: {a} → {b} frames/s ({d}%), 1% low {low}%. Margin ±{m}%."),
+    "sm.mem_raw": (
+        "Затримка пам'яті {l0} → {l1} нс, швидкість {b0} → {b1} ГБ/с.",
+        "Memory latency {l0} → {l1} ns, bandwidth {b0} → {b1} GB/s."),
+    "sm.mem_note": (
+        "У грі приріст буде там, де FPS обмежує процесор, а не відеокарта.",
+        "In games you gain where the CPU limits FPS, not the graphics card."),
+    "sm.mem_better": (
+        "Стало швидше — і це доведено заміром",
+        "Faster, and the measurement proves it"),
+    "sm.mem_same": (
+        "Різниці понад похибку немає",
+        "No difference beyond the margin"),
+    "sm.mem_worse": (
+        "Стало повільніше: перевірте налаштування пам'яті в BIOS",
+        "Slower: check the memory settings in BIOS"),
+    "sm.mem_saved_t": (
+        "Замір «до» збережено",
+        "“Before” measurement saved"),
+    "sm.mem_saved_d": (
+        "Змініть пам'ять і відкрийте OptimaX: він помітить це й запропонує замір «після». Замір "
+        "зберігається 30 днів.",
+        "Change the memory and open OptimaX: it will notice and offer the “after” measurement. It's "
+        "kept for 30 days."),
+    "sm.mem_ask_t": (
+        "Пам'ять змінилася — заміряти, що це дало?",
+        "The memory has changed. Measure the effect?"),
+    "sm.mem_ask_d": (
+        "Було: {a}. Тепер: {b}. Замір триває близько хвилини.",
+        "Before: {a}. Now: {b}. It takes about a minute."),
+    "sm.mem_go": (
+        "Заміряти",
+        "Measure"),
     "sm.r.blind.badge": ("тест не бачить різниці", "test can't tell"),
     "sm.r.blind.t": ("Тест не бачить різниці менше ±{m}% — приросту не доведено",
                      "The test can't see a difference smaller than ±{m}% — no gain proven"),
@@ -67,9 +147,9 @@ STRINGS = {
                       "[✓] Smart optimization: {res}, FPS {d}% (margin ±{m}%)"),
     # картка «Розумна оптимізація»: чим міряти
     "sm.gpu_hint": ("GPU-тест навантажує лише відеокарту. Зміни Windows діють на процесор і фон, тож тут їх майже не "
-                    "видно — для реального результату міряйте у своїй грі.",
+                    "видно — для реального результату виберіть процесорний тест або свою гру.",
                     "The GPU test loads only the graphics card. Windows changes act on the CPU and background, so it "
-                    "barely sees them — for a real result, measure in your own game."),
+                    "barely sees them — for a real result, pick the CPU test or your own game."),
     # whyzero: майнінгова карта без виходів
     "wz.limit_mining": ("{what}: кожен кадр копіюється у вбудовану графіку — це стеля FPS, яку зміни Windows не "
                         "знімуть. Приріст тут дають DXVK для ігор на DirectX 9–11 і налаштування самої гри",

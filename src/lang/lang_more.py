@@ -7162,6 +7162,134 @@ _MORE = {
         "如何修复",
         "कैसे ठीक करें",
         "Jak naprawić"),
+    "sm.by_cpu": (
+        "Test processeur (automatique)",
+        "处理器测试（自动）",
+        "CPU टेस्ट (ऑटोमैटिक)",
+        "Test procesora (automatyczny)"),
+    "sm.how_cpu": (
+        "Chaque mesure dure 10 secondes de test processeur, comme dans un jeu limité par le "
+        "processeur. N'utilisez pas le PC pendant les mesures.",
+        "每次测量为 10 秒处理器测试，类似受处理器限制的游戏。测量期间请勿使用电脑。",
+        "हर माप 10 सेकंड का CPU टेस्ट है, जैसे CPU से सीमित गेम। माप के दौरान PC का उपयोग न करें।",
+        "Każdy pomiar to 10 sekund testu procesora, jak w grze ograniczonej procesorem. Nie używaj "
+        "komputera podczas pomiarów."),
+    "sm.cpu_hint": (
+        "Le test processeur charge le processeur et la mémoire, là où agissent la plupart des "
+        "réglages Windows. Ses images ne sont pas les FPS de votre jeu.",
+        "处理器测试加载处理器和内存，大多数 Windows 更改正作用于此。其帧数不等于你游戏中的 FPS。",
+        "CPU टेस्ट प्रोसेसर और मेमोरी पर भार डालता है, जहाँ ज़्यादातर Windows बदलाव असर करते हैं। "
+        "इसके फ़्रेम आपके गेम के FPS नहीं हैं।",
+        "Test procesora obciąża procesor i pamięć, czyli to, na co działa większość zmian Windows. "
+        "Jego klatki to nie FPS w twojej grze."),
+    "sm.cpu_note": (
+        "Ce sont des images du test processeur, pas des FPS en jeu : en jeu, la différence se voit "
+        "là où le processeur limite.",
+        "这是处理器测试的帧数，不是游戏 FPS：只有游戏受处理器限制时才能看到差别。",
+        "ये CPU टेस्ट के फ़्रेम हैं, गेम के FPS नहीं: गेम में फ़र्क़ वहाँ दिखेगा जहाँ सीमा CPU है।",
+        "To klatki testu procesora, a nie FPS w grze: w grze różnicę widać tam, gdzie ogranicza "
+        "procesor."),
+    "sm.cpu_none": (
+        "Cette version n'a pas de test processeur. Réinstallez OptimaX.",
+        "此版本没有处理器测试。请重新安装 OptimaX。",
+        "इस बिल्ड में CPU टेस्ट नहीं है। OptimaX फिर से इंस्टॉल करें।",
+        "Ta wersja nie ma testu procesora. Zainstaluj OptimaX ponownie."),
+    "sm.mem_offer": (
+        "OptimaX mesure maintenant (environ 1 minute), puis propose une nouvelle mesure quand la "
+        "mémoire aura changé et montre la différence.",
+        "OptimaX 现在测量（约 1 分钟），内存变化后会提示再次测量并显示差别。",
+        "OptimaX अभी मापेगा (लगभग 1 मिनट), और मेमोरी बदलने पर फिर मापने की पेशकश करेगा और फ़र्क़ "
+        "दिखाएगा।",
+        "OptimaX zmierzy teraz (około 1 minuty), a gdy pamięć się zmieni, zaproponuje ponowny pomiar "
+        "i pokaże różnicę."),
+    "sm.mem_first": (
+        "Mesurer et corriger",
+        "测量并修复",
+        "मापें और ठीक करें",
+        "Zmierz i napraw"),
+    "sm.mem_t": (
+        "Test processeur",
+        "处理器测试",
+        "CPU टेस्ट",
+        "Test procesora"),
+    "sm.mem_d": (
+        "Mesure du processeur et de la mémoire. N'utilisez pas le PC pendant environ une minute.",
+        "正在测量处理器和内存。请约一分钟内不要使用电脑。",
+        "प्रोसेसर और मेमोरी मापी जा रही है। लगभग एक मिनट PC का उपयोग न करें।",
+        "Mierzymy procesor i pamięć. Nie używaj komputera przez około minutę."),
+    "sm.mem_warm": (
+        "Préchauffage…",
+        "预热中…",
+        "वार्म-अप…",
+        "Rozgrzewka…"),
+    "sm.mem_run": (
+        "Mesure {n} sur {of}",
+        "测量 {n}/{of}",
+        "माप {n} / {of}",
+        "Pomiar {n} z {of}"),
+    "sm.mem_ram": (
+        "{mhz} MHz, barrettes : {n}",
+        "{mhz} MHz，内存条：{n}",
+        "{mhz} MHz, मॉड्यूल: {n}",
+        "{mhz} MHz, modułów: {n}"),
+    "sm.mem_res": (
+        "Test processeur : {a} → {b} images/s ({d}%), 1% low {low}%. Marge ±{m}%.",
+        "处理器测试：{a} → {b} 帧/秒（{d}%），1% low {low}%。误差 ±{m}%。",
+        "CPU टेस्ट: {a} → {b} फ़्रेम/से ({d}%), 1% low {low}%। त्रुटि ±{m}%।",
+        "Test procesora: {a} → {b} klatek/s ({d}%), 1% low {low}%. Błąd ±{m}%."),
+    "sm.mem_raw": (
+        "Latence mémoire {l0} → {l1} ns, débit {b0} → {b1} Go/s.",
+        "内存延迟 {l0} → {l1} ns，带宽 {b0} → {b1} GB/s。",
+        "मेमोरी विलंब {l0} → {l1} ns, गति {b0} → {b1} GB/s।",
+        "Opóźnienie pamięci {l0} → {l1} ns, przepustowość {b0} → {b1} GB/s."),
+    "sm.mem_note": (
+        "En jeu, le gain apparaît là où le processeur limite les FPS, pas la carte graphique.",
+        "在 FPS 受处理器而非显卡限制的游戏中才会有提升。",
+        "गेम में बढ़त वहाँ होगी जहाँ FPS की सीमा CPU है, ग्राफ़िक्स कार्ड नहीं।",
+        "W grze zysk będzie tam, gdzie FPS ogranicza procesor, a nie karta graficzna."),
+    "sm.mem_better": (
+        "Plus rapide, et la mesure le prouve",
+        "变快了，测量已证实",
+        "तेज़ हुआ, और माप इसे साबित करता है",
+        "Jest szybciej i potwierdza to pomiar"),
+    "sm.mem_same": (
+        "Aucune différence au-delà de la marge",
+        "没有超出误差的差别",
+        "त्रुटि से ज़्यादा कोई फ़र्क़ नहीं",
+        "Brak różnicy większej niż błąd"),
+    "sm.mem_worse": (
+        "Plus lent : vérifiez les réglages mémoire dans le BIOS",
+        "变慢了：请检查 BIOS 中的内存设置",
+        "धीमा हुआ: BIOS में मेमोरी सेटिंग जाँचें",
+        "Jest wolniej: sprawdź ustawienia pamięci w BIOS-ie"),
+    "sm.mem_saved_t": (
+        "Mesure « avant » enregistrée",
+        "“之前”的测量已保存",
+        "“पहले” का माप सहेजा गया",
+        "Pomiar „przed” zapisany"),
+    "sm.mem_saved_d": (
+        "Modifiez la mémoire puis ouvrez OptimaX : il le remarquera et proposera la mesure « après "
+        "». Elle est conservée 30 jours.",
+        "更改内存后打开 OptimaX：它会发现变化并提示进行“之后”的测量。测量保存 30 天。",
+        "मेमोरी बदलें और OptimaX खोलें: वह इसे पहचान कर “बाद” का माप करने की पेशकश करेगा। माप 30 दिन "
+        "रहता है।",
+        "Zmień pamięć i otwórz OptimaX: zauważy to i zaproponuje pomiar „po”. Pomiar jest "
+        "przechowywany 30 dni."),
+    "sm.mem_ask_t": (
+        "La mémoire a changé. Mesurer l'effet ?",
+        "内存已更改。要测量效果吗？",
+        "मेमोरी बदल गई है। असर मापें?",
+        "Pamięć się zmieniła. Zmierzyć efekt?"),
+    "sm.mem_ask_d": (
+        "Avant : {a}. Maintenant : {b}. Cela prend environ une minute.",
+        "之前：{a}。现在：{b}。测量约需一分钟。",
+        "पहले: {a}। अब: {b}। इसमें लगभग एक मिनट लगता है।",
+        "Było: {a}. Teraz: {b}. Pomiar trwa około minuty."),
+    "sm.mem_go": (
+        "Mesurer",
+        "测量",
+        "मापें",
+        "Zmierz"),
     "sm.first_go": (
         "Continuer sans cela",
         "跳过并继续",

@@ -1393,6 +1393,9 @@ class Main(QWidget):
             # кожного «Оновити аналіз»; після нових змін її запускає саме застосування
             self._safety_checked = True
             self.safety_check(prompt=self.crash_prompt)
+        if not getattr(self, "_mem_asked", False) and F.CFG["mem_check"] and SM.mem_due(self.hw):
+            self._mem_asked = True  # 7.10: увімкнули XMP чи додали планку — замір «після», раз на запуск
+            QTimer.singleShot(3000, lambda: None if self.quitting else SM.mem_resume(self))
         if not getattr(self, "_crash_scanned", False):  # 7.8 (аудит): раз на запуск, а не після кожного аналізу
             self._crash_scanned = True
             QTimer.singleShot(6000, self.crash_scan)

@@ -151,7 +151,8 @@ function message(r) {
   if (r.laptop) lines.push(`💻 Ноутбук${r.ac === null ? "" : r.ac ? " · від мережі" : " · 🔋 від батареї"}`);
   if (r.game) lines.push(`🎮 <code>${esc(r.game)}</code>`);  // аудит: у <code> — без посилань із «evil.co.exe»
   const key = "score" in r.after ? "score" : "avg";
-  const unit = key === "score" ? "балів" : "FPS";
+  const cpu = r.kind === "smart" && r.mode.endsWith("_cpu");  // 7.10: кадри процесорного тесту — не FPS у грі
+  const unit = key === "score" ? "балів" : cpu ? "кадрів/с (процесорний тест)" : "FPS";
   const b = r.before[key], a = r.after[key];
   let res = b !== undefined ? `${f1(b)} → <b>${f1(a)}</b> ${unit}` : `<b>${f1(a)}</b> ${unit}`;
   if (r.pct !== null) res += ` (${r.pct > 0 ? "+" : ""}${f1(r.pct)}%)`;

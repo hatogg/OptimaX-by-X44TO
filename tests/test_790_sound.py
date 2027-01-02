@@ -387,6 +387,8 @@ from array import array
 import optimax_path
 import engine as E, features as F, secfs as SF, soundcfg as SC, soundengine as SE
 R, d = {}, tempfile.mkdtemp()
+import faulthandler
+faulthandler.dump_traceback_later(200, exit=True)  # зависло — у звіті видно, де саме (звичайно тест триває хвилину)
 def done(**k):
     R.update(k); print("RESULT " + json.dumps(R)); sys.stdout.flush(); os._exit(0)
 def get(u):

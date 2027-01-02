@@ -234,6 +234,50 @@ class TestProc:
                 pass
 
 
+# ───────────────────────── «ігровий» тест процесора й пам'яті ─────────────────────────
+GAMECPU_SECONDS = 10
+GAMECPU_MEM = 3.5  # с: до кадрів — будова світу в пам'яті, затримка й швидкість пам'яті
+
+
+def gamecpu_ready() -> bool:
+    """7.10: тест є лише на Rust (native/src/gamecpu.rs): Python сам був би вузьким місцем. Поза Windows — імітація."""
+    import native as NV
+    return not E.IS_WIN or NV.available("gamecpu")
+
+
+class GameCpuRun:
+    """Той самий вигляд, що в gpubench.Run: poll → state, t, duration, result."""
+
+    def __init__(self):
+        import gpubench as GB
+        self.power = GB.power_state()
+        self.p = TestProc("gamecpu", dict(seconds=GAMECPU_SECONDS))
+
+    def poll(self) -> dict:
+        st = self.p.poll()
+        if st["state"] == "done":
+            st["result"] = dict({k: st.get(k) for k in ("avg", "low1", "low01", "lat_ns", "bw_gbs")}, power=self.power)
+        elif st["state"] == "crash":
+            st = dict(st, state="error", error="optimax-native gamecpu")
+        elif time.time() - self.p.started > GAMECPU_SECONDS * 6 + 30:
+            self.p.stop()
+            st = dict(st, state="error", error="timeout")
+        return dict(st, duration=GAMECPU_SECONDS)
+
+    def stop(self) -> None:
+        self.p.stop()
+
+    def cleanup(self) -> None:
+        self.p.cleanup()
+
+
+def gamecpu_start():
+    if E.IS_WIN:
+        return GameCpuRun()
+    import gpubench as GB
+    return GB.start("ab", "bench", quality="ab", seconds=GAMECPU_SECONDS)
+
+
 def _stop_requested(out: str) -> bool:
     return os.path.exists(out + ".stop")
 

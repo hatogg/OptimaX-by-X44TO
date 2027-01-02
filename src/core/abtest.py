@@ -149,7 +149,7 @@ class Session:
     def __init__(self, live=(), boot=(), other=(), mode: str = "new", provider: str = "gpu", game: str = None,
                  laptop: bool = False):
         self.mode = mode  # new — нові зміни; audit — перевірка вже застосованих
-        self.provider = provider  # gpu — GPU-тест OptimaX; game — ваша гра через PresentMon
+        self.provider = provider  # gpu / cpu — тести OptimaX; game — ваша гра через PresentMon
         self.game = game
         self.live, self.boot, self.other = list(live), list(boot), list(other)
         self.stage = "init"
@@ -196,7 +196,7 @@ class Session:
                 setattr(s, k, v)
         s.events = [e for e in s.events if isinstance(e, (list, tuple)) and len(e) == 2 and isinstance(e[0], str)
                     and isinstance(e[1], dict)]
-        if s.mode not in ("new", "audit") or s.stage not in _STAGES or s.provider not in ("gpu", "game"):
+        if s.mode not in ("new", "audit") or s.stage not in _STAGES or s.provider not in ("gpu", "cpu", "game"):
             raise ValueError("bad smart session")
         if s.gpu_via not in ("", "mesa"):
             s.gpu_via = ""
@@ -252,7 +252,7 @@ class Session:
 
     def max_base(self) -> int:
         """7.8: скільки замірів «до» можна зробити заради точності."""
-        return BASE_RUNS_PRECISE if self.provider == "gpu" else BASE_RUNS_MAX
+        return BASE_RUNS_MAX if self.provider == "game" else BASE_RUNS_PRECISE
 
     def expected_margin(self) -> float:
         """7.8: похибка, яка буде, якщо «після» дасть стільки ж замірів із тим самим розкидом, що й «до»."""
@@ -264,7 +264,7 @@ class Session:
     def settling(self) -> bool:
         """7.9: чи потрібен ще один замір прогріву перед «до» / «після»."""
         most, runs, spread = self._settle_plan()
-        if self.provider != "gpu" or len(self.warm) >= most:
+        if self.provider == "game" or len(self.warm) >= most:
             return False
         v = [m["avg"] for m in self.warm[-runs:]]
         return len(v) < runs or (max(v) - min(v)) / _median(v) > spread
@@ -419,7 +419,7 @@ class Session:
                 return self._settle()
             if len(self.after) < self.after_runs():  # стільки ж, скільки «до»: приріст має перевищити похибку
                 return self._act("measure", label="after", n=len(self.after) + 1, of=self.after_runs())
-            if self.provider == "gpu" and self.blind() and len(self.after) < BASE_RUNS_PRECISE:
+            if self.provider != "game" and self.blind() and len(self.after) < BASE_RUNS_PRECISE:
                 # 7.9: «до» було рівним, а «після» розкидало (фонове завантаження, нагрів) — ще заміри, а не вердикт
                 # за трьома. Умова — лише похибка, а не знак результату, тож «добирати» до бажаного не можна
                 return self._act("measure", label="after", n=len(self.after) + 1, of=BASE_RUNS_PRECISE)
@@ -658,6 +658,14 @@ _FIELDS = {"mode": str, "provider": str, "game": _OPT_STR, "live": list, "boot":
            "result": _OPT_STR, "final": _OPT_DICT, "pending": _OPT_DICT, "checks": list, "events": list, "ts": int,
            "gpu_via": str, "scene": str, "power": str, "skipped": list, "recheck": list,
            "laptop": int, "booted": int, "warm": list}
+
+
+def compare(before: list, after: list) -> dict:
+    """7.10: дві серії замірів одного тесту (до й після нової пам'яті) -> середні, зміна й похибка у %, вердикт."""
+    s = Session()
+    s.base, s.after = list(before), list(after)
+    b, a = s.baseline, mean_metric(s.after)
+    return dict(before=b, after=a, margin=round(s.margin() * 100, 1), result=s.decided()[0], **s.delta(a))
 
 
 def lean_down(sm: dict) -> bool:

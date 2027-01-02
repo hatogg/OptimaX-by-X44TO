@@ -18,6 +18,7 @@ import abtest as AB
 import engine as E
 import features as F
 import gpubench as GB
+import hwtests as HT
 import mining as MG
 import rescue as RS
 import whyzero as WZ
@@ -28,6 +29,7 @@ from ui_kit import (T, label, button, vbox, hbox, badge, style_badge, Ask, Worke
 
 SMART_TASK = "OptimaX Smart"
 GAME_SECONDS = 45
+PROVIDERS = ("gpu", "cpu", "game")
 STEP_KEYS = ("base", "apply", "after", "search", "done")
 STAGE_STEP = {"init": 0, "base": 0, "apply": 1, "reboot": 1, "after": 2, "scan": 3, "search": 3, "probe": 3,
               "reapply": 3, "confirm": 3, "restore": 3, "recheck": 3, "verify": 4, "done": 4}
@@ -48,7 +50,7 @@ def perf_applied() -> list:
 def new_session(ids=(), mode: str = "new", hw: dict = None) -> AB.Session:
     pref = F.CFG["smart_pref"] or {}
     prov, game = pref.get("provider", "gpu"), pref.get("game")
-    if prov == "game" and not game:
+    if prov == "game" and not game or prov == "cpu" and not HT.gamecpu_ready():
         prov = "gpu"
     lap = bool((hw or {}).get("laptop") or (hw or {}).get("mobile_cpu"))
     if mode == "audit":
@@ -156,16 +158,169 @@ def fps_text(x: float) -> str:
     return f"{x:.0f}" if x >= 30 else f"{x:.1f}"
 
 
+MEM_IDS = ("xmp", "channel")  # що видно процесорним тестом: швидкість пам'яті й другий канал
+MEM_RUNS = 4
+MEM_DAYS = 30
+
+
+def ram_state(hw: dict) -> list:
+    return [int((hw or {}).get("ram_speed") or 0), int((hw or {}).get("ram_modules") or 0)]
+
+
+def mem_before() -> dict:
+    """Збережені заміри «до» (settings.json пише будь-хто: лише числа) або {}."""
+    d = F.CFG["mem_check"] or {}
+    ram = d.get("ram")
+    runs = [m for m in d.get("runs") or [] if AB._metric_ok(m)] if isinstance(d.get("runs"), list) else []
+    if not (isinstance(ram, list) and len(ram) == 2 and all(type(x) is int for x in ram)) or len(runs) < 3 \
+            or not 0 <= time.time() - (d.get("ts") or 0) < MEM_DAYS * 86400:
+        return {}
+    return dict(ram=ram, runs=runs)
+
+
+def mem_text(ram: list) -> str:
+    return tr("sm.mem_ram", mhz=ram[0] or "?", n=ram[1] or "?")
+
+
+def mem_due(hw: dict) -> bool:
+    """Пам'ять справді стала іншою, ніж під час замірів «до»."""
+    d, now = mem_before(), ram_state(hw)
+    return bool(d and all(now) and now != d["ram"] and HT.gamecpu_ready())
+
+
+class MemDialog(QDialog):
+    """7.10: процесорний тест до і після XMP чи другої планки. before — заміри «до»: тоді в кінці порівняння."""
+
+    def __init__(self, main, before: dict = None):
+        super().__init__(main)
+        self.main, self.before = main, before
+        self.runs, self.run, self.warm, self.over = [], None, False, False
+        self.setWindowTitle(E.APP_TITLE)
+        self.setModal(True)
+        self.setMinimumWidth(560)
+        v = vbox(self, (26, 24, 26, 20), 12)
+        self.t = label(tr("sm.mem_t"), "h2", wrap=True)
+        self.d = label(tr("sm.mem_d"), "sub", wrap=True)
+        v.addWidget(self.t)
+        v.addWidget(self.d)
+        self.status = label("", "desc", wrap=True)
+        v.addWidget(self.status)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, MEM_RUNS + 1)
+        self.bar.setTextVisible(False)
+        v.addWidget(self.bar)
+        h = hbox(spacing=8)
+        h.addStretch()
+        self.btn = button(tr("run.stop"), None, self.reject)
+        h.addWidget(self.btn)
+        v.addLayout(h)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._poll)
+        QTimer.singleShot(100, self._next)
+
+    def showEvent(self, e):
+        dark_titlebar(self)
+        super().showEvent(e)
+
+    def _next(self):
+        if self.over:
+            return
+        n = len(self.runs)
+        self.bar.setValue(n + self.warm)
+        if n >= MEM_RUNS:
+            self._finish()
+            return
+        self.status.setText(tr("sm.mem_run", n=n + 1, of=MEM_RUNS) if self.warm else tr("sm.mem_warm"))
+        try:
+            self.run = HT.gamecpu_start()
+        except OSError as e:
+            self._fail(str(e))
+            return
+        self.timer.start(300)
+
+    def _poll(self):
+        st = self.run.poll()
+        if st["state"] in ("starting", "warmup", "running"):
+            return
+        self.timer.stop()
+        self.run.cleanup()
+        self.run, m = None, st.get("result") or {}
+        if st["state"] != "done" or not AB._metric_ok(m):
+            self._fail(str(st.get("error") or st["state"]))
+            return
+        if self.warm:
+            self.runs.append({k: m.get(k) for k in ("avg", "low1", "low01", "lat_ns", "bw_gbs")})
+        self.warm = True  # перший запуск — прогрів: процесор ще не вийшов на свою частоту
+        self._next()
+
+    def _fail(self, err: str):
+        self.over = True
+        self.status.setText(tr("e.err", err=err))
+        self.btn.setText(tr("btn.close"))
+
+    def _finish(self):
+        self.over = True
+        if not self.before:
+            self.accept()
+            return
+        r, old, now = AB.compare(self.before["runs"], self.runs), self.before["ram"], ram_state(self.main.hw)
+        lines = [tr("sm.mem_res", a=fps_text(r["before"]["avg"]), b=fps_text(r["after"]["avg"]), d=f"{r['avg']:+.1f}",
+                    low=f"{r['low1']:+.1f}", m=f"{r['margin']:.1f}")]
+
+        def med(runs, k):
+            return HT.median([x.get(k) for x in runs if isinstance(x.get(k), (int, float))])
+        v = [med(x, k) for k in ("lat_ns", "bw_gbs") for x in (self.before["runs"], self.runs)]
+        if all(v):
+            lines.append(tr("sm.mem_raw", l0=f"{v[0]:.0f}", l1=f"{v[1]:.0f}", b0=f"{v[2]:.0f}", b1=f"{v[3]:.0f}"))
+        lines.append(tr("sm.mem_note"))
+        self.t.setText(tr(f"sm.mem_{r['result']}"))
+        self.d.setText(f"{mem_text(old)} → {mem_text(now)}")
+        self.status.setText("\n".join(lines))
+        self.bar.hide()
+        self.btn.setText(tr("btn.close"))
+        LOG.write("  " + " ".join([self.t.text(), self.d.text(), *lines]))
+        F.CFG["mem_check"] = None
+
+    def done(self, r):
+        self.over = True
+        self.timer.stop()
+        if self.run:
+            self.run.stop()
+            self.run = None
+        super().done(r)
+
+
+def mem_measure(main) -> None:
+    """Заміри «до» — перш ніж людина піде в BIOS чи по другу планку."""
+    d = MemDialog(main)
+    if d.exec() == QDialog.DialogCode.Accepted:
+        F.CFG["mem_check"] = dict(ts=int(time.time()), ram=ram_state(main.hw), runs=d.runs)
+
+
+def mem_resume(main) -> None:
+    """Після запуску OptimaX: пам'ять уже інша — пропонуємо замір «після»."""
+    if not mem_due(main.hw) or F.CFG["smart"]:
+        return
+    main.show_window()
+    d = mem_before()
+    if Ask.ask(main, tr("sm.mem_ask_t"), tr("sm.mem_ask_d", a=mem_text(d["ram"]), b=mem_text(ram_state(main.hw))),
+               tr("sm.mem_go")):
+        MemDialog(main, d).exec()
+    else:
+        F.CFG["mem_check"] = None
+
+
 class FirstDialog(QDialog):
     """7.10: «Спершу головне» — вимкнений XMP, одна планка, не та відеокарта дають більше, ніж усі зміни Windows разом.
     result(): Accepted — далі без виправлення; fix — що людина вирішила виправити спершу."""
 
     def __init__(self, parent, items: list):
         super().__init__(parent)
-        self.fix = None
+        self.fix, self.mem = None, False
         self.setWindowTitle(E.APP_TITLE)
         self.setModal(True)
         self.setMinimumWidth(620)
+        mem = HT.gamecpu_ready()
         v = vbox(self, (26, 24, 26, 20), 12)
         v.addWidget(label(tr("sm.first_t"), "h2", wrap=True))
         v.addWidget(label(tr("sm.first_d"), "sub", wrap=True))
@@ -177,9 +332,13 @@ class FirstDialog(QDialog):
             t.addWidget(label(tr("sm.first_gain", gain=x["gain"]), "desc", wrap=True))
             t.addWidget(label(x["detail"], "desc", wrap=True))
             h.addLayout(t, 1)
-            if isinstance(x["fix"], (list, tuple)) and len(x["fix"]) == 2:
-                h.addWidget(button(tr("sm.first_fix"), None, lambda _=False, f=tuple(x["fix"]): self._pick(f)), 0,
-                            Qt.AlignmentFlag.AlignVCenter)
+            fix = tuple(x["fix"]) if isinstance(x["fix"], (list, tuple)) and len(x["fix"]) == 2 else None
+            m = mem and x["id"] in MEM_IDS
+            if m:
+                t.addWidget(label(tr("sm.mem_offer"), "desc", wrap=True))
+            if fix or m:
+                h.addWidget(button(tr("sm.mem_first" if m else "sm.first_fix"), None,
+                                   lambda _=False, f=fix, m=m: self._pick(f, m)), 0, Qt.AlignmentFlag.AlignVCenter)
             v.addWidget(c)
         h = hbox(spacing=8)
         h.addStretch()
@@ -190,8 +349,8 @@ class FirstDialog(QDialog):
         self.b_go.setDefault(True)
         self.b_go.setFocus()
 
-    def _pick(self, fix: tuple) -> None:
-        self.fix = fix
+    def _pick(self, fix: tuple, mem: bool = False) -> None:
+        self.fix, self.mem = fix, mem
         self.reject()
 
     def showEvent(self, e):
@@ -209,6 +368,10 @@ def first_things(main) -> bool:
     if d.exec() == QDialog.DialogCode.Accepted:
         F.CFG["first_skip"] = sorted({*skip, *(x["id"] for x in items)})
         return True
+    if d.mem:
+        mem_measure(main)
+        if F.CFG["mem_check"]:
+            Ask.info(main, tr("sm.mem_saved_t"), tr("sm.mem_saved_d"))
     if d.fix:
         main.do_fix(*d.fix)
     return False
@@ -240,7 +403,7 @@ class SmartDialog(QDialog):
         self.state = badge(tr("run.running"), "acc")
         top.addWidget(self.state)
         v.addLayout(top)
-        v.addWidget(label(tr("sm.how_game", s=GAME_SECONDS) if session.provider == "game" else tr("sm.how_gpu"),
+        v.addWidget(label(tr(f"sm.how_{session.provider}", s=GAME_SECONDS),
                           "desc", wrap=True))
         steps = hbox(spacing=14)
         self.step_dots, self.step_lbls = [], []
@@ -397,6 +560,9 @@ class SmartDialog(QDialog):
         if self.s.provider == "game":
             self._measure_game()
             return
+        if self.s.provider == "cpu":
+            self._run(HT.gamecpu_start)
+            return
         if self.gpu_plan is None:
             self._prepare_gpu()
             return
@@ -406,11 +572,13 @@ class SmartDialog(QDialog):
         if self.stopping:
             self._stopped()
             return
-        plan = self.gpu_plan or {}
+        plan, scene = self.gpu_plan or {}, self.s.scene or "ab"
+        self._run(lambda: GB.start(scene, "bench", quality=scene, seconds=GB.AB_SECONDS,
+                                   mesa="" if plan else MG.bench_mesa(self.main.hw or {}), adapter=plan or None))
+
+    def _run(self, start):
         try:
-            scene = self.s.scene or "ab"
-            self.run = GB.start(scene, "bench", quality=scene, seconds=GB.AB_SECONDS,
-                                mesa="" if plan else MG.bench_mesa(self.main.hw or {}), adapter=plan or None)
+            self.run = start()
         except Exception as e:
             self._fail(str(e))
             return
@@ -645,7 +813,7 @@ class SmartDialog(QDialog):
         """7.10: перший замір показав дуже слабку графіку — міряємо легшою сценою, а якщо й вона ледь рухається,
         чесно зупиняємося до будь-яких змін."""
         s = self.s
-        if s.base or s.warm or s.after or s.probes:
+        if s.provider != "gpu" or s.base or s.warm or s.after or s.probes:
             return False
         if not s.scene and avg < AB.SLOW_FPS:
             s.scene = "lite"
@@ -832,7 +1000,9 @@ class SmartDialog(QDialog):
                         m=f"{sm['margin']:.1f}"))
         else:
             self.log(tr("sm.done_log", res=tr(f"sm.r.{res}.badge"), d=f"{d.get('avg', 0):+.1f}"))
-        self.btn_share.show()
+        if self.s.provider == "cpu":  # кадри процесорного тесту — не FPS у грі: так і кажемо, і не ділимося як FPS
+            self.res_d.setText(self.res_d.text() + " " + tr("sm.cpu_note"))
+        self.btn_share.setVisible(self.s.provider != "cpu")
         self.btn_revert.setVisible(res in ("unexplained", "blind") and not auto)
         # доведеного приросту немає — можна прибрати зміни продуктивності, які нічого не дали
         no_effect = [i for i in sm.get("measured") or [] if E.JOURNAL.has(i)]
@@ -885,11 +1055,13 @@ class SmartDialog(QDialog):
                 text = tr("v79.sm_was", avg0=fps_text((sm.get("base") or {}).get("avg", 0)),
                           avg1=fps_text((sm.get("final") or {}).get("avg", 0)), d=f"{d.get('avg', 0):+.1f}",
                           low=f"{d.get('low1', 0):+.1f}") + " " + text
+            if self.s.provider == "cpu":
+                text += " " + tr("sm.cpu_note")
             self.res_d.setText(text)
             self.status.setText(tr("sm.done_status", kept=max(0, len(sm["kept"]) - n)))
             self.main.refresh_all()
             # 7.10: чи справді FPS повернувся: мінус міг бути від нагріву, фону чи решти змін
-            if self.s.provider == "gpu" and n and not left and not boot and not self.stopping and self.s.base:
+            if self.s.provider != "game" and n and not left and not boot and not self.stopping and self.s.base:
                 self.s.stage = "verify"
                 self._kept = self.status.text()
                 QTimer.singleShot(300, self.step)
@@ -1088,7 +1260,7 @@ class SmartCard(QWidget):
         v.addLayout(steps)
         r = hbox(spacing=10)
         r.addWidget(label(tr("sm.measure_by"), "desc"))
-        self.seg = Segmented([tr("sm.by_gpu"), tr("sm.by_game")])
+        self.seg = Segmented([tr(f"sm.by_{p}") for p in PROVIDERS])
         self.seg.changed.connect(self._provider)
         r.addWidget(self.seg)
         self.btn_game = button(tr("fps.pick_game"), None, self.pick_game)
@@ -1110,7 +1282,10 @@ class SmartCard(QWidget):
 
     def _provider(self, i: int):
         pref = dict(F.CFG["smart_pref"] or {})
-        pref["provider"] = ("gpu", "game")[i]
+        pref["provider"] = PROVIDERS[i]
+        if PROVIDERS[i] == "cpu" and not HT.gamecpu_ready():
+            pref["provider"] = "gpu"
+            self.main.toast(tr("sm.cpu_none"), "warn")
         F.CFG["smart_pref"] = pref
         self.sync()
 
@@ -1139,9 +1314,11 @@ class SmartCard(QWidget):
 
     def sync(self):
         pref = F.CFG["smart_pref"] or {}
-        game = pref.get("provider") == "game"
-        self.seg.select(1 if game else 0)
+        prov = pref.get("provider") if pref.get("provider") in PROVIDERS else "gpu"
+        game = prov == "game"
+        self.seg.select(PROVIDERS.index(prov))
         self.btn_game.setVisible(game)
+        self.gpu_hint.setText(tr("sm.cpu_hint" if prov == "cpu" else "sm.gpu_hint"))
         self.gpu_hint.setVisible(not game)
         self.btn_game.setText(tr("fps.game", name=F.game_name(pref["game"])) if pref.get("game") else tr("fps.pick_game"))
         self.btn_audit.setEnabled(bool(perf_applied()))
