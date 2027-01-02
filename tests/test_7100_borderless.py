@@ -92,7 +92,7 @@ def test_real_window():
     import ctypes
     import os
     from ctypes import wintypes as W
-    u = ctypes.windll.user32
+    u = ctypes.WinDLL("user32")  # не windll: його argtypes спільні з рештою тестів
     u.CreateWindowExW.restype = ctypes.c_void_p
     u.CreateWindowExW.argtypes = [W.DWORD, W.LPCWSTR, W.LPCWSTR, W.DWORD] + [ctypes.c_int] * 4 + [ctypes.c_void_p] * 4
     u.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(W.RECT)]

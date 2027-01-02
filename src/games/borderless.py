@@ -24,7 +24,8 @@ class _Win:
 
     def __init__(self):
         from ctypes import wintypes as W
-        u = self.u = ctypes.windll.user32
+        # свій екземпляр: argtypes у ctypes.windll спільні на всю програму, і наші зламали б виклики оверлея
+        u = self.u = ctypes.WinDLL("user32")
         h = ctypes.c_void_p
         u.GetWindowLongW.argtypes, u.GetWindowLongW.restype = [h, ctypes.c_int], W.DWORD
         u.SetWindowLongW.argtypes = [h, ctypes.c_int, W.DWORD]
