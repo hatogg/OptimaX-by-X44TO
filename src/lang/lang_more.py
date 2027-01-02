@@ -7090,6 +7090,83 @@ _MORE = {
         "{name}：电量剩余 {n}%。现在正好充电。",
         "{name}: {n}% बैटरी बची है। अभी चार्ज करने का अच्छा समय है।",
         "{name}: zostało {n}% baterii. Dobry moment, by ją naładować."),
+    "sm.m.verify": (
+        "Contrôle après l'annulation : {n} sur {of}",
+        "回滚后的检查：{n}/{of}",
+        "रोलबैक के बाद जाँच: {n}/{of}",
+        "Kontrola po cofnięciu: {n} z {of}"),
+    "sm.ver_back": (
+        "Contrôle : le FPS est revenu à {a} ({b} au départ).",
+        "检查：FPS 已恢复到 {a}（开始时 {b}）。",
+        "जाँच: FPS वापस {a} पर है (शुरू में {b})।",
+        "Kontrola: FPS wrócił do {a} (na początku {b})."),
+    "sm.ver_low": (
+        "Contrôle : même après l'annulation, {a} FPS et 1% low {la} (au départ {b} et {lb}). La cause "
+        "n'est donc pas les changements annulés, mais la chaleur, un programme en arrière-plan ou les "
+        "changements restants.",
+        "检查：即使回滚后仍为 {a} FPS，1% low {la}（开始时 {b} 和 {lb}）。因此原因不是已回滚的更改，而是发热、后台程序或保留的更改。",
+        "जाँच: रोलबैक के बाद भी {a} FPS और 1% low {la} (शुरू में {b} और {lb})। यानी वजह वापस लिए गए "
+        "बदलाव नहीं, बल्कि गर्मी, बैकग्राउंड प्रोग्राम या बचे हुए बदलाव हैं।",
+        "Kontrola: nawet po cofnięciu {a} FPS i 1% low {la} (na początku {b} i {lb}). Przyczyną nie są "
+        "więc cofnięte zmiany, lecz temperatura, program w tle albo pozostałe zmiany."),
+    "sm.ver_unclear": (
+        "Contrôle : {a} FPS ({b} au départ), mais les mesures varient trop pour être sûr.",
+        "检查：{a} FPS（开始时 {b}），但各次结果差异太大，无法确定。",
+        "जाँच: {a} FPS (शुरू में {b}), लेकिन नतीजे इतने अलग हैं कि पक्का नहीं कहा जा सकता।",
+        "Kontrola: {a} FPS (na początku {b}), ale pomiary zbyt się różnią, by mieć pewność."),
+    "sm.scene_lite": (
+        "[i] Seulement {fps} FPS — passage à une scène plus légère",
+        "[i] 只有 {fps} FPS，改用更轻的场景",
+        "[i] सिर्फ़ {fps} FPS — हल्का दृश्य चुना जा रहा है",
+        "[i] Tylko {fps} FPS — przełączam na lżejszą scenę"),
+    "sm.ev_weak": (
+        "  ⚠ résultat : carte graphique trop faible pour ce test",
+        "  ⚠ 结果：显卡太弱，不适合此测试",
+        "  ⚠ नतीजा: इस टेस्ट के लिए ग्राफ़िक्स बहुत कमज़ोर है",
+        "  ⚠ wynik: grafika za słaba na ten test"),
+    "sm.r.weak.badge": (
+        "test inadapté",
+        "测试不适用",
+        "टेस्ट सही नहीं",
+        "test nie pasuje"),
+    "sm.r.weak.t": (
+        "Carte graphique trop faible pour le test GPU — aucun changement appliqué",
+        "显卡太弱，无法进行 GPU 测试，未应用任何更改",
+        "GPU टेस्ट के लिए ग्राफ़िक्स बहुत कमज़ोर है — कोई बदलाव लागू नहीं किया गया",
+        "Grafika za słaba na test GPU — nie zastosowano zmian"),
+    "sm.r.weak.d": (
+        "Même la scène légère tourne à moins de 3 FPS : impossible de mesurer un gain ici. Appliquez le "
+        "mode pour PC modeste sans mesure ou mesurez dans votre jeu.",
+        "即使是轻量场景也低于 3 FPS，无法在此测出提升。请直接应用低配电脑模式，或在你的游戏中测量。",
+        "हल्का दृश्य भी 3 FPS से कम चलता है, इसलिए यहाँ बढ़त नहीं मापी जा सकती। बिना माप के कमज़ोर PC "
+        "वाला मोड लागू करें या अपने गेम में मापें।",
+        "Nawet lekka scena działa poniżej 3 FPS, więc wzrostu nie da się tu zmierzyć. Zastosuj tryb dla "
+        "słabego PC bez pomiarów albo mierz w swojej grze."),
+    "sm.first_t": (
+        "L'essentiel d'abord : cela apporte en général plus que les réglages Windows",
+        "先做最重要的：这通常比 Windows 调整更有效",
+        "सबसे ज़रूरी पहले: यह आमतौर पर Windows बदलावों से ज़्यादा देता है",
+        "Najpierw najważniejsze: to zwykle daje więcej niż zmiany w Windows"),
+    "sm.first_d": (
+        "OptimaX a trouvé ce qui freine votre PC. Corrigez-le, puis lancez l'optimisation intelligente.",
+        "OptimaX 找到了拖慢电脑的原因。先修复它，再运行智能优化。",
+        "OptimaX ने वह ढूँढा जो आपके PC को रोकता है। पहले उसे ठीक करें, फिर स्मार्ट ऑप्टिमाइज़ेशन चलाएँ।",
+        "OptimaX znalazł to, co hamuje twój PC. Napraw to, a potem uruchom inteligentną optymalizację."),
+    "sm.first_gain": (
+        "En général +{gain}% de FPS en jeu. C'est une estimation, pas une promesse.",
+        "通常游戏 FPS 提升 {gain}%。这是典型估计，并非承诺。",
+        "आमतौर पर गेम में +{gain}% FPS। यह अनुमान है, वादा नहीं।",
+        "Zwykle +{gain}% FPS w grach. To szacunek, nie obietnica."),
+    "sm.first_fix": (
+        "Comment corriger",
+        "如何修复",
+        "कैसे ठीक करें",
+        "Jak naprawić"),
+    "sm.first_go": (
+        "Continuer sans cela",
+        "跳过并继续",
+        "इसके बिना जारी रखें",
+        "Kontynuuj bez tego"),
     "snd.mu.t": (
         "Pour la musique",
         "音乐增强",

@@ -18,6 +18,11 @@ import engine as E
 import hwnative as HN
 from i18n import tr
 
+# 7.10: мобільний процесор у моноблоці чи міні-ПК (звіт i3-7100U + 940MX без ознак ноутбука): батареї немає, а нагрів і
+# ліміт потужності — як у ноутбука, тож і план, і прогрів перед замірами — ноутбучні
+MOBILE_CPU = re.compile(r"\bi[3579]-\d{3,5}(?:U|Y|H|HQ|HK|HX|P|G[147]|M|MQ|MX|QM)\b|"
+                        r"\bCore(?:\(TM\))? (?:Ultra )?[3579] \d{3}(?:U|H|HX|HK|V|P)\b|"
+                        r"\bRyzen(?: AI)? [3579](?: PRO)? \d{4}(?:U|H|HS|HX|HX3D|C)\b", re.I)
 LAPTOP_CHASSIS = {8, 9, 10, 14, 30, 31, 32}
 # 7.2.1: портативні консолі на Windows — за виробником і моделлю (Win32_ComputerSystem). Лише точні назви, без
 # здогадок: якщо модель не впізнано, користувач сам вибере «Портативна консоль» у майстрі.
@@ -328,6 +333,7 @@ def _finish(hw: dict) -> dict:
                      for v, (n, vr, _) in zip(vendors, hw["gpus"]))
     hw["multi_gpu"] = len(hw["gpus"]) >= 2
     hw["laptop"] = bool(hw.get("battery") or hw.get("lid") or set(hw.get("chassis", [])) & LAPTOP_CHASSIS)
+    hw["mobile_cpu"] = bool(MOBILE_CPU.search(cpu))
     hw["ssd"] = hw.get("disk_type") in ("SSD", "NVMe") or hw.get("disk_bus") == "NVMe"
     hw["hdd"] = hw.get("disk_type") == "HDD"
     hw["low_ram_ssd"] = hw["ssd"] and 0 < hw["ram_gb"] <= 12.5  # 7.9: SysMain потрібна для стиснення пам'яті

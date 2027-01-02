@@ -23,11 +23,18 @@
   зникає ліміт 60 FPS у монопольному повноекранному режимі (Minecraft). Ігор із суворим античитом не чіпає.
 - **Миша сідає — OptimaX нагадає** на старті гри й після неї (15 % і менше). Заряд тепер видно й у бездротових Logitech.
 
+- **Розумна оптимізація: «Спершу головне».** Вимкнений XMP, одна планка пам'яті, монітор не в тій відеокарті — про це
+  OptimaX каже до змін Windows, з типовою оцінкою приросту й кнопкою «Як виправити».
+- **Контрольний замір після відкату:** якщо FPS не повернувся, винні не відкочені зміни, а нагрів, фон чи решта, — і так
+  сказано.
+
 - **Плашка «Відмова від відповідальності» на головній** — до кнопки «Зрозуміло»: програма постачається «як є», а OptimaX
   не порушує законодавства України. Той самий текст завжди є в самому низу «Налаштувань».
 
 ### Змінено
 
+- **Розумна оптимізація на дуже слабкій графіці** міряє легшою сценою й точніше (до 30 FPS — два знаки), а де й вона
+  нижча за 3 FPS — нічого не змінює. Моноблоки й міні-ПК з мобільним процесором отримують план і прогрів ноутбука.
 - **Чесніші обіцянки про безпеку.** «Нічого не зламається» → «Зміни можна повернути»; сказано, що незворотні дії
   позначено, точка відновлення створюється, якщо система дозволяє, а програми видаляються лише після підтвердження.
 
@@ -41,6 +48,8 @@
 - **Sound in games:** explosion guard (sudden loud sounds get quieter, footsteps stay), crossfeed turns off in games.
 - **Why it stuttered** in the after-game report: causes, the five longest stutters and what to do. Needs the FPS overlay.
 - **Click → screen latency** in the FPS test, before and after changes.
+- **Smart optimization:** shows what really holds the PC back first (XMP, single memory stick, wrong GPU), re-measures
+  after an automatic rollback, and uses a lighter scene on very weak graphics.
 - **Borderless window** in the game profile: lifts the exclusive-fullscreen 60 FPS cap on a P106.
 - **Low mouse battery reminder** when a game starts and after it (15% or less); wireless Logitech battery is now read.
 - **A “Disclaimer” notice on the home page** until you press “Got it”: the program is provided “as is”, and OptimaX does

@@ -87,6 +87,9 @@ function validate(p) {
   return {
     kind: p.kind, app, cpu, gpu, os, ram, game, before, after,
     mode, pct: num(p.pct), margin: num(p.margin),
+    // 7.10: похибка 1% low і контрольний замір після відкату
+    mlow: num(p.mlow), chk: metric(p.chk) || {},
+    chkres: typeof p.chkres === "string" && Object.hasOwn(CHECKS, p.chkres) ? p.chkres : null,
     sig: typeof p.sig === "boolean" ? p.sig : null,
     measures: Number.isInteger(p.measures) && p.measures >= 0 && p.measures < 1000 ? p.measures : 0,
     // 7.9: висновок тесту й автоматичний відкат (старі версії їх не надсилають — тоді null / 0)
@@ -135,6 +138,8 @@ const RESULTS = {
   blind: "❔ тест не бачить різниці",
 };
 
+const CHECKS = { back: "FPS повернувся", low: "FPS не повернувся — винні не зміни", unclear: "заміри надто різні" };
+
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const f1 = (x) => (x === null || x === undefined ? "—" : (Math.round(x * 10) / 10).toString());
 
@@ -152,7 +157,8 @@ function message(r) {
   if (r.pct !== null) res += ` (${r.pct > 0 ? "+" : ""}${f1(r.pct)}%)`;
   lines.push(res);
   if (r.before.low1 !== undefined && r.after.low1 !== undefined) {
-    lines.push(`1% low: ${f1(r.before.low1)} → ${f1(r.after.low1)}`);
+    lines.push(`1% low: ${f1(r.before.low1)} → ${f1(r.after.low1)}` +
+      (r.mlow === null ? "" : ` (похибка ±${f1(r.mlow)}%)`));
   }
   const extra = [];
   if (r.margin !== null) extra.push(`похибка ±${f1(r.margin)}%`);
@@ -162,6 +168,9 @@ function message(r) {
   if (r.reverted) extra.push(`↩ відкочено ${r.reverted}`);
   if (r.kind === "smart") extra.push(`змін лишилось ${r.kept}`);
   if (extra.length) lines.push(extra.join(" · "));
+  if (r.chkres && r.chk.avg !== undefined) {
+    lines.push(`🔁 після відкату: <b>${f1(r.chk.avg)}</b> FPS · ${CHECKS[r.chkres]}`);
+  }
   if (r.removed.length) {
     lines.push(`🗑 прибрано як шкідливі: ${r.removed.map((x) => `<code>${esc(x)}</code>`).join(", ")}`);
   }

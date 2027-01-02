@@ -9,6 +9,38 @@ STRINGS = {
                        "One more measurement before changes for accuracy: margin ±{m}%, target ±4% ({n} of {of})"),
     "sm.ev_blind": ("  ⚠ підсумок: тест не бачить різниці менше ±{m}%",
                     "  ⚠ result: the test can't see a difference smaller than ±{m}%"),
+    # 7.10: контрольний замір після відкату, дуже слабка графіка, «Спершу головне»
+    "sm.m.verify": ("Контрольний замір після відкату: {n} з {of}", "Check after the rollback: {n} of {of}"),
+    "sm.ver_back": ("Контрольний замір: FPS повернувся — {a} (на початку {b}).",
+                    "Check: FPS is back at {a} (it was {b} at the start)."),
+    "sm.ver_low": ("Контрольний замір: навіть після відкату {a} FPS і 1% low {la} (на початку {b} і {lb}). Отже, винні "
+                   "не відкочені зміни, а нагрів, програма у фоні чи зміни, що лишилися. Закрийте зайве й повторіть.",
+                   "Check: even after the rollback it's {a} FPS and 1% low {la} (at the start {b} and {lb}). So the "
+                   "cause isn't the reverted changes but heat, a background program or the changes that stayed. Close what "
+                   "you don't need and run it again."),
+    "sm.ver_unclear": ("Контрольний замір: {a} FPS (на початку {b}), але заміри надто різні, щоб сказати точно. ПК, "
+                       "схоже, був чимось зайнятий.",
+                       "Check: {a} FPS (it was {b} at the start), but the runs differ too much to be sure. The PC was "
+                       "probably busy with something."),
+    "sm.scene_lite": ("[i] Лише {fps} FPS — беру легшу сцену, інакше кадрів замало для точного порівняння",
+                      "[i] Only {fps} FPS — switching to a lighter scene, otherwise there are too few frames "
+                      "to compare"),
+    "sm.ev_weak": ("  ⚠ підсумок: графіка надто слабка для цього тесту", "  ⚠ result: graphics too weak for this test"),
+    "sm.r.weak.badge": ("тест не підходить", "test doesn't fit"),
+    "sm.r.weak.t": ("Графіка надто слабка для GPU-тесту — зміни не застосовано",
+                    "Graphics are too weak for the GPU test — no changes applied"),
+    "sm.r.weak.d": ("Навіть легка сцена дає менше ніж 3 FPS, тож приросту тут не виміряти. Застосуйте режим «Слабкий "
+                    "ПК» без замірів або міряйте у своїй грі.",
+                    "Even the light scene runs below 3 FPS, so a gain can't be measured here. Apply the “Low-end PC” "
+                    "mode without measuring, or measure in your own game."),
+    "sm.first_t": ("Спершу головне: зазвичай це дає більше, ніж зміни Windows",
+                   "First things first: this usually gives more than Windows changes"),
+    "sm.first_d": ("OptimaX знайшов, що стримує ваш ПК. Виправте це, а потім запустіть розумну оптимізацію.",
+                   "OptimaX found what holds your PC back. Fix it, then run smart optimization."),
+    "sm.first_gain": ("Зазвичай +{gain}% FPS в іграх. Це типова оцінка, а не обіцянка.",
+                      "Usually +{gain}% FPS in games. A typical estimate, not a promise."),
+    "sm.first_fix": ("Як виправити", "How to fix"),
+    "sm.first_go": ("Продовжити без цього", "Continue without it"),
     "sm.r.blind.badge": ("тест не бачить різниці", "test can't tell"),
     "sm.r.blind.t": ("Тест не бачить різниці менше ±{m}% — приросту не доведено",
                      "The test can't see a difference smaller than ±{m}% — no gain proven"),

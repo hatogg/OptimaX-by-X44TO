@@ -39,8 +39,10 @@ PRESETS = {
     "4k": (3840, 2160),
 }
 QUALITY = dict(steps=128, shadow=32, ao=5, refl=72)  # однаковий для всіх пресетів — бали порівнювані
-QUALITIES = {"bench": QUALITY, "ab": dict(steps=72, shadow=16, ao=3, refl=40)}
+QUALITIES = {"bench": QUALITY, "ab": dict(steps=72, shadow=16, ao=3, refl=40),
+             "lite": dict(steps=44, shadow=8, ao=2, refl=16)}
 PRESETS["ab"] = (1280, 720)  # заміри розумної оптимізації: легша сцена — чутливіша до процесора й планувальника
+PRESETS["lite"] = (640, 360)  # 7.10: те саме для дуже слабкої графіки (abtest.SLOW_FPS)
 AB_SECONDS = 30
 if os.environ.get("OPTIMAX_BENCH_FAST"):  # для автоматичних тестів (CI): крихітний кадр і кілька секунд
     for _k in list(PRESETS):
@@ -776,8 +778,10 @@ def frame_stats(frame_ms) -> dict:
         return dict(avg=0.0, low1=0.0, low01=0.0, min=0.0, max=0.0, frames=0)
     worst = heapq.nlargest(max(1, n // 100), (x for x in frame_ms if x > 0))
     worst01 = worst[:max(1, n // 1000)]
-    return dict(avg=round(1000 * n / total, 1), low1=round(1000 / (sum(worst) / len(worst)), 1),
-                low01=round(1000 / (sum(worst01) / len(worst01)), 1),
+
+    def fps(ms: float) -> float:  # 7.10: 1,25 і 1,34 FPS — це 7 %, а з одним знаком було б 0 або 8 %
+        return round(1000 / ms, 2 if ms > 1000 / 30 else 1)
+    return dict(avg=fps(total / n), low1=fps(sum(worst) / len(worst)), low01=fps(sum(worst01) / len(worst01)),
                 min=round(1000 / hi, 1), max=round(1000 / lo, 1), frames=n)
 
 
@@ -1357,7 +1361,7 @@ DEMO_FPS = {"gaming": 214.0, "laptop": 96.0, "old": 31.0, "x3d": 251.0, "xeon": 
 DEMO_GPU = {"gaming": "NVIDIA GeForce RTX 4070", "laptop": "NVIDIA GeForce RTX 4060 Laptop GPU",
             "old": "AMD Radeon RX 570 Series", "x3d": "AMD Radeon RX 7900 XT", "xeon": "NVIDIA GeForce RTX 3060",
             "mining": "NVIDIA P106-100"}
-DEMO_SCALE = {"1080p": 1.0, "1440p": 0.58, "4k": 0.27, "ab": 1.65}
+DEMO_SCALE = {"1080p": 1.0, "1440p": 0.58, "4k": 0.27, "ab": 1.65, "lite": 9.0}
 # Демо-модель для розумної оптимізації: на ноутбуці максимальний план живлення перегріває процесор
 # і відеокарта скидає частоти — OptimaX має це знайти. Решта змін продуктивності дають трохи приросту.
 DEMO_EFFECTS = {"laptop": {"laptop_ac_max": -0.075, "ultimate_power": -0.075}}

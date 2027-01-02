@@ -2132,6 +2132,8 @@ class Main(QWidget):
             self.toast(tr("sm.no_perf"), "warn")
             self.start_apply(ids, restore_point, False)
             return
+        if not SM.first_things(self):  # 7.10: спершу те, що дає більше за всі зміни Windows
+            return
         SM.SmartDialog(self, s, restore_point and not self.restore_done).exec()
         self.refresh_all()
         self.run_analysis()

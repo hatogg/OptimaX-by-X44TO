@@ -55,6 +55,7 @@ DEFAULTS = {
     "safety": None,  # останній пакет змін для перевірки стабільності {ts, ids, kind, boot, checked}
     "smart": None,  # незавершена розумна оптимізація (продовжується після перезавантаження)
     "smart_last": None,  # підсумок останньої розумної оптимізації
+    "first_skip": [],  # 7.10: «Спершу головне» — знахідки, які людина вирішила не виправляти (їх id)
     "smart_pref": {"provider": "gpu", "game": None},
     "tweak_evidence": {},  # що розумна оптимізація довела на цьому ПК: {id: {harm, solo, pack, none, ts}}
     "opt_mode": None,  # останній вибраний режим оптимізації
@@ -1853,7 +1854,7 @@ def wizard_defaults(hw: dict) -> dict:
 
 
 def build_plan(ans: dict, hw: dict) -> list:
-    if (hw or {}).get("laptop") and ans.get("device") in ("gaming", "xeon"):
+    if ((hw or {}).get("laptop") or (hw or {}).get("mobile_cpu")) and ans.get("device") in ("gaming", "xeon"):
         # 7.9: «Ігровий ПК» у майстрі вибирають і власники ігрових ноутбуків — план усе одно ноутбука: без «максимуму
         # процесора» і з «Режимом живлення»
         ans = dict(ans, device="handheld" if hw.get("handheld") else "laptop")

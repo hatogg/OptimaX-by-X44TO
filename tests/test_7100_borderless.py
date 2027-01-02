@@ -75,7 +75,7 @@ def test_every_new_text_is_translated():
     """7.10: нові рядки — усіма шістьма мовами, з тими самими підстановками."""
     import re
     import i18n
-    new = (r"snd\.(hp|xf|ab|mu)\.|snd\.guard|stut\.|fps\.click|mouse\.low|v78g\.\w*frameless|legal\.")
+    new = (r"snd\.(hp|xf|ab|mu)\.|snd\.guard|stut\.|fps\.click|mouse\.low|v78g\.\w*frameless|legal\.|sm\.(ver_|first_|m\.verify|scene_lite|ev_weak|r\.weak)")
     keys = [k for k in i18n.STR if re.match(new, k)]
     assert len(keys) > 50
     for k in keys:

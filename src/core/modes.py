@@ -82,7 +82,7 @@ def for_purpose(purpose: str, hw: dict) -> str:
 
 def _base(mode: str, hw: dict) -> list:
     hw = hw or {}
-    laptop = bool(hw.get("laptop")) or hw.get("device") == "laptop"
+    laptop = bool(hw.get("laptop") or hw.get("mobile_cpu")) or hw.get("device") == "laptop"
     if mode == "safe":
         return [t.id for t in E.TWEAKS if "L" in t.p and t.impact == "safe" and not t.risky and t.reversible]
     if mode == "lowend":

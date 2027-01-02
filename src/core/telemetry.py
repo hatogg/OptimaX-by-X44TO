@@ -7,7 +7,8 @@ OptimaX 7.6 — анонімні результати тестів (лише з�
 
 Що надсилається: версія OptimaX і збірка Windows, модель процесора й відеокарти, обсяг пам'яті (ГБ), вид тесту,
 цифри до/після, похибка, ім'я exe гри та id змін OptimaX, які прибрала розумна оптимізація; з 7.9 — ще вердикт
-тесту, скільки змін OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі. Чого немає: імені
+тесту, скільки змін OptimaX відкотив сам, чи це ноутбук і чи живився він від мережі; з 7.10 —
+похибка 1% low і контрольний замір після відкату. Чого немає: імені
 користувача й ПК, шляхів, серійних номерів, IP (його бачить лише ретранслятор для обмеження частоти й не
 пересилає), жодного ідентифікатора встановлення — два результати з одного ПК не пов'язати між собою.
 
@@ -32,7 +33,8 @@ RELAY_URL = "https://aged-dream-2b1e.rpgamer44413.workers.dev/v1/result"
 SCHEMA = 1
 # 7.9 (аудит): версія згоди. Хто погодився в 7.6–7.8 (у settings.json — просто True), не бачив нових полів (ноутбук,
 # живлення, вердикт, скільки змін відкочено) — питаємо ще раз. Нове поле в payload() → +1.
-CONSENT = 2
+# 7.10: + похибка 1% low і контрольний замір після відкату
+CONSENT = 3
 KINDS = ("smart", "fps", "bench")
 MAX_BYTES = 2048
 TIMEOUT = 10
@@ -79,7 +81,7 @@ def _num(x, nd: int = 1):
 def _metric(m) -> dict:
     if not isinstance(m, dict):
         return {}
-    out = {k: _num(m.get(k)) for k in ("avg", "low1", "low01", "score") if _num(m.get(k)) is not None}
+    out = {k: _num(m.get(k), 2) for k in ("avg", "low1", "low01", "score") if _num(m.get(k)) is not None}
     return out
 
 
@@ -121,6 +123,8 @@ def payload(kind: str, hw: dict, data: dict):
         before, after = _metric(data.get("base")), _metric(data.get("final"))
         p.update(game=_game(data.get("game")), mode=_name(data.get("mode"), 16), before=before, after=after,
                  pct=_pct(before, after), margin=_num(data.get("margin")),
+                 mlow=_num(data.get("margin_low1")), chk=_metric(data.get("check")),
+                 chkres=data.get("check_res") if data.get("check_res") in ("back", "low", "unclear") else "",
                  sig=bool(data.get("significant")) if data.get("significant") is not None else None,
                  measures=int(data.get("measures") or 0) if isinstance(data.get("measures"), int) else 0,
                  removed=[i for i in (data.get("removed") or []) if isinstance(i, str) and _ID_RE.match(i)][:20],

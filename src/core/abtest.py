@@ -57,6 +57,13 @@ SETTLE_SPREAD = 0.02
 # один (карта встигла охолонути)
 DESK_MAX = 4
 DESK_SPREAD = 0.005
+# 7.10: контрольні заміри після автоматичного відкату. Звіт Ryzen 5 240 + RTX 4050: 263 → 254 FPS, 10 змін відкочено, а
+# наступна сесія почалася з тих самих 253,5 — мінус дали нагрів чи фон, а не зміни. Тепер це видно одразу
+VERIFY_RUNS = 3
+# 7.10: нижче SLOW_FPS замір бере легшу сцену (scene = "lite"), бо за 30 с кадрів замало, а 1,3 → 1,2 FPS — це вже
+# «−7,7 %» (звіти Pentium N3540). Нижче WEAK_FPS і на ній — тест про зміни Windows нічого не скаже: нічого не міняємо
+SLOW_FPS = 25
+WEAK_FPS = 3
 MEASURE_LABELS = ("settle", "base", "base_more", "base_prec", "after", "recheck", "probe", "confirm", "check")
 # Двосторонній 95% квантиль Стьюдента за ступенями свободи: розкид, оцінений лише з 3 прогонів, сам неточний,
 # тож множник більший за «2 сигми» (з 3+3 замірами — 2.78, з 5+5 — 2.31).
@@ -164,6 +171,8 @@ class Session:
         self.laptop = int(bool(laptop))  # 7.9: ноутбук — прогрів перед «до» і «після»
         self.booted = 0  # 7.9: зміни діють після перезавантаження — «після» починається з прогріву
         self.warm = []  # 7.9: заміри прогріву поточного кроку (у порівняння не йдуть)
+        self.scene = ""  # 7.10: "lite" — легша сцена GPU-тесту, одна на всю сесію
+        self.verify = []  # 7.10: контрольні заміри після відкату (сесію вже підсумовано, у файл не пишемо)
         self.gpu_via = ""  # 7.4.3: "mesa" — GPU-тест цієї сесії йде через Mesa (бали з Mesa — лише між собою)
         self.ts = int(time.time())
 
@@ -191,6 +200,8 @@ class Session:
             raise ValueError("bad smart session")
         if s.gpu_via not in ("", "mesa"):
             s.gpu_via = ""
+        if s.scene not in ("", "lite"):
+            s.scene = ""
         if s.power not in ("", "ac", "battery"):
             s.power = ""
 
@@ -275,15 +286,16 @@ class Session:
         """7.8: похибка порівняння така, що різниці, яку дають зміни Windows, тест не побачить."""
         return bool(self.base and self.after) and self.margin("avg") > BLIND_MARGIN
 
-    def margin(self, key: str = "avg") -> float:
+    def margin(self, key: str = "avg", after: list = None) -> float:
         """Похибка порівняння медіан «до» і «після»: 2 стандартні похибки різниці (≈95%), не менше MIN_NOISE."""
         floor = {"avg": MIN_NOISE, "low1": 2 * MIN_NOISE, "low01": 4 * MIN_NOISE}[key]
         cb = cv(self.base, key)
-        ca = cv(self.after, key) if len(self.after) > 1 else cb
-        df = (len(self.base) - 1 if cb is not None else 0) + (len(self.after) - 1 if len(self.after) > 1 else 0)
+        after = self.after if after is None else after
+        ca = cv(after, key) if len(after) > 1 else cb
+        df = (len(self.base) - 1 if cb is not None else 0) + (len(after) - 1 if len(after) > 1 else 0)
         cb = floor if cb is None else cb
         ca = floor if ca is None else ca
-        se2 = MEDIAN_EFF * (cb ** 2 / max(1, len(self.base)) + ca ** 2 / max(1, len(self.after)))
+        se2 = MEDIAN_EFF * (cb ** 2 / max(1, len(self.base)) + ca ** 2 / max(1, len(after)))
         return max(floor, t95(df) * math.sqrt(se2))
 
     def _cmp(self, m: dict, ref: dict) -> str:
@@ -456,9 +468,24 @@ class Session:
             return self._act("measure", label="check", n=len(self.removed) + 1)
         if st == "restore":
             return self._act("apply", ids=list(self.half), why="restore")
+        if st == "verify":
+            if len(self.verify) < VERIFY_RUNS:
+                return self._act("measure", label="verify", n=len(self.verify) + 1, of=VERIFY_RUNS)
+            self.stage = "done"
+            return dict(do="done", result=self.result)
         if st == "done":
             return dict(do="done", result=self.result)
         raise ValueError(st)
+
+    def verify_result(self) -> str:
+        """7.10: чи повернувся FPS після відкату. back — так; low — досі нижчий понад похибку, тож мінус дали не
+        відкочені зміни; unclear — заміри надто різні, щоб сказати; "" — перевірку не завершено."""
+        if len(self.verify) < VERIFY_RUNS or not self.base:
+            return ""
+        m, b = mean_metric(self.verify), self.baseline
+        if any(rel(m[k], b[k]) < -self.margin(k, self.verify) for k in ("avg", "low1")):
+            return "low"
+        return "unclear" if self.margin("avg", self.verify) > BLIND_MARGIN else "back"
 
     def _after_done(self, v: str) -> dict:
         """Вердикт «після» відомий (з контрольними замірами, якщо були): шукати шкоду чи завершувати."""
@@ -531,7 +558,9 @@ class Session:
             if isinstance(src.get(k), bool):
                 m[k] = src[k]
         label_ = a["label"] if a else "base"
-        if label_ == "settle":
+        if label_ == "verify":
+            self.verify.append(m)
+        elif label_ == "settle":
             self.warm.append(m)
             self._log("sm.ev_settle", n=len(self.warm), avg=round(m["avg"], 1))
         elif label_ in ("base", "base_more", "base_prec"):
@@ -627,7 +656,7 @@ _FIELDS = {"mode": str, "provider": str, "game": _OPT_STR, "live": list, "boot":
            "base": list, "after": list, "probes": list, "current": _OPT_DICT, "overall": _OPT_STR, "queue": list,
            "half": list, "removed": list, "scan_halves": list, "scan_i": int, "purpose": _OPT_STR, "rounds": int,
            "result": _OPT_STR, "final": _OPT_DICT, "pending": _OPT_DICT, "checks": list, "events": list, "ts": int,
-           "gpu_via": str, "power": str, "skipped": list, "recheck": list,
+           "gpu_via": str, "scene": str, "power": str, "skipped": list, "recheck": list,
            "laptop": int, "booted": int, "warm": list}
 
 

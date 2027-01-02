@@ -71,6 +71,15 @@ def limiters(checks, applied=()) -> list:
     return sorted(out, key=lambda x: order[x["id"]])[:MAX_ITEMS]
 
 
+def first(checks, applied=(), skip=()) -> list:
+    """7.10: «Спершу головне» — те, що обмежує FPS сильніше за всі зміни Windows, показуємо ДО них. Лише знахідки з
+    оцінкою приросту й без VBS: радити вимкнути захист як «головне» не можна.
+    skip — ті, що людина вже вирішила не виправляти. -> [{id, title, gain, detail, fix}]"""
+    by = {c["id"]: c for c in reversed(checks or []) if isinstance(c, dict) and c.get("id") in GAIN}
+    return [dict(x, detail=str(by[x["id"]].get("detail") or ""), fix=by[x["id"]].get("fix"))
+            for x in limiters(checks, applied) if x["gain"] and x["id"] != "vbs" and x["id"] not in skip]
+
+
 def gpu_bound(sm: dict, groups: dict) -> bool:
     """GPU-тест, а більшість заміряних змін — для процесора й Windows. groups: id зміни -> група каталогу."""
     if sm.get("provider") != "gpu":

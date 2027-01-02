@@ -30,8 +30,9 @@ SMART_TASK = "OptimaX Smart"
 GAME_SECONDS = 45
 STEP_KEYS = ("base", "apply", "after", "search", "done")
 STAGE_STEP = {"init": 0, "base": 0, "apply": 1, "reboot": 1, "after": 2, "scan": 3, "search": 3, "probe": 3,
-              "reapply": 3, "confirm": 3, "restore": 3, "recheck": 3, "done": 4}
-RESULT_KIND = {"better": "ok", "same": "acc", "fixed": "ok", "unexplained": "warn", "unstable": "warn", "blind": "warn"}
+              "reapply": 3, "confirm": 3, "restore": 3, "recheck": 3, "verify": 4, "done": 4}
+RESULT_KIND = {"better": "ok", "same": "acc", "fixed": "ok", "unexplained": "warn", "unstable": "warn", "blind": "warn",
+               "weak": "warn"}
 
 
 def perf_applied() -> list:
@@ -49,7 +50,7 @@ def new_session(ids=(), mode: str = "new", hw: dict = None) -> AB.Session:
     prov, game = pref.get("provider", "gpu"), pref.get("game")
     if prov == "game" and not game:
         prov = "gpu"
-    lap = bool((hw or {}).get("laptop"))
+    lap = bool((hw or {}).get("laptop") or (hw or {}).get("mobile_cpu"))
     if mode == "audit":
         return AB.Session(perf_applied(), [], [], mode="audit", provider=prov, game=game, laptop=lap)
     live, boot, other = AB.split_plan(ids, E.BY_ID)
@@ -149,6 +150,68 @@ def _log_to_file(text: str) -> None:
             f.write(time.strftime("%Y-%m-%d %H:%M:%S ") + text.replace("\n", "\n    ") + "\n")
     except OSError:
         pass  # журнал на диску — лише копія того, що видно у вікні
+
+
+def fps_text(x: float) -> str:
+    return f"{x:.0f}" if x >= 30 else f"{x:.1f}"
+
+
+class FirstDialog(QDialog):
+    """7.10: «Спершу головне» — вимкнений XMP, одна планка, не та відеокарта дають більше, ніж усі зміни Windows разом.
+    result(): Accepted — далі без виправлення; fix — що людина вирішила виправити спершу."""
+
+    def __init__(self, parent, items: list):
+        super().__init__(parent)
+        self.fix = None
+        self.setWindowTitle(E.APP_TITLE)
+        self.setModal(True)
+        self.setMinimumWidth(620)
+        v = vbox(self, (26, 24, 26, 20), 12)
+        v.addWidget(label(tr("sm.first_t"), "h2", wrap=True))
+        v.addWidget(label(tr("sm.first_d"), "sub", wrap=True))
+        for x in items:
+            c = card()
+            h = hbox(c, (18, 14, 18, 14), 14)
+            t = vbox(spacing=3)
+            t.addWidget(label(x["title"], "rowTitle", wrap=True))
+            t.addWidget(label(tr("sm.first_gain", gain=x["gain"]), "desc", wrap=True))
+            t.addWidget(label(x["detail"], "desc", wrap=True))
+            h.addLayout(t, 1)
+            if isinstance(x["fix"], (list, tuple)) and len(x["fix"]) == 2:
+                h.addWidget(button(tr("sm.first_fix"), None, lambda _=False, f=tuple(x["fix"]): self._pick(f)), 0,
+                            Qt.AlignmentFlag.AlignVCenter)
+            v.addWidget(c)
+        h = hbox(spacing=8)
+        h.addStretch()
+        h.addWidget(button(tr("btn.cancel"), None, self.reject))
+        self.b_go = button(tr("sm.first_go"), "primary", self.accept)
+        h.addWidget(self.b_go)
+        v.addLayout(h)
+        self.b_go.setDefault(True)
+        self.b_go.setFocus()
+
+    def _pick(self, fix: tuple) -> None:
+        self.fix = fix
+        self.reject()
+
+    def showEvent(self, e):
+        dark_titlebar(self)
+        super().showEvent(e)
+
+
+def first_things(main) -> bool:
+    """Показати «Спершу головне», якщо є що. -> чи продовжувати розумну оптимізацію зараз."""
+    skip = [i for i in F.CFG["first_skip"] if isinstance(i, str)]
+    items = WZ.first(main.checks, {t.id for t in E.TWEAKS if E.JOURNAL.has(t.id)}, skip)
+    if not items:
+        return True
+    d = FirstDialog(main, items)
+    if d.exec() == QDialog.DialogCode.Accepted:
+        F.CFG["first_skip"] = sorted({*skip, *(x["id"] for x in items)})
+        return True
+    if d.fix:
+        main.do_fix(*d.fix)
+    return False
 
 
 class SmartDialog(QDialog):
@@ -286,7 +349,7 @@ class SmartDialog(QDialog):
         self.main.toast(tr("sm.copied"))
 
     def save(self):
-        F.CFG["smart"] = self.s.to_dict() if self.s.stage != "done" else None
+        F.CFG["smart"] = self.s.to_dict() if self.s.stage not in ("done", "verify") else None
 
     def _sync_steps(self):
         cur = STAGE_STEP.get(self.s.stage, 0)
@@ -311,7 +374,7 @@ class SmartDialog(QDialog):
         elif do == "reboot":
             self._reboot()
         elif do == "done":
-            self._done()
+            self._verified() if self.s.verify else self._done()
 
     @staticmethod
     def _release_plan(log, _p):
@@ -345,7 +408,8 @@ class SmartDialog(QDialog):
             return
         plan = self.gpu_plan or {}
         try:
-            self.run = GB.start("ab", "bench", quality="ab", seconds=GB.AB_SECONDS,
+            scene = self.s.scene or "ab"
+            self.run = GB.start(scene, "bench", quality=scene, seconds=GB.AB_SECONDS,
                                 mesa="" if plan else MG.bench_mesa(self.main.hw or {}), adapter=plan or None)
         except Exception as e:
             self._fail(str(e))
@@ -567,6 +631,8 @@ class SmartDialog(QDialog):
             self._fail(tr("sm.power_changed"))
         elif s == "done" and res.get("avg"):
             self.s.power = self.s.power or (res.get("power") or "ac")
+            if self._slow(res["avg"]):
+                return
             self._fed({"avg": res["avg"], "low1": res.get("low1") or res["avg"], "low01": res.get("low01")})
         elif s == "cancelled" and self.stopping:
             self._stopped()
@@ -574,6 +640,25 @@ class SmartDialog(QDialog):
             self._fail(st.get("error") or "?")
         else:
             self._fail(tr("gb.v.crash.t") if s in ("crash", "lost") else tr("gb.cancelled"))
+
+    def _slow(self, avg: float) -> bool:
+        """7.10: перший замір показав дуже слабку графіку — міряємо легшою сценою, а якщо й вона ледь рухається,
+        чесно зупиняємося до будь-яких змін."""
+        s = self.s
+        if s.base or s.warm or s.after or s.probes:
+            return False
+        if not s.scene and avg < AB.SLOW_FPS:
+            s.scene = "lite"
+            self.save()
+            self.log(tr("sm.scene_lite", fps=fps_text(avg)))
+            self._bench()
+            return True
+        if s.scene and avg < AB.WEAK_FPS and s.mode == "new":
+            s._finish("weak")
+            self._log_events()
+            QTimer.singleShot(0, self.step)
+            return True
+        return False
 
     def _fed(self, m: dict):
         self.log(tr("sm.l.measured", avg=f"{m['avg']:.1f}", low=f"{m['low1']:.1f}"))
@@ -675,6 +760,9 @@ class SmartDialog(QDialog):
 
     def _done(self):
         sm = self.s.summary()
+        # 7.10: зміни, яких пошук не зміг відкотити чи повернути, діють і далі — у «залишено» їх не рахували (звіт
+        # i7-10875H: «гірше», відкочено 0, лишилось 0)
+        sm["kept"] += [i for i in sm["skipped"] if E.JOURNAL.has(i) and i not in sm["kept"]]
         F.CFG["smart_last"] = sm
         F.CFG["smart"] = None
         res = sm["result"]
@@ -699,15 +787,17 @@ class SmartDialog(QDialog):
         self.res.show()
         self.res_big.setText(f"{d.get('avg', 0):+.1f}%" if d else "—")
         # 7.5.3: колір — за вердиктом, а не за знаком середнього FPS (зелений «+0,8%» поруч із «гірше» плутав)
-        warn = ("unexplained", "unstable", "blind")
+        warn = ("unexplained", "unstable", "blind", "weak")
         col = T["ok"] if res in ("better", "fixed") and not auto else T["warn"] if res in warn else T["text"]
         self.res_big.setStyleSheet(f"color:{col};")
         self.res_t.setText(tr(f"sm.r.{res}.t", n=len(sm["removed"]), m=f"{sm.get('margin') or 0:.1f}"))
         if res == "unstable":  # 7.7.1: після замірів «до» нічого не змінено — порівнювати нема з чим
             self.res_d.setText(tr("sm.r.unstable.d", s=f"{(AB.cv(self.s.base) or 0) * 100:.0f}"))
+        elif res == "weak":
+            self.res_d.setText(tr("sm.r.weak.d"))
         else:
-            self.res_d.setText(tr("sm.r.detail", avg0=f"{(sm.get('base') or {}).get('avg', 0):.0f}",
-                                  avg1=f"{(sm.get('final') or {}).get('avg', 0):.0f}",
+            self.res_d.setText(tr("sm.r.detail", avg0=fps_text((sm.get("base") or {}).get("avg", 0)),
+                                  avg1=fps_text((sm.get("final") or {}).get("avg", 0)),
                                   low=f"{d.get('low1', 0):+.1f}", n=sm["measures"]) + " " + tr(f"sm.r.{res}.d"))
         if sm.get("by") == "low1" and sm.get("margin_low1") is not None and d:
             # 7.5.3: вердикт поставив 1% low — показуємо його зміну і його похибку, а не похибку середнього FPS
@@ -762,6 +852,8 @@ class SmartDialog(QDialog):
     def _offer_stats(self, sm: dict, reverted=()):
         import telemetry as TM  # 7.6: анонімний результат — лише за згодою (перший раз питає)
         tele = dict(sm, kept=[i for i in sm["kept"] if i not in reverted], reverted=len(reverted))
+        if self.s.verify_result():
+            tele.update(check=AB.mean_metric(self.s.verify), check_res=self.s.verify_result())
         QTimer.singleShot(600, lambda: TM.offer(self.main, "smart", tele, LOG.write))
 
     def _auto_revert(self, ids: list, sm: dict):
@@ -779,7 +871,7 @@ class SmartDialog(QDialog):
                 self.log(tr("sm.auto_revert_part", n=len(left)))
                 self.btn_revert.show()
             n = len(ids) - len(left)
-            self._offer_stats(sm, [i for i in ids if i not in left])
+            self._after_revert = (sm, [i for i in ids if i not in left])
             F.CFG["smart_last"] = dict(sm, reverted=n)
             self.res_t.setText(tr(f"sm.r.{k}.auto_t", n=n))
             # 7.9 (аудит): одну винну прибрали, а FPS досі нижчий — не «окрему винну зміну не знайдено» поруч із її назвою
@@ -790,19 +882,44 @@ class SmartDialog(QDialog):
                 d = sm.get("delta") or {}
                 self.res_big.setText("0%")
                 self.res_big.setStyleSheet(f"color:{T['text']};")
-                text = tr("v79.sm_was", avg0=f"{(sm.get('base') or {}).get('avg', 0):.0f}",
-                          avg1=f"{(sm.get('final') or {}).get('avg', 0):.0f}", d=f"{d.get('avg', 0):+.1f}",
+                text = tr("v79.sm_was", avg0=fps_text((sm.get("base") or {}).get("avg", 0)),
+                          avg1=fps_text((sm.get("final") or {}).get("avg", 0)), d=f"{d.get('avg', 0):+.1f}",
                           low=f"{d.get('low1', 0):+.1f}") + " " + text
             self.res_d.setText(text)
             self.status.setText(tr("sm.done_status", kept=max(0, len(sm["kept"]) - n)))
             self.main.refresh_all()
-            self.finished_ok = True
-            self._finish_buttons()
+            # 7.10: чи справді FPS повернувся: мінус міг бути від нагріву, фону чи решти змін
+            if self.s.provider == "gpu" and n and not left and not boot and not self.stopping and self.s.base:
+                self.s.stage = "verify"
+                self._kept = self.status.text()
+                QTimer.singleShot(300, self.step)
+            else:
+                self._verified()
             if left:  # 7.8 (аудит): частковий відкат — не зелене «Відкочено»
                 self.main.toast(tr("sm.auto_revert_part", n=len(left)).strip(), "warn")
             elif n:
                 self.main.toast(tr("sm.reverted", n=n))
         self._start_worker(lambda log, p: undo(ids, log, p, self.main.hw or {}), done)
+
+    def _verified(self):
+        """Контрольні заміри завершено (чи їх пропущено, зупинено, не вдалося зробити) — кінцевий підсумок."""
+        self.s.stage, self.s.pending = "done", None
+        res = self.s.verify_result()
+        if res:
+            m, b = AB.mean_metric(self.s.verify), self.s.baseline
+            text = tr(f"sm.ver_{res}", a=fps_text(m["avg"]), b=fps_text(b["avg"]), la=fps_text(m["low1"]),
+                      lb=fps_text(b["low1"]))
+            self.res_d.setText(self.res_d.text() + " " + text)
+            self.log(text)
+            F.CFG["smart_last"] = dict(F.CFG["smart_last"] or {}, check=m, check_res=res)
+        self._sync_steps()
+        self.bar.setRange(0, 1)
+        self.bar.setValue(1)
+        if getattr(self, "_kept", ""):
+            self.status.setText(self._kept)
+        self._offer_stats(*self._after_revert)
+        self.finished_ok = True
+        self._finish_buttons()
 
     def _open_limits(self):
         self.accept()
@@ -851,6 +968,9 @@ class SmartDialog(QDialog):
         if getattr(self, "_stop_done", False):
             return
         self._stop_done = True
+        if self.s.stage == "verify":  # 7.10: усе вже відкочено й підсумовано — просто без контрольного заміру
+            self._verified()
+            return
 
         def then(bad):
             self.finished_ok = True
@@ -864,6 +984,11 @@ class SmartDialog(QDialog):
         self._restore_consistent(then)
 
     def _fail(self, err: str):
+        if self.s.stage == "verify":
+            self.log(tr("e.err", err=err))
+            self._verified()
+            return
+
         def then(bad):
             self.finished_ok = True
             self.bar.setRange(0, 1)
