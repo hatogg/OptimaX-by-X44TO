@@ -68,6 +68,7 @@ def test_when_to_ask_again(monkeypatch):
              (d, dict(hw, ram_speed=0), False), (d, {}, False), (None, hw, False),
              (dict(d, ts=5), dict(hw, ram_speed=3200), False), (dict(d, ram=["x", 1]), dict(hw, ram_speed=3200), False),
              (dict(d, runs="x"), dict(hw, ram_speed=3200), False), (dict(d, runs=[5, {}]), dict(hw, ram_speed=3200), False)]
+    monkeypatch.setattr(HT, "gamecpu_ready", lambda: True)
     for cfg, now, want in cases:
         monkeypatch.setitem(F.CFG.data, "mem_check", cfg)
         assert SU.mem_due(now) is want, (cfg, now)
