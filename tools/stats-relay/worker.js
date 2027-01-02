@@ -138,7 +138,7 @@ const RESULTS = {
   blind: "❔ тест не бачить різниці",
 };
 
-const CHECKS = { back: "FPS повернувся", low: "FPS не повернувся — винні не зміни", unclear: "заміри надто різні" };
+const CHECKS = { back: "FPS повернувся", low: "FPS не повернувся — винні не відкочені зміни", unclear: "заміри надто різні" };
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const f1 = (x) => (x === null || x === undefined ? "—" : (Math.round(x * 10) / 10).toString());

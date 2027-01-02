@@ -12,3 +12,4 @@ def test_scene_renders_and_is_deterministic():
     assert r["distinct"] > 20 and 10 < r["mean"] < 245, "frame is blank or washed out"
     assert r["checks"] == [True, True, True], "check frame differs between runs"
     assert r["gl_error"] == 0
+    assert r["lite_distinct"] > 20, "сцена для слабкої графіки порожня"

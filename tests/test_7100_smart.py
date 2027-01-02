@@ -92,7 +92,7 @@ def test_report_shows_the_check_and_low1_error():
     out = subprocess.run([node, "-"], input=js, capture_output=True, text=True, encoding="utf-8", timeout=60)
     assert out.returncode == 0, out.stderr
     new, legacy, junk = out.stdout.split("====")[:3]
-    assert "(похибка ±31.3%)" in new and "після відкату: <b>253.5</b>" in new and "винні не зміни" in new
+    assert "(похибка ±31.3%)" in new and "після відкату: <b>253.5</b>" in new and "винні не відкочені зміни" in new
     assert "після відкату" not in legacy + junk and "undefined" not in new + legacy + junk
 
 

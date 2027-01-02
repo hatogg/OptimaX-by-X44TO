@@ -56,5 +56,12 @@ dst, _tex = r._target(500, 400)
 r.frame(3.0, dst, 500, 400)
 gl.glFinish()
 raw2 = r.read(dst, 500, 400)
-_boot.result(info=info, compile_s=round(compile_s, 2), bytes=len(raw), distinct=len(set(px)),
+
+# 7.10: сцена «lite» для слабкої графіки — теж справжній кадр
+w, h = GB.PRESETS["lite"]
+x = GB.Renderer(gl, w, h, GB.QUALITIES["lite"])
+x.frame(7.25)
+gl.glFinish()
+lite_px = set(x.read(x.fbo, w, h)[::4 * 97])
+_boot.result(lite_distinct=len(lite_px), info=info, compile_s=round(compile_s, 2), bytes=len(raw), distinct=len(set(px)),
              mean=sum(px) / len(px), checks=checks, blit_bytes=len(raw2), gl_error=gl.glGetError())
