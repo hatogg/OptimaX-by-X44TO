@@ -97,4 +97,4 @@ def test_report_card_and_game_hooks():
     assert rc == 0 and r, tail(out)
     assert not r["errors"], r["errors"]
     assert r["report"] and r["playing"] == [True, ""] and r["after"] == [False, ""]
-    assert r["log"] and r["saved"] == [True, "some.exe"]
+    assert r.get("no_pm", r["log"]) and r["saved"] == [True, "some.exe"]

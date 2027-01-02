@@ -52,6 +52,11 @@ R["after"] = [SE.PLAYING[0], SE.GAME]
 # оверлей: запис фризів живе разом із грою
 ov = w.overlay
 ov.switch({"exe": "some.exe", "pid": 1})
+if ov.stream is None:  # справжня Windows без PresentMon: кадрів немає — і запису фризів теж
+    import overlay as OV  # noqa: E402
+    import stutters as ST  # noqa: E402
+    R["no_pm"] = ov.slog is None
+    ov.stream, ov.slog = OV.DemoStream(), ST.Log("some.exe")
 R["log"] = ov.slog is not None
 ov.slog.tick(list(ov.stream.frames), ov.sensors.sample(1.0))
 ov.slog.seconds = 100
