@@ -60,9 +60,11 @@ THREADS = ("keep", "no_cpu0", "pcores", "vcache")
 VIBRANCE = ("keep", "70", "80", "90", "100")
 MAX_DELAY = 120  # 7.6: затримка застосування після запуску гри, с (щоб не заважати завантаженню й античиту)
 DEFAULT = {"enabled": True, "power": "keep", "gpu": "keep", "prio": "keep", "boost": False, "threads": "keep",
-           "delay": 0, "solo": False, "awake": False, "hz": False, "vibrance": "keep"}
+           "delay": 0, "solo": False, "awake": False, "hz": False, "frameless": False,
+           "vibrance": "keep"}
 # 7.8: сценарії гри (gamescene.py): лише основний екран, не гасити екран, підняти частоту — так / ні
 SCENE_KEYS = ("solo", "awake", "hz")
+FLAGS = SCENE_KEYS + ("frameless",)  # 7.10: + вікно без рамки (borderless.py) — стежить вікно OptimaX, не сценарії
 POWER_ID = F.PROFILE_POWER_ID
 GPU_PREFIX = "gprof:gpu:"
 CFG_KEY = "game_profiles"
@@ -91,7 +93,7 @@ def clean(raw) -> dict:
         v = raw.get(k)
         if isinstance(v, str) and v in allowed:
             p[k] = v
-    for k in ("enabled", "boost") + SCENE_KEYS:
+    for k in ("enabled", "boost") + FLAGS:
         if isinstance(raw.get(k), bool):
             p[k] = raw[k]
     d = raw.get("delay")
@@ -102,7 +104,7 @@ def clean(raw) -> dict:
 
 def is_set(p: dict) -> bool:
     """Чи змінює профіль хоч щось."""
-    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost", "threads", "vibrance") + SCENE_KEYS)
+    return any(p.get(k) != DEFAULT[k] for k in ("power", "gpu", "prio", "boost", "threads", "vibrance") + FLAGS)
 
 
 # ───────────────────────── потоки гри (7.6) ─────────────────────────
@@ -609,7 +611,8 @@ class Manager:
                     a["done"] = set()
                 if key not in started and p["boost"] and not a.get("boost"):
                     boost_on.append(key)  # 7.3: режим гри ввімкнули в профілі під час гри — це прохання, а не збіг
-                a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"], threads=p["threads"])
+                a.update(power=p["power"], boost=p["boost"], want_prio=p["prio"], threads=p["threads"],
+                         frameless=p["frameless"])
                 self._cautious(g, a, p, log, res)
                 new = {pid: n for pid, n in pids.items() if pid not in a["done"]}
                 hidden = unread.get(key, set())
@@ -639,6 +642,11 @@ class Manager:
             res["fail"] += r["fail"]
             self._save_state(log)
             return res
+
+    def frameless_pids(self) -> set:
+        """7.10: процеси запущених ігор, чиє вікно має бути без рамки. Суворий античит — не чіпаємо."""
+        return {pid for a in list(self.active.values()) if a.get("frameless") and not a.get("ac")
+                for pid in a.get("pids") or ()}
 
     def _cautious(self, g: dict, a: dict, p: dict, log, res: dict) -> None:
         """7.8: суворий античит (anticheat.py) — процес гри не чіпаємо: ні пріоритет, ні потоки. Античит міг
@@ -1161,7 +1169,7 @@ def summary(p: dict) -> str:
         parts.append(tr("gprof.sum_threads", v=tr(f"gprof.threads.{p['threads']}")))
     if p["boost"]:
         parts.append(tr("gprof.sum_boost"))
-    for k in SCENE_KEYS:  # 7.8
+    for k in FLAGS:  # 7.8
         if p.get(k):
             parts.append(tr(f"v78g.sum_{k}"))
     if p.get("vibrance", "keep") != "keep":  # 7.9

@@ -443,7 +443,13 @@ class Main(QWidget):
     def _flip_tick(self):
         """7.7: повноекранна гра на майнінговій карті — вікно-піксель поверх неї (без ліміту 60 FPS)."""
         import overlay as OV
-        fg = OV.foreground() if self.hw and MG.active(self.hw) and MG.unlock_on() else {}
+        import borderless as BL
+        unlock = bool(self.hw and MG.active(self.hw) and MG.unlock_on())
+        pids = GP.MANAGER.frameless_pids()
+        fg = OV.foreground() if unlock or pids else {}
+        if (pids or BL.KEEPER.done) and BL.KEEPER.tick(fg, pids):  # 7.10: вікно без рамки — з профілю гри
+            LOG.write(tr("v78g.frameless_on", game=fg.get("exe") or "?"))
+        fg = fg if unlock else {}
         mon = None
         if fg.get("full"):
             if time.time() - getattr(self, "_known_ts", 0) > 60:  # список ігор — не частіше разу на хвилину

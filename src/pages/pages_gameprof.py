@@ -147,7 +147,7 @@ class ProfilePanel(QFrame):
 
         # режим гри й сценарії (gamescene.py): екрани, сон, частота — усе повертається після гри
         self.sw = {}
-        for key, t in [("boost", "gprof.boost_t")] + [(k, f"v78g.sc_{k}") for k in GP.SCENE_KEYS]:
+        for key, t in [("boost", "gprof.boost_t")] + [(k, f"v78g.sc_{k}") for k in GP.FLAGS]:
             sw = Switch()
             sw.clicked.connect(self._edited)
             self._row(v, key, tr(t), sw)

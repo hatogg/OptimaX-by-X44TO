@@ -6973,6 +6973,293 @@ _MORE = {
     "snd.del_t": ("Supprimer « {name} » ?", "删除“{name}”？", "“{name}” हटाएँ?", "Usunąć „{name}”?"),
     "mg.store.auto": ("Vu en cours d'exécution", "运行时发现", "चलते हुए मिला", "Wykryta podczas działania"),
     "mg.store.other": ("Trouvé sur ce PC", "在本机上找到", "इस PC पर मिला", "Znaleziona na tym komputerze"),
+    # ── 7.10: звук для аудіофілів, фризи, вікно без рамки ──
+    "stut.t": (
+        "Pourquoi ça a saccadé",
+        "为什么卡顿",
+        "झटके क्यों आए",
+        "Skąd przycięcia"),
+    "stut.na": (
+        "Inconnu : l'overlay FPS doit être actif pendant le jeu.",
+        "未知：游戏时需要开启 FPS 悬浮窗。",
+        "पता नहीं: इसके लिए गेम के दौरान FPS ओवरले चालू होना चाहिए।",
+        "Nie wiadomo: podczas gry musi działać nakładka FPS."),
+    "stut.none": (
+        "Aucune saccade.",
+        "没有卡顿。",
+        "कोई झटका नहीं।",
+        "Brak przycięć."),
+    "stut.sum": (
+        "Saccades : {n}. Dans la même seconde : {what}.",
+        "卡顿：{n} 次。同一秒内：{what}。",
+        "झटके: {n}। उसी सेकंड में: {what}।",
+        "Przycięcia: {n}. W tej samej sekundzie: {what}."),
+    "stut.one": (
+        "{at} · {ms} ms · {what}",
+        "{at} · {ms} 毫秒 · {what}",
+        "{at} · {ms} ms · {what}",
+        "{at} · {ms} ms · {what}"),
+    "stut.c.ram": (
+        "mémoire vive insuffisante",
+        "内存不足",
+        "RAM कम पड़ी",
+        "zabrakło pamięci RAM"),
+    "stut.c.disk": (
+        "disque trop lent",
+        "磁盘跟不上",
+        "डिस्क धीमी पड़ी",
+        "dysk nie nadążał"),
+    "stut.c.vram": (
+        "mémoire vidéo pleine",
+        "显存已满",
+        "वीडियो मेमोरी भर गई",
+        "pamięć karty była pełna"),
+    "stut.c.heat": (
+        "surchauffe",
+        "过热",
+        "ओवरहीटिंग",
+        "przegrzanie"),
+    "stut.c.cpu": (
+        "processeur saturé",
+        "处理器满载",
+        "प्रोसेसर पूरी तरह व्यस्त",
+        "procesor w pełni zajęty"),
+    "stut.c.shader": (
+        "début du jeu, sans doute la compilation des shaders",
+        "游戏刚开始，可能在编译着色器",
+        "गेम की शुरुआत, शायद शेडर कंपाइल हो रहे थे",
+        "początek gry, zapewne kompilacja shaderów"),
+    "stut.c.unknown": (
+        "rien d'inhabituel",
+        "未见异常",
+        "कुछ असामान्य नहीं दिखा",
+        "nic niezwykłego nie widać"),
+    "stut.do.ram": (
+        "Que faire : fermez le navigateur avant de jouer ou baissez la qualité des textures.",
+        "建议：游戏前关闭浏览器，或降低纹理质量。",
+        "क्या करें: खेलने से पहले ब्राउज़र बंद करें या टेक्सचर क्वालिटी घटाएँ।",
+        "Co zrobić: zamknij przeglądarkę przed grą albo obniż jakość tekstur."),
+    "stut.do.disk": (
+        "Que faire : déplacez le jeu sur un SSD, suspendez téléchargements et mises à jour.",
+        "建议：把游戏移到 SSD，并暂停下载和更新。",
+        "क्या करें: गेम को SSD पर ले जाएँ, डाउनलोड और अपडेट रोकें।",
+        "Co zrobić: przenieś grę na SSD, a pobieranie i aktualizacje wstrzymaj."),
+    "stut.do.vram": (
+        "Que faire : baissez la qualité des textures d'un cran.",
+        "建议：纹理质量降低一档。",
+        "क्या करें: टेक्सचर क्वालिटी एक स्तर घटाएँ।",
+        "Co zrobić: obniż jakość tekstur o jeden poziom."),
+    "stut.do.heat": (
+        "Que faire : dépoussiérez le PC et vérifiez les ventilateurs ; « Capteurs » affiche la température.",
+        "建议：清理灰尘并检查风扇；“传感器”页面可查看温度。",
+        "क्या करें: धूल साफ़ करें और पंखे जाँचें; सेंसर पेज पर तापमान दिखता है।",
+        "Co zrobić: wyczyść kurz i sprawdź wentylatory; temperaturę pokażą czujniki."),
+    "stut.do.cpu": (
+        "Que faire : calmez les applications en arrière-plan ou limitez les FPS un peu sous la moyenne.",
+        "建议：开启后台降噪，或把 FPS 限制在略低于平均值。",
+        "क्या करें: बैकग्राउंड ऐप्स शांत करें या FPS को औसत से थोड़ा नीचे सीमित करें।",
+        "Co zrobić: wycisz aplikacje w tle albo ogranicz FPS nieco poniżej średniej."),
+    "stut.do.shader": (
+        "Que faire : rien. Cela disparaît en général après la première partie, jusqu'à la mise à jour du "
+        "pilote ou du jeu.",
+        "建议：无需处理。通常首次游戏后就会消失，直到驱动或游戏更新。",
+        "क्या करें: कुछ नहीं। ड्राइवर या गेम अपडेट होने तक यह आमतौर पर पहली बार खेलने के बाद चला जाता है।",
+        "Co zrobić: nic. Zwykle mija po pierwszej grze, do aktualizacji sterownika lub gry."),
+    "stut.do.unknown": (
+        "Ni la mémoire, ni le disque, ni la chaleur. C'est souvent le jeu lui-même ou son serveur.",
+        "不是内存、磁盘或过热的问题。往往是游戏本身或其服务器。",
+        "वजह मेमोरी, डिस्क या गर्मी नहीं है। अक्सर यह गेम खुद या उसका सर्वर होता है।",
+        "To nie pamięć, dysk ani temperatura. Często to sama gra lub jej serwer."),
+    "fps.click": (
+        "Clic → écran, ms",
+        "点击 → 屏幕，毫秒",
+        "क्लिक → स्क्रीन, ms",
+        "Klik → ekran, ms"),
+    "fps.click_d": (
+        "{d} ms",
+        "{d} 毫秒",
+        "{d} ms",
+        "{d} ms"),
+    "mouse.low": (
+        "{name} : {n} % de batterie",
+        "{name}：电量剩余 {n}%",
+        "{name}: {n}% बैटरी बची है",
+        "{name}: zostało {n}% baterii"),
+    "mouse.low_after": (
+        "{name} : {n} % de batterie. Bon moment pour la charger.",
+        "{name}：电量剩余 {n}%。现在正好充电。",
+        "{name}: {n}% बैटरी बची है। अभी चार्ज करने का अच्छा समय है।",
+        "{name}: zostało {n}% baterii. Dobry moment, by ją naładować."),
+    "snd.guard": (
+        "Protection contre les explosions",
+        "爆炸声保护",
+        "धमाकों से सुरक्षा",
+        "Ochrona przed wybuchami"),
+    "snd.guard_d": (
+        "En jeu, tirs et explosions soudains sont atténués, les pas restent tels quels. Actif seulement avec "
+        "un jeu de la « Bibliothèque », donc la musique ne change pas.",
+        "游戏中突然的枪声和爆炸会变轻，脚步声保持不变。仅在运行“游戏库”中的游戏时生效，不影响音乐。",
+        "गेम में अचानक गोलियाँ और धमाके धीमे हो जाते हैं, कदमों की आवाज़ वैसी ही रहती है। केवल लाइब्रेरी का "
+        "गेम चलते समय काम करता है, इसलिए संगीत नहीं बदलता।",
+        "W grze nagłe strzały i wybuchy są cichsze, a kroki bez zmian. Działa tylko, gdy uruchomiona jest "
+        "gra z „Biblioteki”, więc nie zmienia muzyki."),
+    "snd.hp.t": (
+        "Pour les audiophiles",
+        "发烧友",
+        "ऑडियोफ़ाइल के लिए",
+        "Dla audiofilów"),
+    "snd.hp.d": (
+        "Un son équilibré pour votre casque. N'agit que sur l'appareil choisi, sans toucher aux enceintes.",
+        "为你的耳机校正声音。仅作用于所选设备，不影响音箱。",
+        "आपके अपने हेडफ़ोन के लिए संतुलित आवाज़। केवल चुने गए डिवाइस पर काम करता है, स्पीकर पर असर नहीं।",
+        "Równy dźwięk dla Twoich słuchawek. Działa tylko na wybranym urządzeniu, głośników nie zmienia."),
+    "snd.hp.eq": (
+        "Correction pour votre modèle",
+        "针对你的型号校正",
+        "आपके मॉडल के लिए सुधार",
+        "Korekcja dla Twojego modelu"),
+    "snd.hp.eq_d": (
+        "Corrige ce que le casque ajoute au son. Filtres calculés d'après des mesures de ce modèle (AutoEq). "
+        "Un peu moins fort : cette marge évite la saturation.",
+        "修正耳机自身对声音的改变。滤波器根据该型号的测量数据计算（AutoEq）。音量会略低：这是防止失真的余量。",
+        "हेडफ़ोन जो आवाज़ में जोड़ते हैं उसे ठीक करता है। फ़िल्टर इसी मॉडल की माप से निकाले गए हैं (AutoEq)। "
+        "आवाज़ थोड़ी धीमी होगी: यह विकृति से बचाने की गुंजाइश है।",
+        "Poprawia to, co słuchawki same dodają do dźwięku. Filtry obliczono z pomiarów tego modelu (AutoEq). "
+        "Będzie nieco ciszej: to zapas chroniący przed przesterem."),
+    "snd.hp.cur": (
+        "{name} · mesures : {src}. Le préréglage ci-dessous s'ajoute ; pour un son pur, choisissez le "
+        "préréglage plat.",
+        "{name} · 测量：{src}。下方预设会叠加；想要纯净声音请选择平直预设。",
+        "{name} · माप: {src}। नीचे का प्रीसेट ऊपर से जुड़ता है; शुद्ध आवाज़ के लिए फ़्लैट प्रीसेट चुनें।",
+        "{name} · pomiary: {src}. Preset poniżej nakłada się dodatkowo; dla czystego dźwięku wybierz płaski."),
+    "snd.hp.pick": (
+        "Choisir un modèle",
+        "选择型号",
+        "मॉडल चुनें",
+        "Wybierz model"),
+    "snd.hp.use": (
+        "Appliquer",
+        "应用",
+        "लागू करें",
+        "Zastosuj"),
+    "snd.hp.del": (
+        "Retirer",
+        "移除",
+        "हटाएँ",
+        "Usuń"),
+    "snd.hp.find": (
+        "Modèle, par ex. HD 650",
+        "型号，例如 HD 650",
+        "मॉडल, जैसे HD 650",
+        "Model, np. HD 650"),
+    "snd.hp.base": (
+        "{n} modèles dans la base. Tapez une partie du nom.",
+        "数据库中有 {n} 个型号。输入部分名称。",
+        "डेटाबेस में {n} मॉडल हैं। नाम का हिस्सा लिखें।",
+        "W bazie jest {n} modeli. Wpisz część nazwy."),
+    "snd.hp.none": (
+        "Modèle introuvable. La correction d'un autre modèle dégrade le son : mieux vaut s'en passer.",
+        "没有该型号。用其他型号的校正只会更糟，最好不用。",
+        "ऐसा मॉडल नहीं है। दूसरे मॉडल का सुधार आवाज़ बिगाड़ देगा, इसलिए इसके बिना ही बेहतर है।",
+        "Nie ma takiego modelu. Korekcja innego modelu pogorszy dźwięk, więc lepiej z niej zrezygnować."),
+    "snd.hp.many": (
+        "200 premiers résultats. Précisez le nom.",
+        "仅显示前 200 个。请细化名称。",
+        "पहले 200 दिखाए गए हैं। नाम और स्पष्ट करें।",
+        "Pokazano pierwsze 200. Doprecyzuj nazwę."),
+    "snd.hp.other": (
+        "Correction et crossfeed sont réglés pour un autre appareil : {name}. Les modifier ici les déplacera "
+        "sur celui-ci.",
+        "校正和 Crossfeed 是为另一台设备设置的：{name}。在此更改会移到当前设备。",
+        "सुधार और Crossfeed दूसरे डिवाइस के लिए सेट हैं: {name}। यहाँ बदलने पर वे इस डिवाइस पर आ जाएँगे।",
+        "Korekcję i crossfeed ustawiono dla innego urządzenia: {name}. Zmiana tutaj przeniesie je na to."),
+    "snd.xf.t": (
+        "Crossfeed",
+        "Crossfeed",
+        "Crossfeed",
+        "Crossfeed"),
+    "snd.xf.d": (
+        "Mélange légèrement les canaux, comme des enceintes : la musique n'est plus coupée en deux. Se "
+        "désactive en jeu pour garder la direction des pas précise.",
+        "像音箱那样略微混合声道，音乐不再被“分割”在两耳。游戏中自动关闭，以保持脚步方向准确。",
+        "स्पीकर की तरह चैनलों को थोड़ा मिलाता है, जिससे संगीत दोनों कानों में बँटा नहीं लगता। कदमों की दिशा "
+        "सटीक रखने के लिए गेम में अपने आप बंद हो जाता है।",
+        "Lekko miesza kanały, jak głośniki: muzyka nie jest rozdarta między uszami. W grze wyłącza się sam, "
+        "by kierunek kroków był dokładny."),
+    "snd.xf.0": (
+        "Non",
+        "关",
+        "बंद",
+        "Wył."),
+    "snd.xf.1": (
+        "Léger",
+        "轻",
+        "हल्का",
+        "Lekko"),
+    "snd.xf.2": (
+        "Moyen",
+        "中",
+        "मध्यम",
+        "Średnio"),
+    "snd.xf.3": (
+        "Fort",
+        "强",
+        "तेज़",
+        "Mocno"),
+    "snd.ab.t": (
+        "Comparaison A/B",
+        "A/B 对比",
+        "A/B तुलना",
+        "Porównanie A/B"),
+    "snd.ab.d": (
+        "Le volume est égalisé : vous entendez la vraie différence, pas « plus fort, donc mieux ». Le mode "
+        "nuit et les plugins peuvent décaler un peu le niveau.",
+        "音量已对齐，听到的是真实差别，而不是“更响就更好”。夜间模式和插件可能略微影响电平。",
+        "आवाज़ का स्तर बराबर किया गया है, इसलिए असली फ़र्क़ सुनाई देता है, न कि “तेज़ यानी बेहतर”। नाइट मोड "
+        "और प्लगइन स्तर थोड़ा बदल सकते हैं।",
+        "Głośność jest wyrównana, więc słychać prawdziwą różnicę, a nie „głośniej, więc lepiej”. Tryb nocny "
+        "i wtyczki mogą lekko zmienić poziom."),
+    "snd.ab.on": (
+        "Traité",
+        "处理后",
+        "प्रोसेस्ड",
+        "Z obróbką"),
+    "snd.ab.off": (
+        "Original",
+        "原声",
+        "मूल",
+        "Oryginał"),
+    "snd.ab.now": (
+        "Vous entendez le son original. Le traitement revient dès que vous quittez cette page.",
+        "当前播放的是原声。离开此页面后恢复处理。",
+        "अभी मूल आवाज़ चल रही है। यह पेज छोड़ते ही प्रोसेसिंग लौट आएगी।",
+        "Teraz słychać oryginał. Obróbka wróci, gdy opuścisz tę stronę."),
+    "v78g.sc_frameless": (
+        "Fenêtre plein écran sans bordure",
+        "无边框全屏窗口",
+        "बिना बॉर्डर की फ़ुल-स्क्रीन विंडो",
+        "Okno bez ramki na cały ekran"),
+    "v78g.sc_frameless_d": (
+        "Réglez le jeu en mode fenêtré : OptimaX retire la bordure et étire la fenêtre sur tout l'écran. Sur "
+        "une carte de minage, la limite de 60 FPS disparaît et Alt+Tab est instantané. Le jeu s'affiche en "
+        "pleine résolution. Sans effet avec un anti-triche strict.",
+        "在游戏中设为窗口模式，OptimaX 会去掉边框并铺满屏幕。在矿卡上可解除 60 FPS 限制，Alt+Tab 即时切换。游戏以屏幕完整分辨率渲染。对严格反作弊的游戏不生效。",
+        "गेम में विंडो मोड चुनें: OptimaX बॉर्डर हटाकर विंडो को पूरी स्क्रीन पर फैला देगा। माइनिंग कार्ड पर "
+        "60 FPS की सीमा हट जाती है और Alt+Tab तुरंत होता है। गेम पूरी स्क्रीन रिज़ॉल्यूशन में चलता है। सख़्त "
+        "एंटी-चीट के साथ काम नहीं करता।",
+        "Ustaw w grze tryb okienkowy, a OptimaX usunie ramkę i rozciągnie okno na cały ekran. Na karcie "
+        "górniczej znika limit 60 FPS, a Alt+Tab jest natychmiastowy. Gra działa w pełnej rozdzielczości "
+        "ekranu. Nie działa przy surowym anty-cheacie."),
+    "v78g.sum_frameless": (
+        "fenêtre sans bordure",
+        "无边框窗口",
+        "बिना बॉर्डर की विंडो",
+        "okno bez ramki"),
+    "v78g.frameless_on": (
+        "  · {game} : fenêtre sans bordure sur tout l'écran",
+        "  · {game}：无边框窗口已铺满屏幕",
+        "  · {game}: बिना बॉर्डर की विंडो पूरी स्क्रीन पर",
+        "  · {game}: okno bez ramki na całym ekranie"),
 }
 for _i, _lang in enumerate(("fr", "zh", "hi", "pl")):
     EXTRA[_lang].update({_k: _v[_i] for _k, _v in _MORE.items()})

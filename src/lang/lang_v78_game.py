@@ -101,6 +101,17 @@ STRINGS = {
                      "The main display runs at its maximum refresh rate for the current resolution, then goes back. "
                      "Not on battery or in Eco."),
     "v78g.sum_solo": ("лише основний екран", "main display only"),
+    "v78g.sc_frameless": ("Вікно без рамки на весь екран", "Borderless fullscreen window"),
+    "v78g.sc_frameless_d": (
+        "Поставте в самій грі віконний режим — OptimaX прибере рамку й розтягне вікно на весь екран. На майнінговій "
+        "карті так зникає ліміт 60 FPS, Alt+Tab миттєвий. Гра малює в повній роздільності екрана. З суворим античитом "
+        "не діє.",
+        "Set the game itself to windowed mode: OptimaX removes the frame and stretches the window over the screen. On a "
+        "mining card this lifts the 60 FPS cap, and Alt+Tab is instant. The game renders at full screen resolution. "
+        "Doesn't apply with a strict anti-cheat."),
+    "v78g.sum_frameless": ("вікно без рамки", "borderless window"),
+    "v78g.frameless_on": ("  · {game}: вікно без рамки на весь екран",
+                          "  · {game}: borderless window over the whole screen"),
     "v78g.sum_awake": ("екран не гасне", "display stays on"),
     "v78g.sum_hz": ("максимальна частота", "max refresh rate"),
     "v78g.solo_on": ("  · лише основний екран на час гри", "  · main display only while playing"),

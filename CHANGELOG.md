@@ -17,6 +17,8 @@
   процесор), п'ять найдовших із часом і що зробити. Причини не видно — так і сказано. Потрібен увімкнений FPS-оверлей.
 - **Клік → екран у тесті FPS:** скільки мілісекунд від натискання миші до кадру, до й після змін (від 15 натискань за
   замір). Монітор і саму мишу програма не бачить, тож у число вони не входять.
+- **Вікно без рамки** у профілі гри: поставте в грі віконний режим, і OptimaX розтягне її на весь екран. На P106 так
+  зникає ліміт 60 FPS у монопольному повноекранному режимі (Minecraft). Ігор із суворим античитом не чіпає.
 - **Миша сідає — OptimaX нагадає** на старті гри й після неї (15 % і менше). Заряд тепер видно й у бездротових Logitech.
 
 - **Плашка «Відмова від відповідальності» на головній** — до кнопки «Зрозуміло»: програма постачається «як є», а OptimaX
@@ -35,6 +37,7 @@
 - **Sound in games:** explosion guard (sudden loud sounds get quieter, footsteps stay), crossfeed turns off in games.
 - **Why it stuttered** in the after-game report: causes, the five longest stutters and what to do. Needs the FPS overlay.
 - **Click → screen latency** in the FPS test, before and after changes.
+- **Borderless window** in the game profile: lifts the exclusive-fullscreen 60 FPS cap on a P106.
 - **Low mouse battery reminder** when a game starts and after it (15% or less); wireless Logitech battery is now read.
 - **A “Disclaimer” notice on the home page** until you press “Got it”: the program is provided “as is”, and OptimaX does
   not violate the laws of Ukraine. The same text is always available at the bottom of Settings.
