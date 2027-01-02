@@ -75,8 +75,8 @@ def test_every_new_text_is_translated():
     """7.10: нові рядки — усіма шістьма мовами, з тими самими підстановками."""
     import re
     import i18n
-    keys = [k for k in i18n.STR if re.match(r"snd\.(hp|xf|ab)\.|snd\.guard|stut\.|fps\.click|mouse\.low|v78g\.\w*frameless|legal\.",
-                                           k)]
+    new = (r"snd\.(hp|xf|ab|mu)\.|snd\.guard|stut\.|fps\.click|mouse\.low|v78g\.\w*frameless|legal\.")
+    keys = [k for k in i18n.STR if re.match(new, k)]
     assert len(keys) > 50
     for k in keys:
         want = sorted(re.findall(r"\{\w+\}", i18n.STR[k][1]))

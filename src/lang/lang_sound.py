@@ -54,6 +54,21 @@ STRINGS = {
                     "«Бібліотеки», тож музику не змінює.",
                     "In a game, sudden shots and explosions get quieter while footsteps stay as they are. Works only "
                     "while a game from Library is running, so music isn't changed."),
+    # ── для музики ──
+    "snd.mu.t": ("Для музики", "For music"),
+    "snd.mu.d": ("Діє на весь звук: YouTube, Spotify, фільми. У грі з «Бібліотеки» вимикається саме, щоб не глушити "
+                 "кроки.",
+                 "Works on all sound: YouTube, Spotify, movies. Turns itself off in a game from Library so footsteps "
+                 "stay clear."),
+    "snd.mu.deep": ("Глибокий бас", "Deep bass"),
+    "snd.mu.deep_d": ("Додає обертони, тож низ чути навіть у малих навушниках і колонках.",
+                      "Adds overtones, so you hear the low end even on small headphones and speakers."),
+    "snd.mu.dyn": ("Динамічний бас", "Dynamic bass"),
+    "snd.mu.dyn_d": ("Слухаєте тихо — басу більше, гучно — як у записі.",
+                     "More bass when you listen quietly, as recorded when it's loud."),
+    "snd.mu.warm": ("Лампове тепло", "Tube warmth"),
+    "snd.mu.warm_d": ("Легке м'яке забарвлення, як у лампового підсилювача.",
+                      "Light, soft colour, like a tube amplifier."),
     # ── для аудіофілів ──
     "snd.hp.t": ("Для аудіофілів", "For audiophiles"),
     "snd.hp.d": ("Рівний звук саме ваших навушників. Діє лише на вибраному пристрої, тож колонок не зіпсує.",
@@ -82,10 +97,10 @@ STRINGS = {
     "snd.xf.0": ("Вимк.", "Off"), "snd.xf.1": ("М'яко", "Soft"), "snd.xf.2": ("Середньо", "Medium"),
     "snd.xf.3": ("Сильно", "Strong"),
     "snd.ab.t": ("Порівняння A/B", "A/B comparison"),
-    "snd.ab.d": ("Гучність вирівняно, тож чути саме різницю, а не «голосніше — отже, краще». «Ніч» і плагіни можуть трохи "
-                 "збити рівень.",
-                 "Loudness is matched, so you hear the real difference and not “louder is better”. Night mode and plugins "
-                 "may shift the level slightly."),
+    "snd.ab.d": ("Гучність вирівняно, тож чути саме різницю, а не «голосніше — отже, краще». «Ніч», ефекти "
+                 "для музики й плагіни можуть трохи збити рівень.",
+                 "Loudness is matched, so you hear the real difference and not “louder is better”. Night mode, music "
+                 "effects and plugins may shift the level slightly."),
     "snd.ab.on": ("З обробкою", "Processed"), "snd.ab.off": ("Без обробки", "Original"),
     "snd.ab.now": ("Зараз звучить без обробки. Вона повернеться, щойно підете з цієї сторінки.",
                    "You're hearing the original sound. Processing returns as soon as you leave this page."),

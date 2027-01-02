@@ -834,6 +834,7 @@ class Main(QWidget):
         import soundengine as SE
         if self.quitting or getattr(self, "_snd_busy", False) or not SE.is_on():
             return
+        SE.follow_volume()  # 7.10: динамічний бас
         # 7.9 (аудит): посеред гри — рідше, а на процесорі до 4 потоків — після неї
         if self.tracker.active and (GSV.weak_cpu() or self._ticks % 4):
             return

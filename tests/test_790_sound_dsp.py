@@ -9,6 +9,8 @@ import struct
 import subprocess
 import tempfile
 
+import pytest
+
 from _util import IS_WIN, ROOT, skip
 
 REL = os.path.join(ROOT, "native", "sound", "target", "release")
@@ -240,6 +242,26 @@ def test_night_mode_keeps_direction():
     big, small = rms(out[0][24000:48000]), rms(out[0][-24000:])
     assert dbr(big, small) < dbr(0.8, 0.02) - 8, "гучне тихіше відносно тихого"
     assert abs(rms(out[0][24000:48000]) / rms(out[1][24000:48000]) - 2) < 0.02, "баланс каналів той самий"
+
+
+def test_music_effects_reach_the_module():
+    """7.10: «Для музики» — значення з soundcfg.out_values справді діють у бібліотеці: бас 50 Гц отримує обертони,
+    тихий низ гучнішає, а без ефектів звук не змінюється."""
+    need()
+    import soundcfg as SC
+    base = SC.clean({"on": True, "preset": "flat", "bands": {}})
+
+    def go(x, vol=1.0, **fx):
+        h = Host(mode=b"out")
+        s = dict(base, music=dict(base["music"], **fx))
+        SC.write_params(os.path.join(h.live, "out.bin"), SC.out_values(s, vol))
+        y = h.run(x, x)[0]
+        h.close()
+        return y[24000:48000]
+    low, quiet = sine(50, 1, 0.3), sine(50, 1, 0.03)
+    assert dbr(rms(go(low)), rms(low[24000:])) == pytest.approx(0, abs=0.01)
+    assert dbr(rms(go(low, deep=1)), rms(low[24000:])) > 0.5
+    assert dbr(rms(go(quiet, 0.2, dyn=1)), rms(quiet[24000:])) > 5 > 1 > dbr(rms(go(sine(50, 1, 0.5), dyn=1)), 0.3536)
 
 
 def test_makeup_restores_loudness_without_clipping():

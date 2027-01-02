@@ -7090,6 +7090,49 @@ _MORE = {
         "{name}：电量剩余 {n}%。现在正好充电。",
         "{name}: {n}% बैटरी बची है। अभी चार्ज करने का अच्छा समय है।",
         "{name}: zostało {n}% baterii. Dobry moment, by ją naładować."),
+    "snd.mu.t": (
+        "Pour la musique",
+        "音乐增强",
+        "संगीत के लिए",
+        "Do muzyki"),
+    "snd.mu.d": (
+        "Agit sur tout le son : YouTube, Spotify, films. Se coupe seul dans un jeu de la « Bibliothèque "
+        "» pour garder les pas audibles.",
+        "作用于所有声音：YouTube、Spotify、电影。运行“游戏库”中的游戏时会自动关闭，以免盖住脚步声。",
+        "पूरी आवाज़ पर असर करता है: YouTube, Spotify, फ़िल्में। लाइब्रेरी के गेम में अपने-आप बंद हो "
+        "जाता है, ताकि कदम सुनाई दें।",
+        "Działa na cały dźwięk: YouTube, Spotify, filmy. W grze z „Biblioteki” wyłącza się samo, by nie "
+        "zagłuszać kroków."),
+    "snd.mu.deep": (
+        "Basses profondes",
+        "深沉低音",
+        "गहरा बेस",
+        "Głęboki bas"),
+    "snd.mu.deep_d": (
+        "Ajoute des harmoniques : le grave s'entend même sur de petits casques et enceintes.",
+        "添加泛音，小耳机和小音箱也能听到低频。",
+        "ओवरटोन जोड़ता है, इसलिए छोटे हेडफ़ोन और स्पीकर पर भी बेस सुनाई देता है।",
+        "Dodaje alikwoty, więc dół słychać nawet w małych słuchawkach i głośnikach."),
+    "snd.mu.dyn": (
+        "Basses dynamiques",
+        "动态低音",
+        "डायनैमिक बेस",
+        "Dynamiczny bas"),
+    "snd.mu.dyn_d": (
+        "Plus de basses à faible volume, comme l'original à fort volume.",
+        "音量小时低音更多，音量大时与原录音一致。",
+        "धीमी आवाज़ पर ज़्यादा बेस, तेज़ आवाज़ पर मूल रिकॉर्डिंग जैसा।",
+        "Przy cichym słuchaniu więcej basu, przy głośnym jak w nagraniu."),
+    "snd.mu.warm": (
+        "Chaleur à lampes",
+        "电子管暖声",
+        "ट्यूब वाली गरमाहट",
+        "Lampowe ciepło"),
+    "snd.mu.warm_d": (
+        "Une légère couleur douce, comme un ampli à lampes.",
+        "轻微柔和的音色，像电子管功放。",
+        "हल्का, मुलायम रंग, जैसे ट्यूब एम्पलीफ़ायर में।",
+        "Lekkie, miękkie zabarwienie, jak we wzmacniaczu lampowym."),
     "snd.guard": (
         "Protection contre les explosions",
         "爆炸声保护",
@@ -7213,12 +7256,12 @@ _MORE = {
         "Porównanie A/B"),
     "snd.ab.d": (
         "Le volume est égalisé : vous entendez la vraie différence, pas « plus fort, donc mieux ». Le mode "
-        "nuit et les plugins peuvent décaler un peu le niveau.",
-        "音量已对齐，听到的是真实差别，而不是“更响就更好”。夜间模式和插件可能略微影响电平。",
-        "आवाज़ का स्तर बराबर किया गया है, इसलिए असली फ़र्क़ सुनाई देता है, न कि “तेज़ यानी बेहतर”। नाइट मोड "
-        "और प्लगइन स्तर थोड़ा बदल सकते हैं।",
-        "Głośność jest wyrównana, więc słychać prawdziwą różnicę, a nie „głośniej, więc lepiej”. Tryb nocny "
-        "i wtyczki mogą lekko zmienić poziom."),
+        "nuit, les effets pour la musique et les plugins peuvent décaler un peu le niveau.",
+        "音量已对齐，听到的是真实差别，而不是“更响就更好”。夜间模式、音乐增强和插件可能略微影响电平。",
+        "आवाज़ का स्तर बराबर किया गया है, इसलिए असली फ़र्क़ सुनाई देता है, न कि “तेज़ यानी बेहतर”। नाइट मोड, "
+        "संगीत वाले असर और प्लगइन स्तर थोड़ा बदल सकते हैं।",
+        "Głośność jest wyrównana, więc słychać prawdziwą różnicę, a nie „głośniej, więc lepiej”. Tryb nocny, "
+        "efekty do muzyki i wtyczki mogą lekko zmienić poziom."),
     "snd.ab.on": (
         "Traité",
         "处理后",

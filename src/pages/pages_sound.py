@@ -674,6 +674,7 @@ class SoundPage(QWidget):
         v.addWidget(c)
 
         v.addWidget(self._audiophile())
+        v.addWidget(self._music())
 
         self.chips = {}
         self.grp = Segmented([tr(f"snd.g.{g}") for g in (*SC.GROUPS, "own")])
@@ -760,6 +761,31 @@ class SoundPage(QWidget):
         box.addWidget(self.hp_warn)
         cv.addLayout(box)
         return c
+
+    # ── для музики: глибокий бас, динамічний бас, тепло ──
+    def _music(self):
+        c, cv = section_card(tr("snd.mu.t"), tr("snd.mu.d"), "sound")
+        row = hbox(spacing=24)
+        row.setContentsMargins(14, 0, 14, 10)
+        self.music = {}
+        for k in SC.MUSIC_FX:
+            col = vbox(spacing=4)
+            w = Param(tr(f"snd.mu.{k}"), 0, 1, pct, steps=100)
+            w.moved.connect(lambda x, k=k: self._set_music(k, x))
+            self.music[k] = w
+            col.addWidget(w)
+            col.addWidget(label(tr(f"snd.mu.{k}_d"), "desc", wrap=True))
+            col.addStretch()
+            row.addLayout(col, 1)
+        cv.addLayout(row)
+        return c
+
+    def _set_music(self, k: str, x: float) -> None:
+        self.s["music"][k] = x
+        if x > 0 and not self.s["on"]:  # інакше повзунок рухався б, а чути не було б нічого
+            self.s["on"] = True
+            self.sync()
+        self.commit()
 
     def _cur_out(self) -> str:
         """Навушники, для яких зараз міняють корекцію: вибрані, а для «Усі пристрої» — типові в Windows."""
@@ -1232,6 +1258,9 @@ class SoundPage(QWidget):
         self.eq.set_bands(s["bands"][s["ear"]], s["bands"]["both"] if s["ear"] != "both" else ())
         for k, w in self.tone.items():
             w.set(s["tone"][k])
+        for k, w in self.music.items():
+            w.set(s["music"][k])
+            w.setEnabled(st["tool"])
         self._sync_preset()
         self._sync_hp()
         groups = (*SC.GROUPS, "own")

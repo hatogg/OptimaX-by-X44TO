@@ -113,18 +113,18 @@ impl Smooth {
 }
 
 /// Рівень сигналу: швидко вгору, повільно вниз
-struct Env {
+pub struct Env {
     v: f32,
     up: f32,
     down: f32,
 }
 
 impl Env {
-    fn new(up: f32, down: f32, sr: f32) -> Env {
+    pub fn new(up: f32, down: f32, sr: f32) -> Env {
         Env { v: 0.0, up: coef(up, sr), down: coef(down, sr) }
     }
     #[inline]
-    fn run(&mut self, x: f32) -> f32 {
+    pub fn run(&mut self, x: f32) -> f32 {
         let x = x.abs();
         let k = if x > self.v { self.up } else { self.down };
         self.v = x + (self.v - x) * k;

@@ -1,5 +1,6 @@
 """7.10: «Для аудіофілів» — корекція навушників (AutoEq), crossfeed, A/B однакової гучності."""
 import math
+import struct
 
 from _util import run_script, tail
 
@@ -84,6 +85,36 @@ def test_in_a_game():
     assert s["hp"]["feed"] == 2 and s["guard"]
 
 
+def test_music_effects(tmp_path, monkeypatch):
+    """«Для музики»: модуль підключається лише за потреби, у грі ефектів немає, гучність Windows міняє лише себе."""
+    assert SC.clean({"music": {"deep": 9, "dyn": "x", "warm": float("nan")}})["music"] == dict(deep=1, dyn=0, warm=0)
+    s = state()
+    assert "b3V0" not in SC.config_text(s, [G1], [], DLL)
+    s = SC.clean(dict(s, music=dict(deep=0.5, dyn=1, warm=0.2)))
+    assert "b3V0" in SC.config_text(s, [G1], [], DLL) and "VST" not in SC.config_text(s, [G1], [], DLL, True)
+    v = SC.out_values(s, 0.5)
+    assert v[4:7] == [0.5, 1, 0.2] and -11 < v[7] < -9 and len(v) == SC.PARAMS
+    assert SC.vol_db(1) == 0 and SC.vol_db(0) == -60
+    monkeypatch.setattr(SE, "PLAYING", [True])
+    assert SC.out_values(SE.effective(s))[4:7] == [0, 0, 0] and s["music"]["dyn"] == 1
+    monkeypatch.setattr(SE, "PLAYING", [False])
+    (tmp_path / "live").mkdir()
+    f = str(tmp_path / "live" / "out.bin")
+    SC.write_params(f, SC.out_values(dict(s, guard=True)))
+    monkeypatch.setattr(SE, "path", lambda *p: str(tmp_path.joinpath(*p)))
+    monkeypatch.setattr(SE, "state", lambda: s)
+    monkeypatch.setattr(SE, "LEVEL", [1.0])
+    monkeypatch.setattr(SE, "volume", lambda *a: 0.2)
+    SE.follow_volume()
+    raw = open(f, "rb").read()
+    got = struct.unpack(f"<{SC.PARAMS}f", raw[16:])
+    assert got[3] == 1 and -25 < got[7] < -23 and SE.LEVEL == [0.2] and struct.unpack("<4I", raw[:16])[2] % 2 == 0
+    monkeypatch.setattr(SE, "LEVEL", [0.9])
+    (tmp_path / "live" / "out.bin").unlink()
+    SE.follow_volume()
+    assert SE.LEVEL == [0.9], "файла немає — без збою й спробуємо ще"
+
+
 def test_low_mouse_battery(monkeypatch):
     import mice as MC
     ms = [dict(name=n, battery=b) for n, b in (("A", 15), ("B", None), ("C", 16), ("D", 3))]
@@ -98,3 +129,4 @@ def test_page():
     assert r["picked"] == ["Sennheiser HD 650", "{11111111-1111-1111-1111-111111111111}", True] and r["feed"] == 2
     assert r["ab"] == [True, True, False], "пішли зі сторінки — обробка повернулася"
     assert r["removed"] == ["", 2]
+    assert r["music"] == [{"deep": 0.6, "dyn": 0.8, "warm": 0.0}, 0.6, 0.8]

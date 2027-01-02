@@ -22,6 +22,7 @@ import lzma
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import threading
@@ -69,10 +70,13 @@ def state() -> dict:
 
 def effective(s: dict) -> dict:
     """Те, що має звучати зараз: стан людини або, на час гри, пресет гри. Crossfeed у грі вимкнено (розмиває напрям
-    кроків), а захист від вибухів, навпаки, діє лише в грі: музиці він зіпсував би динаміку."""
+    кроків), ефекти для музики теж (бас глушив би кроки), а захист від вибухів, навпаки, діє лише в грі: музиці він
+    зіпсував би динаміку."""
     if GAME and s["on"] and s["auto"]:
         s = SC.choose_preset(s, GAME)
-    return dict(s, guard=s["guard"] and PLAYING[0], hp=dict(s["hp"], feed=0) if PLAYING[0] else s["hp"])
+    if not PLAYING[0]:
+        return dict(s, guard=False)
+    return dict(s, hp=dict(s["hp"], feed=0), music=dict.fromkeys(SC.MUSIC_FX, 0.0))
 
 
 def save(s: dict) -> None:
@@ -1193,7 +1197,9 @@ def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
         if not os.path.isdir(path("live")):
             return
         SC.write_params(path("live", "mic.bin"), SC.mic_values(s, raw or RAW[0]))
-        dll, out, v = dll_path(), path("live", "out.bin"), SC.out_values(s)
+        if s["music"]["dyn"]:
+            LEVEL[0] = volume("out", s["out_dev"]) or 0.0
+        dll, out, v = dll_path(), path("live", "out.bin"), SC.out_values(s, LEVEL[0])
         text = SC.config_text(s, *targets(s), dll if dll and os.path.isfile(dll) else "", BYPASS[0])
         # 7.9 (аудит): гучність (makeup) повертає втрату від config.txt. Якщо той замінити не вдалося, звук не має стати
         # гучнішим (було до +7 дБ): тихіше — спершу модуль, гучніше — спершу config.txt
@@ -1203,6 +1209,29 @@ def apply(s: dict, log=lambda *_: None, raw: bool = False) -> None:
         _put("config.txt", text)
         if louder:
             SC.write_params(out, v)
+
+
+LEVEL = [1.0]  # гучність Windows, яку вже знає модуль
+
+
+def follow_volume() -> None:
+    """Динамічний бас: людина покрутила гучність Windows — модуль має про це знати (сам він її не бачить).
+    shortcut: пристроїв з обробкою може бути кілька, а файл параметрів один — беремо вибраний або типовий."""
+    s = effective(state())
+    if not s["on"] or not s["music"]["dyn"]:
+        return
+    x = volume("out", s["out_dev"])
+    if x is None or abs(x - LEVEL[0]) < 0.015:
+        return
+    if not _LOCK.acquire(blocking=False):  # саме застосовується інша зміна — вікно програми не має чекати
+        return
+    try:
+        SC.write_volume(path("live", "out.bin"), x)
+        LEVEL[0] = x
+    except (OSError, struct.error):
+        pass  # файла ще немає або його саме замінюють — спробуємо наступного разу
+    finally:
+        _LOCK.release()
 
 
 BYPASS = [False]  # A/B на сторінці «Звук»: навушники саме звучать без обробки. Не зберігається

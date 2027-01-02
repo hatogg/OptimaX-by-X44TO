@@ -434,6 +434,7 @@ impl Mic {
 /// повертає гучність, яку з'їв запас Preamp еквалайзера, а лімітер утримує рідкі піки підсиленої смуги від хрипу.
 /// Обидва канали — однаково.
 pub struct Night {
+    music: Music,
     comp: Comp,
     lim: Limiter,
     guard: Guard,
@@ -442,7 +443,13 @@ pub struct Night {
 
 impl Night {
     pub fn new(sr: f32) -> Night {
-        Night { comp: Comp::new(sr), lim: Limiter::new(sr), guard: Guard::new(sr), g: Smooth::new(1.0, sr) }
+        Night {
+            music: Music::new(sr),
+            comp: Comp::new(sr),
+            lim: Limiter::new(sr),
+            guard: Guard::new(sr),
+            g: Smooth::new(1.0, sr),
+        }
     }
     pub fn run(&mut self, l: &mut [f32], r: &mut [f32], p: &Params) {
         let a = p.v[1].clamp(0.0, 1.0);
@@ -450,6 +457,9 @@ impl Night {
         for (x, y) in l.iter_mut().zip(r.iter_mut()) {
             for s in [&mut *x, &mut *y] {
                 *s = if s.is_finite() { s.clamp(-8.0, 8.0) } else { 0.0 };
+            }
+            if p.v[0] > 0.5 {
+                self.music.run(x, y, &p.v[4..8], mk);
             }
             let peak = x.abs().max(y.abs());
             let c = if p.v[0] > 0.5 && a > 0.0 { self.comp.gain(peak, a) } else { 1.0 };
@@ -459,6 +469,78 @@ impl Night {
             *x *= g;
             *y *= g;
         }
+    }
+}
+
+/// Ефекти для музики: глибокий бас, динамічний бас, лампове тепло (кількості 0…1 — p[4..7]); p[7] — гучність
+/// Windows, дБ. Усе вимкнено — звук не змінюється ні на біт. Ефекти не піднімають піків: місце для них звільняє плавне
+/// притишення (hold), а не лімітер — той на басі «качав» би.
+struct Music {
+    amt: [Smooth; 3],
+    low: [Biquad; 2],
+    low_env: Env,
+    harm: [Biquad; 2],
+    level: Env,
+    boost: Smooth,
+    shelf: [f32; 2],
+    k: f32,
+    top: [Biquad; 2],
+    dc: [Biquad; 2],
+    peak_in: Env,
+    peak_out: Env,
+    hold: Smooth,
+}
+
+impl Music {
+    fn new(sr: f32) -> Music {
+        let lp = |f| Biquad::new(Kind::LowPass, f, 0.0, 0.7, sr);
+        let hp = |f| Biquad::new(Kind::HighPass, f, 0.0, 0.7, sr);
+        Music {
+            amt: [Smooth::new(0.0, sr); 3],
+            low: [lp(90.0); 2],
+            low_env: Env::new(0.004, 0.08, sr),
+            harm: [hp(70.0), lp(400.0)],
+            level: Env::new(0.01, 3.0, sr),
+            boost: Smooth::new(0.0, sr),
+            shelf: [0.0; 2],
+            k: 1.0 - (-2.0 * std::f32::consts::PI * 110.0 / sr).exp(),
+            top: [lp(5000.0); 2],
+            dc: [hp(25.0); 2],
+            peak_in: Env::new(0.002, 2.0, sr),
+            peak_out: Env::new(0.002, 2.0, sr),
+            hold: Smooth::new(1.0, sr),
+        }
+    }
+
+    #[inline]
+    fn run(&mut self, x: &mut f32, y: &mut f32, p: &[f32], makeup: f32) {
+        let want = |i: usize| if p[i].is_finite() { p[i].clamp(0.0, 1.0) } else { 0.0 };
+        let [deep, dynamic, warm] = [0, 1, 2].map(|i| self.amt[i].to(want(i)));
+        if deep.max(dynamic).max(warm) < 1e-4 {
+            return;
+        }
+        let peak = x.abs().max(y.abs());
+        let level = to_db(self.level.run(peak)) + if p[3].is_finite() { p[3].clamp(-60.0, 0.0) } else { 0.0 };
+        // глибокий бас: обертони (2-й і 3-й) самого низу — за ними вухо «домальовує» бас, якого навушники не грають.
+        // Низ ділимо на його ж рівень, тож частка обертонів однакова і в тихій, і в гучній музиці
+        let low = self.low.iter_mut().fold((*x + *y) * 0.5, |s, f| f.run(s));
+        let e = self.low_env.run(low);
+        let u = (low / e.max(1e-5)).clamp(-1.0, 1.0);
+        let h = e * (0.6 * (2.0 * u * u - 1.0) + 0.4 * (4.0 * u * u * u - 3.0 * u));
+        let h = self.harm.iter_mut().fold(h, |s, f| f.run(s)) * deep * 0.9;
+        // динамічний бас: що тихіше слухають, то більше низу (вухо на малій гучності чує його гірше) — до +9 дБ
+        let b = self.boost.to(db(dynamic * 9.0 * ((-10.0 - level) / 30.0).clamp(0.0, 1.0)) - 1.0);
+        for (i, s) in [&mut *x, &mut *y].into_iter().enumerate() {
+            self.shelf[i] += (*s - self.shelf[i]) * self.k;
+            // лампове тепло: переважно друга гармоніка; верх не чіпаємо — його обертони повернулися б скреготом
+            let t = self.top[i].run(*s).clamp(-1.0, 1.0);
+            let t = self.dc[i].run(0.3 * t * t - 0.15 * t * t * t);
+            *s += b * self.shelf[i] + h + warm * t;
+        }
+        let top = self.peak_in.run(peak).max(0.85 / makeup);
+        let g = self.hold.to((top / self.peak_out.run(x.abs().max(y.abs())).max(1e-6)).min(1.0));
+        *x *= g;
+        *y *= g;
     }
 }
 
@@ -546,6 +628,71 @@ mod tests {
                         assert!(top(&r) > 0.15, "{}", top(&r));
                     }
                 }
+            }
+        }
+    }
+
+    /// Рівень частоти f у другій половині запису
+    fn tone(v: &[f32], f: f32, sr: f32) -> f32 {
+        let v = &v[v.len() / 2..];
+        let (mut a, mut b) = (0f64, 0f64);
+        for (n, x) in v.iter().enumerate() {
+            let w = n as f64 * std::f64::consts::TAU * f as f64 / sr as f64;
+            a += *x as f64 * w.cos();
+            b += *x as f64 * w.sin();
+        }
+        (2.0 * (a * a + b * b).sqrt() / v.len() as f64) as f32
+    }
+
+    fn music(f: f32, amp: f32, p: [f32; 4], sr: f32) -> Vec<f32> {
+        let mut m = Music::new(sr);
+        (0..2 * sr as usize)
+            .map(|n| {
+                let x = amp * (n as f64 * std::f64::consts::TAU * f as f64 / sr as f64).sin() as f32;
+                let (mut l, mut r) = (x, x);
+                m.run(&mut l, &mut r, &p, 1.0);
+                assert!(l == r && l.is_finite());
+                l
+            })
+            .collect()
+    }
+
+    #[test]
+    fn music_effects() {
+        for sr in [44100.0, 48000.0, 192000.0] {
+            // вимкнено — біт у біт
+            let off = music(50.0, 0.5, [0.0, f32::NAN, -3.0, -20.0], sr);
+            assert!(off.iter().enumerate().all(|(n, x)| {
+                *x == 0.5 * (n as f64 * std::f64::consts::TAU * 50.0 / sr as f64).sin() as f32
+            }));
+            // глибокий бас: обертони є за будь-якої гучності, а голос (1 кГц) — як був
+            for amp in [0.01, 0.3] {
+                let v = music(50.0, amp, [1.0, 0.0, 0.0, 0.0], sr);
+                assert!(tone(&v, 100.0, sr) > 0.3 * amp && tone(&v, 150.0, sr) > 0.15 * amp, "{sr} {amp}");
+                let v = music(1000.0, amp, [1.0, 0.0, 0.0, 0.0], sr);
+                assert!((tone(&v, 1000.0, sr) / amp - 1.0).abs() < 0.01 && tone(&v, 2000.0, sr) < 0.01 * amp);
+            }
+            // динамічний бас: гучно — без змін, тихо (сама музика або гучність Windows) — більше, верх — той самий
+            let low = |amp, vol| tone(&music(40.0, amp, [0.0, 1.0, 0.0, vol], sr), 40.0, sr) / amp;
+            assert!(low(0.5, 0.0) < 1.01 && low(0.01, 0.0) > 2.0 && low(0.1, -20.0) > 1.9, "{sr}");
+            let high = tone(&music(3000.0, 0.01, [0.0, 1.0, 0.0, -20.0], sr), 3000.0, sr) / 0.01;
+            assert!((high - 1.0).abs() < 0.05, "{high}");
+            // тепло: друга гармоніка помітна, третя слабша, 9 кГц без скреготу
+            let v = music(300.0, 0.5, [0.0, 0.0, 1.0, 0.0], sr);
+            let (h2, h3) = (tone(&v, 600.0, sr), tone(&v, 900.0, sr));
+            assert!(h2 > 0.02 && h2 < 0.06 && h3 < h2 * 0.5, "{h2} {h3}");
+        }
+    }
+
+    /// Усе на повну й гучна музика на тихій гучності Windows: піки не вищі, ніж були, і рівень не «гуляє»
+    #[test]
+    fn music_effects_never_clip() {
+        for f in [30.0, 45.0, 90.0, 500.0] {
+            for amp in [0.2, 0.6, 0.99] {
+                let v = music(f, amp, [1.0, 1.0, 1.0, -30.0], 48000.0);
+                let top = |v: &[f32]| v.iter().fold(0f32, |a, x| a.max(x.abs()));
+                assert!(top(&v[24000..]) <= amp.max(0.85) * 1.02, "{f} {amp} {}", top(&v[24000..]));
+                assert!((top(&v[48000..72000]) / top(&v[72000..]) - 1.0).abs() < 0.03, "{f} {amp}");
             }
         }
     }

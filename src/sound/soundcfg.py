@@ -100,12 +100,14 @@ EFFECTS = {
 FEED = (None, (650, 9.5), (700, 6.0), (700, 4.5))
 FEED_CHUNK = ("", "eGYx", "eGYy", "eGYz")
 HP = {"dev": "", "name": "", "src": "", "bands": [], "feed": 0}  # корекція й crossfeed — лише для одного пристрою
+# 7.10: ефекти для музики — модуль (native/sound, chain::Music), параметри 4…6; 7 — гучність Windows, дБ
+MUSIC_FX = ("deep", "dyn", "warm")
 DEFAULT = {"on": False, "auto": False, "guard": False, "mic_on": False, "out_dev": "", "mic_dev": "",
            "preset": "game", "ear": "both",
            "bands": {"both": GAMES["game"], "left": [], "right": []},
            "tone": {"bass": 0.0, "voice": 0.0, "wide": 0.0, "night": 0.0}, "own": [],
            "voice": "clean", "mic": dict(VOICES["clean"]), "mic_eq": VOICE_EQ["clean"], "mine": None,
-           "effect": "none", "fx": {}, "hp": HP}
+           "effect": "none", "fx": {}, "hp": HP, "music": dict.fromkeys(MUSIC_FX, 0.0)}
 
 
 def num(v, lo, hi, default):
@@ -166,6 +168,8 @@ def clean(raw) -> dict:
     s["mine"] = dict(mic=_pick(m.get("mic"), MIC), eq=clean_bands(m.get("eq"))) if isinstance(m, dict) else None
     s["effect"] = _one(raw.get("effect"), EFFECTS, "none")
     s["fx"] = _pick(EFFECTS[s["effect"]], FX)
+    m = raw.get("music") if isinstance(raw.get("music"), dict) else {}
+    s["music"] = {k: num(m.get(k), 0, 1, 0) for k in MUSIC_FX}
     h = raw.get("hp") if isinstance(raw.get("hp"), dict) else {}
     dev = h["dev"].lower() if isinstance(h.get("dev"), str) and GUID_RE.match(h["dev"]) else ""
     s["hp"] = dict(dev=dev, name=_name(h.get("name"), 90), src=_name(h.get("src"), 40),
@@ -333,8 +337,8 @@ def hp_preamp(s: dict) -> float:
 
 def matched(s: dict, guid: str) -> float:
     """A/B: на скільки притишити звук без обробки, щоб він був такий самий гучний, як з обробкою. Гучніше завжди здається
-    кращим, тож без цього порівняння нечесне. shortcut: «Ніч» і плагіни VST не враховано — їхня гучність залежить від
-    музики; треба буде точніше — міряти рівень у модулі."""
+    кращим, тож без цього порівняння нечесне. shortcut: «Ніч», ефекти для музики й плагіни VST не враховано — їхня
+    гучність залежить від музики; треба буде точніше — міряти рівень у модулі."""
     return min(0.0, round(_loud(s, guid, preamp(s) + (hp_preamp(s) if hp_bands(s, guid) else 0.0)), 1))
 
 
@@ -379,7 +383,8 @@ def config_text(s: dict, outs: list, mics: list, dll: str, bypass: bool = False)
             if feed:
                 lines.append(f'VSTPlugin: Library "{dll}" ChunkData "{FEED_CHUNK[feed]}"')
             lines.append("Device: " + "; ".join(outs))
-        if dll and (s["tone"]["night"] > 0.01 or makeup(s) > 0.05 or s["guard"]):  # або повернення гучності
+        if dll and (s["tone"]["night"] > 0.01 or makeup(s) > 0.05 or s["guard"] or
+                    max(s["music"].values()) > 0.01):  # або повернення гучності
             lines.append(f'VSTPlugin: Library "{dll}" ChunkData "b3V0"')  # base64("out")
     if s["mic_on"] and mics and dll:
         lines += ["Device: " + "; ".join(mics), "Channel: all", f'VSTPlugin: Library "{dll}" ChunkData "bWlj"',
@@ -404,8 +409,14 @@ def mic_values(s: dict, raw: bool = False) -> list:
     return v
 
 
-def out_values(s: dict) -> list:
-    return [1.0, s["tone"]["night"], makeup(s), float(s["guard"])] + [0.0] * (PARAMS - 4)
+def vol_db(x: float) -> float:
+    """Повзунок гучності Windows (0…1) у дБ: 50 % ≈ −10, 20 % ≈ −24."""
+    return max(-60.0, 34 * math.log10(max(x, 1e-3)))
+
+
+def out_values(s: dict, vol: float = 1.0) -> list:
+    v = [1.0, s["tone"]["night"], makeup(s), float(s["guard"]), *(s["music"][k] for k in MUSIC_FX), vol_db(vol)]
+    return v + [0.0] * (PARAMS - len(v))
 
 
 def write_params(path: str, values: list) -> None:
@@ -425,6 +436,14 @@ def write_params(path: str, values: list) -> None:
         f.write(struct.pack(f"<{PARAMS}f", *values))
         f.seek(0)
         f.write(struct.pack("<4I", MAGIC, 1, seq, PARAMS))
+
+
+def write_volume(path: str, vol: float) -> None:
+    """Лише гучність Windows: решта значень — ті, що вже діють (makeup не має розійтися з config.txt)."""
+    with open(path, "rb") as f:
+        v = list(struct.unpack(f"<{PARAMS}f", f.read(16 + PARAMS * 4)[16:]))
+    v[7] = vol_db(vol)
+    write_params(path, v)
 
 
 def read_gain(path: str) -> float:

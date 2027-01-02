@@ -69,6 +69,12 @@ pump()
 R["ab"].append(SE.BYPASS[0])
 w.go("sound")
 pump()
+p.music["deep"].moved.emit(0.6)
+p.music["dyn"].moved.emit(0.8)
+pump()
+p.sync()
+R["music"] = [p.s["music"], SE.state()["music"]["deep"], round(p.music["dyn"].value(), 2)]
+shot(w, "music")
 p.b_hp_del.click()
 pump()
 R["removed"] = [p.s["hp"]["name"], p.s["hp"]["feed"]]

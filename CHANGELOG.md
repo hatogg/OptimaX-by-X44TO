@@ -11,6 +11,8 @@
     заміри. Діє лише на вибраному пристрої, тож колонок не псує.
   - *Crossfeed:* трохи змішує канали, як від колонок, — музика не «розірвана» між вухами.
   - *Порівняння A/B:* «З обробкою» / «Без обробки» на однаковій гучності, щоб чути різницю, а не «голосніше».
+- **«Звук» → «Для музики»:** *глибокий бас* (чути й у малих навушниках), *динамічний бас* (слухаєте тихо — басу більше,
+  враховує й гучність Windows) і *лампове тепло*. Діє на весь звук, у грі вимикається саме.
 - **«Звук» у грі.** «Захист від вибухів»: різкі постріли й вибухи тихішають, а кроки лишаються як є. Crossfeed у грі
   вимикається сам і повертається після неї.
 - **«Чому були фризи»** у звіті після гри: скільки їх, що було тієї самої секунди (пам'ять, диск, відеопам'ять, перегрів,
@@ -34,6 +36,8 @@
 
 - **Sound → For audiophiles:** correction for your headphone model (6000+ models from AutoEq, MIT), crossfeed, and an
   A/B comparison at matched loudness. Applies to the selected device only.
+- **Sound → For music:** deep bass, dynamic bass (more at low volume, follows the Windows volume) and tube warmth; turns
+  off in games.
 - **Sound in games:** explosion guard (sudden loud sounds get quieter, footsteps stay), crossfeed turns off in games.
 - **Why it stuttered** in the after-game report: causes, the five longest stutters and what to do. Needs the FPS overlay.
 - **Click → screen latency** in the FPS test, before and after changes.
