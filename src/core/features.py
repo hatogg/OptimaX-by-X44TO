@@ -99,6 +99,7 @@ DEFAULTS = {
     "sound_mode": {},  # «Звук»: {пристрій: місце модуля, яке спрацювало} (soundengine.MODES)
     "sound_skip": [],  # 7.9: звукові пристрої, які «Звук» сам не підхоплює: відкотили вручну чи драйвер не пустив
     "sound": {},  # 7.9: сторінка «Звук» (soundcfg.clean): еквалайзер, мікрофон
+    "stutters": [],  # 7.10: фризи ігор і що було тієї секунди (stutters.py), останні 20
     "game_reports": [],  # 7.9: звіти після гри (gamereport.py), останні 20
     "pm_auto": True,  # записувати фон під час ігор із бібліотеки
     "overlay": {"enabled": False, "mode": "standard", "corner": "tl", "size": 100, "opacity": 85, "hotkey": 0,
@@ -129,7 +130,7 @@ DEFAULTS = {
 _ENTRY = {"fps_tests": dict, "tweak_evidence": dict, "hwc_last": dict, "game_profiles": dict, "bg_rules": dict,
           "game_fps": list, "game_profile_hist": list}
 _ITEMS = ("games", "bench", "hwc_hist", "hwc_reports", "pm_sessions", "overlay_sessions", "diag_hist",
-          "game_reports")
+          "game_reports", "stutters")
 
 
 # 7.8 (аудит): значення з типовим None, які читачі вживають як словник. Будь-що інше (список, рядок, число) з
@@ -172,7 +173,7 @@ _NET = {"dns": [{"id!": str, "name!": str, "ips!": [str], "ms": is_num, "ok": is
         "ping": [{"avg": is_num, "min": is_num, "jitter": is_num, "loss": is_num}],
         "bb": {"idle": is_num, "loaded": is_num, "increase": is_num, "mbps": is_num, "grade": str}}
 _BENCH_NUM = ("avg", "low1", "low01", "min", "score", "dur", "drop", "temp_max", "power_max", "clock_avg")
-_FPS_NUM = ("avg", "low1", "low01", "stutters_pm", "smooth", "game_avg")
+_FPS_NUM = ("avg", "low1", "low01", "stutters_pm", "smooth", "game_avg", "click_ms")
 
 
 def _fits(v, form) -> bool:

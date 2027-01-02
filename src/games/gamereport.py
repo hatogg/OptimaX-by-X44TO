@@ -92,7 +92,9 @@ def _boost(start: int, end: int):
 def build(name: str, exes, start: int, end: int) -> dict:
     exes = {str(e).lower() for e in exes}
     bg = _background(exes, start, end)
-    return dict(name=name, exes=sorted(exes), start=int(start), end=int(end), fps=_fps(exes, start, end),
+    import stutters as ST
+    return dict(stutters=ST.of_game(exes, start, end),
+                name=name, exes=sorted(exes), start=int(start), end=int(end), fps=_fps(exes, start, end),
                 bg=None if bg is None else _culprits(bg, exes), light=bool(bg and bg.get("light")),
                 freezes=_freezes(start, end), boost=_boost(start, end))
 
@@ -132,6 +134,10 @@ def valid(r) -> bool:
             and all(isinstance(e, str) for e in r["exes"]) and isinstance(r.get("fps"), dict)):
         return False
     if not 0 <= r["start"] <= r["end"] <= time.time() + 86400:
+        return False
+    import stutters as ST
+    if r.get("stutters") is not None and not ST.valid(dict(r["stutters"] if isinstance(r["stutters"], dict) else {},
+                                                           game="", start=0, end=0)):
         return False
     bg, fz, b = r.get("bg"), r.get("freezes"), r.get("boost")
     return ((bg is None or isinstance(bg, list) and all(

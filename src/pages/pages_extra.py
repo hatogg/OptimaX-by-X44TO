@@ -398,6 +398,8 @@ class DiagnosePage(QWidget):
                 ("smooth", tr("fps.smooth"))]
         if (b or {}).get("fg") or (a or {}).get("fg"):  # 7.8: генерація кадрів — і FPS самої гри
             rows.insert(1, ("game_avg", tr("v78f.game_fps")))
+        if (b or {}).get("click_ms") or (a or {}).get("click_ms"):  # 7.10: лише коли за замір натискали мишу
+            rows.append(("click_ms", tr("fps.click")))
         for i, (k, cap) in enumerate(rows, 1):
             self.fps_grid.addWidget(label(cap, "desc"), i, 0)
             for j, r in enumerate((b, a), 1):
@@ -410,6 +412,12 @@ class DiagnosePage(QWidget):
                 self.fps_grid.addWidget(d, i, 3)
             elif cmp_ and k == "smooth" and cmp_.get("d_smooth") is not None:
                 self.fps_grid.addWidget(label(f"{cmp_['d_smooth']:+.1f}", "desc"), i, 3)
+            elif cmp_ and k == "click_ms" and cmp_.get("d_click") is not None:
+                d = label(tr("fps.click_d", d=f"{cmp_['d_click']:+.1f}"), "desc")
+                col = ("ok" if cmp_["d_click"] < 0 else "bad") if cmp_["click_sig"] else "sub"
+                d.setStyleSheet(f"color:{T[col]};")
+                d.setToolTip(tr("fps.sig") if cmp_["click_sig"] else tr("fps.not_sig"))
+                self.fps_grid.addWidget(d, i, 3)
             elif cmp_ and k == "stutters_pm" and "d_stutter_pm" in cmp_:
                 self.fps_grid.addWidget(label(f"{cmp_['d_stutter_pm']:+.1f}", "desc"), i, 3)
         self.fps_grid.setColumnStretch(4, 1)

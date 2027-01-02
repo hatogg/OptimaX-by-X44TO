@@ -194,6 +194,7 @@ class OverlayController(QObject):
         self.stream = None
         self.game = {}
         self.sensors = None
+        self.slog = None  # 7.10: «Чому був фриз» (stutters.Log)
         self.last_s = {}
         self.next_sensor = 0.0
         self.seen_since = 0.0
@@ -332,6 +333,10 @@ class OverlayController(QObject):
                 # 7.1.1: Sensors.sample() дописує кожен замір у samples, а оверлей їх не читає — за довгу гру список
                 # ріс без меж; лишаємо останню хвилину
                 del self.sensors.samples[:-60]
+            if self.slog and self.stream:
+                with self.stream.lock:
+                    frames = list(self.stream.frames)
+                self.slog.tick(frames, self.last_s)
             if self.rec is not None:
                 self.rec["samples"].append(dict(self.last_s, t=round(time.time() - self.rec["t0"], 1)))
                 # 6.17: запис фону — раз на PM.INTERVAL (2 с), як вважає procmon.analyze; щосекундні заміри
@@ -418,7 +423,9 @@ class OverlayController(QObject):
         if E.IS_WIN and not pm and "pm" not in self.excl_warned:
             self.excl_warned.add("pm")
             self.notify.emit(tr("ov.no_pm"), "warn")
-        self.sensors = HT.Sensors(self.main.hw or {}, gpu=True)
+        self.sensors = HT.Sensors(self.main.hw or {}, gpu=True, disk=True)
+        import stutters as ST
+        self.slog = ST.Log(game.get("exe", "")) if self.stream else None
 
     def show_on(self, game: dict) -> None:
         c = self.cfg
@@ -460,6 +467,9 @@ class OverlayController(QObject):
             # кадрів зупинявся разом із записом, а procmon-рекордер лишався відкритим)
             self.toggle_record()
         if not keep_stream:
+            if self.slog:
+                self.slog.save()
+            self.slog = None
             if self.stream:
                 self.stream.stop()
             self.stream = None

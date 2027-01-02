@@ -225,9 +225,29 @@ class ReportCard(QWidget):
         t = label("\n".join(lines), "desc", wrap=True)
         t.setContentsMargins(14, 0, 14, 8)
         v.addWidget(t)
+        self._stutters(v, r.get("stutters"))
         for p in r["bg"] or []:
             v.addWidget(self._app(p, r["exes"]))
         self.box.addWidget(c)
+
+    @staticmethod
+    def _stutters(v, st) -> None:
+        """7.10: «Чому був фриз» — скільки фризів на кожну причину, найдовші поіменно й що робити з головною."""
+        box = vbox(margins=(14, 4, 14, 10), spacing=3)
+        box.addWidget(label(tr("stut.t"), "rowTitle"))
+        if not st:
+            text = [tr("stut.na")]
+        elif not st["causes"]:
+            text = [tr("stut.none")]
+        else:
+            by = sorted(st["causes"].items(), key=lambda kv: -kv[1])
+            text = [tr("stut.sum", n=sum(st["causes"].values()),
+                       what=", ".join(f"{tr('stut.c.' + c)} — {n}" for c, n in by))]
+            text += ["   " + tr("stut.one", at=datetime.fromtimestamp(t).strftime("%H:%M:%S"), ms=ms,
+                                what=tr("stut.c." + c)) for t, ms, c in st["top"]]
+            text.append(tr("stut.do." + next((c for c, _n in by if c != "unknown"), "unknown")))
+        box.addWidget(label("\n".join(text), "desc", wrap=True))
+        v.addLayout(box)
 
     @staticmethod
     def _boost(b) -> str:

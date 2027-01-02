@@ -338,8 +338,9 @@ class Sensors:
     або стала, тож у підсумку вона підписується як «ACPI», а незмінна під навантаженням відкидається.
     gpu_name — котра карта NVIDIA (вибрана для тесту чи та, що малює гру); без неї — карта з найбільшою пам'яттю."""
 
-    def __init__(self, hw: dict = None, gpu: bool = False, gpu_name: str = ""):
+    def __init__(self, hw: dict = None, gpu: bool = False, gpu_name: str = "", disk: bool = False):
         self.hw = hw or {}
+        self.disk = disk  # 7.10: ще й диски та підкачка — для «Чому був фриз»
         self.base = int(self.hw.get("mhz") or 0)
         self.q = None
         self.nv = None
@@ -351,7 +352,9 @@ class Sensors:
         if E.IS_WIN:
             import cpusensors as CS
             import monitor as M
-            self.q = M.Pdh(CPU_COUNTERS, CPU_ARRAYS)
+            self.q = M.Pdh(dict(CPU_COUNTERS, **({"pages_in": M.DIAG_SINGLE["pages_in"]} if disk else {})),
+                           dict(CPU_ARRAYS, **({k: M.DIAG_ARRAY[k] for k in ("disk_idle", "disk_rd", "disk_qs")}
+                                               if disk else {})))
             self.cpu_t = CS.CpuTemp()
             if gpu:
                 try:
@@ -389,6 +392,8 @@ class Sensors:
                      mhz=round(self.base * perf / 100) if (perf and self.base) else None,
                      limit=d.get("limit"), temp=t, temp_src=src, zone=zone,
                      passive=min(passive) if passive else None)
+            if self.disk:
+                s.update(M._disk_worst(d), pages_in=d.get("pages_in"))
             if self.nv:
                 g = self.nv.read()
                 s.update(gpu_temp=g.get("temp"), gpu_clock=g.get("clock"), gpu_power=g.get("power"),

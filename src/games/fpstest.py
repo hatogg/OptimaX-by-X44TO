@@ -402,6 +402,10 @@ PRESENT_COLS = ("msbetweenpresents", "frametime")
 DISPLAY_COLS = ("msbetweendisplaychange", "displayedtime")
 FRAMETYPE_COLS = ("frametype",)
 SIM_COLS = ("msbetweensimulationstart",)
+# 7.10: від кліку миші до кадру на екрані (PresentMon 2.x). Є лише в кадрах, на які вплинув клік. Монітор і сама миша
+# сюди не входять — їх програма не бачить
+CLICK_COLS = ("msclicktophotonlatency", "clicktophotonlatency")
+CLICK_MIN = 15  # менше кліків за замір — медіана випадкова
 UNKNOWN_TYPES = {"", "na", "n/a", "notset", "unspecified", "unknown", "none"}
 FG_SHARE = 0.25  # генерація — коли не-ігрових кадрів ≥ 25% (найменше 2×: 50%); поодинокі — збої маркерів
 
@@ -457,6 +461,7 @@ class Frames(list):
     game = None
     display = False
     pos = None
+    click = ()  # 7.10: затримки «клік → екран», мс
 
 
 def build_frames(rows: list) -> Frames:
@@ -490,6 +495,7 @@ def _group_rows(path: str, key_cols: tuple, need_keys: bool = False) -> dict:
         head = [h.strip() for h in next(rd, [])]
         pc, dc = col_index(head, PRESENT_COLS), col_index(head, DISPLAY_COLS)
         tc, sc = col_index(head, FRAMETYPE_COLS), col_index(head, SIM_COLS)
+        cc = col_index(head, CLICK_COLS)
         keys = [head.index(c) for c in key_cols if c in head]
         if pc is None or (need_keys and key_cols[0] not in head):
             return {}
@@ -505,7 +511,8 @@ def _group_rows(path: str, key_cols: tuple, need_keys: bool = False) -> dict:
                 continue
             ft = (r[tc] if tc < len(r) else "") if tc is not None else None
             sm = (r[sc] if sc < len(r) else "") if sc is not None else None
-            groups.setdefault(k, []).append((p, d, ft, sm))
+            groups.setdefault(k, []).append((p, d, ft, sm, _num(r[cc]) if cc is not None and cc < len(r)
+                                                 else None))
     return groups
 
 
@@ -513,7 +520,9 @@ def _frames_of(rows: list) -> Frames:
     """Рядки одного ланцюжка показу -> Frames. Файл уже записано, тож «чи були кадри з MsBetweenSimulationStart»
     відомо наперед — кожен кадр класифікується одразу, з першого рядка."""
     seen = any((_num(r[3]) or 0) > 0 for r in rows if r[3] is not None)
-    return build_frames([(p, d, frame_kind(ft, sm, seen)) for p, d, ft, sm in rows])
+    out = build_frames([(r[0], r[1], frame_kind(r[2], r[3], seen)) for r in rows])
+    out.click = [r[4] for r in rows if r[4] is not None and 0 < r[4] < 1000]
+    return out
 
 
 def stats(frametimes: list, fg=None, game_frames=None, max_ms: float = MAX_FRAME_MS) -> dict:
@@ -545,6 +554,9 @@ def stats(frametimes: list, fg=None, game_frames=None, max_ms: float = MAX_FRAME
                p99=round(p99, 2), stutters=stutters, stutters_pm=round(stutters * 60 / secs, 1) if secs else 0.0,
                smooth=round(100 * med / p99, 1) if p99 else 0.0, gaps=gaps,
                series=[round(sum(ft[i:i + step]) / len(ft[i:i + step]), 2) for i in range(0, n, step)][:240], fg=fg)
+    click = getattr(frametimes, "click", ())
+    if len(click) >= CLICK_MIN:
+        out["click_ms"] = round(_median(click), 1)
     if fg and game_frames and secs:
         out["game_avg"] = round(game_frames / secs, 1)
         out["fg_ratio"] = round(out["avg"] / out["game_avg"], 2) if out["game_avg"] else None
@@ -630,6 +642,9 @@ def summarize_runs(runs: list) -> dict:
     out["fg"] = next(iter(fgs)) if len(fgs) == 1 else None
     if len(fgs - {None}) > 1:
         out["fg_mixed"] = True
+    click = [r["click_ms"] for r in keep if r.get("click_ms")]
+    if click:
+        out["click_ms"], out["click_runs"] = round(_median(click), 1), click
     if out["fg"]:
         game = [r["game_avg"] for r in keep if r.get("game_avg")]
         if game:
@@ -694,6 +709,12 @@ def compare_runs(before: dict, after: dict) -> dict:
     if b.get("smooth") is not None and a.get("smooth") is not None:
         out["smooth"] = (b["smooth"], a["smooth"])
         out["d_smooth"] = round(a["smooth"] - b["smooth"], 1)
+    if b.get("click_ms") and a.get("click_ms"):
+        # значуще, лише коли прогони «до» й «після» взагалі не перетинаються (по 3+ прогони) і різниця ≥ 1 мс
+        x, y = ([v for v in m.get("click_runs") or [] if isinstance(v, (int, float))] for m in (b, a))
+        out["d_click"] = round(a["click_ms"] - b["click_ms"], 1)
+        out["click_sig"] = bool(min(len(x), len(y)) >= 3 and abs(out["d_click"]) >= 1 and
+                                (max(x) < min(y) or max(y) < min(x)))
     return out
 
 
