@@ -829,9 +829,48 @@ def _needs_post(kind: str, guid: str) -> bool:
     return any(str((E.reg_get(fx, FX + i) or (0, ""))[1]).lower() == APO_GUIDS[1] for i in "267")
 
 
-def _probe(devs: list, log, restart: bool = True) -> tuple:
-    """Перезапуск звуку (restart) і перевірка пристроїв. -> (служба запустилась, [ті, де модуль не працює])."""
-    bad = []
+STUCK_SEC = 20  # звичайно перевірка триває 1–2 с
+
+
+def _each(fn, items: list, sec: float) -> bool:
+    """fn для кожного, до 8 разом, не довше sec. False — хтось завис: його потік лишаємо (daemon), він нічого не тримає."""
+    todo, lock, errs = list(items), threading.Lock(), []
+
+    def work():
+        while True:
+            with lock:
+                if not todo:
+                    return
+                x = todo.pop(0)
+            try:
+                fn(x)
+            except Exception as e:  # noqa: BLE001 — віддаємо тому, хто чекає, а не губимо в потоці
+                errs.append(e)
+    ts = [threading.Thread(target=work, name="sound-check", daemon=True) for _ in items[:8]]
+    for t in ts:
+        t.start()
+    end = time.monotonic() + sec
+    for t in ts:
+        t.join(max(0.0, end - time.monotonic()))
+    if errs:
+        raise errs[0]
+    return not any(t.is_alive() for t in ts)
+
+
+def _unstick(log) -> bool:
+    """Процес звуку завмер із нашим модулем усередині: знімаємо його й перезапускаємо службу — виклики, що чекали на
+    нього, повертаються з помилкою."""
+    log(tr("snd.stuck"))
+    E.run(["taskkill", "/F", "/IM", "audiodg.exe"], 10, log)
+    return restart_audio(log)
+
+
+def _probe(devs: list, log, restart: bool = True, last: bool = False) -> tuple:
+    """Перезапуск звуку (restart) і перевірка пристроїв. -> (служба запустилась, [ті, де модуль не працює]).
+    7.10: Windows інколи завмирала, відкриваючи пристрій із новим модулем (IAudioClient::Initialize не повертався), і
+    увімкнення «Звуку» чекало вічно. Тепер — один перезапуск і друга спроба (last); знову — пристрої повертаємо, як
+    були."""
+    bad, done, late = [], [], threading.Event()  # late — чекати перестали: потік, що завис, далі нічого не пробує
     with _Pipe() as p:
         E.reg_set(REG, "DeviceTestPipeName", p.name, "sz")
         try:
@@ -843,11 +882,17 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                 time.sleep(0.05)
 
             def check(x):
+                judge(x)
+                done.append(x)
+
+            def judge(x):
                 kind, d = x
                 if d.get("link") == "bt_call" or kind == "mic" and d.get("link") == "bt":
                     return  # відкрити мікрофон чи телефонний вихід Bluetooth — перемкнути навушники в режим дзвінка
                 opened, end = False, kind == "mic" and _raw_safe(d["id"])
                 for i in range(6):
+                    if late.is_set():
+                        return
                     # місце — заради «сирих» потоків: таким і перевіряємо; пристрій його не вміє — звичайним
                     opened = _open_stream(kind, d["id"], True) if end else None
                     if opened is None:
@@ -871,16 +916,22 @@ def _probe(devs: list, log, restart: bool = True) -> tuple:
                     _UNSURE.add(d["id"])
                 if broken or opened and want not in p.got:
                     bad.append((kind, d))
-            from concurrent.futures import ThreadPoolExecutor
             again = []  # виходи на одному залізі (колонки й навушники Realtek) заважають один одному — їх по черзі
-            with ThreadPoolExecutor(8) as pool:  # решту — разом
-                list(pool.map(check, devs))
-            for x in list(again):
+            fine = _each(check, devs, STUCK_SEC)  # решту — разом
+            for x in list(again) if fine else ():
                 time.sleep(0.05)
-                check(x)
+                fine = fine and _each(check, [x], STUCK_SEC)
         finally:
             E.reg_del_value(REG, "DeviceTestPipeName")
-    return True, bad
+    if fine:
+        return True, bad
+    hung = [x for x in devs if x not in done] or list(again)
+    late.set()
+    ok = _unstick(log)
+    if not ok or last:
+        return ok, bad + [x for x in hung if x not in bad]
+    ok, still = _probe(hung, log, restart=False, last=True)
+    return ok, [x for x in bad if x not in hung] + still
 
 
 def _mode(kind: str, guid: str) -> str:

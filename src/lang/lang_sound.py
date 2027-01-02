@@ -34,6 +34,8 @@ STRINGS = {
                        "  ⚠ The Windows audio service did not start. Restart the PC."),
     "snd.audio_back": ("  · Служба звуку Windows була зупинена — запущено знову",
                        "  · The Windows audio service was stopped and has been started again"),
+    "snd.stuck": ("  ⚠ Windows не відповідає, відкриваючи пристрій, — перезапускаю звук",
+                  "  ⚠ Windows isn't responding while opening a device — restarting the audio"),
     "snd.off_part": ("Не всі пристрої вдалося повернути, тож «Звук» на них ще діє. Вимкніть його ще раз.",
                      "Some devices couldn't be restored, so Sound still works on them. Turn it off again."),
     "snd.no_tool": ("У цій збірці немає звукового модуля OptimaX: мікрофон недоступний.",

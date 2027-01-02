@@ -7338,6 +7338,11 @@ _MORE = {
         "轻微柔和的音色，像电子管功放。",
         "हल्का, मुलायम रंग, जैसे ट्यूब एम्पलीफ़ायर में।",
         "Lekkie, miękkie zabarwienie, jak we wzmacniaczu lampowym."),
+    "snd.stuck": (
+        "  ⚠ Windows ne répond pas à l'ouverture d'un périphérique : redémarrage du son",
+        "  ⚠ Windows 打开设备时没有响应，正在重启音频",
+        "  ⚠ डिवाइस खोलते समय Windows जवाब नहीं दे रहा — ऑडियो फिर से शुरू हो रहा है",
+        "  ⚠ Windows nie odpowiada przy otwieraniu urządzenia — uruchamiam dźwięk ponownie"),
     "snd.guard": (
         "Protection contre les explosions",
         "爆炸声保护",

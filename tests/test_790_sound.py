@@ -574,6 +574,8 @@ def test_whole_chain_inside_windows_audio():
     import warnings
     for k, v in (r.get("ms") or {}).items():
         warnings.warn(f"«Звук», мс — {k}: {json.dumps(v)}")
+    if any("не відповідає" in x for x in r.get("logs") or []):
+        warnings.warn("«Звук»: Windows завмерла, відкриваючи пристрій, і перезапуск допоміг")
     if r.get("skip"):
         skip(r["skip"])
     assert r["enable"]["ok"] and r["status"]["active"] and r["audiosrv"], r
